@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useProfile } from "@/components/providers/ProfileProvider";
-import { currentLink, NAV, NAV_MORE } from "./nav";
+import { PremiumBadge } from "@/components/ui/PremiumBadge";
+import { currentLink, NAV, NAV_MORE, PREMIUM_TABS } from "./nav";
 
 /** 데스크톱 왼쪽 메뉴(SideNav) 링크: 아래 메뉴와 같은 브리핑·보관함·리포트·설정, 그 아래 내 관심 키워드·요금(Premium이면 뺌). 플레이리스트는 넣지 않는다(2026-11-26 사용자) */
 export function NavLinks() {
@@ -27,6 +28,7 @@ export function NavLinks() {
           >
             <Icon className="size-7" />
             {label}
+            {PREMIUM_TABS.has(href) && <PremiumBadge />}
           </Link>
         );
       })}

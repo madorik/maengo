@@ -1,15 +1,15 @@
 import Link from "next/link";
-import { DateBox } from "./blocks";
+import { CalendarDate, EventWhen } from "./blocks";
 import { VerdictFrame } from "./parts";
 
 // Free가 리포트 메뉴를 열었는데 아직 리포트가 없으면: 어떤 리포트인지 예시 한 장과 Premium 안내(요금 페이지로). 예시 일정·문구는 지어낸 것이라 '예시'로 표시한다.
-// 2026-11-29 이번 주 리포트로 바꿈(사용자: 이번 주에 어떤 이슈가 있을지 미리 알려 주는 것): 남색 '이번 주 한 줄' 상자 → 날짜 칸 일정 두 줄(첫 줄만 '결과에 따라'까지)
+// 2026-11-29 이번 주 리포트로 바꿈(사용자: 이번 주에 어떤 이슈가 있을지 미리 알려 주는 것): 남색 '이번 주 한 줄' 상자 → 달력 아이콘(CalendarDate)을 붙인 일정 두 줄(첫 줄만 '결과에 따라'까지)
 
 const SAMPLE = {
   headline: "금요일 미국 고용보고서가 이번 주 증시의 분기점이에요",
   events: [
-    { at: { month: 12, day: 4, weekday: "금" }, tags: "국내 주식, 금리·대출", title: "미국 고용보고서, 코스피 반등을 가를 숫자", detail: "고용이 예상보다 강하면 금리 부담이 다시 커져 대출 금리와 성장주에 영향을 줄 수 있어요." },
-    { at: { month: 12, day: 10, weekday: "목" }, tags: "금리·대출, 환율", title: "FOMC 결정, 원·달러 환율의 다음 방향", detail: "" },
+    { date: "2026-12-04", rel: "5일 뒤", tags: ["국내 주식", "금리·대출"], title: "미국 고용보고서, 코스피 반등을 가를 숫자", detail: "고용이 예상보다 강하면 금리 부담이 다시 커져 대출 금리와 성장주에 영향을 줄 수 있어요." },
+    { date: "2026-12-10", rel: "11일 뒤", tags: ["금리·대출", "환율"], title: "FOMC 결정, 원·달러 환율의 다음 방향", detail: "" },
   ],
 };
 
@@ -28,13 +28,13 @@ export function ReportTeaser() {
         <ul className="mt-4">
           {SAMPLE.events.map((e) => (
             <li key={e.title} className="border-t border-line py-4 first:border-t-0">
-              <div className="flex gap-3.5">
-                <DateBox at={e.at} />
+              <span className="flex gap-3.5">
+                <CalendarDate date={e.date} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[12.5px] font-bold text-mango-deep">{e.tags}</span>
-                  <span className="mt-0.5 block text-[16px] font-extrabold leading-[1.4] tracking-[-0.03em]">{e.title}</span>
+                  <EventWhen date={e.date} rel={e.rel} tags={e.tags} />
+                  <span className="mt-0.5 block text-[17px] font-extrabold leading-[1.4] tracking-[-0.03em]">{e.title}</span>
                 </span>
-              </div>
+              </span>
               {e.detail && (
                 <span className="mt-3 block rounded-[16px] bg-snow px-4 py-3.5">
                   <span className="block text-[13px] font-extrabold text-sub">결과에 따라</span>

@@ -1,6 +1,6 @@
 import { addDays, kstDate, kstDayLabel } from "@maengo/core/kst";
 import { aheadPreview } from "@maengo/core/outlook";
-import { periodEnd, reportPreview, reportTitle, weekStart, type ReportPeriod } from "@maengo/core/report";
+import { reportPreview, reportTitle, weekStart, type ReportPeriod } from "@maengo/core/report";
 import { REPORT_OPENAI_FROM } from "@maengo/core/site";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -9,8 +9,10 @@ import { ReportAhead } from "@/components/report/ReportAhead";
 import { ReportAheadFree } from "@/components/report/ReportAheadFree";
 import { ReportBody } from "@/components/report/ReportBody";
 import { ReportFree } from "@/components/report/ReportFree";
-import { MakeReport, ReportSeen } from "@/components/report/ReportClient";
+import { ADD_MINE_STEPS, MAKE_STEPS, MakeReport, MINE_STEP, ReportSeen } from "@/components/report/ReportClient";
 import { ReportTeaser } from "@/components/report/ReportTeaser";
+import { WeekStrip } from "@/components/report/WeekStrip";
+import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { entitlements } from "@/lib/server/profile";
 import { makeableStart, reportList, reportOf } from "@/lib/server/report";
 import { requireProfile } from "@/lib/server/session";
@@ -66,23 +68,36 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
   return (
     <>
       {/* 머리: 제목 + Premium 알약, 오른쪽에 주 고르기(좁은 화면에서는 줄이 바뀐다) */}
-      <header className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-2">
-        <h1 className="text-[24px] font-extrabold tracking-[-0.05em]">이번 주 리포트</h1>
-        <span className="inline-flex h-[22px] items-center rounded-full bg-mango px-[9px] text-[11.5px] font-extrabold tracking-normal text-[#17181C]">Premium</span>
+      {/* 2026-11-29 사용자 '주간 선택하는 건 이번 주 리포트 오른쪽 끝으로': 한 줄에 들어가게 주 이름을 짧게('11월 5주') */}
+      <header className="flex min-h-11 items-center gap-2">
+        {/* 2026-11-29 사용자 '왕관 아이콘은 이번 주 리포트 문자 앞으로': Premium 기능 표시(왕관, PremiumBadge)를 제목 앞에. 'Premium' 글자 알약은 뺐다(같은 뜻이고 한 줄에 안 들어간다) */}
+        <h1 className="flex shrink-0 items-center gap-1.5 text-[24px] font-extrabold tracking-[-0.05em]">
+          <PremiumBadge className="[&_svg]:size-[22px]" />
+          이번 주 리포트
+        </h1>
         {report && (
-          <div className="ml-auto flex min-w-0 items-center rounded-full border border-line-dark">
+          <div className="ml-auto flex shrink-0 items-center rounded-full border border-line-dark">
             <Step to={older && href(older.start)} label="이전 리포트" dir="prev" />
-            <span className="min-w-0 truncate px-0.5 text-center text-[13.5px] font-bold">{reportTitle(period, report.start, today)}</span>
+            <span className="px-0.5 text-center text-[13.5px] font-bold tabular-nums">
+              <span aria-hidden="true">{shortWeek(report.start)}</span>
+              <span className="sr-only">{reportTitle(period, report.start, today)}</span>
+            </span>
             <Step to={newer && href(newer.start)} label="다음 리포트" dir="next" />
           </div>
         )}
       </header>
       {report ? (
-        <p className="mt-1 text-[13.5px] font-medium text-sub">
-          {rangeText(report.start)}
+        <>
+          {/* 한 주 달력: 일정 있는 날에 점(이번 주 리포트), Premium은 누르면 그날 일정으로 */}
+          <WeekStrip
+            start={report.start}
+            today={today}
+            marked={report.kind === "ahead" ? report.outlook.events.map((e) => e.date) : []}
+            linked={premium && report.kind === "ahead"}
+          />
           {/* 2026-11-29 전 리포트는 지난주를 정리한 예전 형식이라 그렇게 적는다 */}
-          {report.kind === "past" && " · 예전 형식(지난주 정리)"}
-        </p>
+          {report.kind === "past" && <p className="mt-2 text-[13px] font-semibold text-sub">예전 형식(지난주 정리) 리포트예요</p>}
+        </>
       ) : (
         <p className="mt-1 text-[14px] font-medium leading-relaxed text-sub">이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 월요일 아침에 미리 정리해요</p>
       )}
@@ -95,7 +110,8 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
           </h2>
           <p className="mt-1.5 text-[15px] font-medium leading-[1.55] text-ink/80">이번 주에 나올 경제 일정을 한 장으로 미리 정리해요</p>
           <div className="mt-4">
-            <MakeReport period={period} label="이번 주 리포트 만들기" />
+            {/* 누르면 만드는 재료를 한 줄씩 짚는다. Premium은 처리방침 시행일부터 '관심사별로 보면'까지 만든다 */}
+            <MakeReport period={period} label="이번 주 리포트 만들기" steps={premium && today >= REPORT_OPENAI_FROM ? [...MAKE_STEPS, MINE_STEP] : MAKE_STEPS} />
           </div>
           {latestPast && (
             <Link href={href(latestPast.start)} className="mt-3 flex min-h-11 items-center justify-center gap-1 text-[14px] font-bold text-sub no-underline hover:underline">
@@ -113,7 +129,7 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
           </h2>
           <p className="mt-1.5 text-[15px] font-medium leading-[1.55] text-ink/80">이번 주 일정이 알려 주신 사정과 관심 분야에 어떻게 닿는지 짚어 드려요</p>
           <div className="mt-4">
-            <MakeReport period={period} label="관심사별로 보기" />
+            <MakeReport period={period} label="관심사별로 보기" steps={ADD_MINE_STEPS} />
           </div>
         </section>
       )}
@@ -163,18 +179,15 @@ function emptyMessage(lastEmpty: boolean, today: string): string {
   return `다음 이번 주 리포트는 ${kstDayLabel(addDays(weekStart(today), 7))} 아침에 나와요.`;
 }
 
-/** '11월 17일 월요일부터 23일 일요일까지'(그 주 월~일. 달이 바뀌면 일요일 앞에도 달을 붙인다) */
-function rangeText(start: string): string {
-  const end = periodEnd("week", start);
-  const month = (d: string) => Number(d.slice(5, 7));
-  const day = (d: string) => Number(d.slice(8, 10));
-  return `${month(start)}월 ${day(start)}일 월요일부터 ${month(end) === month(start) ? "" : `${month(end)}월 `}${day(end)}일 일요일까지`;
+/** 주 고르기 알약의 짧은 주 이름: '11월 5주'(그 주 월요일이 그 달 몇 번째 월요일인지, 화면 읽기에는 reportTitle '11월 다섯째 주') */
+function shortWeek(start: string): string {
+  return `${Number(start.slice(5, 7))}월 ${Math.floor((Number(start.slice(8, 10)) - 1) / 7) + 1}주`;
 }
 
-/** 이전·다음 주 화살표(알약 안 34px 둥근 버튼, 눌리는 자리는 ::before로 넓혔다). 갈 곳이 없으면 흐리게 */
+/** 이전·다음 주 화살표(알약 안 32px 둥근 버튼, 눌리는 자리는 ::before로 넓혔다). 갈 곳이 없으면 흐리게 */
 function Step({ to, label, dir }: { to: string | undefined; label: string; dir: "prev" | "next" }) {
   const icon = dir === "prev" ? <IconBack className="size-4" /> : <IconChevronRight className="size-4" />;
-  const box = "relative inline-flex size-[34px] shrink-0 items-center justify-center rounded-full no-underline";
+  const box = "relative inline-flex size-8 shrink-0 items-center justify-center rounded-full no-underline";
   return to ? (
     <Link href={to} aria-label={label} className={`${box} before:absolute before:-inset-1 before:content-[''] hover:bg-snow`}>
       {icon}

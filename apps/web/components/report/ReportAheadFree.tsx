@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { AheadPreview } from "@maengo/core/outlook";
-import { DateBox, dateParts } from "./blocks";
+import { kstDate } from "@maengo/core/kst";
+import { CalendarDate, dateParts, EventWhen } from "./blocks";
 import { ReportSection, VerdictFrame } from "./parts";
 
 // Free가 보는 이번 주 리포트(2026-11-29 사용자: Free한테는 미리 보기 형식으로만, 비용 많이 들이지 않고. 딱 궁금해할 타이틀과 2~3줄을 보여 주고
@@ -23,6 +24,7 @@ function Ghost({ widths }: { widths: readonly string[] }) {
 export function ReportAheadFree({ preview }: { preview: AheadPreview }) {
   const { teaser, rest, locked } = preview;
   const total = rest.length + (teaser ? 1 : 0);
+  const today = kstDate();
   return (
     <div className="flex flex-col gap-11">
       <VerdictFrame label="이번 주 한 줄" headline={preview.headline} />
@@ -31,10 +33,9 @@ export function ReportAheadFree({ preview }: { preview: AheadPreview }) {
         <ReportSection id="ahead-peek" title="이번 주 일정" lead={total > 1 ? `일정 ${total}개 가운데 하나를 먼저 보여 드려요` : "이번 주 일정을 먼저 보여 드려요"}>
           <article className="mt-3.5 rounded-[22px] border border-line px-5 pb-5 pt-5">
             <div className="flex gap-3.5">
-              <DateBox at={dateParts(teaser.date)} />
+              <CalendarDate date={teaser.date} />
               <div className="min-w-0 flex-1">
-                <span className="sr-only">{`${dateParts(teaser.date).month}월 ${dateParts(teaser.date).day}일 ${dateParts(teaser.date).weekday}요일`}</span>
-                {teaser.tags.length > 0 && <p className="text-[12.5px] font-bold text-mango-deep">{teaser.tags.join(", ")}</p>}
+                <EventWhen date={teaser.date} today={today} tags={teaser.tags} />
                 <h3 className="mt-0.5 text-[19px] font-extrabold leading-[1.4] tracking-[-0.04em] text-balance">{teaser.title}</h3>
               </div>
             </div>
@@ -53,11 +54,14 @@ export function ReportAheadFree({ preview }: { preview: AheadPreview }) {
               {rest.map((date, k) => {
                 const at = dateParts(date);
                 return (
-                  <li key={`${date}-${k}`} className="flex items-center gap-3.5 border-t border-line py-3.5 first:border-t-0">
-                    <DateBox at={at} />
-                    <span className="sr-only">{`${at.month}월 ${at.day}일 ${at.weekday}요일 일정, Premium에서 볼 수 있어요`}</span>
+                  <li key={`${date}-${k}`} className="flex gap-3.5 border-t border-line py-4 first:border-t-0">
+                    <CalendarDate date={date} />
+                    <span className="sr-only">{`${at.month}월 ${at.day}일 일정, Premium에서 볼 수 있어요`}</span>
                     <span className="min-w-0 flex-1">
-                      <Ghost widths={["w-4/5", "w-1/2"]} />
+                      <EventWhen date={date} today={today} />
+                      <span className="mt-2 block">
+                        <Ghost widths={["w-4/5", "w-1/2"]} />
+                      </span>
                     </span>
                   </li>
                 );

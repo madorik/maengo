@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { addDays } from "@maengo/core/kst";
+import { addDays, kstDate } from "@maengo/core/kst";
 import type { AheadData, Outlook, OutlookEvent } from "@maengo/core/outlook";
 import { IconChevronRight } from "@/components/icons";
 import { articleToken } from "@/lib/server/share-token";
-import { DateBox, dateParts, MarketBlock } from "./blocks";
+import { CalendarDate, dateParts, EventWhen, MarketBlock } from "./blocks";
 import { ReportAppHint } from "./ReportAppHint";
 import { ReportSection, VerdictFrame } from "./parts";
 
@@ -36,6 +36,7 @@ function NewsLinks({ ids, items }: { ids: number[]; items: Outlook["items"] }) {
 export function ReportAhead({ start, data, outlook }: { start: string; data: AheadData; outlook: Outlook }) {
   const { events, items } = outlook;
   const personal = data.personal ?? [];
+  const today = kstDate();
   return (
     <div className="flex flex-col gap-11">
       <VerdictFrame label="이번 주 한 줄" headline={outlook.headline} lines={personal.length > 0}>
@@ -53,15 +54,15 @@ export function ReportAhead({ start, data, outlook }: { start: string; data: Ahe
 
       <ReportSection id="ahead-events" title="이번 주 일정" lead={`${events.length}개를 날짜 차례로, 결과에 따라 달라지는 것까지 정리했어요`}>
         <ol className="mt-2">
-          {byDate(events).map(({ e, k }) => {
-            const at = dateParts(e.date);
+          {byDate(events).map(({ e, k }, n, all) => {
+            // 머리 한 주 달력에서 날짜를 누르면 그날 첫 일정으로 온다(WeekStrip)
+            const first = n === 0 || all[n - 1]!.e.date !== e.date;
             return (
-              <li key={k} className="border-t border-line py-5 first:border-t-0">
+              <li key={k} id={first ? `ev-${e.date}` : undefined} className="scroll-mt-20 border-t border-line py-5 first:border-t-0">
                 <div className="flex gap-3.5">
-                  <DateBox at={at} />
+                  <CalendarDate date={e.date} />
                   <div className="min-w-0 flex-1">
-                    <span className="sr-only">{`${at.month}월 ${at.day}일 ${at.weekday}요일`}</span>
-                    {e.tags.length > 0 && <p className="text-[12.5px] font-bold text-mango-deep">{e.tags.join(", ")}</p>}
+                    <EventWhen date={e.date} today={today} tags={e.tags} />
                     <h3 className="mt-0.5 text-[18px] font-extrabold leading-[1.4] tracking-[-0.035em] text-balance">{e.title}</h3>
                   </div>
                 </div>
@@ -111,10 +112,9 @@ export function ReportAhead({ start, data, outlook }: { start: string; data: Ahe
           <ul className="mt-2">
             {outlook.recap.map((r) => (
               <li key={r.event} className="flex gap-3.5 border-t border-line py-4 first:border-t-0">
-                <DateBox at={dateParts(r.date)} />
-                <div className="min-w-0 flex-1 pt-0.5">
-                  <span className="sr-only">{`${Number(r.date.slice(5, 7))}월 ${Number(r.date.slice(8, 10))}일`}</span>
-                  <p className="text-[13.5px] font-semibold text-sub">{r.event}</p>
+                <CalendarDate date={r.date} />
+                <div className="min-w-0 flex-1">
+                  <EventWhen date={r.date} rel={r.event} />
                   <p className="mt-1 text-[16px] font-bold leading-[1.5] tracking-[-0.02em]">{r.result}</p>
                   <NewsLinks ids={r.ids} items={items} />
                 </div>

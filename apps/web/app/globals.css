@@ -396,6 +396,21 @@
   }
 }
 
+/* 이번 주 리포트 만드는 차례 한 줄이 나타날 때(components/report/ReportClient.tsx MakeReport, 2026-11-29). 움직임 줄이기면 전역 규칙으로 바로 보인다 */
+.make-step {
+  animation: make-step 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes make-step {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @keyframes rise {
   0% {
     transform: translateY(16px);

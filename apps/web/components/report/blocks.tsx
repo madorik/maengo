@@ -1,3 +1,4 @@
+import { dueLabel } from "@maengo/core/calendar";
 import { formatChange, formatMarket, marketChange, type MarketKey, type ReportMarket } from "@maengo/core/markets";
 import { dayName } from "@maengo/core/report";
 import { IconCalendar } from "@/components/icons";
@@ -16,7 +17,45 @@ export interface DateParts {
 /** 'YYYY-MM-DD' → 날짜 칸 */
 export const dateParts = (date: string): DateParts => ({ month: Number(date.slice(5, 7)), day: Number(date.slice(8, 10)), weekday: dayName(date) });
 
-/** 요일 칸 옆 글자 크기를 맞춘 달력 칸 */
+/**
+ * 이번 주 리포트 일정의 날짜 — 달력 아이콘 모양(2026-11-29 사용자: 카드 안 날짜가 안 예쁘다 → '날짜는 캘린더 아이콘 모양으로 해').
+ * 위에 고리 둘, 망고 띠에 달, 흰 판에 큰 날짜와 요일. 화면 읽기에는 숨긴다(옆 글이 날짜를 말한다)
+ */
+export function CalendarDate({ date }: { date: string }) {
+  const p = dateParts(date);
+  return (
+    <span aria-hidden="true" className="relative mt-1 flex w-[52px] shrink-0 flex-col">
+      {/* 고리 둘 */}
+      <span className="absolute -top-[4px] left-[13px] z-10 h-[9px] w-[4px] rounded-full bg-ink/80" />
+      <span className="absolute -top-[4px] right-[13px] z-10 h-[9px] w-[4px] rounded-full bg-ink/80" />
+      <span className="flex flex-col overflow-hidden rounded-[13px] border border-line bg-paper text-center">
+        <span className="bg-mango pb-[3px] pt-[5px] text-[11px] font-extrabold leading-[13px] text-[#17181C]">{`${p.month}월`}</span>
+        <span className="pt-[5px] text-[22px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{p.day}</span>
+        <span className="pb-[6px] pt-[3px] text-[11px] font-semibold leading-tight text-sub">{p.weekday}</span>
+      </span>
+    </span>
+  );
+}
+
+/**
+ * 달력 아이콘 옆 첫 줄: 남은 때('5일 뒤'·'내일'·'오늘', 지났으면 '지난 일정'. rel을 주면 그 글)와 그 옆 일정이 닿는 쪽('국내 주식'). 오늘·내일은 망고 진한 색.
+ * 화면 읽기에는 날짜를 함께('12월 4일 금요일, 5일 뒤')
+ */
+export function EventWhen({ date, today, rel, tags = [] }: { date: string; today?: string; rel?: string; tags?: readonly string[] }) {
+  const p = dateParts(date);
+  const when = rel ?? (today ? dueLabel(date, today) : "");
+  const soon = when === "오늘" || when === "내일";
+  return (
+    <p className="text-[13px] font-bold">
+      <span className="sr-only">{`${p.month}월 ${p.day}일 ${p.weekday}요일${when ? ", " : ""}`}</span>
+      <span className={soon ? "text-mango-deep" : "text-sub"}>{when}</span>
+      {/* 일정이 닿는 쪽(2026-11-29 사용자 '국내 주식 같은 키워드는 내일 옆으로'): 남은 때 바로 옆에 */}
+      {tags.length > 0 && <span className="font-semibold text-sub">{`${when ? " · " : ""}${tags.join(" · ")}`}</span>}
+    </p>
+  );
+}
+
+/** 요일 칸 옆 글자 크기를 맞춘 달력 칸(예전 지난주 리포트의 챙겨 볼 일정) */
 export function DateBox({ at }: { at: DateParts | null }) {
   return (
     <span aria-hidden="true" className="flex h-[58px] w-[52px] shrink-0 flex-col items-center justify-center rounded-[14px] bg-snow">
