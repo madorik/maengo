@@ -944,6 +944,13 @@ function makingLines(name: string | null, count: number): { text: string; from: 
  * 말 바뀜·진행률은 CSS 애니메이션만으로 한다(globals.css making-*): 서버가 먼저 그린 이 대체 화면은 React가 브라우저에서 살리지 않아(기다리는 경계의
  * 대체 화면은 하이드레이션하지 않는다) JS 타이머가 돌지 않았다. 끝을 모르므로 100%는 채우지 않는다. 다 되면 이 화면이 통째로 바뀐다
  */
+/**
+ * 대체 화면을 바로 보이지 않고 이만큼(초) 기다렸다 보인다(2026-11-29 사용자: '페이지 들어갈 때마다 관심사를 분석하고 있어요가 나온다, 새로 만드는 거야?').
+ * 미리 만들어 둔 분석은 새로 만들지 않고 읽기만 해서 1초 안에 들어오는데, 그 짧은 사이에도 '분석하고 있어요'가 번쩍여 매번 새로 만드는 것처럼 보였다.
+ * 이 시간 안에 들어오면 빈 남색 카드만 잠깐 보이고, 정말 처음 만드는 때(5초 넘게)에만 '분석하고 있어요'와 진행 막대가 보인다
+ */
+const MAKING_WAIT_S = 1.5;
+
 export function InsightFallback() {
   const { data } = useToday();
   const name = useCallName();
@@ -961,8 +968,9 @@ export function InsightFallback() {
       <div className="mx-1.5 mt-1 overflow-hidden rounded-[22px] border border-line">
       <div className="flex h-[228px] flex-col justify-center bg-[#1F2340] px-5">
         <p role="status" className="sr-only">
-          맞춤 인사이트를 만들고 있어요. 보통 5~10초 걸려요
+          오늘의 이슈 분석을 불러오고 있어요
         </p>
+        <div className="making-wait" style={{ "--making-wait": `${MAKING_WAIT_S}s` } as CSSProperties}>
         <div className="flex items-center gap-3" aria-hidden="true">
           {/* 서류를 뒤지던 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘). 스크립트 없이 CSS 움직임(bob)만 */}
           <MangoIcon className="bob size-14 shrink-0" />
@@ -972,7 +980,7 @@ export function InsightFallback() {
               <p
                 key={l.from}
                 className={`${l.to ? "making-line" : "making-line making-line-last"} self-center text-[17px] font-bold leading-snug tracking-[-0.03em] text-white text-balance [grid-area:1/1]`}
-                style={{ "--making-at": `${l.from}s`, "--making-for": `${(l.to ?? l.from + 1) - l.from}s` } as CSSProperties}
+                style={{ "--making-at": `${l.from + MAKING_WAIT_S}s`, "--making-for": `${(l.to ?? l.from + 1) - l.from}s` } as CSSProperties}
               >
                 {l.text}
               </p>
@@ -981,9 +989,10 @@ export function InsightFallback() {
         </div>
         <div className="mt-5 flex items-center gap-3" aria-hidden="true">
           <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/15">
-            <div className="making-fill stripes h-full rounded-full bg-mango" />
+            <div className="making-fill stripes h-full rounded-full bg-mango" style={{ animationDelay: `${MAKING_WAIT_S}s` }} />
           </div>
-          <span className="making-pct w-11 shrink-0 text-right font-round text-[15px] font-extrabold tabular-nums text-mango" />
+          <span className="making-pct w-11 shrink-0 text-right font-round text-[15px] font-extrabold tabular-nums text-mango" style={{ animationDelay: `${MAKING_WAIT_S}s` }} />
+        </div>
         </div>
       </div>
       <div aria-hidden="true" className="flex h-[170px] flex-col px-4 pt-4">

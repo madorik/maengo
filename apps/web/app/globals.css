@@ -513,6 +513,16 @@
   inherits: false;
   initial-value: 6;
 }
+/* 대체 화면은 --making-wait(1.5초) 뒤에 보인다. 그 안에 분석이 들어오면(미리 만들어 둔 것) '분석하고 있어요'가 번쩍이지 않는다(2026-11-29) */
+.making-wait {
+  opacity: 0;
+  animation: making-wait 300ms ease-out var(--making-wait, 1.5s) forwards;
+}
+@keyframes making-wait {
+  to {
+    opacity: 1;
+  }
+}
 .making-line {
   opacity: 0;
   animation: making-on var(--making-for) linear var(--making-at) both;
