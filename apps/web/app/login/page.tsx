@@ -21,8 +21,8 @@ export default async function LoginPage({ searchParams }: Props) {
           맹고
         </span>
       </Link>
-      {/* 2026-11-12 재테크하는 직장인(맹고-문서/타겟.md): 대표 문장 '내 관심 분야 소식, 오늘 경제 핵심 요약'(2026-11-12 사용자, 2026-11-29 '뉴스' → '경제'). App Store 부제·공유 이미지와 같은 말 */}
-      <h1 className="mt-2 text-center text-[16px] font-semibold text-sub">내 관심 분야 소식, 오늘 경제 핵심 요약</h1>
+      {/* 대표 문장은 스토어 제목과 같은 '오늘 경제 핵심 요약, 출퇴근길 듣기'(2026-11-29 사용자 '로그인 페이지 문구도 이번에 바꾼 걸로'). 11-12~11-29엔 '내 관심 분야 소식, 오늘 뉴스(경제) 핵심 요약' */}
+      <h1 className="mt-2 text-center text-[16px] font-semibold text-sub">오늘 경제 핵심 요약, 출퇴근길 듣기</h1>
 
       <form action={signIn} className="mt-10 flex flex-col gap-3">
         {deleted && (

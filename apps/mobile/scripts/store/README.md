@@ -38,3 +38,9 @@
 - 스토어 이미지: `node compose.mjs <원본폴더> <결과폴더> apps/web/app/icon.svg`. 순서는 설명 차례(핵심 요약 → 흐름 → 영향 → 주간 리포트 → 듣기 → 맹고 AI). 안드로이드는 폰 아래가 잘려서 폭을 조금 좁혔고, 원본도 그에 맞춰 article은 80px 내려 찍고 ask는 높이 680으로 찍는다
 - Play 아이콘: `apps/mobile/assets/icon-only.png`를 512×512로 줄여 `icon-512.png`
 - 소개 페이지 사진 8장(`apps/web/components/landing/app-*.webp`, 600×1301)은 같은 iOS 원본을 `sharp`로 줄인 것(today·today-pm·listen·article·ask·found(온보딩 pick)·library·report). 회사 소개 `apps/company/img/maengo-today·maengo-pm·maengo-listen.webp`는 today·today-pm·listen의 복사본이다
+
+### 2026-11-29 (1.3.9) 스토어 제목·부제 새로, 경제·부동산만, 이번 주 리포트
+- 원본은 `raw6.mjs <원본폴더> <w> <h> 3 <ios|android> main`(raw5에서 오늘 화면 카드 줄 이름 '오늘의 이슈 분석 카드', 처음부터 듣기는 맞춤 소식의 '전체 듣기', 온보딩 모드 없음). 결과는 `~/Desktop/maengo-store/2026-11-29/`(원본은 그 안 `raw/`)
+- 데모 준비(개발 DB만, 찍기 전 데모 행을 CSV로 받아 두고 끝나면 되돌렸다): Premium·이름 '지민', 오늘 피드는 11-24 출근길에서 경제 밖(ai) 소식을 빼고 반도체 소식은 주식으로, 11-25 경제 소식 2개를 더해 10개(Premium이 9개 이하면 '남은 소식 받기' 버튼이 뜬다), 그 소식 `reads`를 비움. 오늘 인사이트는 넣지 않고 오늘 화면을 한 번 열어 개발 서버가 형식 20으로 만들게 했다(OpenAI, 3분쯤). 이번 주 리포트는 로컬에 넣어 둔 11-30 주 리포트
+- 이미지 차례는 새 제목·부제에 맞춰 오늘 → 듣기 → 이번 주 리포트 → 묶어서 요약 → 맹고 분석 → 맹고 AI(compose.mjs `SLIDES_KO`)
+- iOS: pbxproj 1.3.9/빌드 16 → archive → exportArchive(ExportOptions: app-store-connect, upload, teamID QYS79FM739) → `asc-build-state.mjs 16` → `asc-version.mjs 1.3.9 "<새 기능>"` → `upload.mjs … asc` → `asc-submit.mjs 1.3.9 16`. Play는 `upload.mjs … play`(글·스크린샷·그래픽·아이콘)
