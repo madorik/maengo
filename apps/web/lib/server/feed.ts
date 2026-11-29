@@ -9,7 +9,7 @@ import { libraryTerms } from '../library-search';
 import { beforeNotify, kstDate, kstDayLabel, kstGreetingDate, notifyTimeLabel, publishedLabel } from '@maengo/core/kst';
 import { daysBefore } from '@maengo/core/plans';
 import { isLinkTopicId, rankingWeights, whyLead } from '@maengo/core/topics';
-import { briefingSlot, isSection, SECTIONS, sectionOf, sectionOfTopic, type BriefingSlot, type SectionId } from '@maengo/core/sections';
+import { briefingSlot, FOCUS_SECTIONS, isSection, SECTIONS, sectionOf, sectionOfTopic, type BriefingSlot, type SectionId } from '@maengo/core/sections';
 import { youtubeId, youtubeThumbnail } from '@maengo/core/youtube';
 import type { FeedbackKind } from '@maengo/core/types';
 import type { FeedItem, LibraryData, LibraryEntry, LibraryReadFilter, ProfileView, TodayData } from '../types';
@@ -431,8 +431,9 @@ function toItem(row: FeedRow, date: string, c: ClusterInfo, now: Date, names: Ma
     thumbnail: videoId ? youtubeThumbnail(videoId) : null,
     photo: c.photo,
     slot: row.slot ?? 'am',
-    // 화면의 분야는 소식 자신의 분류가 먼저(랭킹 토픽은 이 사람 비중에 따라 달라서 '저출생'이 경제로 보이기도 했다)
-    section: sectionOf({ category: c.category }) ?? sectionOf({ topicIds: [row.topicId] }),
+    // 화면의 분야는 소식 자신의 분류가 먼저(랭킹 토픽은 이 사람 비중에 따라 달라서 '저출생'이 경제로 보이기도 했다).
+    // 2026-11-29 경제·부동산만 다루면서: 분류가 그 밖(세계·사회 등)인데 경제·부동산 관심사로 뽑혔으면 뽑힌 분야로(사용자 '맞춤 소식에 IT/과학, 세계, 사회가 보인다')
+    section: focusSection(sectionOf({ category: c.category }), sectionOf({ topicIds: [row.topicId] })),
     sourceCount: c.sourceCount,
     shortSeconds: readSeconds(c.short),
     fullSeconds: readSeconds([c.title, ...c.body].join(' ')),
@@ -444,6 +445,13 @@ function toItem(row: FeedRow, date: string, c: ClusterInfo, now: Date, names: Ma
     // why는 파이프라인이 토픽마다 만들어 둔다. 없으면 요약으로 대신한다(웹에서 LLM을 부르지 않으려고). 내 관심 링크 글은 AI 없이 고정 문구
     why: isLinkTopicId(row.topicId) ? `내 관심 링크 ${topicName}의 새 글: ${c.short}` : c.why.get(row.topicId) ?? `${whyLead(topicName)}: ${c.short}`,
   };
+}
+
+/** 화면 분야: 소식 분류가 다루는 분야면 그대로, 아니면 뽑힌 관심사의 분야가 다루는 분야일 때 그것, 둘 다 아니면 분류(예전 피드) */
+export function focusSection(own: SectionId | null, viaTopic: SectionId | null): SectionId | null {
+  if (own && FOCUS_SECTIONS.includes(own)) return own;
+  if (viaTopic && FOCUS_SECTIONS.includes(viaTopic)) return viaTopic;
+  return own ?? viaTopic;
 }
 
 /** rows의 소식을 FeedItem으로. known은 피드 줄과 같이 읽어 둔 소식 내용(readDay withInfo). 있으면 DB를 다시 오가지 않는다 */
@@ -804,7 +812,8 @@ export async function getLibrary(
     readCounts: { all: r.in_category, unread: r.in_category - r.consumed },
     bookmarkCount: r.bookmarked,
     pickIds: r.pick_ids,
-    sections: SECTIONS.filter((s) => r.section_counts?.[s.id]).map((s) => ({ id: s.id, label: s.label, count: r.section_counts[s.id]! })),
+    // 분야 칩은 다루는 분야(경제·부동산)만(2026-11-29 사용자 '보관함에 IT/과학, 세계, 사회가 보인다'). 그 전에 받은 다른 분야 소식은 '전체'에만 남고 14일이 지나면 빠진다
+    sections: SECTIONS.filter((s) => FOCUS_SECTIONS.includes(s.id) && r.section_counts?.[s.id]).map((s) => ({ id: s.id, label: s.label, count: r.section_counts[s.id]! })),
     groups,
   };
 }

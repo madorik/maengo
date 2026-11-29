@@ -2,7 +2,7 @@ import { GEMINI_MODELS } from '@maengo/core/ai';
 import { credibilityLabel, itemQuality, linkCap, rankFeed } from '@maengo/core/feed';
 import { GeminiOutputError, GeminiQuotaError, PROMPT_VERSION } from '@maengo/core/gemini';
 import { isNewsSection, NEWS_SECTIONS, TOPIC_BY_ID, whyLead, withParents } from '@maengo/core/topics';
-import { SECTION_IDS } from '@maengo/core/sections';
+import { FOCUS_SECTIONS } from '@maengo/core/sections';
 import type { SummarizeSource } from '@maengo/core/ai';
 import type { Tier } from '@maengo/core/types';
 import { db, check } from '../lib/db';
@@ -204,10 +204,11 @@ export async function summarizeCluster(
 /**
  * 분야 몫(2026-11-10 사용자 '온보딩에 스포츠·엔터가 없다'): 최근 48시간 안에 요약된 소식이 없는 분야마다 가장 큰 소식 하나.
  * 요약은 배송 때 그 사람 소식만 만들어서, 받는 회원이 없는 분야는 요약이 안 생겨 온보딩 '끌리는 소식' 고르기에 타일이 빠진다
+ * 2026-11-29 경제·부동산만 다루고 온보딩이 없어져 다루는 분야(FOCUS_SECTIONS)만 돈다(정치·스포츠 같은 분야 요약에 AI 비용을 쓰지 않게)
  */
 function showcasePicks(candidates: Awaited<ReturnType<typeof loadCandidates>>, day: string): number[] {
   const out: number[] = [];
-  for (const section of SECTION_IDS) {
+  for (const section of FOCUS_SECTIONS) {
     const inSection = candidates.filter((c) => c.topics.some((t) => t.topicId === section));
     if (inSection.some((c) => c.summarized && c.ageHours <= 48)) continue;
     const best = rankFeed(inSection.filter((c) => !c.summarized && !c.isVideo), { [section]: 1 }, new Set(), { limit: 1, visible: 1, day })[0];

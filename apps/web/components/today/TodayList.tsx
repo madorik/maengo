@@ -6,7 +6,7 @@ import { IconPause, IconPlay } from "@/components/icons";
 import { usePlayer, type PlayerApi } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { CATEGORY_LABEL } from "@maengo/core/categories";
-import { SECTION_LABEL, isSection } from "@maengo/core/sections";
+import { FOCUS_SECTIONS, SECTION_LABEL, isSection } from "@maengo/core/sections";
 import { useMoreArrival } from "./arrival";
 import { InsightHead } from "./BriefingInsight";
 import { EmptyToday } from "./EmptyToday";
@@ -171,7 +171,8 @@ function NewsSection({
 }) {
   const [filter, setFilter] = useState<string | null>(null);
   // 받은 소식에 있는 분야(처음 나온 순서)
-  const sections = [...new Set(items.map((i) => i.section).filter((s): s is string => !!s && isSection(s)))];
+  // 분야 칩은 다루는 분야(경제·부동산)만(2026-11-29). 그 밖 분류의 예전 소식은 '최신'에만 보인다
+  const sections = [...new Set(items.map((i) => i.section).filter((s): s is string => !!s && isSection(s) && FOCUS_SECTIONS.includes(s)))];
   const active = filter && sections.includes(filter) ? filter : null;
   const shown = items.map((item, i) => ({ item, i })).filter(({ item }) => !active || item.section === active);
   return (
