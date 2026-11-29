@@ -52,20 +52,15 @@ export function interestTags(words: readonly string[]): OutlookTag[] {
 
 export type CandidateSource = 'calendar' | 'briefing' | 'news';
 
-/** 결과에 따라 움직이는 것 하나(대출 금리 ▲ 같은 칩) */
-export interface OutlookMove {
-  what: string;
-  dir: 'up' | 'down';
-}
-
 /**
  * 결과에 따른 한 갈래(2026-11-29 사용자: '결과에 따라' 정보가 더 유의미하니 '오 이런 것도 알려 주네?' 하게).
- * 예: when '예상보다 강하면', moves [원·달러 환율 ▲, 미국 기술주 ▼], why '금리 인하 기대가 줄어 달러가 강해져요'
+ * 같은 날 '코스피가 오른다 내린다 이런 판단은 하지 말고, 결과에 따라 어떻게 되는지 정도만'으로 오르내림 칩(moves)을 뺐고,
+ * 이어 '오른다·안 오른다를 표시하기보다 그럴 가능성이 커요라는 식으로 풀어도 돼, 지금은 너무 한 줄 설명'으로 then을 2~3문장(가능성으로)으로 늘렸다.
+ * 예: when '집행안이 나오면', then '투입 규모와 시점이 정해지면 급락 때 정책 자금이 받쳐 줄 수 있다는 기대가 생겨요. 외국인 매도가 잦아들면 5,000선을 다시 굳힐 가능성이 커져요.'
  */
 export interface OutlookPath {
   when: string;
-  moves: OutlookMove[];
-  why: string;
+  then: string;
 }
 
 export interface OutlookEvent {
@@ -252,10 +247,9 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
   - ref: [일정 후보]의 번호 하나(C1 같은). 같은 일정이 여러 줄이면 하나만 고른다. 후보에 없는 일정은 만들지 않는다(날짜는 후보의 날짜를 그대로 쓴다).
   - title: 18~32자. 일정 이름 + 이번 주 그 일정에 걸린 구체적인 것(지난주 소식·시장의 숫자, 지수 수준, 금액, 회사 이름)을 넣어 읽고 싶어지게 쓴다(예: '미국 고용보고서, 코스피 5,000선 회복을 가를 숫자', '증안펀드 회의, 급락장에 들어올 돈의 규모'). 날짜·요일은 쓰지 않는다(화면이 날짜 칸에 따로 적는다). 물음표로 끝내지 않고, '~ 주목'·'~ 변수'·'~ 가늠자'·'~ 지표'·'~ 정리'로 끝나는 밋밋한 제목은 쓰지 않는다.
   - teaser: 2~3문장, 90~160자, 해요체. 누구나 먼저 보는 글이라 이것만 읽어도 이번 주에 왜 챙겨야 하는지 알게 쓴다. 첫 문장은 무엇이 나오는지, 다음 문장은 [지난주 소식]의 사건·숫자로 왜 이번 주에 중요해졌는지. 마지막 문장은 결과에 따라 무엇이 갈리는지를 지난주 숫자로 구체적으로 짚는다(예: '코스피가 5,000선을 되찾을지가 이 숫자에 걸려 있어요'). 어느 쪽이면 어떻게 되는지는 쓰지 않는다(그건 paths). '영향을 줄 수 있어요'처럼 막연한 끝맺음은 쓰지 않는다.
-  - paths: 결과에 따른 두 갈래, 꼭 2개. 앞은 예상보다 높을 때·결정이 나올 때, 뒤는 낮을 때·안 나올 때. 읽는 사람이 '이런 것까지 연결되는구나' 하고 놀랄 만한 고리를 보여 주는 칸이다.
+  - paths: 결과에 따른 두 갈래, 꼭 2개. 앞은 예상보다 높을 때·결정이 나올 때, 뒤는 낮을 때·안 나올 때.
     - when: 4~16자, 조건만(예: '예상보다 강하면', '집행안이 나오면', '동결하면'). 일정 이름은 넣지 않는다.
-    - moves: 그 갈래에서 움직이는 것 2~3개. what은 2~10자 명사(대출 금리, 원·달러 환율, 외국인 수급, 미국 기술주, 코스피, 수출주, 집값처럼 숫자로 보이는 것을 먼저. '투자 심리'·'불확실성'은 다른 게 없을 때만), dir은 up(오르거나 늘어남)·down(내리거나 줄어듦). 두 갈래가 같은 것만 반대로 적지 말고, 한 갈래에만 나오는 것도 넣는다. when에 이미 든 것은 다시 쓰지 않는다(when이 '비트코인이 6만달러를 되찾으면'이면 비트코인 ▲는 빼고 그 결과로 따라 움직이는 것을 쓴다). 같은 것을 이름만 바꿔 두 번 쓰지 않는다(코스피와 국내 주식, 미국 금리와 국채 금리). 뻔한 것보다 읽는 사람이 바로 떠올리지 못하는 연결(환율·대출 금리·수출주·외국인 수급처럼 한 단계 건너 닿는 것)을 하나는 넣는다.
-    - why: 한 문장, 30~80자, 해요체. moves가 왜 그렇게 움직이는지 고리를 잇는다(예: '금리 인하 기대가 줄어 달러가 강해지고 기술주 부담이 커져요'). [지난주 소식]에 시장 예상치나 기준이 있으면 그 숫자를 쓴다. teaser의 문장을 되풀이하지 않는다.
+    - then: 2~3문장, 80~160자, 해요체. ① 그 결과로 바로 생기는 일(무엇이 정해지거나 늦춰지는지, 금리 인하 기대·대출 이자 부담·외국인 매매·예산 집행·업종 실적 기대 같은 것이 커지거나 줄어드는지) ② 그래서 시장이나 생활에서 어느 쪽이 될 가능성이 커지는지를 '~할 가능성이 커져요'·'~쪽에 무게가 실려요'처럼 가능성으로 쓴다. 지수·주가·환율이 오른다·내린다고 단정하지 않는다('오를 거예요'·'내려요'처럼 쓰지 않는다). ③ 왜 그런지 [지난주 소식]의 사건·숫자로 근거를 붙인다. '관심이에요'·'쟁점이에요'·'지켜봐야 해요'처럼 흐리게 끝내지 않고, teaser의 문장을 되풀이하지 않는다.
   - watch: 이 일정에서 볼 숫자 하나. [지난주 소식]·[지난주 시장]에 나온 숫자만 쓴다. label 2~8자('시장 예상', '지난주 마감', '기준선'), value는 숫자가 든 2~14자('4.1%', '4,915.68', '5,000선'). 알맞은 숫자가 없으면 label·value 모두 빈 말.
   - tags: 그 일정이 닿는 쪽 1~3개(국내 주식, 미국 주식, 반도체, AI·빅테크, 금리·대출, 환율, 부동산, 코인, 물가·생활비, 고용·경기, 정책·규제).
   - ids: 그 일정이 나온 [지난주 소식] 번호(맨 앞 [번호]의 숫자) 0~3개.
@@ -290,13 +284,9 @@ export const OUTLOOK_SCHEMA = {
               type: 'object',
               properties: {
                 when: { type: 'string' },
-                moves: {
-                  type: 'array',
-                  items: { type: 'object', properties: { what: { type: 'string' }, dir: { type: 'string', enum: ['up', 'down'] } }, required: ['what', 'dir'] },
-                },
-                why: { type: 'string' },
+                then: { type: 'string' },
               },
-              required: ['when', 'moves', 'why'],
+              required: ['when', 'then'],
             },
           },
           watch: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] },
@@ -359,25 +349,22 @@ function idsOf(v: unknown, known: Set<number>, max: number): number[] {
 /** 이번 주 일정 상한 */
 export const OUTLOOK_EVENTS_MAX = 7;
 
-/** 갈래 둘을 다듬는다. 하나라도 모양이 안 맞거나 권유가 있으면 빈 배열(그 일정은 '결과에 따라' 없이 보인다) */
+/**
+ * 지수·가격이 오른다·내린다는 단정(사용자 2026-11-29 '오른다·안 오른다를 표시하기보다 그럴 가능성이 커요라는 식으로'). 그런 갈래는 버린다.
+ * '반등할 가능성이 커져요'처럼 가능성으로 쓴 것은 괜찮다
+ */
+const PRICE_CALL = /(오를|내릴|상승할|하락할|반등할|급등할|급락할|떨어질|올라갈)\s?(거예요|것이에요|겁니다|것입니다|게 확실|게 분명)|(반드시|틀림없이|확실히)\s?(오르|내리|상승|하락|반등)/;
+
+/** 갈래 둘을 다듬는다. 하나라도 모양이 안 맞거나 권유·오르내림 판단이 있으면 빈 배열(그 일정은 '결과에 따라' 없이 보인다) */
 export function cleanPaths(v: unknown): OutlookPath[] {
   if (!Array.isArray(v) || v.length < 2) return [];
   const out: OutlookPath[] = [];
   for (const x of v.slice(0, 2)) {
     const o = (x ?? {}) as Record<string, unknown>;
     const when = str(o.when);
-    const why = str(o.why);
-    if (when.length < 2 || when.length > 20 || why.length < 15 || why.length > 120 || isAdvice(`${when} ${why}`)) return [];
-    const moves: OutlookMove[] = [];
-    for (const m of Array.isArray(o.moves) ? o.moves : []) {
-      const mo = (m ?? {}) as Record<string, unknown>;
-      const what = str(mo.what);
-      if ((mo.dir !== 'up' && mo.dir !== 'down') || what.length < 2 || what.length > 12 || isAdvice(what) || moves.some((y) => norm(y.what) === norm(what))) continue;
-      moves.push({ what, dir: mo.dir });
-      if (moves.length === 3) break;
-    }
-    if (!moves.length) return [];
-    out.push({ when, moves, why });
+    const then = str(o.then);
+    if (when.length < 2 || when.length > 20 || then.length < 20 || then.length > 230 || isAdvice(`${when} ${then}`) || PRICE_CALL.test(then)) return [];
+    out.push({ when, then });
   }
   return out;
 }
@@ -425,7 +412,7 @@ export function cleanOutlook(
     if (isAdvice(`${title} ${teaser}`) || events.some((e) => norm(e.title) === norm(title))) continue;
     // 갈래(paths)가 있으면 그것으로, 예전 모양(detail 글)이면 그 글로
     const paths = cleanPaths(o.paths);
-    let detail = paths.length ? paths.map((p) => `${p.when} ${p.why}`).join(' ') : str(o.detail);
+    let detail = paths.length ? paths.map((p) => `${p.when} ${p.then}`).join(' ') : str(o.detail);
     if (!paths.length && (detail.length < 20 || detail.length > 280 || isAdvice(detail))) detail = '';
     const watch = cleanWatch(o.watch, source);
     used.add(c.ref);
@@ -548,9 +535,9 @@ export interface AheadPreview {
   headline: string;
   /**
    * 보여 주는 일정 하나(제목·2~3줄 전부. 이어 읽는 글 detail은 보내지 않는다).
-   * 갈래는 조건(when)과 칩 개수만 보낸다: 무엇이 오르내리는지·왜는 Premium(2026-11-29). 볼 숫자(watch)는 보낸다
+   * 갈래는 조건(when)만 보낸다: 어떻게 되는지(then)는 Premium(2026-11-29). 볼 숫자(watch)는 보낸다
    */
-  teaser: (Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'tags' | 'watch'> & { paths?: { when: string; moves: number }[] }) | null;
+  teaser: (Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'tags' | 'watch'> & { paths?: { when: string }[] }) | null;
   /** 나머지 일정의 날짜만(제목은 보내지 않는다), 날짜 차례 */
   rest: string[];
   /** Premium에서 더 보이는 칸과 개수 */
@@ -575,7 +562,7 @@ export function aheadPreview(o: Outlook, d: Pick<AheadData, 'teaser'>): AheadPre
         teaser: e.teaser,
         tags: e.tags,
         ...(e.watch ? { watch: e.watch } : {}),
-        ...(e.paths?.length ? { paths: e.paths.map((p) => ({ when: p.when, moves: p.moves.length })) } : {}),
+        ...(e.paths?.length ? { paths: e.paths.map((p) => ({ when: p.when })) } : {}),
       }
     : null;
   return { headline: o.headline, teaser, rest, locked };

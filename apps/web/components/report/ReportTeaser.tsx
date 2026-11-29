@@ -15,8 +15,8 @@ const SAMPLE = {
       tags: ["국내 주식", "금리·대출"],
       title: "미국 고용보고서, 코스피 반등을 가를 숫자",
       paths: [
-        { when: "예상보다 강하면", moves: [{ what: "대출 금리", dir: "up" as const }, { what: "성장주", dir: "down" as const }], why: "금리 인하 기대가 줄어 금리 부담이 다시 커져요" },
-        { when: "예상보다 약하면", moves: [{ what: "원·달러 환율", dir: "down" as const }, { what: "미국 주식", dir: "up" as const }], why: "금리 인하 기대가 살아나 달러가 약해져요" },
+        { when: "예상보다 강하면", then: "금리 인하 기대가 줄어 대출 이자 부담이 다시 커질 수 있어요" },
+        { when: "예상보다 약하면", then: "금리 인하 기대가 살아나지만 경기 둔화 우려가 함께 커질 수 있어요" },
       ],
     },
     { date: "2026-12-10", rel: "11일 뒤", tags: ["금리·대출", "환율"], title: "FOMC 결정, 원·달러 환율의 다음 방향" },
