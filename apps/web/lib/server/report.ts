@@ -7,7 +7,7 @@ import type { ScheduleInput } from '../today-empty';
 import type { Profile } from './profile';
 
 // 리포트 읽기. 2026-11-29부터 '이번 주 리포트'(앞으로의 일정 미리 보기, reports.data v2 + report_outlooks), 그 전 '지난주 리포트'(v1)는 다시 보기만.
-// 만드는 쪽은 pipeline/src/reports.ts(스케줄러 08:00 KST 월~목, 화면의 '지금 만들기'는 api/report).
+// 만드는 쪽은 pipeline/src/reports.ts(스케줄러 05:00 KST 월~목, 알림은 09:00. 화면의 '지금 만들기'는 api/report).
 // 표가 없을 때(코드를 먼저 배포하고 마이그레이션 전)는 리포트가 없는 것으로 본다. 규칙은 맹고-문서/리포트.md.
 
 export interface ReportEntry {

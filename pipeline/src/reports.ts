@@ -22,8 +22,8 @@ import { recordOpenAiUsage } from './lib/usage';
 
 // 이번 주 리포트 만들기(2026-11-29 사용자: '지난 거 봐서 뭐해? 이번 주에 어떤 이슈들이 있을지 미리 알려 주는 거', 이름 '이번 주 리포트').
 // 예전엔 지난주 받은 소식을 정리했다(2026-11-10~11-29, 그 리포트는 화면에서 다시 볼 수만 있다). 규칙은 packages/core/src/outlook.ts, 정책은 맹고-문서/리포트.md.
-// - 서버 스케줄러 작업 reports(하루 한 번 08:00 KST, 월~목)가 runReports를 부른다: 그 주 일정·정리(report_outlooks, 모두에게 같다)를 AI 한 번으로 만들고,
-//   회원마다 리포트 줄을 만들어 푸시를 한 번 보낸다. Premium은 '내 관심사에 닿는 것'까지(회원마다 AI 한 번), Free는 AI 없이
+// - 서버 스케줄러 작업 reports(하루 한 번 05:00 KST, 월~목. 2026-11-29 사용자 '8시엔 부하가 있어')가 runReports를 부른다: 그 주 일정·정리(report_outlooks, 모두에게 같다)를
+//   AI 한 번으로 만들고 회원마다 리포트 줄을 만든다. 알림은 새벽에 보내지 않고 줄에 'pending'으로 남겨 두면 report_push 작업(09:00 KST)이 보낸다(runReportPushes). Premium은 '내 관심사에 닿는 것'까지(회원마다 AI 한 번), Free는 AI 없이
 //   관심사에 가장 닿는 일정 하나를 맛보기로 고른다(사용자: Free는 미리 보기 형식으로만, 비용 많이 들이지 않고). Free는 지난 7일에 앱을 연 사람만.
 // - 리포트 화면의 '지금 만들기'는 웹이 buildReport를 바로 부른다(apps/web/app/api/report/route.ts). 푸시는 없다.
 // - 일정 날짜는 AI가 만들지 않는다: 발표 일정(FRED·금통위·FOMC 표), 지난주 브리핑 확인거리의 날짜, 지난주 소식 글의 날짜로 모은 후보에서 고른다.
@@ -286,19 +286,19 @@ export async function buildReport(userId: string, period: ReportPeriod, start: s
 }
 
 export interface ReportsRun {
-  stats: { users: number; ready: number; updated: number; failed: number; pushed: number; later: number };
+  stats: { users: number; ready: number; updated: number; failed: number; queued: number; later: number };
   unfinished: boolean;
 }
 
 /**
- * 서버 스케줄러 작업 reports(하루 한 번 08:00 KST). 월~목에 이번 주 리포트가 없는 회원 것을 만들고(Premium 먼저, Free는 지난 7일에 앱을 연 사람),
- * 새로 만든 사람에게 푸시 한 번(알림을 켠 사람만). '관심사별로 보면'이 빠진 Premium 리포트(시행일 전에 만든 것)는 그것만 더한다(알림 없음).
+ * 서버 스케줄러 작업 reports(하루 한 번 05:00 KST). 월~목에 이번 주 리포트가 없는 회원 것을 만들고(Premium 먼저, Free는 지난 7일에 앱을 연 사람),
+ * 새로 만든 줄의 알림은 'pending'으로 남긴다(알림을 켠 사람만, 끈 사람은 'muted'. 보내기는 09:00 runReportPushes). '관심사별로 보면'이 빠진 Premium 리포트(시행일 전에 만든 것)는 그것만 더한다(알림 없음).
  * 일정·정리를 먼저 만들고, 못 만들면 오늘은 그만둔다(다음 날 다시).
  * 시간이 모자라면 unfinished로 알려 다음 실행(5분 뒤)이 잇는다
  */
 export async function runReports(now = new Date(), deadline = now.getTime() + 240_000): Promise<ReportsRun> {
   const today = kstDate(now);
-  const stats: ReportsRun['stats'] = { users: 0, ready: 0, updated: 0, failed: 0, pushed: 0, later: 0 };
+  const stats: ReportsRun['stats'] = { users: 0, ready: 0, updated: 0, failed: 0, queued: 0, later: 0 };
   if (!aheadDue(today)) return { stats, unfinished: false };
   const start = aheadStart(today);
   const period: ReportPeriod = 'week';
@@ -350,7 +350,10 @@ export async function runReports(now = new Date(), deadline = now.getTime() + 24
       if (r.status === 'updated') stats.updated++;
       if (r.status !== 'ready') continue;
       stats.ready++;
-      if (await notify(u.id, u.push_enabled, start, r.body)) stats.pushed++;
+      // 새벽에 알림을 보내지 않는다: 09:00 report_push가 보낸다(알림을 끈 사람은 바로 'muted')
+      const { error } = await db.from('reports').update({ push_result: u.push_enabled ? PUSH_PENDING : 'muted' }).match({ user_id: u.id, period, start_date: start });
+      if (error) console.error('[reports] 알림 대기 기록', error.message);
+      else if (u.push_enabled) stats.queued++;
     } catch (e) {
       stats.failed++;
       console.error(`[reports] 만들기 실패 ${u.id.slice(0, 8)} ${start}: ${String((e as Error).message ?? e).slice(0, 200)}`);
@@ -360,18 +363,67 @@ export async function runReports(now = new Date(), deadline = now.getTime() + 24
   return { stats, unfinished };
 }
 
-/** 새로 만든 리포트 알림 한 번(본문은 aheadPushBody). 결과는 그 리포트 줄에 적는다. 보냈으면 true */
-async function notify(userId: string, pushEnabled: boolean, start: string, body: string): Promise<boolean> {
-  let result = 'muted';
-  if (pushEnabled) {
-    try {
-      const r = await pushToUser(userId, { title: AHEAD_PUSH_TITLE, body, path: `/report?d=${start}&from=push` });
-      result = 'note' in r ? `${r.status}: ${r.note}` : r.status;
-    } catch (e) {
-      result = `error: ${String((e as Error).message ?? e)}`;
-    }
+/** 아침 작업이 만든 리포트의 알림 대기 표시(reports.push_result). 화면의 '지금 만들기'로 만든 줄은 null이라 알림을 보내지 않는다 */
+const PUSH_PENDING = 'pending';
+/** 알림 한 사람 보낼 시간 */
+const PUSH_MS = 10_000;
+
+/**
+ * 서버 스케줄러 작업 report_push(하루 한 번 09:00 KST, 2026-11-29 사용자: 리포트는 새벽 5시에 만들고 알림은 9시에 따로). 이번 주 리포트 줄 가운데
+ * 알림 대기('pending')인 것에 알림을 한 번 보낸다(본문 aheadPushBody). 그 사이 리포트를 이미 열었으면 보내지 않고 'seen', 알림을 껐으면 'muted'.
+ * 시간이 모자라면 unfinished로 다음 실행이 잇는다
+ */
+export async function runReportPushes(now = new Date(), deadline = now.getTime() + 240_000): Promise<{ stats: { pending: number; sent: number; skipped: number; later: number }; unfinished: boolean }> {
+  const start = aheadStart(kstDate(now));
+  const stats = { pending: 0, sent: 0, skipped: 0, later: 0 };
+  const rows = await selectAll<{ user_id: string; data: unknown; seen_at: string | null }>((f, t) =>
+    db.from('reports').select('user_id,data,seen_at').eq('period', 'week').eq('start_date', start).eq('push_result', PUSH_PENDING).order('user_id').range(f, t),
+  );
+  stats.pending = rows.length;
+  if (!rows.length) return { stats, unfinished: false };
+  const outlook = await outlookOf(start);
+  if (!outlook) {
+    console.error('[reports] 알림을 보낼 이번 주 일정·정리가 없음', start);
+    return { stats, unfinished: false };
   }
+  const enabled = new Set<string>();
+  for (let i = 0; i < rows.length; i += 100) {
+    const ps = check(await db.from('profiles').select('id').eq('push_enabled', true).in('id', rows.slice(i, i + 100).map((r) => r.user_id)), 'profiles push') as { id: string }[];
+    for (const p of ps) enabled.add(p.id);
+  }
+  let unfinished = false;
+  for (const [n, r] of rows.entries()) {
+    if (deadline - Date.now() < PUSH_MS) {
+      stats.later += rows.length - n;
+      unfinished = true;
+      break;
+    }
+    const skip = r.seen_at ? 'seen' : !enabled.has(r.user_id) ? 'muted' : !isAheadData(r.data) ? 'skipped: not v2' : null;
+    if (skip) {
+      stats.skipped++;
+      await setPushResult(r.user_id, start, skip);
+      continue;
+    }
+    if (await notify(r.user_id, start, aheadPushBody(outlook, r.data as AheadData))) stats.sent++;
+  }
+  if (stats.pending) console.log('[reports] 알림', JSON.stringify({ ...stats, unfinished }));
+  return { stats, unfinished };
+}
+
+async function setPushResult(userId: string, start: string, result: string): Promise<void> {
   const { error } = await db.from('reports').update({ push_result: result.slice(0, 200) }).match({ user_id: userId, period: 'week', start_date: start });
   if (error) console.error('[reports] 알림 결과 기록', error.message);
+}
+
+/** 리포트 알림 한 번. 결과는 그 리포트 줄에 적는다. 보냈으면 true */
+async function notify(userId: string, start: string, body: string): Promise<boolean> {
+  let result: string;
+  try {
+    const r = await pushToUser(userId, { title: AHEAD_PUSH_TITLE, body, path: `/report?d=${start}&from=push` });
+    result = 'note' in r ? `${r.status}: ${r.note}` : r.status;
+  } catch (e) {
+    result = `error: ${String((e as Error).message ?? e)}`;
+  }
+  await setPushResult(userId, start, result);
   return result === 'sent';
 }
