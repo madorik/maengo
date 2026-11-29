@@ -83,7 +83,7 @@ export default async function TopicsPage({ searchParams }: Props) {
         </section>
       </div>
 
-      <StartBand title="내 관심 분야 소식만 받아 보세요" body="끌리는 소식 몇 개만 누르면 첫 브리핑을 바로 보여 드려요. 출퇴근길엔 귀로 들어요." />
+      <StartBand title="오늘 경제 핵심만 받아 보세요" body="가입하면 고르는 단계 없이 바로 오늘 브리핑을 보여 드려요. 출퇴근길엔 귀로 들어요." />
     </PublicPage>
   );
 }

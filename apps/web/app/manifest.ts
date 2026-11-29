@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: withBase("/"),
     name: "맹고",
     short_name: "맹고",
-    description: "내 관심 분야 소식, 오늘 경제 핵심 요약. 출근길·퇴근길에 요약하고 읽어 드려요.",
+    description: "오늘 경제 핵심 요약, 출퇴근길 듣기. 경제 뉴스 핵심만 요약해 출근길·퇴근길에 읽어 드려요.",
     categories: ["news", "productivity", "education"],
     start_url: withBase("/today"),
     scope: `${BASE_PATH}/`,

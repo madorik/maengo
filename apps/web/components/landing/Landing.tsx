@@ -193,14 +193,14 @@ export async function Landing() {
         {/* 첫 화면: 말은 오른쪽, 실제 앱 화면(출근길·퇴근길 두 장)은 왼쪽(모바일은 말이 먼저) */}
         <section aria-labelledby="hero-title" className="mx-auto grid max-w-[1100px] items-center gap-12 px-5 pb-16 pt-10 md:grid-cols-2 md:gap-16 md:pb-24 md:pt-20">
           <div className="md:order-2">
-            {/* 대상: 재테크하는 직장인. 핵심은 관심 분야 요약 + 그 소식이 나에게 미칠 영향(2026-11-12 사용자, 맹고-문서/타겟.md). 360px 휴대폰에서 줄마다 한 줄 */}
+            {/* 큰 제목은 스토어 제목·로그인 화면과 같은 '오늘 경제 핵심 요약, 출퇴근길 듣기'(2026-11-29). 11-12~11-29엔 '내 관심 분야 소식 / 오늘 경제 핵심 요약'. 360px 휴대폰에서 줄마다 한 줄 */}
             <h1 id="hero-title" className="text-[36px] font-bold leading-[1.22] tracking-[-0.05em] md:text-[54px]">
-              내 관심 분야 소식
-              <br />
               오늘 경제 핵심 요약
+              <br />
+              출퇴근길 듣기
             </h1>
             <p className="mt-5 max-w-[470px] text-[17px] font-medium leading-relaxed text-sub md:text-[19px]">
-              내가 보는 분야의 소식만 맹고가 골라 핵심만 요약하고, 그 소식이 나한테 어떤 영향을 줄지 짚어 드려요. 출근길·퇴근길 하루 두 번, 브리핑 하나를
+              오늘 경제 뉴스 가운데 이슈가 큰 것만 맹고가 골라 핵심만 요약하고, 그 소식이 나한테 어떤 영향을 줄지 짚어 드려요. 출근길·퇴근길 하루 두 번, 브리핑 하나를
               다 들어도 약 {Math.round(plus.dailyItems * LISTEN_MIN_PER_ITEM)}분이에요.
             </p>
             <ul aria-label="맹고가 다른 점" className="mt-5 flex flex-col gap-2 text-[15px] font-semibold md:text-[16px]">

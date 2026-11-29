@@ -32,7 +32,7 @@ export default async function SharedItemImage({ params }: { params: Promise<{ to
     readFile(join(process.cwd(), "app/icon.svg"), "utf8"),
   ]);
   const iconSrc = `data:image/svg+xml;base64,${Buffer.from(icon).toString("base64")}`;
-  const { text, fontSize } = fit(item?.title ?? "내 관심 분야 소식, 오늘 경제 핵심 요약");
+  const { text, fontSize } = fit(item?.title ?? "오늘 경제 핵심 요약, 출퇴근길 듣기");
 
   return new ImageResponse(
     (
