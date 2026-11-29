@@ -1,3 +1,4 @@
+import { FOCUS_SECTIONS } from '@maengo/core/sections';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { NEWS_SECTIONS } from '@maengo/core/topics';
@@ -60,9 +61,11 @@ test('헤드라인: 섹션 표가 같으면 NEWS_SECTIONS 순서(정치 → 경�
 test('출처의 section은 모두 뉴스 분야 id다', () => {
   const ids = new Set(NEWS_SECTIONS.map((t) => t.id));
   for (const s of SOURCES) if (s.section) assert.ok(ids.has(s.section), s.name);
-  // 분야마다 국내 언론사가 3곳 이상 있어야 헤드라인을 고를 수 있다
+  // 출처가 있는 분야는 국내 언론사가 3곳 이상 있어야 헤드라인을 고를 수 있다. 다루는 분야(경제·부동산)는 꼭 있어야 한다.
+  // 2026-11-29 스포츠·연예·생활/문화 출처는 껐다(경제·부동산만 다룬다)
   for (const id of ids) {
     const outlets = new Set(SOURCES.filter((s) => s.section === id).map((s) => s.name.split(' ')[0]));
+    if (!outlets.size && !(FOCUS_SECTIONS as readonly string[]).includes(id)) continue;
     assert.ok(outlets.size >= 3, `${id}: ${[...outlets].join(', ')}`);
   }
 });

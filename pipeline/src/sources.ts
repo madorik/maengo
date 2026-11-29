@@ -5,6 +5,8 @@
 // section: 뉴스 분야(core NEWS_SECTIONS의 id). 이 피드의 글이 여러 언론사가 같이 다룬 소식에 끼면 그 분야 헤드라인이 된다(tag.ts의 tagHeadlines).
 //   DB에는 넣지 않고 코드에서 url로 찾는다.
 // 2026-10-11: K-Pop·K-뷰티·K-푸드 출처는 뺐다(DB에서는 …_news_sections.sql이 끈다).
+// 2026-11-29: 경제·부동산만 다루게 되어 스포츠·연예·생활/문화 출처 17곳을 뺐다(DB에서는 …20261129160000_sources_off_non_economy.sql이 끈다).
+//   정치·사회·세계·IT 출처는 남긴다: 지난 7일 보낸 경제 소식의 11%(국제유가·중국 증시·신용등급·관세·예산안)가 그 출처에서만 왔다
 
 export interface SourceSeed {
   kind: 'rss' | 'youtube' | 'hn';
@@ -160,13 +162,6 @@ export const SOURCES: SourceSeed[] = [
   { kind: 'rss', url: 'https://www.hankyung.com/feed/society', name: '한국경제 사회', weight: 0.8, lang: 'ko', section: 'society' },
   { kind: 'rss', url: 'https://www.newsis.com/RSS/society.xml', name: '뉴시스 사회', weight: 0.8, lang: 'ko', section: 'society' },
   // 생활/문화(네이버 생활/문화처럼 건강도 여기에)
-  { kind: 'rss', url: 'https://www.yna.co.kr/rss/culture.xml', name: '연합뉴스 문화', weight: 1.0, lang: 'ko', section: 'life-culture' },
-  { kind: 'rss', url: 'https://www.yna.co.kr/rss/health.xml', name: '연합뉴스 건강', weight: 1.0, lang: 'ko', section: 'life-culture' },
-  { kind: 'rss', url: 'https://rss.donga.com/culture.xml', name: '동아일보 문화', weight: 0.9, lang: 'ko', section: 'life-culture' },
-  { kind: 'rss', url: 'https://www.khan.co.kr/rss/rssdata/culture_news.xml', name: '경향신문 문화', weight: 0.9, lang: 'ko', section: 'life-culture' },
-  { kind: 'rss', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=08', name: 'SBS 문화/라이프', weight: 0.9, lang: 'ko', section: 'life-culture' },
-  { kind: 'rss', url: 'https://www.hankyung.com/feed/life', name: '한국경제 생활', weight: 0.8, lang: 'ko', section: 'life-culture' },
-  { kind: 'rss', url: 'https://www.newsis.com/RSS/culture.xml', name: '뉴시스 문화', weight: 0.8, lang: 'ko', section: 'life-culture' },
   // IT/과학(ZDNet Korea·블로터·바이라인네트워크·AI타임스·디일렉도 이 분야로 센다)
   { kind: 'rss', url: 'https://rss.donga.com/science.xml', name: '동아일보 IT/의학', weight: 0.9, lang: 'ko', section: 'it-science' },
   { kind: 'rss', url: 'https://www.khan.co.kr/rss/rssdata/science_news.xml', name: '경향신문 과학·환경', weight: 0.9, lang: 'ko', section: 'it-science' },
@@ -183,21 +178,11 @@ export const SOURCES: SourceSeed[] = [
   { kind: 'rss', url: 'https://www.newsis.com/RSS/international.xml', name: '뉴시스 국제', weight: 0.8, lang: 'ko', section: 'world' },
   // 스포츠·엔터(2026-11-10 사용자: 분야 8개). 11-10에 열어 보고 하루 글이 넉넉하고 대표 이미지가 붙는 곳만 넣었다.
   // 경향신문(스포츠 하루 3건·연예 피드 멈춤)·한국경제(하루 3~8건, 이미지 없음)는 뺐다
-  { kind: 'rss', url: 'https://www.yna.co.kr/rss/sports.xml', name: '연합뉴스 스포츠', weight: 1.0, lang: 'ko', section: 'sports' },
-  { kind: 'rss', url: 'https://rss.donga.com/sports.xml', name: '동아일보 스포츠', weight: 0.9, lang: 'ko', section: 'sports' },
-  { kind: 'rss', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=09', name: 'SBS 스포츠', weight: 0.9, lang: 'ko', section: 'sports' },
-  { kind: 'rss', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/sports/?outputType=xml', name: '조선일보 스포츠', weight: 0.9, lang: 'ko', section: 'sports' },
-  { kind: 'rss', url: 'https://www.newsis.com/RSS/sports.xml', name: '뉴시스 스포츠', weight: 0.8, lang: 'ko', section: 'sports' },
   // 부동산(2026-11-11, 열어서 부동산 기사인지 확인한 곳). 매일경제는 막히는 때가 있고 실거래 자동 기사가 많아 뺐다
   { kind: 'rss', url: 'https://www.hankyung.com/feed/realestate', name: '한국경제 부동산', weight: 0.9, lang: 'ko', section: 'real-estate' },
   { kind: 'rss', url: 'https://www.sedaily.com/rss/realestate', name: '서울경제 부동산', weight: 0.9, lang: 'ko', section: 'real-estate' },
   { kind: 'rss', url: 'https://www.fnnews.com/rss/r20/fn_realnews_realestate.xml', name: '파이낸셜뉴스 부동산', weight: 0.8, lang: 'ko', section: 'real-estate' },
   { kind: 'rss', url: 'https://www.asiae.co.kr/rss/realestate.htm', name: '아시아경제 부동산', weight: 0.8, lang: 'ko', section: 'real-estate' },
-  { kind: 'rss', url: 'https://www.yna.co.kr/rss/entertainment.xml', name: '연합뉴스 연예', weight: 1.0, lang: 'ko', section: 'entertainment' },
-  { kind: 'rss', url: 'https://rss.donga.com/entertainment.xml', name: '동아일보 연예', weight: 0.9, lang: 'ko', section: 'entertainment' },
-  { kind: 'rss', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=14', name: 'SBS 연예', weight: 0.9, lang: 'ko', section: 'entertainment' },
-  { kind: 'rss', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/entertainments/?outputType=xml', name: '조선일보 연예', weight: 0.9, lang: 'ko', section: 'entertainment' },
-  { kind: 'rss', url: 'https://www.newsis.com/RSS/entertain.xml', name: '뉴시스 연예', weight: 0.8, lang: 'ko', section: 'entertainment' },
   // 유튜브 채널 99곳은 2026-10-23에 뺐다(사용자 결정: 영상은 요약하지 않는다). 서버가 영상을 요약하지 않아 거의 배송되지 않으면서
   // 임베딩 상한의 19%를 차지했다. DB에서는 …_youtube_off.sql이 끈다.
 ];
