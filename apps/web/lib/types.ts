@@ -210,31 +210,3 @@ export interface TopicGroupView {
   picked: boolean;
   details: { id: string; name: string; picked: boolean }[];
 }
-
-/** 로그인 없이 둘러보기(/try)의 대본 한 줄과 읽는 시각(lib/server/guest-tour.ts) */
-export interface GuestLine {
-  text: string;
-  startMs: number;
-  endMs: number;
-  para?: number;
-}
-
-/** 로그인 없이 둘러보기(/try)의 소식 하나: 고정해 둔 공개 소식과 그 음성. 날짜는 넣지 않는다(늘 같은 목록이라 오래돼 보이지 않게) */
-export interface GuestItem {
-  clusterId: number;
-  title: string;
-  short: string;
-  category: CategoryId;
-  kind: 'article' | 'video';
-  sourceLabel: string;
-  /** 글쓴이 또는 유튜브 채널(없으면 출처 이름) */
-  author: string;
-  url: string;
-  /** 음성 키(/api/try/audio?key=, 고정 목록 lib/try-items.ts) */
-  audioKey: string;
-  durationMs: number;
-  /** 대본 줄과 읽는 시각(첫 줄은 제목) */
-  lines: GuestLine[];
-  /** 썸네일: 원문 대표 사진(소식의 글 중 있는 것), 유튜브면 영상 썸네일. 없으면 null(2026-11-10 새 화면) */
-  photo: string | null;
-}

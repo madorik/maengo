@@ -12,7 +12,7 @@ import { hiddenRecently, hideFor7Days, installHref, isIosSafari, isMobileWeb, ma
 // 다른 앱 권유와 합쳐 하루 한 번(이 화면을 처음 그릴 때 정한다), 닫은 것도 같이 센다(두 번 닫으면 30일 쉼, lib/app-install.ts).
 // 화면 흐름 안에 둔다(고정하지 않는다): 내리면 같이 사라지고 각 화면의 붙는 머리말이 맨 위에 남는다.
 const KEY = "maengo_app_banner_closed";
-const PUBLIC = /^\/($|try$|s\/|topics(\/|$))/;
+const PUBLIC = /^\/($|s\/|topics(\/|$))/;
 
 const noSubscribe = () => () => {};
 
@@ -20,7 +20,6 @@ const noSubscribe = () => () => {};
 function whereOf(pathname: string): string {
   if (pathname === "/") return "banner_landing";
   if (pathname.startsWith("/s/")) return "banner_share";
-  if (pathname === "/try") return "banner_try";
   return "banner_topics";
 }
 

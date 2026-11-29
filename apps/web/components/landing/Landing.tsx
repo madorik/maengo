@@ -46,9 +46,8 @@ import todayShot from "./app-today.webp";
 // 분야를 '금리·환율·주식'처럼 나열하지 않고, 주식·부동산·재테크라는 말을 화면에 대놓고 쓰지 않는다('내게 미칠 영향'으로, 2026-11-12 사용자).
 // 검색과 속도를 위해 정적으로 만들고, 로그인 여부에 따라 달라지는 버튼만 AuthLink가 브라우저에서 바꾼다.
 
+/** 첫 화면의 큰 버튼(로그인 전). 2026-11-29 사용자 '로그인 없이 둘러보기 제거해'로 둘러보기(app/try) 대신 가입이 큰 버튼 */
 const START = { href: "/login", label: "무료로 시작하기" };
-/** 첫 화면의 큰 버튼(로그인 전). 2026-11-08: 로그인 화면에서 대부분 떠나서 먼저 들어 보게 한다(app/try) */
-const TRY = { href: "/try", label: "로그인 없이 들어 보기" };
 const OPEN = { href: "/today", label: "내 브리핑 열기" };
 
 /** 맹고가 다루는 분야 이름(2026-11-29부터 경제·부동산만, core/sections.ts FOCUS_SECTIONS) */
@@ -219,10 +218,9 @@ export async function Landing() {
                   </li>
                 ))}
             </ul>
-            {/* 로그인 전: 큰 버튼은 둘러보기(이미 만든 음성 소식을 로그인 없이 들어 본다, app/try), 옆은 가입. 로그인 뒤: 내 브리핑 */}
+            {/* 로그인 전: 가입(2026-11-29 둘러보기 없앰). 로그인 뒤: 내 브리핑 */}
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <AuthLink signedOut={TRY} signedIn={OPEN} className="btn btn-ink min-h-14 px-8 text-[17px]" />
-              <AuthLink signedOut={START} signedIn={null} className="btn btn-ghost min-h-14 px-6 text-[16px]" />
+              <AuthLink signedOut={START} signedIn={OPEN} className="btn btn-ink min-h-14 px-8 text-[17px]" />
             </div>
             {/* 스토어 링크(앱은 이 페이지 대신 로그인·오늘로 가므로 앱 안에는 안 보인다, proxy.ts).
                 PC(넓은 화면)는 QR을 앞에 둔다: 출퇴근길에 쓰는 건 휴대폰이라 찍어서 바로 받게(2026-11-11) */}
