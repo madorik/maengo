@@ -20,6 +20,9 @@ export async function selectAll<T>(query: (from: number, to: number) => Page, pa
   }
 }
 
+// id 차례로 끝까지 받기(OFFSET 대신 마지막 id 다음부터, 2026-11-29 성능 점검). 시험할 수 있게 DB 없는 모듈에 둔다
+export { selectAfterId } from './paging';
+
 export function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
   if (res.error) throw new Error(`${what}: ${res.error.message}`);
   return res.data;

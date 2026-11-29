@@ -621,6 +621,15 @@ async function make(items: TodayData['items'], personal: Personal, pending: Pend
   // 만드는 데 걸린 시간을 남긴다(2026-11-28: 핵심 요약 분석을 더해 글이 길어졌다. 사용 기록 표(usage_log)에는 토큰만 있어
   // 25초 시간 제한에 얼마나 가까운지 알 수 없었다). Vercel 로그에서 '[insight] 만듦'으로 찾는다
   const started = Date.now();
+  // AI 답을 기다리는 동안 미리 받아 둔다(2026-11-29 성능 점검: 관련 소식 후보 DB 함수가 1.3~1.5초라 AI 뒤에 부르면 그만큼 더 기다렸다).
+  // 둘 다 흐름 글이 없어도 되는 것(후보·발표 일정)이고, 고르기(pickStory·usReleaseFor)만 AI 답이 나온 뒤에 한다
+  const prefetch: Prefetch = {
+    stories: storyRows(items, date).catch((e: unknown) => {
+      console.warn('[insight] 관련 소식 찾기 실패', String((e as Error)?.message ?? e).slice(0, 120));
+      return [];
+    }),
+    releases: usReleaseDates(date),
+  };
   let via = 'gemini';
   try {
     let out: RawInsight;
@@ -638,7 +647,7 @@ async function make(items: TodayData['items'], personal: Personal, pending: Pend
     } else out = await gemini();
     if (!generate) console.info('[insight] 만듦', via, `${Date.now() - started}ms`);
     const made = clean(out, items, personal, pending);
-    return made && { ...(await enrich(made, items, date)), v: VERSION, basis: { sections: personal.sections, recent: personal.recentCount, seen: personal.seen } };
+    return made && { ...(await enrich(made, items, date, prefetch)), v: VERSION, basis: { sections: personal.sections, recent: personal.recentCount, seen: personal.seen } };
   } catch (e) {
     console.error('[insight] 만들기 실패', `${Date.now() - started}ms`, String((e as Error)?.message ?? e).slice(0, 200));
     return null;
@@ -836,21 +845,21 @@ function followupsOf(out: RawInsight, pending: Pending[], itemText: (id: number)
  * AI 없이 서버가 붙이는 것(20): 흐름마다 숫자로 보면(ECOS, 흐름 글에 나온 지표 — 같은 지표는 먼저 나온 흐름에만), 앞서 나온 관련 소식(벡터),
  * 확인거리 날짜(글 속 날짜 → FRED 미국 지표 발표일 → 금통위 표). 하나가 실패해도 나머지는 붙인다
  */
-async function enrich(made: BriefingInsight, items: TodayData['items'], date: string): Promise<BriefingInsight> {
+/** AI를 부르기 전에 시작해 둔 것(관련 소식 후보, 미국 지표 발표 일정) */
+type StoryRow = { source_id: number; cluster_id: number; sim: number; first_seen_at: string; title: string };
+interface Prefetch {
+  stories: Promise<StoryRow[]>;
+  releases: Promise<{ id: number; date: string }[]>;
+}
+
+async function enrich(made: BriefingInsight, items: TodayData['items'], date: string, prefetch: Prefetch): Promise<BriefingInsight> {
   const byItem = new Map(items.map((i) => [i.clusterId, i]));
   const textOf = (f: BriefingInsight['flows'][number]) =>
     [f.title, f.fact, ...(f.points ?? []), f.figure?.label, f.effect, ...f.ids.map((id) => byItem.get(id)?.title)].filter(Boolean).join(' ');
   const taken = new Set<MarketKey>();
   const keysByFlow = made.flows.map((f) => marketKeysFor(textOf(f)).filter((k) => (taken.has(k) ? false : (taken.add(k), true))));
-  const undated = made.flows.some((f) => f.watch?.some((w) => !dueOf(w, date)));
-  const [markets, stories, releases] = await Promise.all([
-    insightMarkets([...taken], date).catch(() => []),
-    storiesOf(made.flows, textOf, items, date).catch((e: unknown) => {
-      console.warn('[insight] 관련 소식 찾기 실패', String((e as Error)?.message ?? e).slice(0, 120));
-      return made.flows.map(() => []);
-    }),
-    undated ? usReleaseDates(date) : Promise.resolve([]),
-  ]);
+  const [markets, rows, releases] = await Promise.all([insightMarkets([...taken], date).catch(() => []), prefetch.stories, prefetch.releases]);
+  const stories = storiesOf(made.flows, textOf, rows);
   const flows = made.flows.map((f, k) => {
     const mine = markets.filter((m) => keysByFlow[k]!.includes(m.key));
     const dates = (f.watch ?? []).map((w) => dueOf(w, date) ?? usReleaseFor(w, releases) ?? '');
@@ -864,23 +873,25 @@ async function enrich(made: BriefingInsight, items: TodayData['items'], date: st
   return { ...made, flows };
 }
 
-/** 흐름마다 앞서 나온 관련 소식(최근 7일, 오늘 브리핑 소식은 빼고). 후보는 DB 함수 story_neighbors, 고르기는 pickStory */
-async function storiesOf(
-  flows: BriefingInsight['flows'],
-  textOf: (f: BriefingInsight['flows'][number]) => string,
-  items: TodayData['items'],
-  date: string,
-): Promise<NonNullable<BriefingInsight['flows'][number]['story']>[]> {
-  const ids = items.map((i) => i.clusterId);
+/** 앞서 나온 관련 소식 후보(최근 7일, 오늘 브리핑 소식은 빼고): DB 함수 story_neighbors. 실패하면 던진다 */
+async function storyRows(items: TodayData['items'], date: string): Promise<StoryRow[]> {
   const { data, error } = await db.rpc('story_neighbors', {
-    p_ids: ids,
+    p_ids: items.map((i) => i.clusterId),
     p_since: `${plusDays(date, -7)}T00:00:00+09:00`,
     p_before: `${date}T00:00:00+09:00`,
     p_min: STORY_COSINE - 0.05,
     p_per: 6,
   });
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as { source_id: number; cluster_id: number; sim: number; first_seen_at: string; title: string }[];
+  return (data ?? []) as StoryRow[];
+}
+
+/** 흐름마다 앞서 나온 관련 소식: 그 흐름 소식의 후보에서 pickStory로 고른다 */
+function storiesOf(
+  flows: BriefingInsight['flows'],
+  textOf: (f: BriefingInsight['flows'][number]) => string,
+  rows: StoryRow[],
+): NonNullable<BriefingInsight['flows'][number]['story']>[] {
   const kst = (ts: string) => new Date(new Date(ts).getTime() + 9 * 3600_000).toISOString().slice(0, 10);
   return flows.map((f) =>
     pickStory(

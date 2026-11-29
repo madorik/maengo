@@ -1,5 +1,5 @@
 import { itemQuality, langBoost } from '@maengo/core/feed';
-import { db, check, fromVector, inChunks, selectAll, toVector } from '../lib/db';
+import { db, check, fromVector, inChunks, selectAfterId, selectAll, toVector } from '../lib/db';
 import { add, cosine, normalize } from '../lib/vec';
 import { HOUR, type Ctx } from '../lib/ctx';
 
@@ -34,8 +34,8 @@ interface Group {
 
 export async function cluster(ctx: Ctx) {
   const since = new Date(ctx.now.getTime() - ctx.windowHours * HOUR).toISOString();
-  const items = await selectAll<ItemRow>((from, to) =>
-    db.from('items').select('id,embedding,cluster_id,kind,source_id,published_at,views,hn_points').not('embedding', 'is', null).gte('published_at', since).order('id').range(from, to),
+  const items = await selectAfterId<ItemRow>((after, limit) =>
+    db.from('items').select('id,embedding,cluster_id,kind,source_id,published_at,views,hn_points').not('embedding', 'is', null).gte('published_at', since).gt('id', after).order('id').limit(limit),
   );
   const sources = check(await db.from('sources').select('id,weight,lang'), 'sources') as { id: number; weight: number; lang: string }[];
   const weights = new Map<number, number>(sources.map((s) => [s.id, s.weight]));

@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { itemListLd, listMetadata, NewsList } from "@/components/public/NewsList";
 import { JsonLd, PublicPage, StartBand } from "@/components/public/PublicPage";
 import { RecentGlance, TopicIntro } from "@/components/public/TopicGlance";
 import { TopicGroupIcon } from "@/components/TopicGroupIcon";
 import { kstToday, parseArchiveQuery, type ArchiveQuery } from "@/lib/public-archive";
-import { detailPath, publicDetailBySlug, topicsPath, type PublicDetail } from "@/lib/public-topics";
+import { detailPath, publicDetailBySlug, RETIRED_TOPIC_SLUGS, topicsPath, type PublicDetail } from "@/lib/public-topics";
 import { topicBlurb, topicMetaDescription } from "@/lib/public-topic-blurbs";
 import { DETAIL_MIN_ITEMS, publicArchive, publicDetailDigest, type PublicArchive } from "@/lib/server/public-topics";
 import { SITE_NAME, appUrl, organizationId } from "@/lib/site";
@@ -23,6 +23,8 @@ const description = (d: PublicDetail, page = 1) => topicMetaDescription(d.id, d.
 
 async function load({ params, searchParams }: Props) {
   const { slug, detail } = await params;
+  // 내린 분야(AI·반도체·Tech, 2026-11-29 경제·부동산만)의 세부 주제는 분야 목록으로 영구 이동
+  if (RETIRED_TOPIC_SLUGS.has(slug)) permanentRedirect(topicsPath());
   const d = publicDetailBySlug(slug, detail);
   if (!d) notFound();
   const query = parseArchiveQuery(await searchParams);

@@ -1,7 +1,7 @@
 import { excludesCluster, popularityBoost, type Impact, type RankCandidate } from '@maengo/core/feed';
 import { rankingWeights, TOPICS } from '@maengo/core/topics';
 import type { FeedbackKind, Plan, Topic } from '@maengo/core/types';
-import { db, check, fromVector, inChunks, selectAll } from './db';
+import { db, check, fromVector, inChunks, selectAfterId, selectAll } from './db';
 import { getPlans } from './plans';
 import { cosine } from './vec';
 import { HOUR, type Ctx } from './ctx';
@@ -127,8 +127,8 @@ export async function loadCandidates(ctx: Ctx, { freshHours = ctx.windowHours, c
   // 묶음은 sinceHours(기본 7일) 안의 것, 요약이 아직 없는 묶음은 freshHours 안의 것만 후보로 둔다
   const since = new Date(ctx.now.getTime() - sinceHours * HOUR).toISOString();
   const cols = `id,first_seen_at,size,is_video,rep_item_id${centroids ? ',centroid' : ''}`;
-  const clusters = await selectAll<{ id: number; first_seen_at: string; size: number; is_video: boolean; rep_item_id: number | null; centroid?: unknown }>((f, t) =>
-    db.from('clusters').select(cols).is('skip_reason', null).gte('first_seen_at', since).order('id').range(f, t),
+  const clusters = await selectAfterId<{ id: number; first_seen_at: string; size: number; is_video: boolean; rep_item_id: number | null; centroid?: unknown }>((after, limit) =>
+    db.from('clusters').select(cols).is('skip_reason', null).gte('first_seen_at', since).gt('id', after).order('id').limit(limit),
   );
   const ids = clusters.map((c) => c.id);
   const topics = new Map<number, { topicId: string; relevance: number }[]>();

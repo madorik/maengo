@@ -1,5 +1,5 @@
 import { archiveLabel, discountPct, type PlanLimits } from "@maengo/core/plans";
-import { FOCUS_SECTIONS, inFocus, SECTIONS } from "@maengo/core/sections";
+import { FOCUS_SECTIONS, SECTIONS } from "@maengo/core/sections";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import { Crown, IconCheck, IconDoc, IconExternal, IconGlobe } from "@/components/icons";
@@ -375,7 +375,7 @@ export async function Landing() {
           </h2>
           <p className="mt-3 text-center text-[16px] font-medium text-sub">{SECTION_NAMES.join("·")} 소식을 다뤄요. 분야를 누르면 맹고가 요약한 소식을 볼 수 있어요.</p>
           <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {PUBLIC_TOPICS.filter((t) => inFocus(t.id)).map((t) => (
+            {PUBLIC_TOPICS.map((t) => (
               <li key={t.slug}>
                 <Link href={topicsPath(t.slug)} className="tile flex h-full items-center gap-3 p-4 no-underline hover:border-line-dark">
                   <TopicGroupIcon id={t.id} className="size-11 rounded-2xl" iconClassName="size-6" />

@@ -46,15 +46,20 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
   const today = kstDate();
   const list = await reportList(profile, period);
   const ready = list.filter((r) => r.status === "ready");
-  const at = Math.max(0, wanted ? ready.findIndex((r) => r.start === wanted) : 0);
-  const current = ready[at];
+  const makeable = makeableStart(period, today);
+  // 고른 주(?d=)가 없으면 이번 주 리포트만 보인다. 예전엔 가장 최근 리포트를 보여 줘서, 이번 주 것이 아직 없을 때
+  // 예전 형식 '지난주 리포트'(11월 16일~22일)가 '이번 주 리포트' 제목 아래 나왔다(2026-11-29 사용자 '날짜가 11월 16일부터 22일 일요일까지 써 있어 문제 있다')
+  const picked = wanted ? ready.findIndex((r) => r.start === wanted) : -1;
+  const at = picked >= 0 ? picked : ready.findIndex((r) => r.start === makeable);
+  const current = at >= 0 ? ready[at] : undefined;
   const report = current ? await reportOf(profile, period, current.start) : null;
   // 이번 주 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입, 지난 7일에 앱을 안 연 Free) 지금 만들 수 있다
-  const makeable = makeableStart(period, today);
   const canMake = !list.some((r) => r.start === makeable);
+  // 이번 주 것이 없을 때 지난 리포트로 가는 길(가장 최근 것)
+  const latestPast = report ? undefined : ready.find((r) => r.start < makeable);
   // Free 때 받은 이번 주 리포트를 Premium이 되어 열면 '관심사별로 보면'을 더할 수 있다(맞춤 정보를 OpenAI로 보내서 처리방침 시행일부터)
   const canAddMine = premium && today >= REPORT_OPENAI_FROM && report?.kind === "ahead" && report.start === makeable && report.data.personal === undefined;
-  const older = ready[at + 1];
+  const older = at >= 0 ? ready[at + 1] : undefined;
   const newer = at > 0 ? ready[at - 1] : undefined;
   const href = (start: string) => `/report?d=${start}`;
 
@@ -73,7 +78,11 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
         )}
       </header>
       {report ? (
-        <p className="mt-1 text-[13.5px] font-medium text-sub">{rangeText(report.start)}</p>
+        <p className="mt-1 text-[13.5px] font-medium text-sub">
+          {rangeText(report.start)}
+          {/* 2026-11-29 전 리포트는 지난주를 정리한 예전 형식이라 그렇게 적는다 */}
+          {report.kind === "past" && " · 예전 형식(지난주 정리)"}
+        </p>
       ) : (
         <p className="mt-1 text-[14px] font-medium leading-relaxed text-sub">이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 월요일 아침에 미리 정리해요</p>
       )}
@@ -88,6 +97,12 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
           <div className="mt-4">
             <MakeReport period={period} label="이번 주 리포트 만들기" />
           </div>
+          {latestPast && (
+            <Link href={href(latestPast.start)} className="mt-3 flex min-h-11 items-center justify-center gap-1 text-[14px] font-bold text-sub no-underline hover:underline">
+              {`지난 리포트 보기 · ${reportTitle(period, latestPast.start, today)}`}
+              <IconChevronRight className="size-4" />
+            </Link>
+          )}
         </section>
       )}
 

@@ -1,5 +1,6 @@
 // 공개 분야 페이지(/topics/…). 로그인 없이 누구나 보고 검색에도 열린다(2026-10-18).
 // 관심 분야 5개만 연다. 뉴스 분야(정치·경제 등)는 언론사 헤드라인이라 소식 목록을 공개하지 않고 분야 목록에서 이름만 보인다.
+import { inFocus } from "@maengo/core/sections";
 import { childrenOf, NEWS_SECTIONS, TOPIC_GROUPS } from "@maengo/core/topics";
 
 export interface PublicTopic {
@@ -15,12 +16,19 @@ export interface PublicTopic {
 // 주소는 토픽 id를 그대로 쓰되, 화면 이름이 Tech인 dev만 tech로 연다
 const SLUG: Record<string, string> = { dev: "tech" };
 
-export const PUBLIC_TOPICS: PublicTopic[] = TOPIC_GROUPS.map((g) => ({
+/**
+ * 공개 분야. 2026-11-29부터 맹고가 다루는 분야(경제·부동산, core/sections.ts FOCUS_SECTIONS) 안의 것만(주식·코인·세금·정책).
+ * AI·반도체·로봇·Tech 페이지는 새 소식 없이 검색 로봇 부하만 만들어(운영 DB 시간의 약 20%가 이 목록 쿼리, 2026-11-29 성능 점검) 내렸다
+ */
+export const PUBLIC_TOPICS: PublicTopic[] = TOPIC_GROUPS.filter((g) => inFocus(g.id)).map((g) => ({
   slug: SLUG[g.id] ?? g.id,
   id: g.id,
   name: g.name,
   details: childrenOf(g.id).map((t) => t.name),
 }));
+
+/** 내린 공개 분야의 주소 조각(검색에 남은 주소는 분야 목록으로 영구 이동시킨다) */
+export const RETIRED_TOPIC_SLUGS: ReadonlySet<string> = new Set(TOPIC_GROUPS.filter((g) => !inFocus(g.id)).map((g) => SLUG[g.id] ?? g.id));
 
 /** 뉴스 분야 이름(정치, 경제, …). 공개 페이지는 없다 */
 export const NEWS_SECTION_NAMES = NEWS_SECTIONS.map((t) => t.name);

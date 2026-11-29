@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { itemListLd, listMetadata, NewsList } from "@/components/public/NewsList";
 import { JsonLd, PublicPage, StartBand } from "@/components/public/PublicPage";
 import { RecentGlance, TopicIntro } from "@/components/public/TopicGlance";
 import { TopicGroupIcon } from "@/components/TopicGroupIcon";
 import { kstToday, parseArchiveQuery, type ArchiveQuery } from "@/lib/public-archive";
-import { detailsLine, PUBLIC_TOPICS, publicTopicBySlug, topicsPath, type PublicTopic } from "@/lib/public-topics";
+import { detailsLine, PUBLIC_TOPICS, publicTopicBySlug, RETIRED_TOPIC_SLUGS, topicsPath, type PublicTopic } from "@/lib/public-topics";
 import { topicBlurb, topicMetaDescription } from "@/lib/public-topic-blurbs";
 import { getPlans } from "@/lib/server/plans";
 import { publicArchive, publicTopicDigest, type PublicArchive } from "@/lib/server/public-topics";
@@ -58,7 +58,10 @@ function topicFaq(t: PublicTopic, sources: string[], free: { dailyItems: number;
 }
 
 export default async function TopicPage({ params, searchParams }: Props) {
-  const topic = publicTopicBySlug((await params).slug);
+  const slug = (await params).slug;
+  // 내린 분야(AI·반도체·Tech, 2026-11-29 경제·부동산만)는 분야 목록으로 영구 이동
+  if (RETIRED_TOPIC_SLUGS.has(slug)) permanentRedirect(topicsPath());
+  const topic = publicTopicBySlug(slug);
   if (!topic) notFound();
   const query = parseArchiveQuery(await searchParams);
   const [{ sources, month }, plans, archive] = await Promise.all([publicTopicDigest(topic), getPlans(), publicArchive(topic, query)]);

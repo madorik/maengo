@@ -1,7 +1,7 @@
 import { isNewsSection, linkTopicId, NEWS_SECTIONS, withParents } from '@maengo/core/topics';
 import { dictionary } from '../lib/audience';
 import { subscribedSourceIds } from '../lib/interest';
-import { db, check, fromVector, inChunks, selectAll, toVector } from '../lib/db';
+import { db, check, fromVector, inChunks, selectAfterId, selectAll, toVector } from '../lib/db';
 import { headlineOf, MIN_OUTLETS, SECTION_BY_SOURCE_URL } from '../lib/headline';
 import { cosine } from '../lib/vec';
 import { HOUR, type Ctx } from '../lib/ctx';
@@ -52,8 +52,8 @@ export async function tag(ctx: Ctx) {
   const since = new Date(ctx.now.getTime() - 7 * 24 * HOUR).toISOString();
   // 중심 벡터는 여기서 읽지 않고 다시 태그할 묶음만 아래에서 id로 읽는다.
   // 7일 치 묶음(1만여 개) 벡터를 페이지마다 다 읽어 정렬하면 한 번에 2~8초가 걸려 API 한도(8초)에 걸렸다(2026-11-25 점검)
-  const clusters = await selectAll<{ id: number; tagged_at: string | null; last_seen_at: string }>((from, to) =>
-    db.from('clusters').select('id,tagged_at,last_seen_at').is('skip_reason', null).gte('last_seen_at', since).not('centroid', 'is', null).order('id').range(from, to),
+  const clusters = await selectAfterId<{ id: number; tagged_at: string | null; last_seen_at: string }>((after, limit) =>
+    db.from('clusters').select('id,tagged_at,last_seen_at').is('skip_reason', null).gte('last_seen_at', since).not('centroid', 'is', null).gt('id', after).order('id').limit(limit),
   );
   // AI가 이미 토픽을 붙인(요약이 있는) 묶음은 건드리지 않는다
   const summarized = new Set<number>();
@@ -158,8 +158,8 @@ const NEWS_IDS = NEWS_SECTIONS.map((t) => t.id);
  */
 export async function tagHeadlines(ctx: Ctx) {
   const since = new Date(ctx.now.getTime() - ctx.windowHours * HOUR).toISOString();
-  const clusters = await selectAll<{ id: number }>((from, to) =>
-    db.from('clusters').select('id').is('skip_reason', null).gte('last_seen_at', since).gte('size', MIN_OUTLETS).order('id').range(from, to),
+  const clusters = await selectAfterId<{ id: number }>((after, limit) =>
+    db.from('clusters').select('id').is('skip_reason', null).gte('last_seen_at', since).gte('size', MIN_OUTLETS).gt('id', after).order('id').limit(limit),
   );
   const sources = check(await db.from('sources').select('id,url,lang'), 'sources') as { id: number; url: string; lang: 'ko' | 'en' }[];
   const sourceOf = new Map(sources.map((s) => [s.id, { lang: s.lang, section: SECTION_BY_SOURCE_URL.get(s.url) ?? null }]));

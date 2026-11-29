@@ -281,38 +281,53 @@ interface ArchiveRow {
 const kstStart = (day: string) => new Date(`${day}T00:00:00+09:00`).toISOString();
 const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + DAY).toISOString().slice(0, 10);
 
+const ARCHIVE_COLUMNS =
+  'cluster_id,title,short,published_at,clusters!inner(first_seen_at,rep_item_id,cluster_topics!inner(topic_id,relevance),items!items_cluster_id_fkey!inner(id,cluster_id,canonical_url,kind,sources!inner(name,custom)))';
+
+/** 지난 소식 조건(분야·기간, 공개 출처 글이 있는 요약된 소식). count를 주면 개수만 센다(행은 받지 않는다) */
+function archiveFilter(topicIds: string[], from: string | null, to: string | null, count?: 'exact') {
+  let q = db
+    .from('summaries')
+    .select(ARCHIVE_COLUMNS, count ? { count, head: true } : undefined)
+    .eq('tier', 'basic')
+    .is('clusters.skip_reason', null)
+    .in('clusters.cluster_topics.topic_id', topicIds)
+    .gte('clusters.cluster_topics.relevance', MIN_RELEVANCE)
+    .eq('clusters.items.sources.custom', false);
+  if (from) q = q.gte('clusters.first_seen_at', kstStart(from));
+  if (to) q = q.lt('clusters.first_seen_at', kstStart(nextDay(to)));
+  return q;
+}
+
+/**
+ * 조건에 맞는 소식 수. 쪽마다 다시 세지 않게 조건(분야·기간)별로 한 시간 둔다(2026-11-29 성능 점검: 예전엔 검색 로봇이 쪽을 넘길 때마다
+ * 쪽 쿼리가 전체 개수까지 세어 한 번에 0.7~0.9초, 운영 DB 시간의 약 20%였다)
+ */
+const archiveTotal = unstable_cache(
+  async (topicIds: string[], from: string | null, to: string | null): Promise<number> => {
+    const head = await archiveFilter(topicIds, from, to, 'exact');
+    if (head.error) throw new Error(`public archive count: ${head.error.message}`);
+    return head.count ?? 0;
+  },
+  ['public-archive-total-v1'],
+  { revalidate: 3600 },
+);
+
 const archiveQuery = unstable_cache(
   async (topicIds: string[], page: number, from: string | null, to: string | null): Promise<PublicArchive> => {
-    const query = (head: boolean) => {
-      let q = db
-        .from('summaries')
-        .select(
-          'cluster_id,title,short,published_at,clusters!inner(first_seen_at,rep_item_id,cluster_topics!inner(topic_id,relevance),items!items_cluster_id_fkey!inner(id,cluster_id,canonical_url,kind,sources!inner(name,custom)))',
-          { count: 'exact', head },
-        )
-        .eq('tier', 'basic')
-        .is('clusters.skip_reason', null)
-        .in('clusters.cluster_topics.topic_id', topicIds)
-        .gte('clusters.cluster_topics.relevance', MIN_RELEVANCE)
-        .eq('clusters.items.sources.custom', false);
-      if (from) q = q.gte('clusters.first_seen_at', kstStart(from));
-      if (to) q = q.lt('clusters.first_seen_at', kstStart(nextDay(to)));
-      return q;
-    };
     const start = (page - 1) * ARCHIVE_PAGE_SIZE;
-    const res = await query(false)
-      .order('clusters(first_seen_at)', { ascending: false })
-      .order('cluster_id', { ascending: false })
-      .range(start, start + ARCHIVE_PAGE_SIZE - 1);
-    // 마지막 쪽 너머를 달라고 하면 PostgREST가 416(PGRST103)으로 답한다. 그때는 수만 센다
-    if (res.error?.code === 'PGRST103') {
-      const head = await query(true);
-      if (head.error) throw new Error(`public archive count: ${head.error.message}`);
-      return { items: [], total: head.count ?? 0 };
-    }
+    const [res, total] = await Promise.all([
+      archiveFilter(topicIds, from, to)
+        .order('clusters(first_seen_at)', { ascending: false })
+        .order('cluster_id', { ascending: false })
+        .range(start, start + ARCHIVE_PAGE_SIZE - 1),
+      archiveTotal(topicIds, from, to),
+    ]);
+    // 마지막 쪽 너머를 달라고 하면 빈 쪽(PostgREST가 416·PGRST103으로 답할 수도 있다)
+    if (res.error?.code === 'PGRST103') return { items: [], total };
     const rows = must(res, 'public archive') as unknown as ArchiveRow[];
     return {
-      total: res.count ?? rows.length,
+      total,
       items: rows.map((s) => {
         const members = s.clusters.items;
         const rep = members.find((m) => m.id === s.clusters.rep_item_id) ?? members[0]!;
@@ -333,7 +348,7 @@ const archiveQuery = unstable_cache(
       }),
     };
   },
-  ['public-archive-v3'],
+  ['public-archive-v4'],
   { revalidate: 3600 },
 );
 

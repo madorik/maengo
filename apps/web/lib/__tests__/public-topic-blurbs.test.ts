@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { firstSentence, TOPIC_BLURBS, topicBlurb, topicMetaDescription } from '../public-topic-blurbs';
+import { childrenOf, TOPIC_GROUPS } from '@maengo/core/topics';
 import { PUBLIC_DETAILS, PUBLIC_TOPICS } from '../public-topics';
 
-// 공개 분야 5개와 그 아래 세부 주제 전부(토픽 사전의 childrenOf)에 설명이 있어야 한다. 사전에 주제를 더하고 설명을 빼먹으면 여기서 잡힌다
+// 공개 분야와 그 아래 세부 주제 전부(토픽 사전의 childrenOf)에 설명이 있어야 한다. 사전에 주제를 더하고 설명을 빼먹으면 여기서 잡힌다.
+// 2026-11-29부터 공개 분야는 경제·부동산 안의 것만(주식·코인). 내린 분야(AI·반도체·Tech)의 설명은 다시 열 때를 위해 남겨 둔다
 const ALL = [...PUBLIC_TOPICS.map((t) => ({ id: t.id, name: t.name })), ...PUBLIC_DETAILS.map((d) => ({ id: d.id, name: d.name }))];
 const sentences = (text: string) => text.split(/(?<=[.!?])\s+/);
 
-test('공개 분야와 세부 주제 전부에 설명이 있고 남는 설명도 없다', () => {
-  assert.ok(ALL.length >= 27, '분야 5개 + 세부 주제 22개');
+/** 토픽 사전의 관심 분야와 세부 주제 전부(내린 분야 포함) */
+const DICTIONARY = new Set(TOPIC_GROUPS.flatMap((g) => [g.id, ...childrenOf(g.id).map((c) => c.id)]));
+
+test('공개 분야와 세부 주제 전부에 설명이 있고, 사전에 없는 주제의 설명은 없다', () => {
+  assert.ok(ALL.length >= 2 + 6, '분야 2개(주식·코인) + 세부 주제');
   assert.deepEqual(
     ALL.filter((t) => !TOPIC_BLURBS[t.id]).map((t) => t.id),
     [],
@@ -16,7 +21,7 @@ test('공개 분야와 세부 주제 전부에 설명이 있고 남는 설명도
   );
   assert.deepEqual(
     Object.keys(TOPIC_BLURBS)
-      .filter((id) => !ALL.some((t) => t.id === id))
+      .filter((id) => !DICTIONARY.has(id))
       .sort(),
     [],
     '사전에 없는 주제의 설명',
