@@ -61,7 +61,16 @@ export type CandidateSource = 'calendar' | 'briefing' | 'news';
 export interface OutlookPath {
   when: string;
   then: string;
+  /** 이 갈래가 주는 신호(2026-11-29 사용자: 청신호·황색 신호·빨간 신호처럼 어떤 신호인지 시각적으로). 예전 정리·걸러졌으면 없다 */
+  signal?: OutlookSignal;
 }
+
+/**
+ * 갈래 신호: green 청신호(기대가 커지거나 부담이 줄어드는 쪽), neutral 보통(큰 변화 없이 지금 흐름이 이어지는 쪽, 사용자 '보통일 수도 있고'),
+ * yellow 황색 신호(좋은 점과 부담이 엇갈리거나 주의할 쪽), red 적신호(부담·불확실성이 커지는 쪽)
+ */
+export type OutlookSignal = 'green' | 'neutral' | 'yellow' | 'red';
+export const OUTLOOK_SIGNALS: readonly OutlookSignal[] = ['green', 'neutral', 'yellow', 'red'];
 
 export interface OutlookEvent {
   /** KST 날짜(미국 발표는 한국 시각 기준) */
@@ -249,7 +258,8 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
   - teaser: 2~3문장, 90~160자, 해요체. 누구나 먼저 보는 글이라 이것만 읽어도 이번 주에 왜 챙겨야 하는지 알게 쓴다. 첫 문장은 무엇이 나오는지, 다음 문장은 [지난주 소식]의 사건·숫자로 왜 이번 주에 중요해졌는지. 마지막 문장은 결과에 따라 무엇이 갈리는지를 지난주 숫자로 구체적으로 짚는다(예: '코스피가 5,000선을 되찾을지가 이 숫자에 걸려 있어요'). 어느 쪽이면 어떻게 되는지는 쓰지 않는다(그건 paths). '영향을 줄 수 있어요'처럼 막연한 끝맺음은 쓰지 않는다.
   - paths: 결과에 따른 두 갈래, 꼭 2개. 앞은 예상보다 높을 때·결정이 나올 때, 뒤는 낮을 때·안 나올 때.
     - when: 4~16자, 조건만(예: '예상보다 강하면', '집행안이 나오면', '동결하면'). 일정 이름은 넣지 않는다.
-    - then: 2~3문장, 80~160자, 해요체. ① 그 결과로 바로 생기는 일(무엇이 정해지거나 늦춰지는지, 금리 인하 기대·대출 이자 부담·외국인 매매·예산 집행·업종 실적 기대 같은 것이 커지거나 줄어드는지) ② 그래서 시장이나 생활에서 어느 쪽이 될 가능성이 커지는지를 '~할 가능성이 커져요'·'~쪽에 무게가 실려요'처럼 가능성으로 쓴다. 지수·주가·환율이 오른다·내린다고 단정하지 않는다('오를 거예요'·'내려요'처럼 쓰지 않는다). ③ 왜 그런지 [지난주 소식]의 사건·숫자로 근거를 붙인다. '관심이에요'·'쟁점이에요'·'지켜봐야 해요'처럼 흐리게 끝내지 않고, teaser의 문장을 되풀이하지 않는다.
+    - then: 2~3문장, 80~160자, 해요체. ① 그 결과로 바로 생기는 일(무엇이 정해지거나 늦춰지는지, 금리 인하 기대·대출 이자 부담·외국인 매매·예산 집행·업종 실적 기대 같은 것이 커지거나 줄어드는지) ② 그래서 시장이나 생활에서 어느 쪽이 될 가능성이 커지는지를 '~할 가능성이 커져요'·'~쪽에 무게가 실려요'처럼 가능성으로 쓴다. 지수·주가·환율이 오른다·내린다고 단정하지 않는다('오를 거예요'·'내려요'처럼 쓰지 않는다). ③ 왜 그런지 [지난주 소식]의 사건·숫자로 근거를 붙인다. '관심이에요'·'쟁점이에요'·'지켜봐야 해요'처럼 흐리게 끝내지 않고, teaser의 문장을 되풀이하지 않는다. '~쪽에 무게가 실릴 가능성이 커져요' 같은 끝맺음을 갈래마다 되풀이하지 말고 일정마다 말을 바꾼다.
+    - signal: 이 갈래가 시장·생활에 주는 신호 하나. green(청신호: 기대가 커지거나 부담이 줄어드는 쪽), neutral(보통: 큰 변화 없이 지금 흐름이 이어지는 쪽), yellow(황색 신호: 좋은 점과 부담이 엇갈리거나 주의할 쪽), red(적신호: 부담·불확실성이 커지는 쪽). then의 내용과 맞게 고른다. 부담·불확실성이 커진다고 쓴 갈래는 red, 기대가 커지거나 부담이 줄어든다고 쓴 갈래는 green이다. yellow는 한 갈래 안에 좋은 점과 부담이 함께 있을 때만 쓴다. 두 갈래는 되도록 서로 다른 신호로, 같은 색이면 then에 그 까닭이 드러나야 한다.
   - watch: 이 일정에서 볼 숫자 하나. [지난주 소식]·[지난주 시장]에 나온 숫자만 쓴다. label 2~8자('시장 예상', '지난주 마감', '기준선'), value는 숫자가 든 2~14자('4.1%', '4,915.68', '5,000선'). 알맞은 숫자가 없으면 label·value 모두 빈 말.
   - tags: 그 일정이 닿는 쪽 1~3개(국내 주식, 미국 주식, 반도체, AI·빅테크, 금리·대출, 환율, 부동산, 코인, 물가·생활비, 고용·경기, 정책·규제).
   - ids: 그 일정이 나온 [지난주 소식] 번호(맨 앞 [번호]의 숫자) 0~3개.
@@ -285,8 +295,9 @@ export const OUTLOOK_SCHEMA = {
               properties: {
                 when: { type: 'string' },
                 then: { type: 'string' },
+                signal: { type: 'string', enum: [...OUTLOOK_SIGNALS] },
               },
-              required: ['when', 'then'],
+              required: ['when', 'then', 'signal'],
             },
           },
           watch: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] },
@@ -364,7 +375,8 @@ export function cleanPaths(v: unknown): OutlookPath[] {
     const when = str(o.when);
     const then = str(o.then);
     if (when.length < 2 || when.length > 20 || then.length < 20 || then.length > 230 || isAdvice(`${when} ${then}`) || PRICE_CALL.test(then)) return [];
-    out.push({ when, then });
+    const signal = OUTLOOK_SIGNALS.includes(o.signal as OutlookSignal) ? (o.signal as OutlookSignal) : undefined;
+    out.push({ when, then, ...(signal ? { signal } : {}) });
   }
   return out;
 }
@@ -535,9 +547,9 @@ export interface AheadPreview {
   headline: string;
   /**
    * 보여 주는 일정 하나(제목·2~3줄 전부. 이어 읽는 글 detail은 보내지 않는다).
-   * 갈래는 조건(when)만 보낸다: 어떻게 되는지(then)는 Premium(2026-11-29). 볼 숫자(watch)는 보낸다
+   * 갈래는 조건(when)과 신호(signal)만 보낸다: 어떻게 되는지(then)는 Premium(2026-11-29). 볼 숫자(watch)는 보낸다
    */
-  teaser: (Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'tags' | 'watch'> & { paths?: { when: string }[] }) | null;
+  teaser: (Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'tags' | 'watch'> & { paths?: Pick<OutlookPath, 'when' | 'signal'>[] }) | null;
   /** 나머지 일정의 날짜만(제목은 보내지 않는다), 날짜 차례 */
   rest: string[];
   /** Premium에서 더 보이는 칸과 개수 */
@@ -562,7 +574,7 @@ export function aheadPreview(o: Outlook, d: Pick<AheadData, 'teaser'>): AheadPre
         teaser: e.teaser,
         tags: e.tags,
         ...(e.watch ? { watch: e.watch } : {}),
-        ...(e.paths?.length ? { paths: e.paths.map((p) => ({ when: p.when })) } : {}),
+        ...(e.paths?.length ? { paths: e.paths.map((p) => ({ when: p.when, ...(p.signal ? { signal: p.signal } : {}) })) } : {}),
       }
     : null;
   return { headline: o.headline, teaser, rest, locked };
