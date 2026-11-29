@@ -118,7 +118,7 @@ function subscribe(l: () => void) {
  * window: 웹의 떠 있는 창. 창 높이를 나눠 쓰고 대화만 스크롤한다.
  * sheet: 앱의 아래 시트. 시트는 내용만큼 올라오고(최대 85%), 대화가 길면 대화만 스크롤한다(시트 끌기는 막는다)
  */
-export function AskChat({ target, variant }: { target: AskTarget; variant: "window" | "sheet" }) {
+export function AskChat({ target, variant, autoAsk }: { target: AskTarget; variant: "window" | "sheet"; /** 열자마자 물을 질문(흐름 상세의 낯선 말 칩, 2026-11-28) */ autoAsk?: string }) {
   const profile = useProfile();
   const id = target.key;
   const ref = target.ref;
@@ -260,6 +260,16 @@ export function AskChat({ target, variant }: { target: AskTarget; variant: "wind
       setWaiting(false);
     }
   }
+
+  // 낯선 말 칩으로 열었으면 그 질문을 바로 묻는다(한 번만. 개발 모드에서 효과가 두 번 돌아도 한 번)
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!autoAsk || asked.current) return;
+    asked.current = true;
+    void ask(autoAsk);
+    // ask는 그릴 때마다 새로 만들어지지만 처음 한 번만 부르면 된다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAsk]);
 
   const sheet = variant === "sheet";
 

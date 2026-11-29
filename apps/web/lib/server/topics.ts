@@ -2,6 +2,7 @@ import 'server-only';
 import {
   childrenOf, customTopicId, findTopicByName, isAdultInterest, isCustomTopicId, isLinkTopicId, NEWS_SECTIONS, splitInterests, TOPIC_BY_ID, TOPIC_GROUPS,
 } from '@maengo/core/topics';
+import { inFocus } from '@maengo/core/sections';
 import { screener, screenModel } from './ai';
 import { db, must } from './db';
 import type { TopicGroupView, TopicResult, UserTopic } from '../types';
@@ -41,10 +42,13 @@ export async function userTopics(profile: Profile): Promise<UserTopic[]> {
   return entries.map(([id]) => ({ id, name: names.get(id) ?? id, custom: isCustomTopicId(id), link: isLinkTopicId(id) }));
 }
 
-/** 관심 분야 5개와 그 아래 상세 관심사. 고른 것은 표시만 하고 더하기 버튼을 숨긴다 */
+/**
+ * 관심 분야와 그 아래 상세 관심사. 고른 것은 표시만 하고 더하기 버튼을 숨긴다.
+ * 2026-11-29부터 맹고가 다루는 분야(경제·부동산, core/sections.ts FOCUS_SECTIONS) 안의 것만(주식·코인·세금·정책). AI·반도체·Tech는 고를 수 없다
+ */
 export function topicGroups(mine: UserTopic[]): TopicGroupView[] {
   const picked = new Set(mine.map((t) => t.id));
-  return TOPIC_GROUPS.map((g) => ({
+  return TOPIC_GROUPS.filter((g) => inFocus(g.id)).map((g) => ({
     id: g.id,
     name: g.name,
     picked: picked.has(g.id),
@@ -52,10 +56,10 @@ export function topicGroups(mine: UserTopic[]): TopicGroupView[] {
   }));
 }
 
-/** 뉴스 분야 6개(상세 관심사 없음) */
+/** 뉴스 분야(상세 관심사 없음). 2026-11-29부터 경제·부동산만(FOCUS_SECTIONS) */
 export function newsSections(mine: UserTopic[]): { id: string; name: string; picked: boolean }[] {
   const picked = new Set(mine.map((t) => t.id));
-  return NEWS_SECTIONS.map((n) => ({ id: n.id, name: n.name, picked: picked.has(n.id) }));
+  return NEWS_SECTIONS.filter((n) => inFocus(n.id)).map((n) => ({ id: n.id, name: n.name, picked: picked.has(n.id) }));
 }
 
 /**
@@ -93,7 +97,8 @@ async function addTopicIds(profile: Profile, ids: string[], source: 'settings' |
  * 분야 전체와 상세 관심사는 따로 켜고 끈다. 둘 다 켜면 상세 관심사 소식을 더 자주 고른다(랭킹에서 관련도가 더해진다).
  */
 export async function addTopics(profile: Profile, ids: string[]): Promise<TopicResult> {
-  const valid = ids.filter((id) => TOPIC_BY_ID.has(id));
+  // 맹고가 다루는 분야(경제·부동산) 밖의 관심사는 받지 않는다(2026-11-29)
+  const valid = ids.filter((id) => TOPIC_BY_ID.has(id) && inFocus(id));
   if (!valid.length) return { tone: 'warn', message: '없는 관심사예요.' };
   return addTopicIds(profile, valid, 'settings');
 }
@@ -118,7 +123,7 @@ export async function removeTopic(profile: Profile, id: string): Promise<TopicRe
 export async function setGroupPicks(profile: Profile, groupId: string, pick: string): Promise<TopicResult> {
   const group = TOPIC_BY_ID.get(groupId);
   const children = childrenOf(groupId).map((c) => c.id);
-  if (!group || group.parent || !children.length) return { tone: 'warn', message: '없는 관심사예요.' };
+  if (!group || group.parent || !children.length || !inFocus(groupId)) return { tone: 'warn', message: '없는 관심사예요.' };
   let desired = pick === 'all' ? [groupId] : pick.split(',').filter((id) => children.includes(id));
   if (desired.length === children.length) desired = [groupId];
   const weights = await weightsOf(profile.id);

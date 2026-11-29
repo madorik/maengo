@@ -3,24 +3,33 @@ import { cookies, headers } from 'next/headers';
 import type { NextResponse } from 'next/server';
 import { isPcBrowser } from '../app-install';
 import { db } from './db';
+import { startWithFocus } from './onboarding';
 import { redirectInApp } from './redirect';
 import { AFTER_LOGIN_COOKIE, SESSION_COOKIE, SIGNED_IN_HINT } from '../session-cookie';
 import { supabaseAuth } from '../supabase/server';
 
 /**
- * 로그인이 끝난 뒤: 데모 세션을 지우고 로그인 힌트를 남긴 다음, 처음이면 관심사 고르기로, 아니면 오늘 피드로 보낸다.
- * 둘러보기에서 'Premium 무료 체험하기'를 누르고 왔으면 오늘 대신 요금제로(처음 온 사람은 관심사를 고른 뒤 completeOnboarding이 보낸다)
+ * 로그인이 끝난 뒤: 데모 세션을 지우고 로그인 힌트를 남긴 다음, 처음이면 경제·부동산으로 바로 시작시키고(2026-11-29 온보딩 화면을 뺐다, lib/server/onboarding.ts)
+ * 오늘 피드로 보낸다. 둘러보기에서 'Premium 무료 체험하기'를 누르고 왔으면 오늘 대신 요금제로
  */
 export async function afterSignIn(userId: string): Promise<NextResponse> {
   const jar = await cookies();
   jar.delete(SESSION_COOKIE);
   jar.set(SIGNED_IN_HINT, '1', { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
   const { data: profile } = await db.from('profiles').select('onboarded_at').eq('id', userId).maybeSingle();
-  if (!profile?.onboarded_at) return redirectInApp('/onboarding');
+  const first = !profile?.onboarded_at;
+  if (first) await startWithFocus(userId);
+  return redirectInApp(await landingPath(first));
+}
+
+/**
+ * 로그인(또는 처음 시작) 뒤 갈 곳. 체험을 누르고 왔으면 요금제(체험 안내), PC 브라우저로 처음 가입했거나 체험을 누르고 왔으면 앱 받기
+ * (2026-11-23 사용자 '가입 완료하면 앱 다운로드 페이지로, 모바일이 아닌 경우'). 그 밖의 PC 회원은 /today로 보내면 proxy.ts가 앱 받기로 돌린다(관리자는 그대로)
+ */
+export async function landingPath(first: boolean): Promise<string> {
   const trial = await takeTrialIntent();
-  // PC 브라우저에서 체험을 누르고 온 기존 회원은 앱 받기로(체험·결제는 앱에서). 그 밖의 PC 회원은 /today로 보내면 proxy.ts가 앱 받기로 돌린다(관리자는 그대로)
-  if (trial && isPcBrowser((await headers()).get('user-agent'))) return redirectInApp('/get-app?from=trial');
-  return redirectInApp(trial ? TRIAL_PATH : '/today');
+  if ((first || trial) && isPcBrowser((await headers()).get('user-agent'))) return `/get-app?from=${trial ? 'trial' : 'signup'}`;
+  return trial ? TRIAL_PATH : '/today';
 }
 
 /** 요금제에서 체험 안내 팝업을 바로 띄우는 주소(PremiumBuy autoTrial) */

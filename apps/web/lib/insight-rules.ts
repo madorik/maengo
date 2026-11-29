@@ -348,3 +348,67 @@ export function cleanPushNote(raw: string, source: string, title: string): strin
   if (!text || text.length > PUSH_NOTE_MAX || text === title || badPush(text, source)) return "";
   return text;
 }
+
+// ── 2026-11-28 '정리한 할 일 다 해': 핵심 요약 분석 빈 줄, 막연한 확인거리, 앞서 나온 관련 소식 ──────────
+
+/** 읽는 사람에게 사고팔라·비중을 바꾸라고 권하는 꼴만 막는 거르기. 이번 주 리포트도 같이 써서 공용으로 옮겼다(2026-11-29, @maengo/core/context ADVICE_TO) */
+export { ADVICE_TO } from "@maengo/core/context";
+
+/**
+ * 언제 무엇으로 확인할지 없는 확인거리('반도체 업황 개선 여부', '외국인·개인·기관 수급', '지수 변동성 축소 여부', '가격 흐름').
+ * 숫자(날짜·수치)가 있으면 막연하지 않다고 본다. 운영 11-27~28 확인거리 85개 중 날짜가 있는 건 40개
+ */
+const VAGUE_WATCH = /(?:업황|수급|흐름|추이|동향|분위기|심리|변동성|움직임|속도|실적\s?(?:회복|개선))(?:\s?(?:개선|회복|축소|확대|변화|안정))?(?:\s?(?:여부|속도|흐름))?$/;
+export const vagueWatch = (text: string) => !/\d/.test(text) && VAGUE_WATCH.test(text.trim());
+
+/** 앞서 나온 관련 소식으로 볼 코사인(2026-11-28 운영 확인: 같은 이야기 0.77~0.84, 비슷하기만 한 소식 0.69~0.76) */
+export const STORY_COSINE = 0.77;
+
+/** 제목이 같은 이야기인지 볼 때 빼는 흔한 말(움직임·평가 낱말은 다른 이야기에도 나온다) */
+const STORY_STOP = new Set(["정부", "대통령", "국내", "해외", "글로벌", "발표", "전망", "우려", "기대", "가능성", "관련", "이후", "최대", "규모", "급등", "급락", "하락", "상승", "반등", "강세", "약세", "주목", "확산", "논란", "검토", "추진", "개선", "강화", "증가", "감소"]);
+/**
+ * 겹쳐도 같은 이야기라고 하기엔 약한 말. 이것만 겹치면 코사인이 STORY_SURE 이상일 때만 잇는다(2026-11-29 운영 30건 대 보기:
+ * 'AI 데이터센터 착공' 흐름에 '정부, AI 활용한 시험 부정행위 차단'(0.77, 'AI'만 겹침)이 흐름 44개 중 14개에 붙었고, '7대 시드 프로젝트 속도'(0.79)는
+ * '프로젝트'·'속도'로 붙었다. 'AI'만 겹쳐도 '뉴욕증시, AI 관련주 매수세'(0.82)는 같은 이야기라 아예 빼지는 않는다)
+ */
+const STORY_WEAK = new Set(["AI", "증시", "시장", "투자", "지수", "산업", "기업", "정책", "프로젝트", "속도", "유입", "매수", "매도", "피해", "지속", "확대", "회복"]);
+/** 약한 말만 겹쳐도 잇는 코사인 */
+const STORY_SURE = 0.8;
+const PARTICLE = /(으로|에서|까지|부터|에게|은|는|이|가|을|를|에|의|로|와|과|도|만)$/;
+
+/** 제목의 낱말(두 글자 넘는 것, 끝 조사 떼고, 흔한 말 빼고) */
+function storyWords(title: string): string[] {
+  return title
+    .split(/[^가-힣A-Za-z0-9]+/)
+    .map((w) => (w.length > 2 && /[가-힣]$/.test(w) ? w.replace(PARTICLE, "") : w))
+    .filter((w) => w.length >= 2 && !/^\d+$/.test(w) && !STORY_STOP.has(w));
+}
+
+export interface StoryCandidate {
+  clusterId: number;
+  sim: number;
+  /** KST 날짜 'YYYY-MM-DD' */
+  date: string;
+  title: string;
+}
+
+/**
+ * 흐름의 '앞서 나온 관련 소식'(최근 7일, 오늘 브리핑 전): 코사인 STORY_COSINE 이상이고 제목 낱말이 흐름 글(제목·사실·근거 소식 제목)과
+ * 하나 이상 겹치는 것(STORY_SURE 아래면 약한 말(STORY_WEAK) 말고 하나 이상), 하루에 하나(가장 가까운 것), 가까운 차례로 셋 → 날짜 차례로.
+ * 벡터만 보면 다른 사고·다른 회사의 비슷한 소식도 0.75 안팎으로 걸렸다(서해안 추돌 ↔ 남해 추돌 0.81은 낱말 '추돌'로 남는다 — 그래서 이름도 '같은 이야기'가 아니라 '관련 소식')
+ */
+export function pickStory(flowText: string, candidates: StoryCandidate[], limit = 3): StoryCandidate[] {
+  const byDay = new Map<string, StoryCandidate>();
+  const seen = new Set<number>();
+  for (const c of [...candidates].sort((a, b) => b.sim - a.sim)) {
+    if (c.sim < STORY_COSINE || seen.has(c.clusterId) || byDay.has(c.date)) continue;
+    const shared = storyWords(c.title).filter((w) => flowText.includes(w));
+    if (!shared.length || (c.sim < STORY_SURE && shared.every((w) => STORY_WEAK.has(w)))) continue;
+    seen.add(c.clusterId);
+    byDay.set(c.date, c);
+  }
+  return [...byDay.values()]
+    .sort((a, b) => b.sim - a.sim)
+    .slice(0, limit)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}

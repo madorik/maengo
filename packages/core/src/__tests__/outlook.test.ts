@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, eventDateLabel, interestTags, outlookCandidates, outlookPrompt,
+  pickOutlookNews, pickTeaser, type NewsLine, type Outlook,
+} from '../outlook';
+
+const START = '2026-11-30'; // 월
+
+const news = (id: number, title: string, extra: Partial<NewsLine> = {}): NewsLine => ({
+  id, date: '2026-11-27', title, short: '', category: 'etc', impact: 'routine', size: 1, ...extra,
+});
+
+test('이번 주 리포트의 주와 만드는 날: 그 주 월요일, 아침 작업은 월~목', () => {
+  assert.equal(aheadStart('2026-12-03'), START);
+  assert.equal(aheadStart('2026-11-29'), START); // 일 → 내일 시작하는 주
+  assert.equal(aheadStart('2026-12-05'), START); // 토 → 그 주 월
+  assert.equal(aheadDue('2026-11-30'), true);
+  assert.equal(aheadDue('2026-12-03'), true); // 목
+  assert.equal(aheadDue('2026-12-04'), false); // 금
+  assert.equal(aheadDue('2026-12-06'), false); // 일
+  assert.equal(eventDateLabel('2026-12-04'), '12월 4일(금)');
+});
+
+test('일정 후보: 발표 일정 먼저, 브리핑 확인거리는 같은 일정끼리 모아 센다, 이번 주 밖은 뺀다', () => {
+  const list = outlookCandidates(START, {
+    us: [{ id: 50, date: '2026-12-04' }, { id: 397, date: '2026-12-02' }, { id: 10, date: '2026-12-10' }],
+    watches: [
+      { date: '2026-11-28', text: '30일 금융시장안정회의의 증안펀드 논의' },
+      { date: '2026-11-27', text: '30일 금융시장안정회의의 증안펀드 논의' },
+      { date: '2026-11-28', text: '12월 4일 미국 11월 고용보고서' },
+      { date: '2026-11-26', text: '12월 1일 아부다비 법원 심리' },
+      { date: '2026-11-28', text: '반도체 업황 개선 여부' }, // 날짜 없음
+      { date: '2026-11-28', text: '12월 9일 FOMC', due: '2026-12-09' }, // 다음 주
+    ],
+    news: [news(7, '오는 2일 국회 예산안 처리 시한', { date: '2026-11-28' }), news(8, '코스피 4.3% 급등')],
+  });
+  assert.equal(list[0]!.text, '미국 고용보고서 발표(한국 시간 밤 10시 30분)'); // 목록에 없는 발표(397)·다음 주(10)는 뺀다
+  assert.equal(list[0]!.source, 'calendar');
+  const meeting = list.find((c) => c.text.includes('증안펀드'))!;
+  assert.equal(meeting.mentions, 2);
+  assert.equal(meeting.date, '2026-11-30');
+  assert.ok(list.some((c) => c.date === '2026-12-02' && c.ids.includes(7)));
+  assert.ok(!list.some((c) => c.text.includes('업황') || c.text.includes('FOMC')));
+  assert.deepEqual(list.map((c) => c.ref), list.map((_, k) => `C${k + 1}`));
+});
+
+test('일정 후보: FOMC는 미국 날짜 다음 날(한국 시각 새벽)로', () => {
+  const list = outlookCandidates('2026-12-07', { us: [], watches: [], news: [] });
+  assert.deepEqual(list.map((c) => [c.date, c.text]), [['2026-12-10', '미국 FOMC 기준금리 결정 발표(한국 시간 새벽 4시)']]);
+});
+
+test('넘길 소식: 후보의 근거 소식은 꼭, 나머지는 무게·출처 수 차례로', () => {
+  const all = [news(1, 'a'), news(2, 'b', { impact: 'major', size: 5 }), news(3, 'c', { impact: 'notable' }), news(4, 'd')];
+  const picked = pickOutlookNews(all, [{ ref: 'C1', date: START, text: 'x', source: 'news', mentions: 0, ids: [4] }], 2);
+  assert.deepEqual(picked.map((n) => n.id).sort(), [2, 4]);
+});
+
+const candidates = outlookCandidates(START, {
+  us: [{ id: 50, date: '2026-12-04' }],
+  watches: [{ date: '2026-11-28', text: '30일 금융시장안정회의의 증안펀드 논의' }],
+  news: [],
+});
+
+test('정리 다듬기: 후보에 없는 일정은 버리고 날짜는 후보 것, 권유는 일정째 또는 이어 읽는 글만 뺀다', () => {
+  const raw = {
+    headline: '금요일 미국 고용보고서가 이번 주 증시의 분기점이에요',
+    events: [
+      { ref: 'C1', title: '미국 고용보고서, 코스피 반등을 가를 숫자', teaser: '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4.3% 올랐지만 증권가는 반등의 분기점을 이 숫자로 봐요.', detail: '고용이 예상보다 강하면 지금 사 두세요.', tags: ['국내 주식', '없는 쪽'], ids: [11, 99] },
+      { ref: 'C9', title: '지어낸 일정이에요 이건 안 돼요', teaser: '후보에 없는 일정은 날짜를 알 수 없어서 버려야 해요. 이 글은 길이를 맞추려고 쓴 글이에요.', detail: '', tags: [], ids: [] },
+      { ref: 'C2', title: '증안펀드 집행, 지금 매수하세요', teaser: '30일 금융권 회의에서 증권시장안정펀드 집행 시점이 정해질 수 있어요. 규모에 따라 수급이 달라져요.', detail: '', tags: [], ids: [] },
+    ],
+    recap: [{ ref: 'P1', result: '한국은행이 기준금리를 3.25%로 0.25%p 올렸어요.', ids: [12] }, { ref: 'P9', result: '모르는 일정의 결과예요 버려요.', ids: [12] }],
+    economy: { headline: '외국인 자금이 돌아오며 코스피가 반등한 한 주였어요', notes: [{ key: 'kospi', text: '증안펀드 기대에 외국인 매수가 들어오며 크게 올랐어요.' }, { key: 'nope', text: '모르는 지표는 버려요 길이 맞추기' }] },
+  };
+  const out = cleanOutlook(raw, candidates, [11, 12], ['kospi'], [{ ref: 'P1', date: '2026-11-26', title: '한국은행 기준금리 결정' }])!;
+  assert.equal(out.events.length, 1);
+  assert.equal(out.events[0]!.date, '2026-12-04');
+  assert.equal(out.events[0]!.source, 'calendar');
+  assert.equal(out.events[0]!.detail, ''); // 이어 읽는 글의 권유만 빠진다
+  assert.deepEqual(out.events[0]!.tags, ['국내 주식']);
+  assert.deepEqual(out.events[0]!.ids, [11]);
+  assert.deepEqual(out.recap, [{ date: '2026-11-26', event: '한국은행 기준금리 결정', result: '한국은행이 기준금리를 3.25%로 0.25%p 올렸어요.', ids: [12] }]);
+  assert.deepEqual(out.economy?.notes.map((n) => n.key), ['kospi']);
+  assert.equal(cleanOutlook({ ...raw, events: [] }, candidates, [11], [], []), null);
+  assert.equal(cleanOutlook({ ...raw, headline: '' }, candidates, [11], [], []), null);
+  assert.equal(cleanOutlook({ ...raw, economy: { headline: '', notes: [] } }, candidates, [11], [], [])!.economy, undefined);
+});
+
+test('프롬프트: 후보 번호·날짜·출처, 지난주 시장과 미리 본 일정이 없으면 없음', () => {
+  const p = outlookPrompt(START, candidates, [news(11, '코스피 4.3% 급등', { short: '정부 시장 안정화 기대' })], [], []);
+  assert.match(p, /\[이번 주\] 11월 30일\(월\) ~ 12월 6일\(일\)/);
+  assert.match(p, /C1 12월 4일\(금\) · 미국 고용보고서 발표\(한국 시간 밤 10시 30분\) · 발표 일정/);
+  assert.match(p, /C2 11월 30일\(월\) · 30일 금융시장안정회의의 증안펀드 논의 · 지난주 브리핑 1번/);
+  assert.match(p, /\[지난주 시장\] 없음/);
+  assert.match(p, /\[지난 리포트에서 미리 본 일정\]\n없음/);
+  assert.match(p, /\[11\] 코스피 4\.3% 급등 — 정부 시장 안정화 기대/);
+});
+
+const outlook: Outlook = {
+  v: 1,
+  start: START,
+  headline: '금요일 미국 고용보고서가 이번 주 증시의 분기점이에요',
+  events: [
+    { date: '2026-12-04', title: '미국 고용보고서, 코스피 반등을 가를 숫자', teaser: '맛보기 글이에요.', detail: '비밀스러운 이어 읽는 글이에요.', tags: ['국내 주식', '금리·대출'], ids: [11], source: 'calendar' },
+    { date: '2026-11-30', title: '증안펀드 집행 시점이 정해지는 회의', teaser: '두 번째 맛보기.', detail: '', tags: ['국내 주식'], ids: [], source: 'briefing' },
+    { date: '2026-12-01', title: '비밀스러운 다른 일정 제목', teaser: '세 번째 맛보기.', detail: '다른 이어 읽기.', tags: ['부동산'], ids: [], source: 'news' },
+  ],
+  recap: [],
+  items: {},
+  model: 'test',
+};
+
+test('Free 맛보기: 관심이 닿는 일정을 고르고, 다른 일정은 날짜만·이어 읽는 글은 보내지 않는다', () => {
+  assert.deepEqual(interestTags(['아파트 청약을 준비해요', '반도체']), ['반도체', '부동산']);
+  assert.deepEqual(interestTags(['주식을 해요']), ['국내 주식']);
+  assert.equal(pickTeaser(outlook.events, ['부동산']), 2);
+  assert.equal(pickTeaser(outlook.events, []), 0); // 관심을 모르면 가장 중요한 일정
+  const p = aheadPreview(outlook, { teaser: 2 });
+  assert.equal(p.teaser?.title, '비밀스러운 다른 일정 제목');
+  assert.deepEqual(p.rest, ['2026-11-30', '2026-12-04']);
+  const sent = JSON.stringify(p);
+  assert.ok(!sent.includes('이어 읽'), '이어 읽는 글은 내려보내지 않는다');
+  assert.ok(!sent.includes('증안펀드 집행 시점'), '다른 일정 제목은 내려보내지 않는다');
+  assert.deepEqual(p.locked.map((l) => [l.label, l.count]), [['이번 주 일정 전부', 3], ['결과에 따라 달라지는 것', 2], ['관심사별로 보면', null]]);
+  assert.equal(aheadPreview(outlook, { teaser: 9 }).teaser?.title, outlook.events[0]!.title); // 모르는 번호면 첫 일정
+});
+
+test('관심사별로 보면: E번호를 일정 차례로, 권유·모르는 번호·같은 이름은 버린다', () => {
+  const raw = {
+    personal: [
+      { about: '변동금리 대출', title: '금요일 고용 숫자에 걸린 대출 금리', text: '미국 고용이 예상보다 강하면 시장 금리가 올라 변동금리 대출 이자에도 닿을 수 있어요. 발표 뒤 국고채 금리 움직임을 보면 돼요.', refs: ['E1', 'E7'] },
+      { about: '국내 주식', title: '증안펀드 회의, 지금 사 두세요', text: '이 글은 권유라서 버려져야 하는 글이에요. 길이를 맞추려고 조금 더 써요.', refs: ['E2'] },
+      { about: '변동금리 대출', title: '같은 사정은 한 번만 써요', text: '같은 사정 이름이 또 나오면 뒤의 것은 버려요. 길이를 맞추려고 조금 더 써요.', refs: ['E1'] },
+      { about: '반도체', title: '연결할 일정이 없어요', text: '닿는 일정 번호가 없으면 버려요. 길이를 맞추려고 조금 더 써요.', refs: ['E9'] },
+    ],
+  };
+  assert.deepEqual(cleanAhead(raw, 3), [{ about: '변동금리 대출', title: '금요일 고용 숫자에 걸린 대출 금리', text: raw.personal[0]!.text, events: [0] }]);
+  assert.deepEqual(cleanAhead({}, 3), []);
+  const prompt = aheadPrompt(outlook, ['변동금리 대출이 있어요'], ['반도체'], []);
+  assert.match(prompt, /E1 12월 4일\(금\) 미국 고용보고서/);
+  assert.match(prompt, /\[지난주 읽은 소식\] 없음/);
+});
+
+test('알림 본문: Premium은 관심사별 첫 칸, Free는 맛보기 일정의 날짜와 제목', () => {
+  assert.equal(aheadPushBody(outlook, { teaser: 0, personal: [{ about: '변동금리 대출', title: '금요일 고용 숫자에 걸린 대출 금리', text: '', events: [0] }] }), '변동금리 대출 · 금요일 고용 숫자에 걸린 대출 금리');
+  assert.equal(aheadPushBody(outlook, { teaser: 1 }), '11월 30일(월) 증안펀드 집행 시점이 정해지는 회의');
+  assert.equal(aheadPushBody({ ...outlook, events: [] }, { teaser: 0 }), outlook.headline);
+});

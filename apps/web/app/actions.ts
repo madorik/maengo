@@ -1,15 +1,13 @@
 "use server";
 
-import { ONBOARDING_TOPIC_LIMIT } from "@maengo/core/plans";
 import type { Voice } from "@maengo/core/types";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { isPcBrowser } from "@/lib/app-install";
 import { withBase } from "@/lib/base-path";
 import { isRate } from "@/lib/player/rate";
 import { allowedOrigin, googleAuthUrl, googleDirectEnabled, LOGIN_TTL_SEC, randomToken, signState, STATE_COOKIE } from "@/lib/server/google-login";
-import { YOUTUBE_COOKIE, YOUTUBE_SCOPE, youtubeInterestsEnabled } from "@/lib/server/youtube-interests";
+import { YOUTUBE_SCOPE, youtubeInterestsEnabled } from "@/lib/server/youtube-interests";
 import { SESSION_COOKIE, SIGNED_IN_HINT } from "@/lib/session-cookie";
 import { must, db } from "@/lib/server/db";
 import { addToPlaylist, clearPlaylist, isInUserFeed, rebuildFeed, removeFromPlaylist, reorderPlaylist } from "@/lib/server/feed";
@@ -17,17 +15,13 @@ import { sharePath } from "@/lib/server/share-token";
 import { demoLoginEnabled, demoToolsEnabled, isDemoAccount } from "@/lib/server/demo";
 import { entitlements } from "@/lib/server/profile";
 import { currentProfile, demoUserId, requireProfile } from "@/lib/server/session";
-import { takeTrialIntent, TRIAL_PATH } from "@/lib/server/sign-in";
 import { addLink, releaseLinks, removeLink } from "@/lib/server/links";
 import { markReportSeen } from "@/lib/server/report";
 import { addCustomTopics, addTopics, removeTopic, setGroupPicks } from "@/lib/server/topics";
 import { signSession } from "@/lib/session-token";
 import { supabaseAuth } from "@/lib/supabase/server";
 import { isNotifyTime } from "@maengo/core/kst";
-import { isAdultInterest, TOPIC_BY_ID } from "@maengo/core/topics";
 import { isReportPeriod } from "@maengo/core/report";
-import { isSection, SECTION_IDS } from "@maengo/core/sections";
-import { WEIGHT_MAX, WEIGHT_MIN } from "@maengo/core/feed";
 import type { TopicResult } from "@/lib/types";
 
 const cookieOpts = { sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 } as const;
@@ -89,84 +83,7 @@ export async function signOut() {
   redirect("/login");
 }
 
-/**
- * 처음 고른 관심 분야를 저장하고 오늘 피드로 간다(PLAN.md 5.2).
- * 내 키워드를 고르고 적은 말은 내 관심 키워드 > 내 키워드와 같은 규칙으로 넣는다(목록에 있는 말은 관심사로). 내 키워드만 골라도 된다.
- * 플랜 한도(topicLimit)보다 많이 고르면 몰래 자르지 않고 되돌려 보낸다(화면은 한도가 차면 더 못 고르게 막는다)
- */
-export async function completeOnboarding(formData: FormData) {
-  const profile = await requireProfile();
-  // 새 온보딩(2026-11-10): 키워드를 고르지 않고 맹고가 찾은 분야 8개의 비중을 넣는다(section=<분야>:<비중>). 예전 화면(topic)은 아래 그대로
-  const sections = formData.getAll("section").map(String);
-  if (sections.length || formData.get("mode") === "sections") {
-    await saveSectionWeights(profile.id, sections);
-    // 유튜브 구독으로 찾은 분야(로그인 때 잠깐 남긴 쿠키)는 다 썼다
-    (await cookies()).delete(YOUTUBE_COOKIE);
-    await finishOnboarding(profile.id, formData);
-  }
-  const limit = Math.min(ONBOARDING_TOPIC_LIMIT, entitlements(profile).topicLimit);
-  const picked = [...new Set(formData.getAll("topic").map(String))].filter((id) => TOPIC_BY_ID.has(id));
-  if (picked.length > limit) redirect("/onboarding?error=limit");
-  const etc = formData.get("etc") === "on";
-  const etcText = etc ? String(formData.get("etcText") ?? "").trim() : "";
-  if (etc && !etcText) redirect("/onboarding?error=etc");
-  if (isAdultInterest(etcText)) redirect("/onboarding?error=adult");
-  if (!picked.length && !etcText) redirect("/onboarding?error=empty");
-  if (picked.length) {
-    must(
-      await db.from("user_topics").upsert(
-        picked.map((topic_id) => ({ user_id: profile.id, topic_id, weight: 1, source: "onboarding" })),
-        { onConflict: "user_id,topic_id" },
-      ),
-      "user_topics onboarding",
-    );
-  }
-  // 분야는 이미 넣었으니 기타가 막히면 다시 제출할 때 같은 분야를 덮어쓴다
-  if (etcText) {
-    const r = await addCustomTopics(profile, etcText);
-    if (r.tone === "warn") redirect(`/onboarding?error=${r.code === "adult" ? "adult" : "etc"}`);
-  }
-  await finishOnboarding(profile.id, formData);
-}
-
-/**
- * 분야 8개의 비중을 넣는다(맹고가 찾은 관심사, 2026-11-10). 'economy:1.2'처럼 온다. 빠진 분야는 이슈도가 높은 소식만 받게 낮게(0.3).
- * 하나도 없으면(건너뛰기) 모두 같게 둔다(분야마다 하루 하나씩 돌아가며)
- */
-async function saveSectionWeights(userId: string, entries: string[]) {
-  const given = new Map<string, number>();
-  for (const e of entries) {
-    const [id, raw] = e.split(":");
-    const w = Number(raw);
-    if (id && isSection(id) && Number.isFinite(w)) given.set(id, Math.min(WEIGHT_MAX, Math.max(WEIGHT_MIN, w)));
-  }
-  const rows = SECTION_IDS.map((id) => ({ user_id: userId, topic_id: id, weight: given.size ? (given.get(id) ?? 0.3) : 1, source: "onboarding" }));
-  must(await db.from("user_topics").upsert(rows, { onConflict: "user_id,topic_id" }), "user_topics sections");
-}
-
-/** 온보딩 마치기: 알림을 켤 수 있으면 켜고, 온보딩 끝으로 표시하고 오늘(또는 체험 안내)로 */
-async function finishOnboarding(userId: string, formData: FormData): Promise<never> {
-  // 온보딩에서 '내 관심사 찾기'를 누를 때 알림 권한을 받아 이 기기를 등록했으면(OnboardingFlow) 알림을 켠 채로 시작한다(2026-10-23 사용자 결정).
-  // 설정의 알림 켜기와 같이 등록된 기기가 있을 때만 켠다. 시간은 기본값(출근길 오전 7시·퇴근길 오후 6시), 설정에서 바꾼다
-  const profile = { id: userId };
-  let pushEnabled = false;
-  if (formData.get("push") === "on") {
-    const { count } = await db.from("device_tokens").select("token", { count: "exact", head: true }).eq("user_id", profile.id);
-    pushEnabled = !!count;
-  }
-  must(
-    await db
-      .from("profiles")
-      .update({ onboarded_at: new Date().toISOString(), ...(pushEnabled ? { push_enabled: true } : {}) })
-      .eq("id", profile.id),
-    "profiles onboarded",
-  );
-  // 둘러보기 끝에서 'Premium 무료 체험하기'를 누르고 가입했으면 오늘 대신 요금제로 가 체험 안내를 바로 띄운다(lib/server/sign-in.ts)
-  const trial = await takeTrialIntent();
-  // PC 브라우저로 가입했으면 앱 받기로(2026-11-23 사용자 '가입 완료하면 앱 다운로드 페이지로, 모바일이 아닌 경우'). 체험·알림·결제는 앱에서 한다
-  if (isPcBrowser((await headers()).get("user-agent"))) redirect(`/get-app?from=${trial ? "trial" : "signup"}`);
-  redirect(trial ? TRIAL_PATH : "/today");
-}
+// 온보딩(관심 분야 고르기·completeOnboarding)은 2026-11-29에 뺐다: 처음 로그인하면 경제·부동산으로 바로 시작한다(lib/server/onboarding.ts)
 
 /**
  * 계정 삭제(설정 > 계정). auth 사용자를 지우면 프로필·관심사·피드·읽음·피드백·기기 토큰이 함께 지워진다(on delete cascade).

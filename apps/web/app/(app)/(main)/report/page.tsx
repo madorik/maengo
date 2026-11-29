@@ -1,8 +1,12 @@
 import { addDays, kstDate, kstDayLabel } from "@maengo/core/kst";
+import { aheadPreview } from "@maengo/core/outlook";
 import { periodEnd, reportPreview, reportTitle, weekStart, type ReportPeriod } from "@maengo/core/report";
+import { REPORT_OPENAI_FROM } from "@maengo/core/site";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { IconBack, IconChevronRight, IconTrendUp } from "@/components/icons";
+import { ReportAhead } from "@/components/report/ReportAhead";
+import { ReportAheadFree } from "@/components/report/ReportAheadFree";
 import { ReportBody } from "@/components/report/ReportBody";
 import { ReportFree } from "@/components/report/ReportFree";
 import { MakeReport, ReportSeen } from "@/components/report/ReportClient";
@@ -11,10 +15,12 @@ import { entitlements } from "@/lib/server/profile";
 import { makeableStart, reportList, reportOf } from "@/lib/server/report";
 import { requireProfile } from "@/lib/server/session";
 
-export const metadata: Metadata = { title: "주간 리포트" };
+export const metadata: Metadata = { title: "이번 주 리포트" };
 
 /**
- * 주간 리포트(2026-11-10. 월간은 뺐다). ?d=그 주 월요일(없으면 가장 최근 리포트). 예전 알림 주소의 ?p=는 무시한다.
+ * 이번 주 리포트(2026-11-29 사용자: '지난 거 봐서 뭐해? 이번 주에 어떤 이슈들이 있을지 미리 알려 주는 거', 이름 '이번 주 리포트'. 그 전엔 '주간 리포트'로 지난주를 정리했다).
+ * 이번 주 리포트는 Premium이 전부(ReportAhead), Free는 이번 주 한 줄과 일정 하나의 맛보기(ReportAheadFree). 예전 지난주 리포트는 그 모양 그대로 다시 볼 수 있다(ReportBody·ReportFree).
+ * 2026-11-10 주간 리포트(월간은 뺐다). ?d=그 주 월요일(없으면 가장 최근 리포트). 예전 알림 주소의 ?p=는 무시한다.
  * 리포트는 아침 작업(08:00 KST)이 만들어 두고, 다 끝난 지난 기간 리포트가 아직 없으면 '지금 만들기'로 바로 만든다.
  * Premium은 전체(ReportBody), Free는 총평·숫자와 맛보기까지(ReportFree, 2026-11-19 사용자: Free에게도 보내고 더 보기는 Premium으로).
  * Free는 서버에서 추린 요약(reportPreview)만 받는다. 아직 리포트가 없는 Free에게는 예시와 Premium 안내(ReportTeaser). 규칙은 맹고-문서/리포트.md
@@ -43,9 +49,11 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
   const at = Math.max(0, wanted ? ready.findIndex((r) => r.start === wanted) : 0);
   const current = ready[at];
   const report = current ? await reportOf(profile, period, current.start) : null;
-  // 다 끝난 지난 기간 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입·Premium이 됨) 지금 만들 수 있다
+  // 이번 주 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입, 지난 7일에 앱을 안 연 Free) 지금 만들 수 있다
   const makeable = makeableStart(period, today);
-  const canMake = !!makeable && !list.some((r) => r.start === makeable);
+  const canMake = !list.some((r) => r.start === makeable);
+  // Free 때 받은 이번 주 리포트를 Premium이 되어 열면 '관심사별로 보면'을 더할 수 있다(맞춤 정보를 OpenAI로 보내서 처리방침 시행일부터)
+  const canAddMine = premium && today >= REPORT_OPENAI_FROM && report?.kind === "ahead" && report.start === makeable && report.data.personal === undefined;
   const older = ready[at + 1];
   const newer = at > 0 ? ready[at - 1] : undefined;
   const href = (start: string) => `/report?d=${start}`;
@@ -54,7 +62,7 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
     <>
       {/* 머리: 제목 + Premium 알약, 오른쪽에 주 고르기(좁은 화면에서는 줄이 바뀐다) */}
       <header className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-2">
-        <h1 className="text-[24px] font-extrabold tracking-[-0.05em]">주간 리포트</h1>
+        <h1 className="text-[24px] font-extrabold tracking-[-0.05em]">이번 주 리포트</h1>
         <span className="inline-flex h-[22px] items-center rounded-full bg-mango px-[9px] text-[11.5px] font-extrabold tracking-normal text-[#17181C]">Premium</span>
         {report && (
           <div className="ml-auto flex min-w-0 items-center rounded-full border border-line-dark">
@@ -67,18 +75,30 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
       {report ? (
         <p className="mt-1 text-[13.5px] font-medium text-sub">{rangeText(report.start)}</p>
       ) : (
-        <p className="mt-1 text-[14px] font-medium leading-relaxed text-sub">지난주 소식이 관심사와 경제에 준 영향을 한 주마다 정리해요</p>
+        <p className="mt-1 text-[14px] font-medium leading-relaxed text-sub">이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 월요일 아침에 미리 정리해요</p>
       )}
 
-      {canMake && makeable && (
+      {canMake && (
         <section aria-labelledby="report-make" className="mt-5 rounded-[22px] border border-line p-5">
-          <p className="text-[13px] font-extrabold text-mango-deep">지난주 리포트</p>
+          <p className="text-[13px] font-extrabold text-mango-deep">이번 주 리포트</p>
           <h2 id="report-make" className="mt-1.5 text-[19px] font-extrabold leading-snug tracking-[-0.04em]">
-            지난주 리포트를 지금 만들 수 있어요
+            이번 주 리포트를 지금 만들 수 있어요
           </h2>
-          <p className="mt-1.5 text-[15px] font-medium leading-[1.55] text-ink/80">받은 소식을 관심사별로 묶어 한 장으로 정리해요</p>
+          <p className="mt-1.5 text-[15px] font-medium leading-[1.55] text-ink/80">이번 주에 나올 경제 일정을 한 장으로 미리 정리해요</p>
           <div className="mt-4">
-            <MakeReport period={period} label="지난주 리포트 만들기" />
+            <MakeReport period={period} label="이번 주 리포트 만들기" />
+          </div>
+        </section>
+      )}
+
+      {canAddMine && (
+        <section aria-labelledby="report-mine" className="mt-5 rounded-[22px] border border-line p-5">
+          <h2 id="report-mine" className="text-[19px] font-extrabold leading-snug tracking-[-0.04em]">
+            관심사별로 보면을 더할 수 있어요
+          </h2>
+          <p className="mt-1.5 text-[15px] font-medium leading-[1.55] text-ink/80">이번 주 일정이 알려 주신 사정과 관심 분야에 어떻게 닿는지 짚어 드려요</p>
+          <div className="mt-4">
+            <MakeReport period={period} label="관심사별로 보기" />
           </div>
         </section>
       )}
@@ -87,7 +107,17 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
         <>
           <ReportSeen period={period} start={report.start} />
           <div className="mt-[18px]">
-            {premium ? <ReportBody period={period} start={report.start} data={report.data} /> : <ReportFree period={period} preview={reportPreview(report.data)} />}
+            {report.kind === "ahead" ? (
+              premium ? (
+                <ReportAhead start={report.start} data={report.data} outlook={report.outlook} />
+              ) : (
+                <ReportAheadFree preview={aheadPreview(report.outlook, report.data)} />
+              )
+            ) : premium ? (
+              <ReportBody period={period} start={report.start} data={report.data} />
+            ) : (
+              <ReportFree period={period} preview={reportPreview(report.data)} />
+            )}
           </div>
         </>
       ) : (
@@ -112,10 +142,10 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
   );
 }
 
-/** 리포트가 하나도 없을 때. 지난주에 받은 소식이 적어 비웠으면 그렇게, 아니면 첫 리포트가 나오는 날(다음 월요일) */
+/** 리포트가 하나도 없을 때. 예전 지난주 리포트를 받은 소식이 적어 비웠으면 그렇게, 아니면 다음 리포트가 나오는 날(다음 월요일) */
 function emptyMessage(lastEmpty: boolean, today: string): string {
   if (lastEmpty) return "지난주엔 받은 소식이 적어 리포트를 만들지 않았어요.";
-  return `첫 주간 리포트는 ${kstDayLabel(addDays(weekStart(today), 7))} 아침에 나와요.`;
+  return `다음 이번 주 리포트는 ${kstDayLabel(addDays(weekStart(today), 7))} 아침에 나와요.`;
 }
 
 /** '11월 17일 월요일부터 23일 일요일까지'(그 주 월~일. 달이 바뀌면 일요일 앞에도 달을 붙인다) */

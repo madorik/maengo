@@ -31,8 +31,10 @@ export const env = {
   maxVideoMinutes: num('PIPELINE_MAX_VIDEO_MINUTES', 20),
   /** OpenAI 키(주간 리포트 정리, 2026-12-02 처리방침 시행부터). 없거나 AI_PROVIDER=gemini면 Gemini로 만든다 */
   openaiKey: process.env.AI_PROVIDER?.trim() === 'gemini' ? '' : (process.env.OPENAI_API_KEY?.trim() ?? ''),
-  /** 한국은행 ECOS Open API 키(주간 리포트 시장 지표, lib/markets.ts). 없으면 지표 칸 없이 만든다 */
+  /** 한국은행 ECOS Open API 키(이번 주 리포트 '지난주 시장', lib/markets.ts). 없으면 지표 칸 없이 만든다. 리포트는 Vercel에서 돌아 Vercel 환경 변수에도 있어야 한다 */
   ecosKey: process.env.ECOS_API_KEY?.trim() ?? '',
+  /** 세인트루이스 연준 FRED 키(이번 주 리포트 일정 후보의 미국 지표 발표일, 2026-11-29). 없으면 발표 일정 없이 브리핑·소식에 나온 날짜로만 */
+  fredKey: process.env.FRED_API_KEY?.trim() ?? '',
   /** 알림을 눌렀을 때 열 맹고 주소(웹 푸시 링크). 도메인 + /maengo, 끝에 / 없음 */
   siteUrl: new URL(process.env.NEXT_PUBLIC_SITE_URL?.trim() || DEFAULT_SITE_ORIGIN).origin + MAENGO_BASE_PATH,
 };

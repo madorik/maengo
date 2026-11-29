@@ -4,6 +4,8 @@
 // - 오전(낮 12시 전)에 열면 '출근길', 오후에 열면 '퇴근길'. 정해진 시각은 두지 않는다(알림 시각은 설정에서 따로).
 import type { CategoryId } from './categories';
 import { TOPIC_BY_ID } from './topics/dictionary';
+import { isCustomTopicId } from './topics/interests';
+import { isLinkTopicId } from './topics/links';
 
 export const SECTIONS = [
   { id: 'politics', label: '정치' },
@@ -68,6 +70,20 @@ const CATEGORY_SECTION: Readonly<Record<CategoryId, SectionId | null>> = {
   life: 'life-culture',
   etc: null,
 };
+
+/**
+ * 맹고가 다루는 분야(2026-11-29 사용자: '온보딩에서 관심사 고르는 거 빼자. 경제 쪽만 할 거잖아. 부동산도 하자' → 다른 분야는 '경제만 하자', 부동산은 포함).
+ * 모든 회원의 분야 비중은 이 분야만 켜고 나머지는 0이다(새 회원은 lib/server/onboarding.ts, 이미 가입한 회원은 마이그레이션 20261129130000_focus_economy.sql).
+ * 관심사 화면·맞춤 정보로도 이 분야 밖의 관심사는 켜지지 않는다(inFocus). 분야를 바꾸면 여기와 그 마이그레이션 같은 것을 다시 한다
+ */
+export const FOCUS_SECTIONS: readonly SectionId[] = ['economy', 'real-estate'];
+
+/** 이 관심사(분야·관심 분야·상세 관심사)가 맹고가 다루는 분야 안인지. 내 키워드('c-…')·내 관심 링크('s-…')는 회원이 직접 적은 것이라 그대로 둔다 */
+export function inFocus(topicId: string): boolean {
+  if (isCustomTopicId(topicId) || isLinkTopicId(topicId)) return true;
+  const s = sectionOfTopic(topicId);
+  return !!s && FOCUS_SECTIONS.includes(s);
+}
 
 /** 토픽이 속한 분야: 분야 자신, 관심 분야(AI·주식 등)와 그 상세 관심사는 위 표로. 없으면 null */
 export function sectionOfTopic(topicId: string): SectionId | null {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { IconBell, IconCheck, IconChevronRight, IconFlag, IconPlay } from "@/components/icons";
 import { requestPlayerExpand } from "@/lib/float-dock";
 import { BRIEFING_ID } from "@/lib/player/item";
@@ -16,12 +16,17 @@ import { PhotoImg } from "@/components/ui/PhotoImg";
 import { Sheet } from "@/components/ui/Sheet";
 import { Thumb } from "./Thumb";
 import { SECTION_LABEL, isSection } from "@maengo/core/sections";
+import { kstDate } from "@maengo/core/kst";
+import { MARKET_SERIES, formatChange, formatMarket, insightChange, marketDateLabel, type InsightMarket } from "@maengo/core/markets";
 import { SLOT_LABEL } from "@maengo/core/sections";
 import type { FeedItem } from "@/lib/types";
 import type { BriefingInsight, InsightTone } from "@/lib/server/briefing-insight";
 import { SEEN_MIN } from "@/lib/insight-rules";
 import { alsoOf, figureText, keepNumbers, pointsOf, shortLabel, whoOf } from "@/lib/insight-card";
 import { track } from "@/lib/analytics";
+import { withBase } from "@/lib/base-path";
+import { dueLabel, dueOf } from "@/lib/econ-calendar";
+import { termQuestion, termsIn } from "@/lib/glossary";
 
 /**
  * 오늘 화면의 인사이트 두 조각. 서버가 흐름을 만들어 끼운다(today/page.tsx, lib/server/briefing-insight.ts).
@@ -168,12 +173,40 @@ export function InsightFlows({
   personalOff?: boolean;
 }) {
   const name = useCallName();
+  const { data } = useToday();
   const insight = withName(made, name);
   /** 열어 본 흐름(상세 시트) */
   const [open, setOpen] = useState<number | null>(null);
+  /** 연 흐름·'결과 알림'을 누른 확인거리(형식 20, 서버 briefing_insights.data.marks와 같은 모양) */
+  const [marks, setMarks] = useState<NonNullable<BriefingInsight["marks"]>>(made.marks ?? {});
+  /** 이 화면에서 이미 '열었다'를 보낸 흐름 */
+  const sentOpen = useRef(new Set<number>());
   const count = insight.flows.length;
   if (!count) return null;
   const opened = open === null ? null : insight.flows[open];
+  const mark = (body: { kind: "open" | "follow" | "unfollow"; flow: number; text?: string }) =>
+    fetch(withBase("/api/insight/mark"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ date: data.date, slot: data.slot ?? "am", ...body }),
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<{ marks?: BriefingInsight["marks"] }>) : null))
+      .catch(() => null);
+  // 흐름 상세를 연 것을 남긴다(2026-11-28: 상세를 여는지 몰랐다). 흐름마다 한 번
+  const openFlow = (k: number) => {
+    setOpen(k);
+    if (sentOpen.current.has(k) || marks.opened?.includes(k)) return;
+    sentOpen.current.add(k);
+    void mark({ kind: "open", flow: k });
+  };
+  // '결과 알림': 바로 바꿔 보이고, 서버가 남긴 값으로 맞춘다(못 남기면 되돌린다)
+  const follow = async (k: number, text: string, on: boolean) => {
+    const before = marks;
+    const rest = (marks.follow ?? []).filter((x) => !(x.flow === k && x.text === text));
+    setMarks({ ...marks, follow: on ? [...rest, { flow: k, text }] : rest });
+    const res = await mark({ kind: on ? "follow" : "unfollow", flow: k, text });
+    setMarks(res?.marks ?? before);
+  };
   return (
     <section aria-labelledby="flows-title" className="mt-4">
       <div className="flex min-h-11 items-center justify-between gap-2 px-1.5">
@@ -184,18 +217,68 @@ export function InsightFlows({
         {/* '전체 보기'는 뺐다(2026-11-26 사용자). 카드를 누르면 상세가 열린다. 그 자리에 '브리핑 듣기'(2026-11-27 사용자) */}
         <BriefingListenButton />
       </div>
+      {!!insight.followups?.length && <Followups list={insight.followups} />}
       <ul
         aria-label="오늘의 이슈 분석 카드"
         style={{ paddingInline: EDGE, scrollPaddingInline: EDGE, columnGap: GAP }}
         className={`-mx-4 flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden mt-1`}
       >
         {insight.flows.map((f, k) => (
-          <FlowCard key={f.title} flow={f} personal={insight.personal} onOpen={() => setOpen(k)} />
+          <FlowCard key={f.title} flow={f} personal={insight.personal} onOpen={() => openFlow(k)} />
         ))}
       </ul>
       <Sheet title={opened?.title ?? ""} open={!!opened} onClose={() => setOpen(null)}>
-        {opened && open !== null && <FlowDetail key={open} flow={opened} index={open} care={careOf(insight, open, personalOff, name)} onClose={() => setOpen(null)} />}
+        {opened && open !== null && (
+          <FlowDetail
+            key={open}
+            flow={opened}
+            index={open}
+            care={careOf(insight, open, personalOff, name)}
+            followed={(marks.follow ?? []).filter((x) => x.flow === open).map((x) => x.text)}
+            onFollow={(text, on) => void follow(open, text, on)}
+            onClose={() => setOpen(null)}
+          />
+        )}
       </Sheet>
+    </section>
+  );
+}
+
+/**
+ * 지난번 확인하기로 한 것의 결과(형식 20, 2026-11-28 '내일로 이어지는 확인거리'): 이슈 카드 위 한 장. 지난 브리핑 확인거리(흐린 작은 글) 아래
+ * 오늘 소식에서 찾은 결과(굵게), 누르면 그 소식. '결과 알림'을 누른 것이 먼저 온다(서버가 정렬). 카드 줄과 같은 왼쪽 선에 맞춘다(EDGE)
+ */
+function Followups({ list }: { list: NonNullable<BriefingInsight["followups"]> }) {
+  const { data } = useToday();
+  return (
+    <section aria-labelledby="followups-title" className="mx-1.5 mb-3 mt-1 rounded-[22px] border border-line bg-paper px-4 pt-3.5">
+      <h3 id="followups-title" className="flex items-center gap-1.5 text-[13px] font-extrabold text-mango-deep">
+        <IconFlag className="size-[14px]" />
+        지난번 확인하기로 한 것
+      </h3>
+      <ul className="divide-y divide-line">
+        {list.map((f) => {
+          const token = data.items.find((i) => i.clusterId === f.id)?.token;
+          const body = (
+            <span className="min-w-0 flex-1">
+              <span className="block break-keep text-[13px] font-semibold leading-[1.5] text-sub">{keepNumbers(f.watch)}</span>
+              <span className="mt-1 block break-keep text-[16px] font-bold leading-[1.5] tracking-[-0.025em] text-ink">{keepNumbers(f.result)}</span>
+            </span>
+          );
+          return (
+            <li key={f.watch}>
+              {token ? (
+                <Link href={`/article/${token}`} className="flex items-center gap-3 py-3.5 no-underline">
+                  {body}
+                  <IconChevronRight className="size-4 shrink-0 text-faint" />
+                </Link>
+              ) : (
+                <div className="py-3.5">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -405,6 +488,91 @@ function RowMark({ icon }: { icon: ReactNode }) {
   );
 }
 
+/** 숫자로 보면의 작은 선 크기(viewBox, 주간 리포트 '지난주 시장'과 같다) */
+const SW = 72;
+const SH = 26;
+
+/**
+ * 숫자로 보면(형식 20, 2026-11-28 '정리한 할 일 다 해'): 흐름에 나온 지수·환율·금리의 실제 값(한국은행 ECOS). 주간 리포트 '지난주 시장' 줄과 같은 모양 —
+ * 이름과 값의 날짜·견준 때, 작은 선(일별 거래일 열흘·월별 일곱 달), 값과 ▲▼ 등락(색 없이: 판단 색과 섞이지 않게, 0061d01 결정)
+ */
+function MarketRows({ markets }: { markets: InsightMarket[] }) {
+  const rows = markets.flatMap((m) => {
+    const c = insightChange(m);
+    if (!c) return [];
+    const vals = m.points.map((p) => p.value);
+    const min = Math.min(...vals);
+    const span = Math.max(...vals) - min || 1;
+    const x = (i: number) => 3 + (i * (SW - 6)) / Math.max(1, vals.length - 1);
+    const y = (v: number) => 4 + (1 - (v - min) / span) * (SH - 8);
+    return [{ m, c, f: formatChange(m.key, c), path: `M${vals.map((v, i) => `${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" L")}`, end: { x: x(vals.length - 1), y: y(vals.at(-1)!) } }];
+  });
+  if (!rows.length) return null;
+  return (
+    <Part label="숫자로 보면">
+      <ul className="-mt-1">
+        {rows.map(({ m, c, f, path, end }) => {
+          const name = MARKET_SERIES[m.key].name;
+          return (
+            <li key={m.key} className="flex items-center gap-3 border-t border-line py-3.5 first:border-t-0">
+              <span className="min-w-0 flex-1">
+                <span className="block break-keep text-[16px] font-bold tracking-[-0.02em] text-ink">{name}</span>
+                <span className="mt-0.5 block text-[13px] font-medium text-sub">
+                  {marketDateLabel(m)}, {c.versus}
+                </span>
+              </span>
+              <svg viewBox={`0 0 ${SW} ${SH}`} className="h-[26px] w-[72px] shrink-0 text-ink" role="img" aria-label={`${name} 최근 흐름, ${formatMarket(m.key, c.to)}, ${c.versus} ${f.spoken}`}>
+                <path d={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx={end.x} cy={end.y} r="3" fill="currentColor" />
+              </svg>
+              <span className="min-w-[5.75rem] text-right">
+                <span className="block text-[18px] font-extrabold tracking-[-0.03em] tabular-nums text-ink">{formatMarket(m.key, c.to)}</span>
+                <span className="mt-px block text-[13px] font-bold tabular-nums text-ink/80">{f.text}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-1 text-[12.5px] font-medium leading-normal text-sub">출처: 한국은행 경제통계시스템(ECOS)</p>
+    </Part>
+  );
+}
+
+/** 'M월 D일' */
+const dayText = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
+
+/**
+ * 앞서 나온 관련 소식(형식 20): 최근 7일 가까운 소식을 날짜 차례로 잇고 맨 끝에 '오늘'(이 흐름의 핵심 사실). 왼쪽 날짜, 가운데 점과 선, 오른쪽 제목(누르면 그 소식).
+ * 벡터로 고른 '관련' 소식이라 같은 사건이 아닐 수도 있어서 '앞서 있었던 일'이 아니라 '앞서 나온 관련 소식'
+ */
+function StoryRows({ story, now }: { story: NonNullable<BriefingInsight["flows"][number]["story"]>; now: string }) {
+  const rows = [...story.map((x) => ({ key: String(x.id), label: dayText(x.date), title: x.title, href: x.token ? `/article/${x.token}` : null, today: false })), { key: "today", label: "오늘", title: now, href: null, today: true }];
+  return (
+    <Part label="앞서 나온 관련 소식">
+      <ol>
+        {rows.map((r, k) => (
+          <li key={r.key} className="grid grid-cols-[60px_12px_minmax(0,1fr)] gap-x-2.5">
+            <span className={`pt-[2px] text-[13px] font-bold tabular-nums ${r.today ? "text-mango-deep" : "text-sub"}`}>{r.label}</span>
+            <span aria-hidden="true" className="relative flex justify-center">
+              <span className={`relative z-[1] mt-[7px] size-[9px] rounded-full ${r.today ? "bg-mango" : "bg-line-dark"}`} />
+              {k < rows.length - 1 && <span className="absolute -bottom-[7px] top-[16px] w-px bg-line" />}
+            </span>
+            <span className={k < rows.length - 1 ? "pb-4" : ""}>
+              {r.href ? (
+                <Link href={r.href} className="line-clamp-2 break-keep text-[15px] font-semibold leading-[1.5] tracking-[-0.02em] text-ink no-underline hover:underline">
+                  {r.title}
+                </Link>
+              ) : (
+                <span className="block break-keep text-[15px] font-bold leading-[1.5] tracking-[-0.02em] text-ink">{keepNumbers(r.title)}</span>
+              )}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </Part>
+  );
+}
+
 /** 관련 소식 줄 아래 흐린 글: '언론 3곳, 11월 23일'(한 곳이면 언론사 이름). 오늘 화면 소식 줄(TodayList metaOf)과 같은 말 */
 function rowMeta(item: FeedItem): string {
   const from = (item.sourceCount ?? 0) >= 2 ? `언론 ${item.sourceCount}곳` : item.sourceLabel;
@@ -428,10 +596,28 @@ function rowMeta(item: FeedItem): string {
  * → 핵심 요약 분석(카드의 요약 두 줄 + 줄마다 분석, 형식 18. 예전 형식은 '무슨 일이 있었나요' 사실 + 흐름 설명)
  * → 다음에 확인할 것(깃발) → 물어보기 → 선 → 근거가 된 소식(오늘 화면 소식 줄 모양) → 챙겨 볼 것 → 듣기.
  * 단락 이름은 17px 굵게, 본문은 16px. 큰 판단 낱말('긍정 요인' 26px)은 뺐다(사용자: 그게 메인 타이틀이 아니다)
+ * 2026-11-28 사용자 '정리한 할 일 다 해'(형식 20): 핵심 요약 분석 뒤에 숫자로 보면(ECOS 실제 값·작은 선) → 앞서 나온 관련 소식(지난 7일 → 오늘)
+ * → 다음에 확인할 것(남은 때 '6일 뒤' + '결과 알림', 누르면 다음 브리핑에서 결과를 먼저 찾는다) → 물어보기 아래 낯선 말 칩('증안펀드가 뭐야?', 누르면 바로 묻는다)
  */
-function FlowDetail({ flow, index, care, onClose }: { flow: BriefingInsight["flows"][number]; index: number; care: Care; onClose: () => void }) {
+function FlowDetail({
+  flow,
+  index,
+  care,
+  followed,
+  onFollow,
+  onClose,
+}: {
+  flow: BriefingInsight["flows"][number];
+  index: number;
+  care: Care;
+  /** '결과 알림'을 누른 이 흐름 확인거리(형식 20) */
+  followed: string[];
+  onFollow: (text: string, on: boolean) => void;
+  onClose: () => void;
+}) {
   const { data, listenAccess } = useToday();
-  const [asking, setAsking] = useState(false);
+  /** 물어보기 화면: true면 그냥 열기, 글이면 그 질문을 바로 묻기(낯선 말 칩) */
+  const [asking, setAsking] = useState<boolean | string>(false);
   const p = usePlayer();
   const related = flow.ids.map((id) => data.items.find((i) => i.clusterId === id)).filter((i): i is FeedItem => !!i);
   const canListen = p.enabled && related.some((i) => listenAccess(i.clusterId) !== null);
@@ -447,11 +633,14 @@ function FlowDetail({ flow, index, care, onClose }: { flow: BriefingInsight["flo
   const note = flow.relation || (flow.effect ? flow.why : "") || care.merged || "";
   // 핵심 요약 분석(형식 18): 요약 줄과 그 줄의 분석 짝. 분석이 하나도 없으면(예전 형식) 비워서 '무슨 일이 있었나요'로
   const analyzed = flow.analysis?.some(Boolean) ? (flow.points ?? []).map((point, k) => ({ point, note: flow.analysis?.[k] ?? "" })) : [];
+  // 낯선 말 칩(형식 상관없이 글에서 바로, AI 호출 없음): 화면에 보이는 글에 나온 경제 말 두 개까지
+  const terms = termsIn([flow.title, flow.fact, ...(flow.points ?? []), ...(flow.analysis ?? []), effect, note, ...(flow.watch ?? [])].filter(Boolean).join(" "));
+  const today = kstDate();
   const target: AskTarget = {
     key: `flow.${data.date}.${data.slot ?? "am"}.${index}`,
     ref: { flow: { date: data.date, slot: data.slot ?? "am", index } },
     category: "insight",
-    chips: flowChips(flow),
+    chips: [...terms.map(termQuestion), ...flowChips(flow)],
   };
   if (asking) {
     return (
@@ -464,7 +653,7 @@ function FlowDetail({ flow, index, care, onClose }: { flow: BriefingInsight["flo
           <IconChevronRight className="size-4 rotate-180" />
           분석 보기
         </button>
-        <AskChat target={target} variant="sheet" />
+        <AskChat target={target} variant="sheet" autoAsk={typeof asking === "string" ? asking : undefined} />
       </div>
     );
   }
@@ -538,17 +727,50 @@ function FlowDetail({ flow, index, care, onClose }: { flow: BriefingInsight["flo
         )}
       </div>
 
+      {/* 숫자로 보면 → 앞서 나온 관련 소식 → 다음에 확인할 것(형식 20): 분석을 실제 값으로 받치고, 지난 며칠에서 앞으로 나올 것으로 잇는다 */}
+      {!!flow.markets?.length && (
+        <div className="mt-9">
+          <MarketRows markets={flow.markets} />
+        </div>
+      )}
+      {!!flow.story?.length && (
+        <div className="mt-9">
+          <StoryRows story={flow.story} now={flow.fact || flow.title} />
+        </div>
+      )}
+
       {!!flow.watch?.length && (
         <div className="mt-9">
           <Part label="다음에 확인할 것">
-            <ul className="flex flex-col gap-3">
-              {flow.watch.map((w) => (
-                <li key={w} className="flex items-start gap-3 break-keep text-[16px] font-medium leading-[1.55] tracking-[-0.015em] text-ink">
-                  <RowMark icon={<IconFlag className="size-[15px]" />} />
-                  <span className="pt-[3px]">{keepNumbers(w)}</span>
-                </li>
-              ))}
+            <ul className="flex flex-col gap-3.5">
+              {flow.watch.map((w, j) => {
+                // 남은 때(형식 20): 글 속 날짜, 없으면 서버가 찾은 날짜(미국 지표 발표일·금통위)와 함께 '12월 4일, 6일 뒤'
+                const own = dueOf(w, data.date);
+                const due = own ?? (flow.watchDates?.[j] || null);
+                const when = due ? dueLabel(due, today, !own) : null;
+                const soon = when === "오늘" || when === "내일" || when === "모레";
+                const on = followed.includes(w);
+                return (
+                  <li key={w} className="flex items-start gap-3">
+                    <RowMark icon={<IconFlag className="size-[15px]" />} />
+                    <span className="min-w-0 flex-1 pt-[3px]">
+                      <span className="block break-keep text-[16px] font-medium leading-[1.55] tracking-[-0.015em] text-ink">{keepNumbers(w)}</span>
+                      {when && <span className={`mt-0.5 block text-[13px] font-bold ${soon ? "text-mango-deep" : "text-sub"}`}>{when}</span>}
+                    </span>
+                    {/* 결과 알림(형식 20): 누르면 다음 브리핑에서 이 확인거리의 결과를 먼저 찾는다. 누른 수는 briefing_insights.data.marks로 센다 */}
+                    <button type="button" aria-pressed={on} onClick={() => onFollow(w, !on)} className="-my-1.5 flex min-h-11 shrink-0 items-center">
+                      <span
+                        className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-[13px] font-bold ${on ? "bg-ink text-paper" : "border border-line bg-paper text-ink/80 hover:bg-snow"}`}
+                      >
+                        {on ? <IconCheck className="size-3.5 [stroke-width:3]" /> : <IconBell className="size-3.5" />}
+                        {on ? "알림 신청됨" : "결과 알림"}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
+            {followed.length > 0 && <p className="mt-3.5 text-[13px] font-medium leading-[1.6] text-sub">결과가 나오면 다음 브리핑에서 먼저 알려 드려요.</p>}
           </Part>
         </div>
       )}
@@ -566,6 +788,24 @@ function FlowDetail({ flow, index, care, onClose }: { flow: BriefingInsight["flo
         <span className="min-w-0 flex-1 text-[15px] font-bold tracking-[-0.02em] text-ink">이 분석에 대해 물어보기</span>
         <IconChevronRight className="size-5 shrink-0 text-faint" />
       </button>
+      {/* 낯선 말 풀이(형식 상관없음): 누르면 물어보기 화면이 열리며 그 질문을 바로 묻는다. 칩을 고르는 데는 AI를 부르지 않는다(lib/glossary.ts) */}
+      {terms.length > 0 && (
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {terms.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => {
+                setAsking(termQuestion(t));
+                track("ask", { category: "insight", action: "open" });
+              }}
+              className="min-h-11 rounded-full border-2 border-line bg-paper px-4 text-left text-[14px] font-bold text-ink hover:border-mango hover:bg-snow"
+            >
+              {termQuestion(t)}
+            </button>
+          ))}
+        </div>
+      )}
       {/* 분석과 근거(관련 소식·챙겨 볼 것)는 선 하나로 나눈다. 관련 소식 줄은 오늘 화면 소식 줄과 같은 모양(주황 분야·굵은 제목·출처, 오른쪽 둥근 정사각 사진) */}
       <section className="mt-8 border-t border-line pt-8">
         <h3 className="text-[17px] font-extrabold tracking-[-0.03em] text-ink">근거가 된 소식 {related.length}개</h3>

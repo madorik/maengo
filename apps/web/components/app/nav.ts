@@ -1,4 +1,5 @@
-import { IconArchive, IconGear, IconHash, IconHome, IconTrendUp, IconWon } from "@/components/icons";
+import { IconArchive, IconGear, IconHash, IconHome, IconLink, IconTrendUp, IconWon } from "@/components/icons";
+import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS } from "@/lib/interest-ui";
 
 /**
  * 아래 메뉴 네 칸(2026-11-26 사용자 '메뉴를 밑으로 내리자', 2026-11-25 6안): 브리핑·보관함·리포트·설정.
@@ -28,7 +29,7 @@ export const SWIPE_TABS = NAV.filter((n) => n.href !== "/settings");
 
 /** 데스크톱 왼쪽 메뉴 아래쪽 링크(모바일은 설정 안에서 들어간다). 요금은 Premium이면 뺀다(NavLinks) */
 export const NAV_MORE = [
-  { href: "/keywords", label: "내 관심 키워드", Icon: IconHash },
+  { href: "/keywords", label: KEYWORDS_PAGE_NAME, Icon: SHOW_INTEREST_PICKERS ? IconHash : IconLink },
   { href: "/premium", label: "요금", Icon: IconWon },
 ] as const;
 

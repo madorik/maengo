@@ -33,7 +33,7 @@ function rows(free: PlanLimits, plus: PlanLimits): { label: string; free: string
     { label: "지난 소식 듣기(보관함)", ...both((l) => (l.audio ? "무제한" : l.dailyListens > 0 ? `하루 ${l.dailyListens}개` : "불가")) },
     // 음성 엔진: 음성 듣기 플랜은 Gemini, 그 밖은 기본 음성(Chirp, lib/server/ai.ts ttsEngineFor)
     { label: "목소리", ...both((l) => (l.audio ? "더 자연스러운 AI 목소리" : "기본")) },
-    { label: "주간 리포트", free: "요약만", plus: "전체" },
+    { label: "이번 주 리포트", free: "일정 하나 미리 보기", plus: "전체" },
     { label: "받은 소식 보관(북마크는 계속)", ...both((l) => archiveLabel(l.archiveDays)) },
   ];
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SHOW_INTEREST_PICKERS } from "@/lib/interest-ui";
 import { SLOT_LABEL } from "@maengo/core/sections";
 import { toClock12 } from "@maengo/core/kst";
 import { clockText, kstMinuteOfDay, minuteText, type Upcoming } from "@/lib/briefing-clock";
@@ -61,7 +62,7 @@ export function PickedInterests({ interests, count }: { interests: string[]; cou
   return (
     <>
       <p className="mt-[18px] border-t border-white/12 pt-4 text-[14px] font-bold">
-        {interests.length > 0 ? `오늘은 이 관심사에서 소식 ${count}개를 골라요` : `관심사를 고르면 소식 ${count}개를 골라 드려요`}
+        {interests.length > 0 ? `오늘은 이 관심사에서 소식 ${count}개를 골라요` : SHOW_INTEREST_PICKERS ? `관심사를 고르면 소식 ${count}개를 골라 드려요` : `소식 ${count}개를 골라 드려요`}
       </p>
       <ul aria-label="내 관심사" className="mt-2.5 flex flex-wrap items-center gap-1.5">
         {shown.map((name) => (
@@ -70,15 +71,18 @@ export function PickedInterests({ interests, count }: { interests: string[]; cou
           </li>
         ))}
         {rest > 0 && <li className="inline-flex h-[34px] items-center px-1 text-[13.5px] font-bold text-white/72">{`외 ${rest}개`}</li>}
-        <li>
-          <Link
-            href="/keywords"
-            aria-label={interests.length > 0 ? "관심사 바꾸기" : "관심사 고르기"}
-            className="inline-flex h-[34px] items-center px-1.5 text-[13.5px] font-bold text-mango underline underline-offset-[3px]"
-          >
-            {interests.length > 0 ? "바꾸기" : "고르기"}
-          </Link>
-        </li>
+        {/* 관심사 칸을 감추는 동안(lib/interest-ui.ts, 2026-11-29 경제·부동산만) 바꾸러 갈 곳이 없어 링크도 감춘다 */}
+        {SHOW_INTEREST_PICKERS && (
+          <li>
+            <Link
+              href="/keywords"
+              aria-label={interests.length > 0 ? "관심사 바꾸기" : "관심사 고르기"}
+              className="inline-flex h-[34px] items-center px-1.5 text-[13.5px] font-bold text-mango underline underline-offset-[3px]"
+            >
+              {interests.length > 0 ? "바꾸기" : "고르기"}
+            </Link>
+          </li>
+        )}
       </ul>
     </>
   );

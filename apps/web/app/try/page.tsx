@@ -43,7 +43,7 @@ export default async function TryPage() {
     // 2026-11-26 오늘 브리핑은 Free도 끝까지 들어서 Premium 혜택은 지난 소식 듣기, 맹고 AI 질문 줄은 뺐다(파는 혜택이 아니라서)
     { label: "지난 소식까지 음성 듣기 무제한", note: free.dailyListens > 0 ? `Free는 지난 소식 하루 ${free.dailyListens}개` : undefined },
     { label: "더 자연스러운 AI 목소리" },
-    { label: "주간 리포트" },
+    { label: "이번 주 리포트" },
   ];
   return (
     <GuestTour

@@ -53,7 +53,7 @@ export function ReportToast({ start, title, headline }: { start: string; title: 
   return (
     <div
       role="region"
-      aria-label="주간 리포트 알림"
+      aria-label="이번 주 리포트 알림"
       onPointerDown={() => setTouched(true)}
       className="rise keep-light fixed inset-x-3 bottom-[calc(max(var(--tabbar-h),env(safe-area-inset-bottom)+4px)+92px)] z-40 mx-auto flex max-w-[420px] items-center gap-1 rounded-[20px] bg-[#17181C] py-2 pl-2 pr-1 text-white shadow-[0_12px_32px_rgb(23_24_28/0.3)] lg:bottom-28"
     >

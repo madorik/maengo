@@ -48,7 +48,7 @@ export async function loadEmptyData(profile: Profile): Promise<EmptyData> {
     soft(lastBriefing(profile), '직전 브리핑', null),
     // 오늘 피드는 비어 있으니 읽어 맞출 것이 없다(syncToday false). 안 읽은 소식 첫 쪽(10개)만 받는다
     soft(getLibrary(profile, { page: 1, section: null, read: 'unread', syncToday: false }), '못 본 소식', null),
-    entitlements(profile).reports ? soft(latestSchedule(profile), '주간 리포트 일정', null) : null,
+    entitlements(profile).reports ? soft(latestSchedule(profile), '이번 주 리포트 일정', null) : null,
   ]);
 
   let missed: EmptyMissed | null = null;

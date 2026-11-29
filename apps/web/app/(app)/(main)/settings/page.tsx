@@ -21,12 +21,14 @@ import { getUserContext } from "@/lib/server/user-context";
 import { Section } from "@/components/settings/Section";
 import { demoRebuildFeed, demoReset } from "@/app/actions";
 import { dailyMaengoUsage, toProfileView } from "@/lib/server/feed";
+import { ShareApp } from "@/components/settings/ShareApp";
+import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS } from "@/lib/interest-ui";
 import { requireProfile } from "@/lib/server/session";
 import { demoToolsEnabled, isDemoAccount } from "@/lib/server/demo";
 import { webPushTokens } from "@/lib/server/profile";
 import { userTopics } from "@/lib/server/topics";
 import { appInfoOf } from "@/lib/app-client";
-import { storeReviewUrl } from "@/lib/site";
+import { appUrl, storeReviewUrl } from "@/lib/site";
 import { WEB_VERSION } from "@/lib/server/web-version";
 import { IconChevronRight } from "@/components/icons";
 import { BusinessInfo } from "@/components/public/BusinessInfo";
@@ -59,9 +61,12 @@ export default async function SettingsPage() {
   const mine = topics.filter((t) => !t.link);
   const keywordCount = mine.filter((t) => t.custom).length;
   const linkCount = topics.length - mine.length;
-  const interestNote = [`관심 분야 ${mine.length - keywordCount}개`, keywordCount > 0 && `내 키워드 ${keywordCount}개`, linkCount > 0 && `관심 링크 ${linkCount}개`]
-    .filter(Boolean)
-    .join(" · ");
+  // 관심사 칸을 감추면(lib/interest-ui.ts) 내 관심 링크 수만
+  const interestNote = SHOW_INTEREST_PICKERS
+    ? [`관심 분야 ${mine.length - keywordCount}개`, keywordCount > 0 && `내 키워드 ${keywordCount}개`, linkCount > 0 && `관심 링크 ${linkCount}개`].filter(Boolean).join(" · ")
+    : linkCount > 0
+      ? `관심 링크 ${linkCount}개`
+      : "블로그·사이트·유튜브 채널의 새 글을 받아요";
 
   return (
     <div className="mx-auto max-w-[640px] px-5 py-8 lg:py-12">
@@ -106,10 +111,10 @@ export default async function SettingsPage() {
         </Section>
 
         {/* 예전 서랍 메뉴에 있던 내 관심 키워드(2026-11-26 메뉴를 아래로 내림) */}
-        <Section id="interest" title="관심사">
+        <Section id="interest" title={SHOW_INTEREST_PICKERS ? "관심사" : "관심 링크"}>
           <Link href="/keywords" className="flex min-h-12 items-center justify-between gap-3 text-ink no-underline hover:underline">
             <span className="min-w-0">
-              <span className="block font-bold">내 관심 키워드</span>
+              <span className="block font-bold">{KEYWORDS_PAGE_NAME}</span>
               <span className="block truncate text-[13px] font-semibold text-sub">{interestNote}</span>
             </span>
             <IconChevronRight className="size-4 shrink-0 text-sub" />
@@ -173,6 +178,8 @@ export default async function SettingsPage() {
 
         <Section id="about" title="앱 정보">
           <div className="divide-y-2 divide-line">
+            {/* 앱 공유하기(2026-11-29): 기기 공유 창으로 소개 한 줄과 앱 받기 주소(기기별 스토어). 공유 창이 없으면 복사 */}
+            <ShareApp url={appUrl("/go/app?from=share")} />
             {/* 문의하기 양식(/contact). 회원 번호·플랜·최근 결제·앱 버전은 서버가 붙인다 */}
             <Link href="/contact" className="flex min-h-12 items-center justify-between gap-3 font-bold text-ink no-underline hover:underline">
               문의하기

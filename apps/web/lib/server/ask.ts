@@ -1,6 +1,7 @@
 import 'server-only';
 import { GEMINI_MODELS, OPENAI_MODELS, type UsageEvent } from '@maengo/core/ai';
 import { geminiChatStream } from '@maengo/core/gemini';
+import { MARKET_SERIES, formatChange, formatMarket, insightChange, marketDateLabel, type InsightMarket } from '@maengo/core/markets';
 import { ASK_ANSWER_MAX, ASK_DAILY, ASK_HISTORY_TURNS, ASK_TEXT_MAX, plainAnswer, type AskRef, type AskTurn } from '../ask';
 import type { FeedItem } from '../types';
 import { askBudgetLeft, logUsage } from './ai';
@@ -72,10 +73,21 @@ export function flowContext(flow: BriefingInsight['flows'][number], items: FeedI
     flow.relation && `관심과의 연결: ${flow.relation}`,
     flow.why && `읽던 소식과의 이어짐: ${flow.why}`,
     flow.watch?.length ? `다음에 확인할 것:\n${flow.watch.map((w) => `- ${w}`).join('\n')}` : '',
+    // 화면의 '숫자로 보면'(한국은행 ECOS 값)과 '앞서 나온 관련 소식'(형식 20)
+    flow.markets?.length ? `숫자로 보면(한국은행 ECOS):\n${flow.markets.map(marketLine).filter(Boolean).join('\n')}` : '',
+    flow.story?.length ? `앞서 나온 관련 소식:\n${flow.story.map((x) => `- ${Number(x.date.slice(5, 7))}월 ${Number(x.date.slice(8, 10))}일 ${x.title}`).join('\n')}` : '',
     `배경: ${flow.text}`,
   ];
   const related = items.map((item, k) => `[관련 소식 ${k + 1}]\n${article(item).slice(0, FLOW_ITEM_MAX)}`);
   return [lines.filter(Boolean).join('\n'), ...related].join('\n\n');
+}
+
+/** '- 코스닥 708.99(11월 27일), 직전 거래일보다 ▲ 8.1%' */
+function marketLine(m: InsightMarket): string {
+  const c = insightChange(m);
+  const last = m.points.at(-1);
+  if (!c || !last) return '';
+  return `- ${MARKET_SERIES[m.key].name} ${formatMarket(m.key, last.value)}(${marketDateLabel(m)}), ${c.versus} ${formatChange(m.key, c).text}`;
 }
 
 /** 앞선 대화 한 줄의 최대 글자 수(긴 답을 그대로 다시 보내 입력 토큰이 늘지 않게) */

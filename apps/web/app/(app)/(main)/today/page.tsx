@@ -5,7 +5,7 @@ import { ReportBanner } from "@/components/report/ReportBanner";
 import { InsightFallback, InsightFlows, InsightHead } from "@/components/today/BriefingInsight";
 import { EmptyToday } from "@/components/today/EmptyToday";
 import { TodayList } from "@/components/today/TodayList";
-import { briefingInsight } from "@/lib/server/briefing-insight";
+import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { getTodayData } from "@/lib/server/feed";
 import { todayEmptyData } from "@/lib/server/today-empty";
 import { getUserContext } from "@/lib/server/user-context";
@@ -77,7 +77,7 @@ async function TodayHead() {
 /** 오늘의 흐름 카드. 인사이트가 없으면 이 자리는 비운다. 내 맞춤 정보 질문은 여기서 대놓고 묻지 않는다(2026-11-11 사용자, components/context/ContextAsk.tsx) */
 async function TodayFlows() {
   const { insight, personalOff } = await loadInsight();
-  return insight && <InsightFlows insight={insight} personalOff={personalOff} />;
+  return insight && <InsightFlows insight={insightForScreen(insight)} personalOff={personalOff} />;
 }
 
 /**

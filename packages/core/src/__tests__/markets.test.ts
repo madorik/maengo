@@ -48,3 +48,40 @@ test('값·등락 글: 환율은 원, 금리는 %p, 바뀐 게 없으면 보합'
   assert.deepEqual(formatChange('ktb3y', { from: 2.97, to: 3.05, diff: 0.08, pct: 2.7 }), { arrow: '▲', text: '▲ 0.08%p', spoken: '0.08%p 올랐어요' });
   assert.equal(formatChange('usdkrw', { from: 1400, to: 1400.2, diff: 0.2, pct: 0.014 }).text, '보합');
 });
+
+test('이슈 글에서 지표 찾기: 앞에 나온 차례로 두 개까지', async () => {
+  const { marketKeysFor } = await import('../markets');
+  assert.deepEqual(marketKeysFor('코스닥 8% 급등, 코스피도 4.3% 올라'), ['kosdaq', 'kospi']);
+  assert.deepEqual(marketKeysFor('원·달러 환율 1,340원대로 내려'), ['usdkrw']);
+  assert.deepEqual(marketKeysFor('엔화 약세에 원·엔 환율 하락'), ['jpykrw']);
+  assert.deepEqual(marketKeysFor('엔화 약세, 달러 강세에 환율 올라'), ['jpykrw', 'usdkrw']);
+  assert.deepEqual(marketKeysFor('한국은행 기준금리 0.25%p 인상'), ['base']);
+  assert.deepEqual(marketKeysFor('미국 연준 기준금리 동결'), []);
+  assert.deepEqual(marketKeysFor('국고채 10년물 금리 급등'), ['ktb10y']);
+  assert.deepEqual(marketKeysFor('국고채 금리 오르며 대출 금리 부담'), ['ktb3y', 'mortgage']);
+  assert.deepEqual(marketKeysFor('전세대출 금리 인상'), ['jeonse']);
+  assert.deepEqual(marketKeysFor('AI 데이터센터 착공'), []);
+});
+
+test('이슈 분석 등락: 일별은 직전 거래일, 기준금리는 한 달 전, 월별은 전달과', async () => {
+  const { insightChange, marketDateLabel } = await import('../markets');
+  const kosdaq = { key: 'kosdaq' as const, points: [{ date: '2026-11-26', value: 655.71 }, { date: '2026-11-27', value: 708.99 }] };
+  const c = insightChange(kosdaq)!;
+  assert.equal(c.versus, '직전 거래일보다');
+  assert.equal(c.pct.toFixed(2), '8.13');
+  assert.equal(marketDateLabel(kosdaq), '11월 27일');
+  const base = { key: 'base' as const, points: [{ date: '2026-10-28', value: 3 }, { date: '2026-11-26', value: 3.25 }, { date: '2026-11-27', value: 3.25 }] };
+  assert.equal(insightChange(base)!.diff, 0.25);
+  assert.equal(insightChange(base)!.versus, '한 달 전보다');
+  const mortgage = { key: 'mortgage' as const, points: [{ date: '2026-09', value: 4.1 }, { date: '2026-10', value: 4.25 }] };
+  assert.equal(insightChange(mortgage)!.versus, '전달보다');
+  assert.equal(marketDateLabel(mortgage), '10월');
+  assert.equal(insightChange({ key: 'kospi', points: [{ date: '2026-11-27', value: 1 }] }), null);
+});
+
+test('ECOS 월별 응답: YYYYMM → YYYY-MM', () => {
+  assert.deepEqual(parseEcos({ StatisticSearch: { row: [{ TIME: '202610', DATA_VALUE: '4.25' }, { TIME: '202609', DATA_VALUE: '4.1' }] } }), [
+    { date: '2026-09', value: 4.1 },
+    { date: '2026-10', value: 4.25 },
+  ]);
+});

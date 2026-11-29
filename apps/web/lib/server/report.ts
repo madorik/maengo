@@ -1,23 +1,24 @@
 import 'server-only';
 import { kstDate } from '@maengo/core/kst';
-import { lastCompleted, type ReportData, type ReportPeriod } from '@maengo/core/report';
+import { aheadStart, isAheadData, type AheadData, type Outlook } from '@maengo/core/outlook';
+import type { ReportData, ReportPeriod } from '@maengo/core/report';
 import { db } from './db';
 import type { ScheduleInput } from '../today-empty';
 import type { Profile } from './profile';
 
-// 주간 리포트 읽기(2026-11-10, Premium. 월간은 뺐다). 만드는 쪽은 pipeline/src/reports.ts(스케줄러 08:00 KST, 화면의 '지금 만들기'는 api/report).
-// reports 표가 없을 때(코드를 먼저 배포하고 마이그레이션 전)는 리포트가 없는 것으로 본다. 규칙은 맹고-문서/리포트.md.
+// 리포트 읽기. 2026-11-29부터 '이번 주 리포트'(앞으로의 일정 미리 보기, reports.data v2 + report_outlooks), 그 전 '지난주 리포트'(v1)는 다시 보기만.
+// 만드는 쪽은 pipeline/src/reports.ts(스케줄러 08:00 KST 월~목, 화면의 '지금 만들기'는 api/report).
+// 표가 없을 때(코드를 먼저 배포하고 마이그레이션 전)는 리포트가 없는 것으로 본다. 규칙은 맹고-문서/리포트.md.
 
 export interface ReportEntry {
   start: string;
   status: 'ready' | 'empty';
 }
 
-export interface ReportView {
-  period: ReportPeriod;
-  start: string;
-  data: ReportData;
-}
+/** 리포트 한 편: 이번 주 리포트(ahead)는 그 주 일정·정리(outlook)와 함께, 예전 지난주 리포트(past)는 그대로 */
+export type ReportView =
+  | { kind: 'ahead'; period: ReportPeriod; start: string; data: AheadData; outlook: Outlook }
+  | { kind: 'past'; period: ReportPeriod; start: string; data: ReportData };
 
 /** 읽기 실패(표가 아직 없음 등)는 빈 값으로 */
 function soft<T>(res: { data: unknown; error: { message: string } | null }, what: string, empty: T): T {
@@ -38,30 +39,40 @@ export async function reportList(profile: Profile, period: ReportPeriod): Promis
   return rows.map((r) => ({ start: r.start_date, status: r.status }));
 }
 
+/** 그 주 일정·정리(모두에게 같다). 없으면 null */
+async function outlookOf(start: string): Promise<Outlook | null> {
+  const row = soft(await db.from('report_outlooks').select('data').eq('start_date', start).maybeSingle(), 'report_outlooks', null as { data: Outlook } | null);
+  return row?.data?.v === 1 ? row.data : null;
+}
+
 export async function reportOf(profile: Profile, period: ReportPeriod, start: string): Promise<ReportView | null> {
   const row = soft(
     await db.from('reports').select('data').eq('user_id', profile.id).eq('period', period).eq('start_date', start).eq('status', 'ready').maybeSingle(),
     'reports one',
-    null as { data: ReportData } | null,
+    null as { data: unknown } | null,
   );
-  return row?.data?.v === 1 ? { period, start, data: row.data } : null;
+  if (isAheadData(row?.data)) {
+    const outlook = await outlookOf(start);
+    return outlook ? { kind: 'ahead', period, start, data: row.data, outlook } : null;
+  }
+  return (row?.data as ReportData | undefined)?.v === 1 ? { kind: 'past', period, start, data: row!.data as ReportData } : null;
 }
 
 /**
- * 화면의 '지금 만들기'로 만들 수 있는 기간의 첫날: 다 끝난 지난주.
+ * 화면의 '지금 만들기'로 만들 수 있는 주의 월요일: 이번 주(요일 상관없이).
  * 이미 있는지는 부르는 쪽이 본다(목록에 있으면 만들지 않는다)
  */
-export function makeableStart(period: ReportPeriod, today = kstDate()): string | null {
-  return lastCompleted(period, today);
+export function makeableStart(_period: ReportPeriod, today = kstDate()): string {
+  return aheadStart(today);
 }
 
 /** 오늘 화면 안내: 아직 열어 보지 않은 리포트 중 이레 안에 만든 것(2026-11-19부터 Free도, Free는 요약까지 보인다) */
-export async function freshReport(profile: Profile): Promise<{ period: ReportPeriod; start: string; headline: string } | null> {
+export async function freshReport(profile: Profile): Promise<{ period: ReportPeriod; start: string; headline: string; ahead: boolean } | null> {
   const since = new Date(Date.now() - 7 * 24 * 3600_000).toISOString();
   const rows = soft(
     await db
       .from('reports')
-      .select('period,start_date,headline:data->digest->>headline')
+      .select('period,start_date,v:data->v,headline:data->>headline,pastHeadline:data->digest->>headline')
       .eq('user_id', profile.id)
       .eq('status', 'ready')
       .is('seen_at', null)
@@ -69,10 +80,10 @@ export async function freshReport(profile: Profile): Promise<{ period: ReportPer
       .order('start_date', { ascending: false })
       .limit(1),
     'reports fresh',
-    [] as { period: ReportPeriod; start_date: string; headline: string | null }[],
+    [] as { period: ReportPeriod; start_date: string; v: number | null; headline: string | null; pastHeadline: string | null }[],
   );
   const r = rows[0];
-  return r ? { period: r.period, start: r.start_date, headline: r.headline ?? '' } : null;
+  return r ? { period: r.period, start: r.start_date, headline: r.headline ?? r.pastHeadline ?? '', ahead: r.v === 2 } : null;
 }
 
 /**
@@ -83,17 +94,26 @@ export async function latestSchedule(profile: Profile): Promise<ScheduleInput | 
   const rows = soft(
     await db
       .from('reports')
-      .select('start_date,next:data->digest->next,personal:data->digest->personal')
+      .select('start_date,v:data->v,mine:data->personal,next:data->digest->next,personal:data->digest->personal')
       .eq('user_id', profile.id)
       .eq('period', 'week')
       .eq('status', 'ready')
       .order('start_date', { ascending: false })
       .limit(1),
     'reports schedule',
-    [] as { start_date: string; next: ScheduleInput['next'] | null; personal: ScheduleInput['personal'] | null }[],
+    [] as { start_date: string; v: number | null; mine: AheadData['personal'] | null; next: ScheduleInput['next'] | null; personal: ScheduleInput['personal'] | null }[],
   );
   const r = rows[0];
-  if (!r?.next?.length) return null;
+  if (!r) return null;
+  // 이번 주 리포트: 일정은 그 주 일정·정리에서(글 앞에 'M월 D일'을 붙여 화면이 날짜를 읽게), 관심사는 그 일정의 근거 소식이 닿은 것
+  if (r.v === 2) {
+    const o = await outlookOf(r.start_date);
+    if (!o?.events.length) return null;
+    const next = o.events.map((e) => ({ text: `${Number(e.date.slice(5, 7))}월 ${Number(e.date.slice(8, 10))}일 ${e.title}`, ids: e.ids }));
+    const personal = (r.mine ?? []).map((p) => ({ about: p.about, ids: p.events.flatMap((k) => o.events[k]?.ids ?? []) }));
+    return { start: r.start_date, next, personal };
+  }
+  if (!r.next?.length) return null;
   return { start: r.start_date, next: r.next, personal: r.personal ?? [] };
 }
 

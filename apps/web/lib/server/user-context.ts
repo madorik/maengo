@@ -1,4 +1,5 @@
 import 'server-only';
+import { inFocus } from '@maengo/core/sections';
 import { ASKED, CONTEXT_QUESTIONS, PERSONAL_OFF, QUESTION_BY_KEY, SKIP, valuesOf, type ContextQuestion, type UserContext } from '../context';
 import { db, must } from './db';
 
@@ -45,7 +46,8 @@ async function syncTopics(userId: string, q: ContextQuestion, value: string | nu
   const linked = q.options.filter((o) => o.topic);
   if (!linked.length) return;
   const chosen = new Set(valuesOf(q, value ?? undefined));
-  const on = [...new Set(linked.filter((o) => chosen.has(o.value)).map((o) => o.topic!))];
+  // 맹고가 다루는 분야(경제·부동산) 밖의 주제(AI 모델·로봇·반도체 등)는 맞춤 정보로만 남기고 소식 비중은 켜지 않는다(2026-11-29, core/sections.ts FOCUS_SECTIONS)
+  const on = [...new Set(linked.filter((o) => chosen.has(o.value)).map((o) => o.topic!))].filter(inFocus);
   // 같은 관심사에 칩이 여럿 걸리면(AI 서비스·AI 투자 → ai) 하나라도 고르면 켠 채로 둔다
   const off = [...new Set(linked.filter((o) => !chosen.has(o.value)).map((o) => o.topic!))].filter((t) => !on.includes(t));
   if (on.length)

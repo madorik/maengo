@@ -53,14 +53,15 @@ export function ReportSection({ id, title, lead, children }: { id: string; title
 }
 
 /**
- * 맨 위 남색 상자(2026-11-26 사용자: 연노랑 다 제거 → 화면의 결론 카드는 남색, 오늘 화면 남색 흐름 카드와 같은 쓰임): 작은 이름표 '지난주 한 줄'(망고 노랑) + 총평 23px/800(흰색),
+ * 맨 위 남색 상자(2026-11-26 사용자: 연노랑 다 제거 → 화면의 결론 카드는 남색, 오늘 화면 남색 흐름 카드와 같은 쓰임): 작은 이름표(망고 노랑, 예전 리포트 '지난주 한 줄',
+ * 이번 주 리포트 '이번 주 한 줄') + 총평 23px/800(흰색),
  * 그 아래 children(관심사별 판정 줄·판정 개수·맞춤 체크 문장). 다크에서도 같은 남색이라 안쪽 글자는 흰색·구분선은 white/12로 직접 적고(토큰이 다크에서 뒤집힌다),
  * 눈에 보이는 포커스 링도 남색 위에서 보이게 망고 노랑으로 바꾼다. children이 줄 목록이면 마지막 줄 아래 여백이 있어 pb를 줄인다(lines)
  */
-export function VerdictFrame({ headline, lines = false, children }: { headline: string; lines?: boolean; children?: React.ReactNode }) {
+export function VerdictFrame({ headline, label = "지난주 한 줄", lines = false, children }: { headline: string; label?: string; lines?: boolean; children?: React.ReactNode }) {
   return (
     <section aria-labelledby="report-sum" className={`rounded-3xl bg-[#1F2340] px-5 pt-[22px] text-white [--color-focus:#FFC23D] ${lines ? "pb-2" : "pb-5"}`}>
-      <p className="text-[13px] font-extrabold text-mango">지난주 한 줄</p>
+      <p className="text-[13px] font-extrabold text-mango">{label}</p>
       <h2 id="report-sum" className="mt-2 text-[23px] font-extrabold leading-[1.4] tracking-[-0.045em] text-balance">
         {headline}
       </h2>

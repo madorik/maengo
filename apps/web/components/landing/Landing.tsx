@@ -1,5 +1,5 @@
 import { archiveLabel, discountPct, type PlanLimits } from "@maengo/core/plans";
-import { SECTIONS } from "@maengo/core/sections";
+import { FOCUS_SECTIONS, inFocus, SECTIONS } from "@maengo/core/sections";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import { Crown, IconCheck, IconDoc, IconExternal, IconGlobe } from "@/components/icons";
@@ -51,8 +51,8 @@ const START = { href: "/login", label: "무료로 시작하기" };
 const TRY = { href: "/try", label: "로그인 없이 들어 보기" };
 const OPEN = { href: "/today", label: "내 브리핑 열기" };
 
-/** 분야 8개 이름(맹고가 다루는 분야) */
-const SECTION_NAMES = SECTIONS.map((s) => s.label);
+/** 맹고가 다루는 분야 이름(2026-11-29부터 경제·부동산만, core/sections.ts FOCUS_SECTIONS) */
+const SECTION_NAMES = SECTIONS.filter((s) => FOCUS_SECTIONS.includes(s.id)).map((s) => s.label);
 
 /**
  * 요금 카드의 기능 목록(/premium 비교표와 같은 내용). 숫자는 plans 표.
@@ -65,7 +65,7 @@ function planItems(l: PlanLimits): string[] {
     ...(l.audio
       ? ["자연스러운 AI 목소리로 음성 듣기(TTS) 무제한"]
       : ["오늘 브리핑은 귀로 끝까지 듣기", ...(l.dailyListens > 0 ? [`지난 소식 음성 듣기 하루 ${l.dailyListens}개`] : [])]),
-    ...(l.id === "plus" ? ["주간 리포트"] : []),
+    ...(l.id === "plus" ? ["이번 주 리포트(이번 주 경제 일정 미리 보기)"] : []),
     l.archiveDays == null ? "받은 소식 무제한 보관" : `받은 소식 ${archiveLabel(l.archiveDays)} 보관, 북마크는 계속`,
   ];
 }
@@ -77,7 +77,7 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
   // 영문 이름·만든 회사를 같이 적어 '망고'·비슷한 이름의 다른 서비스와 헷갈리지 않게 한다(2026-11-06)
   [
     "맹고는 어떤 앱인가요?",
-    `${SITE_DEFINITION} 영문 이름은 ${SITE_NAME_EN}이고, ${COMPANY_NAME}(${COMPANY_NAME_EN})가 만들어요. 읽고 듣던 소식에 맞춰 맹고가 내 관심 분야 소식만 골라 출근길·퇴근길 하루 두 번 출처와 함께 요약하고, 그 소식이 나에게 어떤 영향을 줄지 짚어 읽어 드려요. 웹에서 바로 쓰고, ${
+    `${SITE_DEFINITION} 영문 이름은 ${SITE_NAME_EN}이고, ${COMPANY_NAME}(${COMPANY_NAME_EN})가 만들어요. 맹고가 경제·부동산 소식을 골라 출근길·퇴근길 하루 두 번 출처와 함께 요약하고, 그 소식이 나에게 어떤 영향을 줄지 짚어 읽어 드려요. 웹에서 바로 쓰고, ${
       PLAY_STORE_URL ? "Android·iPhone 앱은 Google Play·App Store에서 받아요." : "iPhone 앱은 App Store에서 받아요. Android 앱은 곧 Google Play에 나와요."
     }`,
   ],
@@ -89,9 +89,9 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
   ["사거나 팔라는 말도 하나요?", "아니요. 맹고는 투자를 권하지 않아요. 소식이 무슨 뜻인지, 무엇을 확인해 보면 좋은지만 짚고, 모든 소식에 원문 출처를 붙여요."],
   [
     "관심사는 어떻게 정해요?",
-    `처음에 궁금한 분야(경제, AI·로봇, 부동산, IT/과학)를 골라요. 하나만 골라도 시작하고, 키워드를 적을 필요는 없어요. 그 뒤로는 읽고 듣고 북마크한 소식과 '덜 받기'를 누른 소식에 맞춰 분야 비중을 계속 맞춰요. 분야는 ${SECTION_NAMES.join(", ")} ${SECTION_NAMES.length}개예요.`,
+    `따로 고르지 않아요. 맹고는 ${SECTION_NAMES.join("·")} 소식을 다뤄요. 그 안에서 주식·코인·금리·세금·부동산 가운데 무엇을 더 받을지는 읽고 듣고 북마크한 소식과 '덜 받기'를 누른 소식에 맞춰 계속 맞춰요.`,
   ],
-  ["어떤 소식을 모아요?", `${SECTION_NAMES.join("·")} 소식을 국내 언론사와 해외 매체, 공식 기술 문서·기업 테크 블로그에서 모아요. 여러 곳에서 같은 소식을 다루면 하나로 묶고, 많이 다룬 소식을 먼저 놓고, 모든 소식에 원문 출처와 사진을 붙여요.`],
+  ["어떤 소식을 모아요?", `${SECTION_NAMES.join("·")} 소식을 국내 언론사와 해외 매체에서 모아요. 여러 곳에서 같은 소식을 다루면 하나로 묶고, 많이 다룬 소식을 먼저 놓고, 모든 소식에 원문 출처와 사진을 붙여요.`],
   ["해외 소식도 한국어로 받을 수 있나요?", "네. 해외 매체와 공식 블로그의 영어 글도 한국어로 요약해요. 원문 링크가 함께 붙어서 필요하면 바로 원문을 확인할 수 있어요."],
   ["소식은 언제 와요?", "출근길·퇴근길 하루 두 번 와요. 아침과 오후에 새 소식을 모아 요약하고, 정한 시각(처음은 오전 7시·오후 6시, 설정에서 바꿔요)에 브리핑이 도착해요. 알림을 켜 두면 그 시각에 알려 드려요."],
   // 2026-11-12 '더 보기'(lib/more.ts): 맹고 '하나 더 받기'를 대신한다
@@ -105,13 +105,13 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
         `네. 출근길·퇴근길 브리핑은 Free도 기본 목소리로 끝까지 들을 수 있어요.${free.dailyListens > 0 ? ` 지난 소식은 하루 ${free.dailyListens}개까지 무료예요.` : ""} Premium은 지난 소식까지 제한 없이, 문장이 자연스럽게 이어지는 AI 목소리(여성·남성 중 선택)로 들어요. 앱에서는 화면을 꺼도 계속 들려요.`,
   ],
   ["운전 중이나 손을 쓰기 어려울 때도 들을 수 있나요?", "네. 브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 주고, 앱에서는 화면을 꺼도 계속 들려요. 운전할 때는 출발 전에 재생을 눌러 두면 화면을 보지 않고 들을 수 있어요."],
-  ["주간 리포트는 뭐예요?", "매주 월요일 아침, 지난주 소식이 내 관심사와 경제에 준 영향을 한 장으로 정리해요. Free는 한 줄 총평과 나의 한 주 숫자를, Premium은 관심사별 영향과 이유, 이번 주 챙겨 볼 일정, 지난주 시장, 놓친 주요 소식까지 전부 봐요."],
+  ["이번 주 리포트는 뭐예요?", "매주 월요일 아침, 이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 한 장으로 미리 정리해요. Free는 이번 주 한 줄과 일정 하나를 먼저 보고, Premium은 일정 전부와 결과에 따라 달라지는 것, 관심사별로 보면, 지난주 일정의 결과까지 봐요."],
   ["원문은 어디서 읽어요?", "모든 소식에 원문 링크가 있어요. 맹고는 요약과 다시 쓴 전체 글을 보여 주고, 원문은 출처에서 읽을 수 있어요."],
   [
     "소식에 대해 더 물어볼 수 있나요?",
     `네. 소식 화면 오른쪽 아래 물어보기 버튼을 누르면 궁금한 걸 글이나 말로 AI에게 물어볼 수 있어요. 읽던 소식을 바탕으로 물은 것부터 바로 답하고, 소식과 관계없는 질문에도 답해요. Free는 하루 ${ASK_DAILY.free}번, Premium은 하루 ${ASK_DAILY.plus}번까지 물어볼 수 있어요.`,
   ],
-  ["무료로 얼마나 쓸 수 있나요?", `가입하면 Free 플랜으로 브리핑마다 소식 ${free.dailyItems}개를 받아요.${free.audio ? "" : " 출근길·퇴근길 브리핑은 귀로 끝까지 들을 수 있어요."} 지난 소식까지 음성 듣기 무제한${plus.dailyItems > free.dailyItems ? `, 브리핑마다 소식 ${plus.dailyItems}개` : ""}, 주간 리포트는 Premium(${monthlyPrice(plus)}${discountPct(plus) > 0 ? `, 정가 ${plus.listPriceKrw!.toLocaleString("ko-KR")}원에서 ${discountPct(plus)}% 할인` : ""})에서 쓸 수 있고, 맹고 앱에서 결제해요.`],
+  ["무료로 얼마나 쓸 수 있나요?", `가입하면 Free 플랜으로 브리핑마다 소식 ${free.dailyItems}개를 받아요.${free.audio ? "" : " 출근길·퇴근길 브리핑은 귀로 끝까지 들을 수 있어요."} 지난 소식까지 음성 듣기 무제한${plus.dailyItems > free.dailyItems ? `, 브리핑마다 소식 ${plus.dailyItems}개` : ""}, 이번 주 리포트는 Premium(${monthlyPrice(plus)}${discountPct(plus) > 0 ? `, 정가 ${plus.listPriceKrw!.toLocaleString("ko-KR")}원에서 ${discountPct(plus)}% 할인` : ""})에서 쓸 수 있고, 맹고 앱에서 결제해요.`],
   ["Premium은 언제든 해지할 수 있나요?", "네. 결제한 스토어(App Store·Google Play)의 구독 관리에서 언제든 해지할 수 있어요. 해지해도 이미 결제한 기간이 끝날 때까지는 Premium으로 써요."],
 ];
 
@@ -126,13 +126,13 @@ const SOURCES = [
 ];
 
 /**
- * 맞춤 체크 예시(소개용, 2026-11-12). 실제 소식 내용이 아니라 관심 분야 소식이 재테크에 어떻게 닿는지 보여 주는 일반적인 문장만 쓴다.
+ * 맞춤 체크 예시(소개용, 2026-11-12, 2026-11-29 경제·부동산만 다루게 되어 AI·반도체 예시를 주식·부동산으로). 실제 소식 내용이 아니라 관심 분야 소식이 재테크에 어떻게 닿는지 보여 주는 일반적인 문장만 쓴다.
  * 사라·팔라는 말은 넣지 않는다(맹고-문서/오늘의-흐름.md)
  */
 const CHECKS = [
-  { about: "자주 보는 AI 소식", body: "빅테크의 AI 투자 소식은 관련 기업들의 실적 기대로 이어질 수 있어요. 다음 실적 발표의 투자 계획을 확인해 보세요." },
-  { about: "자주 보는 반도체 소식", body: "수출이 늘었다는 소식은 반도체 기업의 실적 전망과 함께 볼 만해요." },
-  { about: "자주 보는 경제 소식", body: "기준금리 소식은 대출 이자와 예금 금리에 함께 닿아요. 발표 날짜를 확인해 보세요." },
+  { about: "자주 보는 주식 소식", body: "미국 고용 지표가 예상보다 강하면 금리 기대가 바뀌어 국내 증시 수급에도 닿을 수 있어요. 발표 날짜를 확인해 보세요." },
+  { about: "자주 보는 부동산 소식", body: "대출 규제가 바뀌면 청약과 내 집 마련 자금 계획에 함께 닿아요. 시행 날짜를 확인해 보세요." },
+  { about: "자주 보는 금리 소식", body: "기준금리 소식은 대출 이자와 예금 금리에 함께 닿아요. 발표 날짜를 확인해 보세요." },
 ];
 
 /**
@@ -339,7 +339,7 @@ export async function Landing() {
 
             <Feature
               title="지난 소식은 보관함에, 한 주는 리포트로"
-              body="받은 소식은 보관함에 2주 동안 최신순으로 쌓이고(북마크한 소식은 계속), 분야로 거르거나 찾아서 골라 들을 수 있어요. Premium은 매주 월요일 아침, 지난주 소식이 내 관심사와 경제에 준 영향을 한 장으로 정리한 주간 리포트를 받아요."
+              body="받은 소식은 보관함에 2주 동안 최신순으로 쌓이고(북마크한 소식은 계속), 분야로 거르거나 찾아서 골라 들을 수 있어요. Premium은 매주 월요일 아침, 이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 미리 정리한 이번 주 리포트를 받아요."
             >
               <div className="flex items-start justify-center gap-3 sm:gap-4">
                 <Phone src={libraryShot} className="w-1/2 max-w-[220px]" />
@@ -355,7 +355,7 @@ export async function Landing() {
           </h2>
           <ol className="mt-10 grid gap-4 md:grid-cols-3">
             {[
-              ["궁금한 분야를 골라요", "경제, AI·로봇, 부동산, IT/과학 가운데 하나만 골라도 시작해요. 키워드를 적을 필요는 없어요."],
+              ["가입하면 바로 시작해요", "고를 것 없이 경제·부동산 소식으로 첫 브리핑을 만들어요. 키워드를 적을 필요도 없어요."],
               ["맹고가 모으고 골라요", "출근길·퇴근길 전에 소식을 모아 같은 소식은 묶고, 요약하고, 내 관심에 맞는 순서로 골라요."],
               ["출퇴근길에 들어요", "브리핑이 도착하면 읽어도 되고 이어서 들어도 돼요. 듣고 읽는 만큼 관심사도 더 잘 맞춰져요."],
             ].map(([title, body], i) => (
@@ -373,9 +373,9 @@ export async function Landing() {
           <h2 id="topics-title" className="text-center text-[28px] font-bold tracking-[-0.04em] md:text-[36px]">
             맹고가 다루는 분야
           </h2>
-          <p className="mt-3 text-center text-[16px] font-medium text-sub">{SECTION_NAMES.join(", ")}. 분야를 누르면 맹고가 요약한 소식을 볼 수 있어요.</p>
+          <p className="mt-3 text-center text-[16px] font-medium text-sub">{SECTION_NAMES.join("·")} 소식을 다뤄요. 분야를 누르면 맹고가 요약한 소식을 볼 수 있어요.</p>
           <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {PUBLIC_TOPICS.map((t) => (
+            {PUBLIC_TOPICS.filter((t) => inFocus(t.id)).map((t) => (
               <li key={t.slug}>
                 <Link href={topicsPath(t.slug)} className="tile flex h-full items-center gap-3 p-4 no-underline hover:border-line-dark">
                   <TopicGroupIcon id={t.id} className="size-11 rounded-2xl" iconClassName="size-6" />

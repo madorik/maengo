@@ -1,82 +1,69 @@
-import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
+import { OPENAI_MODELS } from '@maengo/core/ai';
+import { fetchUsReleases } from '@maengo/core/calendar';
 import { isCategory } from '@maengo/core/categories';
 import { contextFacts, personalOn, type UserContext } from '@maengo/core/context';
-import { isImpact, type Impact } from '@maengo/core/feed';
-import { geminiChatJson } from '@maengo/core/gemini';
+import { isImpact } from '@maengo/core/feed';
 import { addDays, kstDate } from '@maengo/core/kst';
-import { marketPromptLine, type ReportMarket } from '@maengo/core/markets';
+import { marketPromptLine } from '@maengo/core/markets';
 import { openaiChatJson } from '@maengo/core/openai';
 import {
-  cleanDigest, DIGEST_MAX_ITEMS, DIGEST_SCHEMA, DIGEST_SYSTEM, digestPrompt, dueReports, periodEnd, pickDigestItems, prevStart, REPORT_MIN_ITEMS,
-  reportPushBody, reportPushTitle, reportRange, reportTitle, weekDates, type DigestItem, type ReportCounts, type ReportData, type ReportDigest, type ReportGroup,
-  type ReportPeriod, type ReportShare,
-} from '@maengo/core/report';
+  AHEAD_PUSH_TITLE, AHEAD_SCHEMA, AHEAD_SYSTEM, aheadDue, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, interestTags, isAheadData,
+  OUTLOOK_SCHEMA, OUTLOOK_SYSTEM, outlookCandidates, outlookPrompt, pickOutlookNews, pickTeaser,
+  type AheadData, type AheadPersonal, type NewsLine, type Outlook, type OutlookCandidate, type PrevEvent, type WatchMention,
+} from '@maengo/core/outlook';
+import { periodEnd, type ReportPeriod } from '@maengo/core/report';
 import { REPORT_OPENAI_FROM } from '@maengo/core/site';
-import { groupOf, isLinkTopicId, TOPIC_BY_ID } from '@maengo/core/topics';
-import { aiBlockedReason } from './lib/ai-guard';
+import { isLinkTopicId, TOPIC_BY_ID } from '@maengo/core/topics';
 import { check, db, selectAll } from './lib/db';
 import { env } from './lib/env';
 import { marketsFor } from './lib/markets';
 import { pushToUser } from './lib/push';
-import { flushUsage, recordOpenAiUsage, recordUsage } from './lib/usage';
+import { recordOpenAiUsage } from './lib/usage';
 
-// 주간 리포트 만들기(2026-11-10, Premium. 월간은 뺐다). 규칙은 맹고-문서/리포트.md, 기간 셈·AI 정리 규칙은 packages/core/src/report.ts.
-// - 서버 스케줄러 작업 reports(하루 한 번 08:00 KST)가 runReports를 부른다: 다 끝난 지난주 리포트가 없는 회원 것을 만들고,
-//   새로 만든 사람에게 푸시를 한 번 보낸다. Premium 먼저, Free도 만든다(2026-11-19: Free는 총평·숫자와 맛보기까지만 보여 주고 나머지는 Premium, apps/web/.../report).
-//   Free는 그 주(이후)에 앱을 연 사람만 만든다(안 오는 사람 몫의 정리 비용을 쓰지 않게).
-//   푸시 본문은 그 사람 맞춤 체크 첫 줄(없으면 놓친 주요 소식, 그것도 없으면 총평, packages/core/src/report.ts reportPushBody).
-// - 리포트 화면에서 '지금 만들기'를 누르면 웹이 buildReport를 바로 부른다(apps/web/app/api/report/route.ts). 푸시는 없다.
-// 숫자는 DB에서 세고, 총평·분야별 정리·떠오른 키워드·맞춤 체크·다음 주 지켜볼 것만 Gemini 한 번(gemini-3.1-flash-lite, 주간 약 ₩5)으로 만든다.
-// 2026-11-25(사용자: 지난주 소식이 경제와 내 관심사에 어떤 영향이었는지, 숫자는 차트로): 맞춤 체크는 관심사마다 부담·긍정·지켜볼 쪽과
-// 쪽별 소식 번호(막대)·가까운 시장 지표·다음 주 볼 것까지, 시장 지표는 한국은행 ECOS에서 받아(lib/markets.ts) 같은 호출에 넘기고 왜 움직였는지 한 줄씩 받는다.
-// 맞춤 체크는 회원이 알려 준 내 맞춤 정보(user_context) 문장으로. 설정에서 맞춤 인사이트를 껐으면 보내지 않는다(2026-11-11).
-// 정리를 못 만들면(오류·지출 상한) 저장하지 않는다: 다음 날 작업이나 화면에서 다시 만든다.
+// 이번 주 리포트 만들기(2026-11-29 사용자: '지난 거 봐서 뭐해? 이번 주에 어떤 이슈들이 있을지 미리 알려 주는 거', 이름 '이번 주 리포트').
+// 예전엔 지난주 받은 소식을 정리했다(2026-11-10~11-29, 그 리포트는 화면에서 다시 볼 수만 있다). 규칙은 packages/core/src/outlook.ts, 정책은 맹고-문서/리포트.md.
+// - 서버 스케줄러 작업 reports(하루 한 번 08:00 KST, 월~목)가 runReports를 부른다: 그 주 일정·정리(report_outlooks, 모두에게 같다)를 AI 한 번으로 만들고,
+//   회원마다 리포트 줄을 만들어 푸시를 한 번 보낸다. Premium은 '내 관심사에 닿는 것'까지(회원마다 AI 한 번), Free는 AI 없이
+//   관심사에 가장 닿는 일정 하나를 맛보기로 고른다(사용자: Free는 미리 보기 형식으로만, 비용 많이 들이지 않고). Free는 지난 7일에 앱을 연 사람만.
+// - 리포트 화면의 '지금 만들기'는 웹이 buildReport를 바로 부른다(apps/web/app/api/report/route.ts). 푸시는 없다.
+// - 일정 날짜는 AI가 만들지 않는다: 발표 일정(FRED·금통위·FOMC 표), 지난주 브리핑 확인거리의 날짜, 지난주 소식 글의 날짜로 모은 후보에서 고른다.
+// - 모델은 gpt-6-luna만(2026-11-29 사용자 'gemini 쓰지 말고 gpt luna 써'). 일정·정리는 회원 정보가 없어 바로 luna로. Premium '관심사별로 보면'은
+//   맞춤 정보·읽은 소식 제목을 보내서 처리방침에 리포트를 OpenAI로 만든다고 알린 시행일(REPORT_OPENAI_FROM, 2026-12-02)부터 붙이고,
+//   그 전에 만든 Premium 리포트에는 시행일 아침 작업이 더한다(알림은 다시 보내지 않는다).
+// 정리를 못 만들면(오류·시간 초과) 저장하지 않는다: 다음 날 작업이나 화면에서 다시 만든다.
 
-const KST = '+09:00';
-/** 리포트 하나를 만들 시간(OpenAI 25초가 안 되면 Gemini 30초 + 읽기). 남은 시간이 이보다 적으면 다음 실행에 넘긴다 */
-const BUILD_MS = 60_000;
-const DIGEST_TIMEOUT_MS = 30_000;
-/** OpenAI는 생각 수준 낮음(기본). 2026-11-25 비교에서 중간은 25초를 넘겨 쓰지 않는다 */
-const OPENAI_TIMEOUT_MS = 25_000;
+/** Premium 한 사람(내 관심사 AI 한 번)을 만들 시간. 남은 시간이 이보다 적으면 다음 실행에 넘긴다 */
+const PREMIUM_MS = 45_000;
+/** Free 한 사람(DB만)을 만들 시간 */
+const FREE_MS = 5_000;
+/** 일정·정리는 칸이 많아 OpenAI 시간을 넉넉히 */
+const OPENAI_TIMEOUT_MS = 40_000;
+/** 내 관심사에 닿는 것을 만들 때 보내는 지난주 읽은 소식 제목 수 */
+const READS_MAX = 10;
 
-/** 리포트 정리 모델 */
-export type ReportAi = 'openai' | 'gemini';
+/** Premium '관심사별로 보면'(맞춤 정보·읽은 소식 제목을 OpenAI로 보낸다)을 만들 수 있는지: 처리방침 시행일부터 */
+export const personalAiOn = (now = new Date()) => kstDate(now) >= REPORT_OPENAI_FROM;
 
-/**
- * 이 리포트를 어느 모델로 정리할지(2026-11-25 사용자 '주간 리포트도 루나로'): 처리방침 시행일(REPORT_OPENAI_FROM, 2026-12-02)부터
- * OpenAI 키가 있으면 gpt-6-luna. 오늘의 흐름과 같은 모델이라 긍정·부담 판단이 어긋나지 않고, Gemini 하루 상한(요약과 같이 씀)에도 안 잡힌다
- */
-export const reportAiFor = (now = new Date()): ReportAi => (env.openaiKey && kstDate(now) >= REPORT_OPENAI_FROM ? 'openai' : 'gemini');
-/** 놓친 주요 소식 최대 개수 */
-const MISSED_MAX = 3;
-
-/** 정리를 부를 수 없다(지출 상한·크레딧). 작업은 오늘 그만둔다 */
-export class ReportAiBlocked extends Error {}
-
-type FeedRow = { date: string; rank: number; cluster_id: number; topic_id: string };
-type ReadRow = { cluster_id: number; read_at: string | null; listened_at: string | null; starred: boolean };
-type SummaryRow = { cluster_id: number; title: string; short: string; category: string; impact: string | null };
-
-/** 기간에 받은 소식(그날 보여 준 것만, feed_days.visible). 같은 소식은 처음 받은 줄 하나 */
-async function receivedIn(userId: string, from: string, to: string): Promise<FeedRow[]> {
-  const [feeds, days] = await Promise.all([
-    selectAll<FeedRow>((f, t) =>
-      db.from('feeds').select('date,rank,cluster_id,topic_id').eq('user_id', userId).gte('date', from).lte('date', to).order('date').order('rank').range(f, t),
-    ),
-    selectAll<{ date: string; visible: number }>((f, t) => db.from('feed_days').select('date,visible').eq('user_id', userId).gte('date', from).lte('date', to).range(f, t)),
-  ]);
-  const visible = new Map(days.map((d) => [d.date, d.visible]));
-  const seenOnDay = new Map<string, number>();
-  const seen = new Set<number>();
-  const out: FeedRow[] = [];
-  for (const f of feeds) {
-    const n = (seenOnDay.get(f.date) ?? 0) + 1;
-    seenOnDay.set(f.date, n);
-    if (n > (visible.get(f.date) ?? 0) || seen.has(f.cluster_id)) continue;
-    seen.add(f.cluster_id);
-    out.push(f);
+/** gpt-6-luna 한 번. 키가 없거나 실패하면 던지고, clean이 던지면(모양이 안 맞으면) 실패 */
+async function generate<T>(req: { system: string; user: string; schema: object; name: string }, clean: (raw: unknown, model: string) => T): Promise<{ value: T; model: string }> {
+  if (!env.openaiKey) throw new Error('OpenAI 키 없음');
+  const logs: Promise<void>[] = [];
+  try {
+    const raw = await openaiChatJson<unknown>({
+      apiKey: env.openaiKey,
+      model: OPENAI_MODELS.report,
+      kind: 'report',
+      system: req.system,
+      user: req.user,
+      schema: req.schema,
+      name: req.name,
+      timeoutMs: OPENAI_TIMEOUT_MS,
+      onUsage: (u) => logs.push(recordOpenAiUsage(u)),
+    });
+    return { value: clean(raw, OPENAI_MODELS.report), model: OPENAI_MODELS.report };
+  } finally {
+    await Promise.all(logs);
   }
-  return out;
 }
 
 async function inIds<T>(ids: number[], read: (chunk: number[]) => PromiseLike<{ data: unknown; error: { message: string } | null }>, what: string): Promise<T[]> {
@@ -85,204 +72,136 @@ async function inIds<T>(ids: number[], read: (chunk: number[]) => PromiseLike<{ 
   return out;
 }
 
-const readsOf = (userId: string, ids: number[]) =>
-  inIds<ReadRow>(ids, (c) => db.from('reads').select('cluster_id,read_at,listened_at,starred').eq('user_id', userId).in('cluster_id', c), 'reads');
+const kstDay = (ts: string) => kstDate(new Date(ts));
 
-/** 내 관심 링크(사이트·채널마다 's-…')는 한 분야로 묶는다 */
-const LINKS_GROUP = { id: 'links', name: '내 관심 링크' };
+// ---- 일정·정리(주마다 한 번, 모두에게 같다) ----
 
-/** 상세 관심사는 큰 분류로, 내 관심 링크는 하나로 묶는다. 내 키워드·뉴스 분야는 그대로 */
-const groupIdOf = (topicId: string) => (isLinkTopicId(topicId) ? LINKS_GROUP.id : TOPIC_BY_ID.has(topicId) ? groupOf(topicId) : topicId);
-
-function countsOf(rows: FeedRow[], reads: Map<number, ReadRow>): ReportCounts {
-  const c: ReportCounts = { received: rows.length, consumed: 0, listened: 0, bookmarked: 0 };
-  for (const f of rows) {
-    const r = reads.get(f.cluster_id);
-    if (!r) continue;
-    if (r.read_at || r.listened_at) c.consumed++;
-    if (r.listened_at) c.listened++;
-    if (r.starred) c.bookmarked++;
-  }
-  return c;
+/** 저장된 그 주 일정·정리. 없으면 null */
+export async function outlookOf(start: string): Promise<Outlook | null> {
+  const row = check(await db.from('report_outlooks').select('data').eq('start_date', start).maybeSingle(), 'report_outlooks') as { data: Outlook } | null;
+  return row?.data?.v === 1 ? row.data : null;
 }
 
-const consumed = (r: ReadRow | undefined) => !!(r && (r.read_at || r.listened_at));
+/** 같은 실행 안에서 여러 회원이 동시에 만들지 않게 */
+const making = new Map<string, Promise<Outlook>>();
 
-/** 토픽 이름. 사전에 없는 것(내 키워드·내 관심 링크)은 DB에서 */
-async function topicNames(ids: string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>([[LINKS_GROUP.id, LINKS_GROUP.name]]);
-  const unknown: string[] = [];
-  for (const id of new Set(ids)) {
-    const t = TOPIC_BY_ID.get(id);
-    if (t) out.set(id, t.name);
-    else if (id === LINKS_GROUP.id) continue;
-    else unknown.push(id);
-  }
-  if (unknown.length) for (const r of check(await db.from('topics').select('id,name').in('id', unknown), 'topics') as { id: string; name: string }[]) out.set(r.id, r.name);
-  return out;
+/** 그 주 일정·정리. 없으면 만들어 저장한다(두 곳에서 같이 만들면 먼저 넣은 쪽을 쓴다). 못 만들면 던진다 */
+export function buildOutlook(start: string): Promise<Outlook> {
+  const running = making.get(start);
+  if (running) return running;
+  const job = (async () => {
+    const have = await outlookOf(start);
+    if (have) return have;
+    const made = await composeOutlook(start);
+    check(await db.from('report_outlooks').upsert({ start_date: start, data: made }, { onConflict: 'start_date', ignoreDuplicates: true }), 'report_outlooks save');
+    return (await outlookOf(start)) ?? made;
+  })().finally(() => making.delete(start));
+  making.set(start, job);
+  return job;
 }
 
-/** 이 기간에 앱을 연 날(visits). 못 읽으면 null(차트의 '연 날'을 그리지 않는다) */
-async function visitsOf(userId: string, from: string, to: string): Promise<string[] | null> {
-  const { data, error } = await db.from('visits').select('date').eq('user_id', userId).gte('date', from).lte('date', to);
-  if (error) {
-    console.error('[reports] 접속한 날 읽기 실패', error.message);
-    return null;
-  }
-  return (data as { date: string }[]).map((r) => r.date);
-}
-
-export type BuildResult = { status: 'ready'; headline: string; body: string } | { status: 'empty' } | { status: 'exists' };
+type SummaryRow = { cluster_id: number; title: string; short: string; category: string; impact: string | null; published_at: string | null; created_at: string };
 
 /**
- * 한 사람·한 기간의 리포트를 만들어 저장한다. 이미 있으면 'exists'(두 실행이 겹쳐도 먼저 넣은 쪽을 둔다).
- * 받은 소식이 REPORT_MIN_ITEMS보다 적으면 'empty'로 저장한다(다시 만들지 않는다).
- * 정리를 못 만들면 던진다(저장하지 않는다). 지출 상한·크레딧으로 막혔으면 ReportAiBlocked
+ * 그 주 일정·정리를 만든다(저장하지 않는다. 시험할 때도 이것만 부른다). 자료: 지난주(월~일) 요약된 소식, 지난주 모든 회원 브리핑의 확인거리,
+ * 이번 주 미국 지표 발표일(FRED), 금통위·FOMC 표, 지난주 시장(ECOS), 지난 리포트에서 미리 본 일정(결과를 짚는다). 후보가 없거나 정리를 못 만들면 던진다
  */
-export async function buildReport(userId: string, period: ReportPeriod, start: string): Promise<BuildResult> {
-  const key = { user_id: userId, period, start_date: start };
-  const exists = check(await db.from('reports').select('status').match(key).maybeSingle(), 'reports exists');
-  if (exists) return { status: 'exists' };
-  const end = periodEnd(period, start);
-  const report = await composeReport(userId, period, start);
-  if (!report) {
-    check(await db.from('reports').upsert({ ...key, end_date: end, status: 'empty', data: {} }, { onConflict: 'user_id,period,start_date', ignoreDuplicates: true }), 'reports empty');
-    return { status: 'empty' };
-  }
-  const saved = check(
-    await db.from('reports').upsert({ ...key, end_date: end, status: 'ready', data: report }, { onConflict: 'user_id,period,start_date', ignoreDuplicates: true }).select('user_id'),
-    'reports save',
-  ) as unknown[];
-  return saved.length ? { status: 'ready', headline: report.digest.headline, body: reportPushBody(report) } : { status: 'exists' };
-}
-
-/**
- * 리포트 내용을 만든다(저장하지 않는다. 시험할 때도 이것만 부른다). 받은 소식이 너무 적으면 null.
- * 정리를 못 만들면 던진다
- */
-export async function composeReport(
-  userId: string,
-  period: ReportPeriod,
+export async function composeOutlook(
   start: string,
-  opts: { ai?: ReportAi; /** 다듬기 전 모델 답(모델 비교·원인 찾기용) */ onRaw?: (raw: unknown, model: string) => void } = {},
-): Promise<ReportData | null> {
-  const end = periodEnd(period, start);
-  const rows = await receivedIn(userId, start, end);
-  if (rows.length < REPORT_MIN_ITEMS) return null;
-
-  const pStart = prevStart(period, start);
-  const ids = rows.map((r) => r.cluster_id);
-  const [reads, summaries, prevRows, topicRows, personal, visits, markets] = await Promise.all([
-    readsOf(userId, ids),
-    inIds<SummaryRow>(ids, (c) => db.from('summaries').select('cluster_id,title,short,category,impact').eq('tier', 'basic').in('cluster_id', c), 'summaries'),
-    receivedIn(userId, pStart, periodEnd(period, pStart)),
-    // 이 기간에 넣은 관심사(온보딩에서 고른 것은 빼고)
-    db
-      .from('user_topics')
-      .select('topic_id,created_at,source')
-      .eq('user_id', userId)
-      .gt('weight', 0)
-      .neq('source', 'onboarding')
-      .gte('created_at', `${start}T00:00:00${KST}`)
-      .lt('created_at', `${addDays(end, 1)}T00:00:00${KST}`)
-      .then((r) => check(r, 'user_topics added') as { topic_id: string }[]),
-    factsOf(userId),
-    visitsOf(userId, pStart, end),
-    // 지난주 경제(2026-11-25): 앞 주부터 받아 한 주 등락을 견준다. 키가 없거나 못 받으면 빈 배열(지표 칸 없이 만든다)
-    marketsFor(pStart, start, end),
+  opts: { onRaw?: (raw: unknown, model: string) => void; /** AI에게 준 자료(시험·비교용) */ onPrompt?: (prompt: string) => void } = {},
+): Promise<Outlook> {
+  const from = addDays(start, -7);
+  const [summaries, insightRows, us, markets, prevOutlook] = await Promise.all([
+    selectAll<SummaryRow>((f, t) =>
+      db
+        .from('summaries')
+        .select('cluster_id,title,short,category,impact,published_at,created_at')
+        .eq('tier', 'basic')
+        .gte('created_at', `${from}T00:00:00+09:00`)
+        .lt('created_at', `${start}T00:00:00+09:00`)
+        .order('cluster_id')
+        .range(f, t),
+    ),
+    selectAll<{ date: string; flows: { watch?: string[]; watchDates?: string[] }[] | null }>((f, t) =>
+      db.from('briefing_insights').select('date,flows:data->flows').gte('date', from).lt('date', start).order('user_id').order('date').order('slot').range(f, t),
+    ),
+    env.fredKey
+      ? fetchUsReleases(env.fredKey, start, 6).catch((e: unknown) => {
+          console.warn('[reports] FRED 발표 일정 받기 실패', String((e as Error)?.message ?? e).slice(0, 120));
+          return [];
+        })
+      : Promise.resolve([]),
+    // 지난주 시장: 앞앞 주부터 받아 지난주 한 주 등락을 견준다. 키가 없거나 못 받으면 빈 배열(지표 칸 없이 만든다)
+    marketsFor(addDays(start, -14), from, addDays(start, -1)),
+    outlookOf(from),
   ]);
-  const readBy = new Map(reads.map((r) => [r.cluster_id, r]));
-  const prevReads = new Map((await readsOf(userId, prevRows.map((r) => r.cluster_id))).map((r) => [r.cluster_id, r]));
-  const summaryBy = new Map(summaries.map((s) => [s.cluster_id, s]));
+  const sizes = new Map(
+    (await inIds<{ id: number; size: number | null }>(summaries.map((s) => s.cluster_id), (c) => db.from('clusters').select('id,size').in('id', c), 'clusters size')).map((c) => [c.id, c.size ?? 1]),
+  );
+  const news: NewsLine[] = summaries.map((s) => ({
+    id: s.cluster_id,
+    date: kstDay(s.published_at ?? s.created_at),
+    title: s.title,
+    short: s.short,
+    category: isCategory(s.category) ? s.category : 'etc',
+    impact: isImpact(s.impact) ? s.impact : null,
+    size: sizes.get(s.cluster_id) ?? 1,
+  }));
+  const watches: WatchMention[] = insightRows.flatMap((r) =>
+    (r.flows ?? []).flatMap((f) => (f.watch ?? []).map((text, j) => ({ date: r.date, text, ...(f.watchDates?.[j] ? { due: f.watchDates[j] } : {}) }))),
+  );
+  const candidates = outlookCandidates(start, { us, watches, news });
+  if (!candidates.length) throw new Error('이번 주 일정 후보가 없음');
+  const picked = pickOutlookNews(news, candidates);
+  const marketLines = markets.map((m) => marketPromptLine(m, from)).filter((l): l is string => !!l);
+  const prev: PrevEvent[] = (prevOutlook?.events ?? []).map((e, k) => ({ ref: `P${k + 1}`, date: e.date, title: e.title }));
+  const prompt = outlookPrompt(start, candidates, picked, marketLines, prev);
+  opts.onPrompt?.(prompt);
+  console.info('[reports] 이번 주 일정 후보', start, JSON.stringify({ candidates: candidates.length, calendar: candidates.filter((c) => c.source === 'calendar').length, news: picked.length, markets: markets.length, prev: prev.length }));
 
-  // 분야별 받은·읽은 수(받은 수 많은 순). 앞 기간 읽은 수도 같은 묶음으로
-  const added = topicRows.map((t) => t.topic_id).filter((id) => !isLinkTopicId(id));
-  const names = await topicNames([...rows.map((r) => groupIdOf(r.topic_id)), ...added]);
-  const groupMap = new Map<string, ReportGroup>();
-  for (const f of rows) {
-    const id = groupIdOf(f.topic_id);
-    const g = groupMap.get(id) ?? groupMap.set(id, { id, name: names.get(id) ?? id, received: 0, consumed: 0, prevConsumed: 0 }).get(id)!;
-    g.received++;
-    if (consumed(readBy.get(f.cluster_id))) g.consumed++;
+  const cleaned =
+    process.env.NODE_ENV !== 'production' && process.env.REPORT_LOCAL_DIGEST === '1'
+      ? { value: localOutlook(candidates), model: 'local' }
+      : await generate(
+          { system: OUTLOOK_SYSTEM, user: prompt, schema: OUTLOOK_SCHEMA, name: 'week_outlook' },
+          (raw, model) => {
+            opts.onRaw?.(raw, model);
+            const out = cleanOutlook(raw, candidates, picked.map((n) => n.id), markets.map((m) => m.key), prev);
+            if (!out) throw new Error(`이번 주 정리 모양이 맞지 않음(${model})`);
+            return out;
+          },
+        );
+  const byId = new Map(news.map((n) => [n.id, n]));
+  const items: Outlook['items'] = {};
+  for (const id of [...cleaned.value.events.flatMap((e) => e.ids), ...cleaned.value.recap.flatMap((r) => r.ids)]) {
+    const n = byId.get(id);
+    if (n) items[id] = { title: n.title, category: n.category };
   }
-  for (const f of prevRows) {
-    const g = groupMap.get(groupIdOf(f.topic_id));
-    if (g && consumed(prevReads.get(f.cluster_id))) g.prevConsumed++;
-  }
-  const groups = [...groupMap.values()].sort((a, b) => b.received - a.received || b.consumed - a.consumed);
+  return { v: 1, start, ...cleaned.value, ...(markets.length ? { markets } : {}), items, model: cleaned.model };
+}
 
-  // 정리에 넘길 소식(요약이 있는 것만)
-  const nameOfGroup = new Map(groups.map((g) => [g.id, g.name]));
-  const digestItems: DigestItem[] = [];
-  for (const f of rows) {
-    const s = summaryBy.get(f.cluster_id);
-    if (!s) continue;
-    digestItems.push({
-      id: f.cluster_id,
-      group: nameOfGroup.get(groupIdOf(f.topic_id))!,
-      title: s.title,
-      short: s.short,
-      consumed: consumed(readBy.get(f.cluster_id)),
-      impact: isImpact(s.impact) ? s.impact : null,
-    });
-  }
-  const { digest, model } = await makeDigest(period, start, groups.map((g) => g.name), digestItems, personal, markets, opts.ai, opts.onRaw);
-
-  // 놓친 주요 소식: 무게가 큰(major → notable) 소식 중 읽지도 듣지도 않은 것, 늦게 받은 것부터
-  const weight = (i: Impact | null) => (i === 'major' ? 0 : i === 'notable' ? 1 : 9);
-  const missed = digestItems
-    .map((i, at) => ({ i, at }))
-    .filter(({ i }) => !i.consumed && weight(i.impact) < 9)
-    .sort((a, b) => weight(a.i.impact) - weight(b.i.impact) || b.at - a.at)
-    .slice(0, MISSED_MAX)
-    .map(({ i }) => i.id);
-
-  // 소식마다 그 기간에 처음 받은 날(지표 선 그래프에 그날을 점으로 찍는다)
-  const firstDate = new Map<number, string>();
-  for (const r of rows) if (!firstDate.has(r.cluster_id) || r.date < firstDate.get(r.cluster_id)!) firstDate.set(r.cluster_id, r.date);
-  const items: ReportData['items'] = {};
-  for (const id of [
-    ...digest.sections.flatMap((s) => s.ids),
-    ...digest.keywords.flatMap((k) => k.ids),
-    ...(digest.personal ?? []).flatMap((x) => x.ids),
-    ...(digest.next ?? []).flatMap((x) => x.ids),
-    ...missed,
-  ]) {
-    const s = summaryBy.get(id);
-    if (s) items[id] = { title: s.title, category: isCategory(s.category) ? s.category : 'etc', ...(firstDate.has(id) ? { date: firstDate.get(id)! } : {}) };
-  }
-
-  // 요일별 차트(그날 받은 소식과 그중 본 소식)와 큰 소식을 챙겨 본 정도(2026-11-19)
-  const days = weekDates(start).map((date) => {
-    const day = rows.filter((r) => r.date === date);
-    return { date, received: day.length, consumed: day.filter((r) => consumed(readBy.get(r.cluster_id))).length };
-  });
-  const share = (w: Impact): ReportShare => {
-    const list = digestItems.filter((i) => i.impact === w);
-    return { received: list.length, consumed: list.filter((i) => i.consumed).length };
-  };
-  const prev = countsOf(prevRows, prevReads);
+/** 로컬 화면 확인용(REPORT_LOCAL_DIGEST=1, 운영 빌드에서는 무시): AI 없이 후보 글을 옮긴 정리. 비용 0, 뜻은 없다 */
+function localOutlook(candidates: readonly OutlookCandidate[]): Pick<Outlook, 'headline' | 'events' | 'recap'> {
   return {
-    v: 1,
-    counts: countsOf(rows, readBy),
-    prev: prev.received ? prev : null,
-    groups,
-    added: added.map((id) => ({ id, name: names.get(id) ?? id })),
-    digest,
-    missed,
-    items,
-    personalized: personal.on,
-    days,
-    ...(visits ? { openDays: visits.filter((d) => d >= start && d <= end), prevOpenDays: visits.filter((d) => d >= pStart && d < start).length } : {}),
-    weight: { major: share('major'), notable: share('notable') },
-    ...(markets.length ? { markets } : {}),
-    model,
+    headline: '화면 확인용 이번 주 한 줄이에요',
+    events: candidates.slice(0, 5).map((c) => ({
+      date: c.date,
+      title: c.text.slice(0, 30),
+      teaser: `${c.text}. 화면 확인용 맛보기 글이에요. 결과에 따라 달라지는 것이 있어요.`,
+      detail: '화면 확인용 이어 읽는 글이에요. 결과가 예상보다 높거나 낮을 때 달라지는 것을 적는 자리예요.',
+      tags: ['국내 주식'],
+      ids: c.ids.slice(0, 1),
+      source: c.source,
+    })),
+    recap: [],
   };
 }
+
+// ---- 회원 한 사람 ----
 
 /**
  * 회원 정보를 정리에 쓸지(설정 '맞춤 인사이트')와 회원이 알려 준 사정 문장(내 맞춤 정보).
- * 끄면 사정도, 읽거나 들었다는 표시(✓)도 보내지 않는다(개인정보 처리방침 5조). 못 읽으면 끈 것처럼
+ * 끄면 사정도, 읽은 소식도 보내지 않는다(개인정보 처리방침 5조). 못 읽으면 끈 것처럼
  */
 async function factsOf(userId: string): Promise<{ on: boolean; facts: string[] }> {
   const { data, error } = await db.from('user_context').select('key,value,updated_at').eq('user_id', userId);
@@ -294,214 +213,165 @@ async function factsOf(userId: string): Promise<{ on: boolean; facts: string[] }
   return personalOn(ctx) ? { on: true, facts: contextFacts(ctx) } : { on: false, facts: [] };
 }
 
-/** 로컬 개발 확인용(REPORT_LOCAL_DIGEST=1, 운영 빌드에서는 무시): Gemini 대신 소식 제목으로 만든 정리. 비용 0 */
-function localDigest(groups: string[], items: DigestItem[], markets: ReportMarket[]): ReportDigest {
-  const byGroup = groups.map((g) => ({ g, list: items.filter((i) => i.group === g) })).filter((x) => x.list.length);
-  const ids = items.map((i) => i.id);
-  // 화면 확인용 관심사 하나(쪽별 막대·지표 선 그래프가 그려지게). 문구는 제목을 옮긴 것이라 뜻은 없다
-  const personal: ReportDigest['personal'] = items[0]
-    ? [{
-        about: byGroup[0]?.g ?? '관심 분야',
-        title: items[0].title.slice(0, 30),
-        text: `${items[0].title}. 화면 확인용 정리예요.`,
-        ids: [items[0].id],
-        tone: 'plus',
-        tally: { plus: ids.slice(0, 4), minus: ids.slice(4, 6), watch: ids.slice(6, 7) },
-        ...(markets[0] ? { metric: markets[0].key } : {}),
-        next: '다음 주 발표 일정 확인',
-      }]
-    : [];
-  return {
-    headline: `${byGroup[0]?.g ?? '관심 분야'} 소식을 가장 많이 받았어요`,
-    sections: byGroup.slice(0, 4).map(({ g, list }) => ({ group: g, summary: `${list.slice(0, 2).map((i) => i.title).join('. ')}.`, ids: list.slice(0, 3).map((i) => i.id) })),
-    keywords: [],
-    personal,
-    next: [],
-    ...(markets.length ? { economy: { headline: '화면 확인용 지난주 경제 한 줄이에요', notes: [] } } : {}),
-  };
+/** 관심사 이름(고른 관심·직접 적은 키워드, 내 관심 링크는 빼고) */
+async function interestNames(userId: string): Promise<string[]> {
+  const rows = check(await db.from('user_topics').select('topic_id').eq('user_id', userId).gt('weight', 0), 'user_topics') as { topic_id: string }[];
+  const ids = rows.map((r) => r.topic_id).filter((id) => !isLinkTopicId(id));
+  const names = new Map<string, string>();
+  const unknown = ids.filter((id) => !TOPIC_BY_ID.has(id));
+  for (const id of ids) if (TOPIC_BY_ID.has(id)) names.set(id, TOPIC_BY_ID.get(id)!.name);
+  if (unknown.length) for (const r of check(await db.from('topics').select('id,name').in('id', unknown), 'topics') as { id: string; name: string }[]) names.set(r.id, r.name);
+  return [...new Set(ids.map((id) => names.get(id)).filter((n): n is string => !!n))].slice(0, 12);
 }
 
+/** 지난주(from~to 앞날) 읽거나 들은 소식 제목, 들은 것 먼저 READS_MAX개 */
+async function readTitles(userId: string, from: string, to: string): Promise<string[]> {
+  const since = `${from}T00:00:00+09:00`;
+  const until = `${to}T00:00:00+09:00`;
+  const { data, error } = await db
+    .from('reads')
+    .select('cluster_id,read_at,listened_at')
+    .eq('user_id', userId)
+    .or(`and(read_at.gte.${since},read_at.lt.${until}),and(listened_at.gte.${since},listened_at.lt.${until})`)
+    .limit(60);
+  if (error) {
+    console.error('[reports] 읽은 소식 읽기 실패', error.message);
+    return [];
+  }
+  const rows = (data as { cluster_id: number; read_at: string | null; listened_at: string | null }[]).sort((a, b) => Number(!!b.listened_at) - Number(!!a.listened_at)).slice(0, READS_MAX);
+  if (!rows.length) return [];
+  const titles = new Map(
+    (check(await db.from('summaries').select('cluster_id,title').eq('tier', 'basic').in('cluster_id', rows.map((r) => r.cluster_id)), 'summaries reads') as { cluster_id: number; title: string }[]).map((s) => [s.cluster_id, s.title]),
+  );
+  return rows.map((r) => titles.get(r.cluster_id)).filter((t): t is string => !!t);
+}
+
+/** Premium '내 관심사에 닿는 것'. 근거(사정·관심 분야·읽은 소식)가 하나도 없으면 부르지 않고 빈 배열 */
+async function makePersonal(o: Outlook, facts: string[], interests: string[], reads: string[]): Promise<AheadPersonal[]> {
+  if (!facts.length && !interests.length && !reads.length) return [];
+  const { value } = await generate({ system: AHEAD_SYSTEM, user: aheadPrompt(o, facts, interests, reads), schema: AHEAD_SCHEMA, name: 'week_ahead_personal' }, (raw) => cleanAhead(raw, o.events.length));
+  return value;
+}
+
+/** ready: 새로 만듦(알림을 보낸다), updated: 있던 리포트에 '관심사별로 보면'을 더함(알림 없음), exists: 그대로 */
+export type BuildResult = { status: 'ready'; body: string } | { status: 'updated' } | { status: 'exists' };
+
 /**
- * 모델 한 번으로 총평·분야별 정리·떠오른 키워드·맞춤 체크(쪽 나누기)·지난주 경제. 못 만들면 던진다.
- * ai를 주지 않으면 reportAiFor로 고르고, OpenAI가 안 되면(키·크레딧·시간 초과·모양) Gemini로 다시 만든다(오늘의 흐름과 같은 방식).
- * ai를 주면 그 모델로만(시험·비교용, 안 되면 던진다)
+ * 한 사람의 이번 주 리포트를 만들어 저장한다. 이미 있으면 'exists'(두 실행이 겹쳐도 먼저 넣은 쪽을 둔다).
+ * Premium인데 '관심사별로 보면'이 없는 리포트(Free 때 만들었거나 처리방침 시행일 전에 만든 것)는 그것만 더한다. 정리를 못 만들면 던진다(저장하지 않는다)
  */
-async function makeDigest(
-  period: ReportPeriod,
-  start: string,
-  groups: string[],
-  items: DigestItem[],
-  { on, facts }: { on: boolean; facts: string[] },
-  markets: ReportMarket[] = [],
-  forced?: ReportAi,
-  onRaw?: (raw: unknown, model: string) => void,
-): Promise<{ digest: ReportDigest; model: string }> {
-  if (process.env.NODE_ENV !== 'production' && process.env.REPORT_LOCAL_DIGEST === '1') {
-    return { digest: localDigest(groups, pickDigestItems(items, groups, DIGEST_MAX_ITEMS[period]), markets), model: 'local' };
-  }
-  const picked = pickDigestItems(items, groups, DIGEST_MAX_ITEMS[period]);
-  // 맞춤 인사이트를 껐으면 읽거나 들었다는 표시(✓)도 보내지 않는다(고르는 건 여기서 이미 했다)
-  const sent = on ? picked : picked.map((i) => ({ ...i, consumed: false }));
-  const marketLines = markets.map((m) => marketPromptLine(m, start)).filter((l): l is string => !!l);
-  const prompt = digestPrompt(`${reportTitle(period, start)} (${reportRange(period, start)})`, groups, sent, 90, facts, marketLines);
-  // 맞춤 체크의 근거: 알려 준 사정이나 읽거나 들은 소식(✓). 맞춤 인사이트를 껐으면 둘 다 보내지 않아 근거가 없다
-  const basis = facts.length > 0 || sent.some((i) => i.consumed);
-  const clean = (raw: unknown, model: string) => {
-    onRaw?.(raw, model);
-    const digest = cleanDigest(
-      raw,
-      groups,
-      picked.map((i) => i.id),
-      basis,
-      markets.map((m) => m.key),
-    );
-    if (!digest) throw new Error(`리포트 정리 모양이 맞지 않음(${model})`);
-    // 사정이 있는데 맞춤 체크가 비면 왜 비었는지 남긴다(모델이 안 줬는지, 걸렀는지)
-    if (basis && !digest.personal?.length) {
-      const got = (raw as { personal?: { title?: unknown; text?: unknown }[] } | null)?.personal;
-      console.warn('[reports] 맞춤 체크 없음', model, Array.isArray(got) && got.length ? `걸러짐 ${got.length}개: ${got.map((x) => `${String(x?.title ?? '')} / ${String(x?.text ?? '')}`.slice(0, 120)).join(' | ')}` : '모델이 빈 배열');
-    }
-    return { digest, model };
-  };
+export async function buildReport(userId: string, period: ReportPeriod, start: string, opts: { premium: boolean }): Promise<BuildResult> {
+  const key = { user_id: userId, period, start_date: start };
+  const row = check(await db.from('reports').select('data').match(key).maybeSingle(), 'reports exists') as { data: unknown } | null;
+  const old = row && isAheadData(row.data) ? row.data : null;
+  const mine = opts.premium && personalAiOn();
+  if (row && !(mine && old && old.personal === undefined)) return { status: 'exists' };
 
-  const ai = forced ?? reportAiFor();
-  if (ai === 'openai') {
-    const logs: Promise<void>[] = [];
-    try {
-      if (!env.openaiKey) throw new Error('OpenAI 키 없음');
-      const raw = await openaiChatJson<unknown>({
-        apiKey: env.openaiKey,
-        model: OPENAI_MODELS.report,
-        kind: 'report',
-        system: DIGEST_SYSTEM,
-        user: prompt,
-        schema: DIGEST_SCHEMA,
-        name: 'weekly_report',
-        timeoutMs: OPENAI_TIMEOUT_MS,
-        onUsage: (u) => logs.push(recordOpenAiUsage(u)),
-      });
-      return clean(raw, OPENAI_MODELS.report);
-    } catch (e) {
-      if (forced) throw e;
-      console.warn('[reports] OpenAI 정리 실패, Gemini로 다시', String((e as Error)?.message ?? e).slice(0, 160));
-    } finally {
-      await Promise.all(logs);
-    }
+  const outlook = await buildOutlook(start);
+  const [{ on, facts }, interests] = await Promise.all([factsOf(userId), interestNames(userId)]);
+  // 맞춤 인사이트를 껐으면 맞춤 정보 문장은 고르는 데도 쓰지 않는다(관심사 이름만)
+  const teaser = old?.teaser ?? pickTeaser(outlook.events, interestTags(on ? [...facts, ...interests] : interests));
+  const personal = mine ? await makePersonal(outlook, on ? facts : [], interests, on ? await readTitles(userId, addDays(start, -7), start) : []) : undefined;
+  const data: AheadData = { v: 2, headline: outlook.headline, teaser, ...(personal ? { personal } : {}), personalized: on };
+  const body = aheadPushBody(outlook, data);
+  if (row) {
+    check(await db.from('reports').update({ data }).match(key), 'reports personal');
+    return { status: 'updated' };
   }
-
-  const blocked = await aiBlockedReason();
-  if (blocked) throw new ReportAiBlocked(blocked.note);
-  try {
-    const raw = await geminiChatJson<unknown>({
-      apiKey: env.geminiKey,
-      model: GEMINI_MODELS.report,
-      kind: 'report',
-      system: `${DIGEST_SYSTEM}\n\n${prompt}`,
-      turns: [{ role: 'user', text: '이 기간 리포트 정리' }],
-      schema: DIGEST_SCHEMA,
-      timeoutMs: DIGEST_TIMEOUT_MS,
-      onUsage: recordUsage,
-    });
-    return clean(raw, GEMINI_MODELS.report);
-  } finally {
-    await flushUsage();
-  }
+  const saved = check(
+    await db.from('reports').upsert({ ...key, end_date: periodEnd(period, start), status: 'ready', data }, { onConflict: 'user_id,period,start_date', ignoreDuplicates: true }).select('user_id'),
+    'reports save',
+  ) as unknown[];
+  return saved.length ? { status: 'ready', body } : { status: 'exists' };
 }
 
 export interface ReportsRun {
-  stats: { users: number; ready: number; empty: number; failed: number; pushed: number; later: number; blocked: number };
+  stats: { users: number; ready: number; updated: number; failed: number; pushed: number; later: number };
   unfinished: boolean;
 }
 
 /**
- * 서버 스케줄러 작업 reports(하루 한 번 08:00 KST). 오늘 만들 기간(dueReports) 중 아직 없는 리포트를 회원마다(Premium 먼저, Free도) 만들고,
- * 새로 만든 사람에게 푸시 한 번(알림을 켠 사람만). 시간이 모자라면 unfinished로 알려 다음 실행(5분 뒤)이 잇는다.
- * 정리를 못 만든 사람은 오늘은 두고 다음 날 다시(그 사이 화면에서 만들 수도 있다). 지출 상한에 닿으면 오늘은 그만둔다
+ * 서버 스케줄러 작업 reports(하루 한 번 08:00 KST). 월~목에 이번 주 리포트가 없는 회원 것을 만들고(Premium 먼저, Free는 지난 7일에 앱을 연 사람),
+ * 새로 만든 사람에게 푸시 한 번(알림을 켠 사람만). '관심사별로 보면'이 빠진 Premium 리포트(시행일 전에 만든 것)는 그것만 더한다(알림 없음).
+ * 일정·정리를 먼저 만들고, 못 만들면 오늘은 그만둔다(다음 날 다시).
+ * 시간이 모자라면 unfinished로 알려 다음 실행(5분 뒤)이 잇는다
  */
 export async function runReports(now = new Date(), deadline = now.getTime() + 240_000): Promise<ReportsRun> {
-  const due = dueReports(kstDate(now));
-  const stats: ReportsRun['stats'] = { users: 0, ready: 0, empty: 0, failed: 0, pushed: 0, later: 0, blocked: 0 };
-  // 회원: Premium(기한 안)이 먼저, 그다음 Free. 시간이 모자라 다음 실행으로 넘어가도 낸 사람 몫이 먼저 만들어진다
-  const all = await selectAll<{ id: string; push_enabled: boolean; plan: string; premium_until: string | null; created_at: string; last_seen_at: string | null }>((f, t) =>
-    db.from('profiles').select('id,push_enabled,plan,premium_until,created_at,last_seen_at').not('onboarded_at', 'is', null).order('id').range(f, t),
+  const today = kstDate(now);
+  const stats: ReportsRun['stats'] = { users: 0, ready: 0, updated: 0, failed: 0, pushed: 0, later: 0 };
+  if (!aheadDue(today)) return { stats, unfinished: false };
+  const start = aheadStart(today);
+  const period: ReportPeriod = 'week';
+  const activeSince = addDays(start, -7);
+  const all = await selectAll<{ id: string; push_enabled: boolean; plan: string; premium_until: string | null; last_seen_at: string | null }>((f, t) =>
+    db.from('profiles').select('id,push_enabled,plan,premium_until,last_seen_at').not('onboarded_at', 'is', null).order('id').range(f, t),
   );
   const isPremium = (u: (typeof all)[number]) => u.plan === 'plus' && (!u.premium_until || Date.parse(u.premium_until) > now.getTime());
-  const users = [...all.filter(isPremium), ...all.filter((u) => !isPremium(u))];
+  const active = (u: (typeof all)[number]) => !!u.last_seen_at && kstDate(new Date(u.last_seen_at)) >= activeSince;
+  const users = [...all.filter(isPremium), ...all.filter((u) => !isPremium(u) && active(u))];
   if (!users.length) return { stats, unfinished: false };
 
-  // 이미 있는 리포트(회원이 많아도 주소가 길어지지 않게 나눠서 읽는다)
   const have = new Set<string>();
-  const starts = [...new Set(due.map((d) => d.start))];
+  const lacking = new Set<string>();
   for (let i = 0; i < users.length; i += 100) {
     const rows = check(
-      await db.from('reports').select('user_id,period,start_date').in('user_id', users.slice(i, i + 100).map((u) => u.id)).in('start_date', starts),
+      await db.from('reports').select('user_id,v:data->v,mine:data->personal').eq('period', period).eq('start_date', start).in('user_id', users.slice(i, i + 100).map((u) => u.id)),
       'reports have',
-    ) as { user_id: string; period: string; start_date: string }[];
-    for (const r of rows) have.add(`${r.user_id}|${r.period}|${r.start_date}`);
+    ) as { user_id: string; v: number | null; mine: unknown }[];
+    for (const r of rows) {
+      have.add(r.user_id);
+      if (r.v === 2 && r.mine == null) lacking.add(r.user_id);
+    }
+  }
+  const mineOn = personalAiOn(now);
+  const todo = users.filter((u) => !have.has(u.id) || (mineOn && isPremium(u) && lacking.has(u.id)));
+  if (!todo.length) return { stats, unfinished: false };
+
+  // 일정·정리(모두 같은 것)를 먼저. 못 만들면 회원 몫도 못 만드니 오늘은 그만둔다
+  try {
+    await buildOutlook(start);
+  } catch (e) {
+    stats.failed++;
+    console.error('[reports] 이번 주 일정·정리를 못 만들어 오늘은 그만둠', String((e as Error)?.message ?? e).slice(0, 200));
+    return { stats, unfinished: false };
   }
 
   let unfinished = false;
-  outer: for (const [n, u] of users.entries()) {
-    // 기간이 끝난 뒤에 가입한 사람은 그 기간 리포트가 없다
-    // Free는 그 주(이후)에 앱을 연 사람만(last_seen_at). 안 오는 사람 몫의 정리 비용을 쓰지 않는다
-    const todo = due.filter(
-      (d) =>
-        !have.has(`${u.id}|${d.period}|${d.start}`) &&
-        kstDate(new Date(u.created_at)) <= periodEnd(d.period, d.start) &&
-        (isPremium(u) || (!!u.last_seen_at && kstDate(new Date(u.last_seen_at)) >= d.start)),
-    );
-    if (!todo.length) continue;
-    if (deadline - Date.now() < BUILD_MS * todo.length) {
-      stats.later += users.length - n;
+  for (const [n, u] of todo.entries()) {
+    const premium = isPremium(u);
+    if (deadline - Date.now() < (premium ? PREMIUM_MS : FREE_MS)) {
+      stats.later += todo.length - n;
       unfinished = true;
       break;
     }
     stats.users++;
-    const built: { period: ReportPeriod; start: string; body: string }[] = [];
-    for (const d of todo) {
-      try {
-        const r = await buildReport(u.id, d.period, d.start);
-        if (r.status === 'ready') {
-          stats.ready++;
-          built.push({ ...d, body: r.body });
-        } else if (r.status === 'empty') stats.empty++;
-      } catch (e) {
-        if (e instanceof ReportAiBlocked) {
-          stats.blocked++;
-          console.error('[reports] 정리를 부를 수 없어 오늘은 그만둠', e.message);
-          break outer;
-        }
-        stats.failed++;
-        console.error(`[reports] 만들기 실패 ${u.id.slice(0, 8)} ${d.period} ${d.start}: ${String((e as Error).message ?? e).slice(0, 200)}`);
-      }
-    }
-    if (built.length) {
-      if (await notify(u.id, u.push_enabled, built)) stats.pushed++;
+    try {
+      const r = await buildReport(u.id, period, start, { premium });
+      if (r.status === 'updated') stats.updated++;
+      if (r.status !== 'ready') continue;
+      stats.ready++;
+      if (await notify(u.id, u.push_enabled, start, r.body)) stats.pushed++;
+    } catch (e) {
+      stats.failed++;
+      console.error(`[reports] 만들기 실패 ${u.id.slice(0, 8)} ${start}: ${String((e as Error).message ?? e).slice(0, 200)}`);
     }
   }
   if (stats.users || stats.later) console.log('[reports]', JSON.stringify({ ...stats, unfinished }));
   return { stats, unfinished };
 }
 
-/** 새로 만든 리포트 알림 한 번(본문은 그 사람 맞춤 문구, reportPushBody). 결과는 그 리포트 줄에 적는다. 보냈으면 true */
-async function notify(userId: string, pushEnabled: boolean, built: { period: ReportPeriod; start: string; body: string }[]): Promise<boolean> {
-  const main = built[0]!;
+/** 새로 만든 리포트 알림 한 번(본문은 aheadPushBody). 결과는 그 리포트 줄에 적는다. 보냈으면 true */
+async function notify(userId: string, pushEnabled: boolean, start: string, body: string): Promise<boolean> {
   let result = 'muted';
   if (pushEnabled) {
     try {
-      const r = await pushToUser(userId, {
-        title: reportPushTitle(main.period, main.start),
-        body: main.body,
-        path: `/report?d=${main.start}&from=push`,
-      });
+      const r = await pushToUser(userId, { title: AHEAD_PUSH_TITLE, body, path: `/report?d=${start}&from=push` });
       result = 'note' in r ? `${r.status}: ${r.note}` : r.status;
     } catch (e) {
       result = `error: ${String((e as Error).message ?? e)}`;
     }
   }
-  for (const b of built) {
-    const { error } = await db.from('reports').update({ push_result: result.slice(0, 200) }).match({ user_id: userId, period: b.period, start_date: b.start });
-    if (error) console.error('[reports] 알림 결과 기록', error.message);
-  }
+  const { error } = await db.from('reports').update({ push_result: result.slice(0, 200) }).match({ user_id: userId, period: 'week', start_date: start });
+  if (error) console.error('[reports] 알림 결과 기록', error.message);
   return result === 'sent';
 }

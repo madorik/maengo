@@ -129,7 +129,7 @@ function ReplaySection({ replay }: { replay: EmptyReplay }) {
 function WeekSection({ events }: { events: EmptyEvent[] }) {
   return (
     <section aria-labelledby="week-title" className="mt-8">
-      <SectionHead id="week-title" title="이번 주 챙겨 볼 일정" href="/report" link="주간 리포트" />
+      <SectionHead id="week-title" title="이번 주 챙겨 볼 일정" href="/report" link="이번 주 리포트" />
       <ul aria-label="일정" className="px-1.5">
         {events.map((e) => (
           <li key={`${e.month}-${e.day}-${e.title}`} className="flex items-center gap-3.5 border-t border-line py-3 first:border-t-0">

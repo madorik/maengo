@@ -27,7 +27,9 @@
     "./markets": "./src/markets.ts",
     "./site": "./src/site.ts",
     "./sections": "./src/sections.ts",
-    "./context": "./src/context.ts"
+    "./context": "./src/context.ts",
+    "./calendar": "./src/calendar.ts",
+    "./outlook": "./src/outlook.ts"
   },
   "dependencies": {
     "@google/genai": "^2.28.0"
