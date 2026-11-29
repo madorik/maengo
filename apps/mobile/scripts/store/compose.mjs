@@ -12,11 +12,12 @@ const icon = `data:image/svg+xml;base64,${readFileSync(iconPath).toString("base6
 // Play 휴대전화 스크린샷은 8장까지. 원본은 로컬 개발 서버에서 데모 계정으로 찍었다(raw2.mjs, 맹고-문서/스토어-스크린샷.md)
 const SLIDES_KO = [
   // 2026-11-26(1.3.6) 새 앱 아이콘·새 화면, 설명 '제작 계기 + 주요 기능'판(STORE.md 전체 설명)의 차례대로: 핵심 요약 → 사건의 흐름 → 시장에 미칠 영향 → 주간 리포트 → 음성 듣기 → 맹고 AI.
+  // 2026-11-29 리포트가 '이번 주 리포트'(앞으로의 일정 미리 보기)가 되어 캡션을 바꿈. report 원본도 이번 주 리포트 화면으로 다시 찍어야 한다
   // 원본은 raw5.mjs(소식 상세 article, 오늘 today, 흐름 상세 flow, 주간 리포트 report, 플레이어 listen, 물어보기 ask). 6장
   { raw: "article", lines: ["관심 키워드 뉴스,", "핵심만 요약해요"] },
   { raw: "today", lines: ["어제와 오늘,", "흐름으로 이어 봐요"] },
   { raw: "flow", lines: ["시장에 미칠 영향을", "세 가지로 짚어요"] },
-  { raw: "report", lines: ["지난주를 한 장으로,", "주간 리포트"] },
+  { raw: "report", lines: ["이번 주 경제 이슈,", "리포트로 미리 봐요"] },
   { raw: "listen", lines: ["출퇴근길엔", "귀로 들어요"] },
   { raw: "ask", lines: ["궁금하면", "맹고 AI에게"] },
 ];
@@ -63,7 +64,7 @@ function featureHtml(shot) {
     p{position:absolute;left:72px;top:330px;width:470px;font-size:30px;font-weight:700;letter-spacing:-0.03em;line-height:1.35;word-break:keep-all}
     .phone{position:absolute;right:84px;top:58px;width:300px;padding:9px;border-radius:38px;background:#1F2340;transform:rotate(4deg);box-shadow:0 22px 48px rgba(31,35,64,.3)}
     .phone img{display:block;width:100%;border-radius:30px}
-  </style></head><body><img class="icon" src="${icon}">${EN ? "<h1>Maengo</h1><p>Korean news on your topics, summarized and read aloud</p>" : "<h1>맹고</h1><p>내 관심 분야 소식, 오늘 뉴스 핵심 요약</p>"}<div class="phone"><img src="${shot}"></div></body></html>`;
+  </style></head><body><img class="icon" src="${icon}">${EN ? "<h1>Maengo</h1><p>Korean news on your topics, summarized and read aloud</p>" : "<h1>맹고</h1><p>오늘 경제 핵심 요약, 출퇴근길 듣기</p>"}<div class="phone"><img src="${shot}"></div></body></html>`;
 }
 
 const browser = await chromium.launch({ channel: "chrome" });

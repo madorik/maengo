@@ -92,7 +92,7 @@ export default async function SharedItemPage({ params }: Props) {
         </p>
       </article>
 
-      <StartBand title="내 관심 분야 소식만 받아 보세요" body="맹고가 관심 분야 소식을 골라 오늘 뉴스 핵심만 요약해 하루 두 번 보내 드려요. 음성으로도 들을 수 있어요." />
+      <StartBand title="내 관심 분야 소식만 받아 보세요" body="맹고가 경제·부동산 소식을 골라 오늘 경제 핵심만 요약해 하루 두 번 보내 드려요. 음성으로도 들을 수 있어요." />
     </PublicPage>
   );
 }

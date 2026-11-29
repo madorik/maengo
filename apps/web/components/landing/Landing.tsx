@@ -165,11 +165,11 @@ export async function Landing() {
       <LandingJsonLd faq={FAQ} premiumKrw={plus.priceKrw} />
       <header className="sticky top-0 z-20 border-b border-line bg-paper/95 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-3 px-5">
-          {/* 앱 머리말과 같은 '맹고 | 오늘 뉴스 핵심 요약'. 좁은 휴대폰에서는 뒤 문구를 숨겨 메뉴가 한 줄에 들어가게 한다 */}
+          {/* 앱 머리말과 같은 '맹고 | 오늘 경제 핵심 요약'. 좁은 휴대폰에서는 뒤 문구를 숨겨 메뉴가 한 줄에 들어가게 한다 */}
           <Link href="/" className="flex min-w-0 items-center gap-2.5 no-underline">
             <span className="text-[22px] font-bold tracking-[-0.035em] text-ink">맹고</span>
             <span aria-hidden="true" className="h-4 w-px bg-line-dark max-[519px]:hidden" />
-            <span className="text-[15px] font-medium text-sub max-[519px]:hidden">오늘 뉴스 핵심 요약</span>
+            <span className="text-[15px] font-medium text-sub max-[519px]:hidden">오늘 경제 핵심 요약</span>
           </Link>
           <nav aria-label="소개 메뉴" className="flex items-center gap-1 whitespace-nowrap">
             <Link href={topicsPath()} className={navLink}>
@@ -198,7 +198,7 @@ export async function Landing() {
             <h1 id="hero-title" className="text-[36px] font-bold leading-[1.22] tracking-[-0.05em] md:text-[54px]">
               내 관심 분야 소식
               <br />
-              오늘 뉴스 핵심 요약
+              오늘 경제 핵심 요약
             </h1>
             <p className="mt-5 max-w-[470px] text-[17px] font-medium leading-relaxed text-sub md:text-[19px]">
               내가 보는 분야의 소식만 맹고가 골라 핵심만 요약하고, 그 소식이 나한테 어떤 영향을 줄지 짚어 드려요. 출근길·퇴근길 하루 두 번, 브리핑 하나를
