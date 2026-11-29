@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CalendarDate, EventWhen } from "./blocks";
+import { Outcome } from "./Outcome";
 import { VerdictFrame } from "./parts";
 
 // Free가 리포트 메뉴를 열었는데 아직 리포트가 없으면: 어떤 리포트인지 예시 한 장과 Premium 안내(요금 페이지로). 예시 일정·문구는 지어낸 것이라 '예시'로 표시한다.
@@ -8,8 +9,17 @@ import { VerdictFrame } from "./parts";
 const SAMPLE = {
   headline: "금요일 미국 고용보고서가 이번 주 증시의 분기점이에요",
   events: [
-    { date: "2026-12-04", rel: "5일 뒤", tags: ["국내 주식", "금리·대출"], title: "미국 고용보고서, 코스피 반등을 가를 숫자", detail: "고용이 예상보다 강하면 금리 부담이 다시 커져 대출 금리와 성장주에 영향을 줄 수 있어요." },
-    { date: "2026-12-10", rel: "11일 뒤", tags: ["금리·대출", "환율"], title: "FOMC 결정, 원·달러 환율의 다음 방향", detail: "" },
+    {
+      date: "2026-12-04",
+      rel: "5일 뒤",
+      tags: ["국내 주식", "금리·대출"],
+      title: "미국 고용보고서, 코스피 반등을 가를 숫자",
+      paths: [
+        { when: "예상보다 강하면", moves: [{ what: "대출 금리", dir: "up" as const }, { what: "성장주", dir: "down" as const }], why: "금리 인하 기대가 줄어 금리 부담이 다시 커져요" },
+        { when: "예상보다 약하면", moves: [{ what: "원·달러 환율", dir: "down" as const }, { what: "미국 주식", dir: "up" as const }], why: "금리 인하 기대가 살아나 달러가 약해져요" },
+      ],
+    },
+    { date: "2026-12-10", rel: "11일 뒤", tags: ["금리·대출", "환율"], title: "FOMC 결정, 원·달러 환율의 다음 방향" },
   ],
 };
 
@@ -35,12 +45,7 @@ export function ReportTeaser() {
                   <span className="mt-0.5 block text-[17px] font-extrabold leading-[1.4] tracking-[-0.03em]">{e.title}</span>
                 </span>
               </span>
-              {e.detail && (
-                <span className="mt-3 block rounded-[16px] bg-snow px-4 py-3.5">
-                  <span className="block text-[13px] font-extrabold text-sub">결과에 따라</span>
-                  <span className="mt-1 block text-[14px] font-medium leading-[1.65]">{e.detail}</span>
-                </span>
-              )}
+              {"paths" in e && <Outcome paths={e.paths} detail="" />}
             </li>
           ))}
         </ul>

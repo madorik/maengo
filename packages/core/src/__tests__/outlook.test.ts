@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, eventDateLabel, interestTags, outlookCandidates, outlookPrompt,
+  aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, cleanPaths, cleanWatch, eventDateLabel, interestTags, outlookCandidates, outlookPrompt,
   pickOutlookNews, pickTeaser, type NewsLine, type Outlook,
 } from '../outlook';
 
@@ -146,4 +146,60 @@ test('알림 본문: Premium은 관심사별 첫 칸, Free는 맛보기 일정�
   assert.equal(aheadPushBody(outlook, { teaser: 0, personal: [{ about: '변동금리 대출', title: '금요일 고용 숫자에 걸린 대출 금리', text: '', events: [0] }] }), '변동금리 대출 · 금요일 고용 숫자에 걸린 대출 금리');
   assert.equal(aheadPushBody(outlook, { teaser: 1 }), '11월 30일(월) 증안펀드 집행 시점이 정해지는 회의');
   assert.equal(aheadPushBody({ ...outlook, events: [] }, { teaser: 0 }), outlook.headline);
+});
+
+test('결과에 따라 갈래: 두 갈래·칩 2~3개만 남기고, 권유·모양이 틀리면 갈래째 버린다', () => {
+  const good = [
+    { when: '예상보다 강하면', moves: [{ what: '원·달러 환율', dir: 'up' }, { what: '미국 기술주', dir: 'down' }, { what: '원·달러 환율', dir: 'up' }], why: '금리 인하 기대가 줄어 달러가 강해지고 기술주 부담이 커져요.' },
+    { when: '예상보다 약하면', moves: [{ what: '미국 주식', dir: 'up' }, { what: '이상한 칩', dir: 'sideways' }], why: '금리 인하 기대가 살아나 미국 주식에 힘이 붙을 수 있어요.' },
+  ];
+  const out = cleanPaths(good);
+  assert.equal(out.length, 2);
+  assert.deepEqual(out[0]!.moves.map((m) => m.what), ['원·달러 환율', '미국 기술주']); // 같은 칩은 하나만
+  assert.deepEqual(out[1]!.moves, [{ what: '미국 주식', dir: 'up' }]); // 방향이 틀린 칩은 버린다
+  assert.deepEqual(cleanPaths([good[0]]), []); // 한 갈래뿐이면 없음
+  assert.deepEqual(cleanPaths([good[0], { ...good[1], why: '지금 미국 주식을 사 두세요. 금리 인하 기대가 살아나요.' }]), []); // 권유
+  assert.deepEqual(cleanPaths([good[0], { ...good[1], moves: [] }]), []); // 칩이 없으면
+});
+
+test('볼 숫자: 자료에 그대로 있는 숫자만, 자료가 없으면 버린다', () => {
+  const src = '[지난주 시장] kospi 코스피 5,012.30 → 4,915.68 (-1.9%)';
+  assert.deepEqual(cleanWatch({ label: '지난주 마감', value: '4,915.68' }, src), { label: '지난주 마감', value: '4,915.68' });
+  assert.deepEqual(cleanWatch({ label: '지난주 마감', value: '4915.68' }, src), { label: '지난주 마감', value: '4915.68' }); // 쉼표 없이 써도
+  assert.equal(cleanWatch({ label: '시장 예상', value: '4.1%' }, src), undefined); // 자료에 없는 숫자
+  assert.equal(cleanWatch({ label: '기준선', value: '높음' }, src), undefined); // 숫자가 없음
+  assert.equal(cleanWatch({ label: '지난주 마감', value: '4,915.68' }), undefined); // 자료를 안 주면
+});
+
+test('정리: 갈래가 있으면 detail은 갈래를 이어 붙인 글, Free 맛보기엔 조건과 칩 개수만', () => {
+  const candidates = outlookCandidates(START, { us: [{ id: 50, date: '2026-12-04' }], watches: [], news: [] });
+  const raw = {
+    headline: '금요일 미국 고용보고서가 이번 주 증시의 분기점이에요',
+    events: [
+      {
+        ref: candidates[0]!.ref,
+        title: '미국 고용보고서, 코스피 반등을 가를 숫자',
+        teaser: '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요.',
+        paths: [
+          { when: '예상보다 강하면', moves: [{ what: '원·달러 환율', dir: 'up' }], why: '금리 인하 기대가 줄어 달러가 강해지고 기술주 부담이 커져요.' },
+          { when: '예상보다 약하면', moves: [{ what: '미국 주식', dir: 'up' }], why: '금리 인하 기대가 살아나 미국 주식에 힘이 붙을 수 있어요.' },
+        ],
+        watch: { label: '지난주 마감', value: '4,915.68' },
+        tags: ['미국 주식'],
+        ids: [],
+      },
+    ],
+    recap: [],
+    economy: { headline: '', notes: [] },
+  };
+  const out = cleanOutlook(raw, candidates, [], [], [], 'kospi 코스피 4,915.68');
+  assert.ok(out);
+  const e = out!.events[0]!;
+  assert.equal(e.paths?.length, 2);
+  assert.equal(e.detail, '예상보다 강하면 금리 인하 기대가 줄어 달러가 강해지고 기술주 부담이 커져요. 예상보다 약하면 금리 인하 기대가 살아나 미국 주식에 힘이 붙을 수 있어요.');
+  assert.deepEqual(e.watch, { label: '지난주 마감', value: '4,915.68' });
+  const p = aheadPreview({ ...outlook, events: out!.events }, { teaser: 0 });
+  assert.deepEqual(p.teaser?.paths, [{ when: '예상보다 강하면', moves: 1 }, { when: '예상보다 약하면', moves: 1 }]);
+  const sent = JSON.stringify(p);
+  assert.ok(!sent.includes('원·달러 환율') && !sent.includes('달러가 강해지고'), '무엇이 움직이는지·왜는 내려보내지 않는다');
 });

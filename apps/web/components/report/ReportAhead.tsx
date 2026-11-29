@@ -4,6 +4,7 @@ import type { AheadData, Outlook, OutlookEvent } from "@maengo/core/outlook";
 import { IconChevronRight } from "@/components/icons";
 import { articleToken } from "@/lib/server/share-token";
 import { CalendarDate, dateParts, EventWhen, MarketBlock } from "./blocks";
+import { Outcome } from "./Outcome";
 import { ReportAppHint } from "./ReportAppHint";
 import { ReportSection, VerdictFrame } from "./parts";
 
@@ -11,6 +12,7 @@ import { ReportSection, VerdictFrame } from "./parts";
 // ① 이번 주 한 줄(남색 상자) + 관심사별 한 줄 ② 이번 주 일정(날짜 차례, 줄마다 맛보기 글 + '결과에 따라' 상자 + 근거 소식)
 // ③ 관심사별로 보면(회원마다 AI가 쓴 것) ④ 지난주 일정, 결과는(지난 리포트에서 미리 본 일정) ⑤ 지난주 시장(ECOS).
 // 일정·정리는 모든 회원이 같다(report_outlooks), 관심사별로 보면만 이 회원 것(reports.data.personal). Free는 ReportAheadFree. 맹고-문서/리포트.md
+// 칸 제목 아래 설명 줄('n개를 날짜 차례로 … 정리했어요' 등)은 뺐다(2026-11-29 사용자: 불필요한 내용은 제거, '정리했어요' 같은 문구는 필요 없어)
 
 /** 일정 날짜 차례(같은 날이면 중요한 차례) */
 const byDate = (events: readonly OutlookEvent[]) => events.map((e, k) => ({ e, k })).sort((a, b) => a.e.date.localeCompare(b.e.date) || a.k - b.k);
@@ -52,7 +54,7 @@ export function ReportAhead({ start, data, outlook }: { start: string; data: Ahe
         )}
       </VerdictFrame>
 
-      <ReportSection id="ahead-events" title="이번 주 일정" lead={`${events.length}개를 날짜 차례로, 결과에 따라 달라지는 것까지 정리했어요`}>
+      <ReportSection id="ahead-events" title="이번 주 일정">
         <ol className="mt-2">
           {byDate(events).map(({ e, k }, n, all) => {
             // 머리 한 주 달력에서 날짜를 누르면 그날 첫 일정으로 온다(WeekStrip)
@@ -67,12 +69,7 @@ export function ReportAhead({ start, data, outlook }: { start: string; data: Ahe
                   </div>
                 </div>
                 <p className="mt-3 text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty">{e.teaser}</p>
-                {e.detail && (
-                  <div className="mt-3 rounded-[16px] bg-snow px-4 py-3.5">
-                    <p className="text-[13px] font-extrabold text-sub">결과에 따라</p>
-                    <p className="mt-1 text-[15px] font-medium leading-[1.7] text-pretty">{e.detail}</p>
-                  </div>
-                )}
+                <Outcome paths={e.paths} watch={e.watch} detail={e.detail} />
                 <NewsLinks ids={e.ids} items={items} />
               </li>
             );
@@ -81,7 +78,7 @@ export function ReportAhead({ start, data, outlook }: { start: string; data: Ahe
       </ReportSection>
 
       {personal.length > 0 && (
-        <ReportSection id="ahead-mine" title="관심사별로 보면" lead="알려 주신 사정과 관심 분야에 닿는 이번 주 일정이에요">
+        <ReportSection id="ahead-mine" title="관심사별로 보면">
           <ul className="mt-3.5 flex flex-col gap-3">
             {personal.map((p) => (
               <li key={p.about} className="rounded-[22px] border border-line px-5 pb-4 pt-5">
@@ -108,7 +105,7 @@ export function ReportAhead({ start, data, outlook }: { start: string; data: Ahe
       )}
 
       {outlook.recap.length > 0 && (
-        <ReportSection id="ahead-recap" title="지난주 일정, 결과는" lead="지난 리포트에서 미리 본 일정이 어떻게 됐는지예요">
+        <ReportSection id="ahead-recap" title="지난주 일정, 결과는">
           <ul className="mt-2">
             {outlook.recap.map((r) => (
               <li key={r.event} className="flex gap-3.5 border-t border-line py-4 first:border-t-0">

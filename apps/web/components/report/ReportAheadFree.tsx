@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { AheadPreview } from "@maengo/core/outlook";
 import { kstDate } from "@maengo/core/kst";
 import { CalendarDate, dateParts, EventWhen } from "./blocks";
+import { OutcomeLocked } from "./Outcome";
 import { ReportSection, VerdictFrame } from "./parts";
 
 // Free가 보는 이번 주 리포트(2026-11-29 사용자: Free한테는 미리 보기 형식으로만, 비용 많이 들이지 않고. 딱 궁금해할 타이틀과 2~3줄을 보여 주고
@@ -30,7 +31,7 @@ export function ReportAheadFree({ preview }: { preview: AheadPreview }) {
       <VerdictFrame label="이번 주 한 줄" headline={preview.headline} />
 
       {teaser && (
-        <ReportSection id="ahead-peek" title="이번 주 일정" lead={total > 1 ? `일정 ${total}개 가운데 하나를 먼저 보여 드려요` : "이번 주 일정을 먼저 보여 드려요"}>
+        <ReportSection id="ahead-peek" title="이번 주 일정">
           <article className="mt-3.5 rounded-[22px] border border-line px-5 pb-5 pt-5">
             <div className="flex gap-3.5">
               <CalendarDate date={teaser.date} />
@@ -40,13 +41,7 @@ export function ReportAheadFree({ preview }: { preview: AheadPreview }) {
               </div>
             </div>
             <p className="mt-3 text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty">{teaser.teaser}</p>
-            <div className="relative mt-3.5 overflow-hidden rounded-[16px] bg-snow px-4 pb-4 pt-3.5">
-              <p className="text-[13px] font-extrabold text-sub">결과에 따라</p>
-              <div className="mt-2.5">
-                <Ghost widths={["w-full", "w-11/12", "w-3/5"]} />
-              </div>
-              <p className="mt-3 text-[13px] font-bold">어느 쪽으로 나오면 무엇이 달라지는지는 Premium에서 이어서 읽어요</p>
-            </div>
+            <OutcomeLocked paths={teaser.paths} watch={teaser.watch} />
           </article>
 
           {rest.length > 0 && (

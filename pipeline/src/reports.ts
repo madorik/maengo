@@ -166,7 +166,7 @@ export async function composeOutlook(
           { system: OUTLOOK_SYSTEM, user: prompt, schema: OUTLOOK_SCHEMA, name: 'week_outlook' },
           (raw, model) => {
             opts.onRaw?.(raw, model);
-            const out = cleanOutlook(raw, candidates, picked.map((n) => n.id), markets.map((m) => m.key), prev);
+            const out = cleanOutlook(raw, candidates, picked.map((n) => n.id), markets.map((m) => m.key), prev, prompt);
             if (!out) throw new Error(`이번 주 정리 모양이 맞지 않음(${model})`);
             return out;
           },

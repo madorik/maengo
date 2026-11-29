@@ -106,7 +106,7 @@ export function MarketBlock({ markets, start, economy }: { markets: ReportMarket
   });
   if (!rows.length) return null;
   return (
-    <ReportSection id="report-market" title="지난주 시장" lead={economy?.headline || "지난주 마지막 거래일 값과 한 주 등락이에요"}>
+    <ReportSection id="report-market" title="지난주 시장" lead={economy?.headline}>
       <ul className="mt-1.5">
         {rows.map(({ m, change, c, before, now, end, note }) => (
           <li key={m.key} className="border-t border-line py-4 first:border-t-0">
