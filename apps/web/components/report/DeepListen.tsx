@@ -15,7 +15,8 @@ type State = "idle" | "loading" | "playing" | "paused" | "error";
 
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 
-export function DeepListen({ start, index, minutes }: { start: string; index: number; minutes: number }) {
+// 듣기 버튼엔 길이(약 2분)를 적지 않는다(2026-11-25 사용자 원칙 '재생 버튼에 시간 표시 금지', 12-01 소개 화면 캡처 때 고침). 재생 중에는 지난 시간/전체를 보인다
+export function DeepListen({ start, index }: { start: string; index: number }) {
   const ref = useRef<HTMLAudioElement>(null);
   const player = usePlayer();
   const [state, setState] = useState<State>("idle");
@@ -69,7 +70,7 @@ export function DeepListen({ start, index, minutes }: { start: string; index: nu
         ? "음성을 열지 못했어요. 다시 눌러 주세요"
         : started && dur
           ? `${clock(pos)} / ${clock(dur)}`
-          : `약 ${minutes}분 · 출근길에 귀로 들어요`;
+          : "출근길에 귀로 들어요";
 
   return (
     <div className="rounded-[18px] bg-mango px-4 py-3.5 text-[#1F2340]">
@@ -95,7 +96,7 @@ export function DeepListen({ start, index, minutes }: { start: string; index: nu
 }
 
 /** Free: 딥리서치 듣기는 Premium(왕관과 함께 Premium 안내로) */
-export function DeepListenLocked({ minutes }: { minutes: number }) {
+export function DeepListenLocked() {
   return (
     <Link href="/premium" className="flex items-center gap-3 rounded-[18px] bg-snow px-4 py-3.5 no-underline">
       <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-paper">
@@ -106,7 +107,7 @@ export function DeepListenLocked({ minutes }: { minutes: number }) {
           <PremiumBadge />
           딥리서치 듣기
         </span>
-        <span className="block text-[13px] font-semibold text-sub">{`Premium은 약 ${minutes}분 음성으로 출근길에 들어요`}</span>
+        <span className="block text-[13px] font-semibold text-sub">Premium은 음성으로 출근길에 들어요</span>
       </span>
     </Link>
   );

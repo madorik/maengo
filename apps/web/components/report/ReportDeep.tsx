@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { asOfLabel, scriptMinutes, type DeepPreview, type OutlookDeep } from "@maengo/core/deep";
+import { asOfLabel, type DeepPreview, type OutlookDeep } from "@maengo/core/deep";
 import type { OutlookResult } from "@maengo/core/result";
 import { eventDateLabel, type OutlookEvent } from "@maengo/core/outlook";
 import { kstDate } from "@maengo/core/kst";
@@ -98,7 +98,7 @@ export function ReportDeep({ start, index, event, deep, result }: { start: strin
       {/* 딥리서치 듣기(출근길 3분, 2026-12-01). 대본이 있을 때만 */}
       {!!deep.script?.length && (
         <div className="-mt-4">
-          <DeepListen start={start} index={index} minutes={scriptMinutes(deep.script)} />
+          <DeepListen start={start} index={index} />
         </div>
       )}
       <Summary lines={deep.summary} />
@@ -169,7 +169,7 @@ export function ReportDeepFree({ event, preview, result }: { event: OutlookEvent
       {result && <ResultNote result={result} free className="-mt-4" />}
       {preview.listenMinutes && (
         <div className="-mt-4">
-          <DeepListenLocked minutes={preview.listenMinutes} />
+          <DeepListenLocked />
         </div>
       )}
       <Summary lines={preview.summary} />
