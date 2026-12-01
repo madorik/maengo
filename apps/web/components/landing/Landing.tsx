@@ -2,7 +2,8 @@ import { archiveLabel, discountPct, type PlanLimits } from "@maengo/core/plans";
 import { FOCUS_SECTIONS, SECTIONS } from "@maengo/core/sections";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import { Crown, IconCheck, IconDoc, IconExternal, IconGlobe } from "@/components/icons";
+import { RESULT_PUSH_TITLE } from "@maengo/core/result";
+import { Crown, IconCalendar, IconCheck, IconDoc, IconExternal, IconGlobe, IconList, IconTrendUp } from "@/components/icons";
 import { MangoIcon } from "@/components/MangoIcon";
 import { JsonLd } from "@/components/public/PublicPage";
 import { SiteFooter } from "@/components/public/SiteFooter";
@@ -34,12 +35,14 @@ import { AuthLink } from "./AuthLink";
 import articleShot from "./app-article.webp";
 import askShot from "./app-ask.webp";
 import deepShot from "./app-deep.webp";
-import foundShot from "./app-found.webp";
 import libraryShot from "./app-library.webp";
 import listenShot from "./app-listen.webp";
 import reportShot from "./app-report.webp";
 import todayPmShot from "./app-today-pm.webp";
 import todayShot from "./app-today.webp";
+import momentDrive from "./moment-drive.webp";
+import momentSubway from "./moment-subway.webp";
+import momentWinter from "./moment-winter.webp";
 
 // 소개(메인) 페이지. 로그인 전에 맹고가 무엇인지 보여 준다. 그림 대신 실제 앱 화면을 그대로 쓴다.
 // 2026-11-10 개편(사용자: '관심사를 선택하는 게 아니고 사용자 관심에 맞게 자동으로 골라 주는 것'): 관심사는 맹고가 찾고 맞춘다,
@@ -161,12 +164,13 @@ const CHECKS = [
 
 /**
  * 화면을 보기 어려운 순간들(2026-10-27 사용자: 손 시린 날·만원 지하철·운전 중). 듣기가 맹고의 핵심이라 기능보다 먼저 보인다.
- * 카드마다 제목 앞에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘). 전에는 순간마다 맹고 표정을 그렸다
+ * 2026-12-01 사용자 '실제 사람 이미지로, 한국인'(만원 지하철·운전 중·겨울 출근길 참고 사진): AI(gpt-image-2)로 만든 한국 출퇴근 장면 사진(실존 인물 아님, 아래에 'AI로 만든 이미지' 안내).
+ * 전에는 카드마다 앱 아이콘(2026-11-26), 그 전엔 맹고 표정을 그렸다
  */
-const MOMENTS: { title: string; body: string }[] = [
-  { title: "손 시린 출근길", body: "브리핑 듣기를 한 번 누르고 휴대폰을 주머니에 넣어 두세요. 소식을 끝까지 이어서 읽어 드려요." },
-  { title: "만원 지하철", body: "화면을 들여다볼 틈이 없어도 이어폰만 있으면 돼요. 앱에서는 화면을 꺼도 계속 들려요." },
-  { title: "운전 중", body: "출발 전에 브리핑 듣기를 눌러 두면 도착할 때까지 화면을 보지 않고 들을 수 있어요." },
+const MOMENTS: { title: string; body: string; photo: StaticImageData; alt: string }[] = [
+  { title: "손 시린 출근길", body: "듣기를 한 번 누르고 주머니에 넣어 두세요.", photo: momentWinter, alt: "눈 오는 아침, 이어폰을 끼고 버스 정류장 옆 인도를 걷는 롱패딩 차림의 출근길 사람들" },
+  { title: "만원 지하철", body: "화면을 볼 틈이 없어도 이어폰만 있으면 돼요.", photo: momentSubway, alt: "출근 시간 붐비는 지하철에서 손잡이를 잡고 무선 이어폰으로 듣고 있는 직장인" },
+  { title: "운전 중", body: "출발 전에 눌러 두면 도착할 때까지 들려요.", photo: momentDrive, alt: "해 질 녘 운전 중인 사람과 송풍구 거치대에 꽂힌 휴대폰의 재생 화면" },
 ];
 
 /** 실제 앱 화면 한 장(휴대폰 틀) */
@@ -243,20 +247,26 @@ export async function Landing() {
             </p>
             <ul aria-label="맹고가 다른 점" className="mt-5 flex flex-col gap-2 text-[15px] font-semibold md:text-[16px]">
               {[
-                "관심 분야 소식만, 핵심만 요약",
-                "오늘의 이슈 분석과 맞춤 인사이트까지",
-                "출근길·퇴근길 하루 두 번, 다 들으면 끝",
-                // 2026-12-01 새 기능을 첫 화면에도
-                "이번 주 경제 일정, 미리 보고 결과까지",
-                free.audio ? "누구나 귀로 듣기" : "Free도 브리핑은 귀로 끝까지",
-              ]
-                .filter((t): t is string => !!t)
-                .map((t) => (
-                  <li key={t} className="flex items-start gap-2">
-                    <IconCheck className="mt-0.5 size-5 shrink-0 text-mango-deep [stroke-width:3]" />
-                    <span>{t}</span>
-                  </li>
-                ))}
+                { text: "관심 분야 소식만, 핵심만 요약" },
+                { text: "오늘의 이슈 분석과 맞춤 인사이트까지" },
+                { text: "출근길·퇴근길 하루 두 번, 다 들으면 끝" },
+                // 2026-12-01 새 기능을 첫 화면에도. 이번 주 일정과 딥리서치는 Premium 왕관(2026-12-01 사용자)
+                { text: "이번 주 경제 일정, 미리 보고 결과까지", premium: true },
+                { text: free.audio ? "누구나 귀로 듣기" : "Free도 브리핑은 귀로 끝까지" },
+              ].map(({ text, premium }) => (
+                <li key={text} className="flex items-start gap-2">
+                  <IconCheck className="mt-0.5 size-5 shrink-0 text-mango-deep [stroke-width:3]" />
+                  <span className="flex items-center gap-1.5">
+                    {text}
+                    {premium && (
+                      <>
+                        <Crown className="size-4" />
+                        <span className="sr-only">(Premium)</span>
+                      </>
+                    )}
+                  </span>
+                </li>
+              ))}
             </ul>
             {/* 로그인 전: 가입(2026-11-29 둘러보기 없앰). 로그인 뒤: 내 브리핑 */}
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -283,21 +293,103 @@ export async function Landing() {
           </div>
         </section>
 
-        <section aria-labelledby="moments-title" className="mx-auto max-w-[1100px] px-5 pb-16 md:pb-24">
-          <h2 id="moments-title" className="text-center text-[28px] font-bold tracking-[-0.04em] md:text-[36px]">
-            읽을 수 없을 땐, 들으면 돼요
+        {/*
+          서비스 흐름(2026-12-01 사용자 D안: '매일 경제 뉴스를 핵심만 요약해 출퇴근 시간에 브리핑(음성 듣기) → 이번 주 리포트에서 주요 경제 일정과 그 결과에 따라 시장에 미칠 영향을 딥리서치로 → 결과가 나오면 앱 알림').
+          글은 단계마다 제목과 한 줄, 나머지는 실제 앱 화면. 이번 주 일정과 딥리서치·결과 알림엔 Premium 왕관(2026-12-01 사용자). 1단계 화면은 첫 화면(출근길·퇴근길)과 겹치지 않게 요약 글·듣기
+        */}
+        <section aria-labelledby="flow-title" className="mx-auto max-w-[1100px] px-5 py-16 md:py-24">
+          <h2 id="flow-title" className="text-[30px] font-extrabold leading-[1.32] tracking-[-0.05em] md:text-center md:text-[46px] md:leading-[1.28]">
+            오늘 경제는 핵심만,
+            <br />
+            이번 주 일정은 깊이 분석,
+            <br />
+            결과는 알림으로
           </h2>
-          <ul className="mt-10 grid gap-4 md:grid-cols-3">
-            {MOMENTS.map(({ title, body }) => (
-              <li key={title} className="tile flex flex-col gap-4 p-6">
-                <div className="flex items-center gap-4">
-                  <MangoIcon className="size-16 shrink-0" />
-                  <span className="text-[20px] font-bold">{title}</span>
-                </div>
-                <span className="text-[15px] font-medium leading-relaxed text-sub">{body}</span>
-              </li>
-            ))}
-          </ul>
+          <ol className="mt-9 flex flex-col gap-14 md:mt-[72px] md:gap-0">
+            <FlowStep
+              n={1}
+              when={`매일 ${BRIEFING_AM_LABEL}, ${BRIEFING_PM_LABEL}`}
+              title={<>경제 뉴스, <br className="max-md:hidden" />핵심만 브리핑</>}
+              body={<>출퇴근 시간에 맞춰 핵심만 요약해 보내고, <br className="max-md:hidden" />음성으로 끝까지 읽어 드려요.</>}
+            >
+              <PhonePair a={{ src: articleShot, alt: "맹고 소식 핵심 요약 화면" }} b={{ src: listenShot, alt: "맹고 브리핑 듣기 화면" }} />
+            </FlowStep>
+            <FlowStep
+              n={2}
+              premium
+              when="매주 월요일 아침"
+              title={<>이번 주 일정과 <br className="max-md:hidden" />딥리서치</>}
+              body={<>주요 경제 일정이 무엇을 다루는지, <br className="max-md:hidden" />결과에 따라 시장이 어떻게 움직일지 정리해요.</>}
+              extra={
+                <ul className="mt-6 hidden flex-col gap-2.5 text-[16px] font-bold md:flex">
+                  {(
+                    [
+                      [IconCalendar, "어떤 일정인지"],
+                      [IconList, "무엇을 다루고 누가 어떻게 보는지"],
+                      [IconTrendUp, "결과에 따라 시장이 어떻게 될지"],
+                    ] as const
+                  ).map(([Icon, text]) => (
+                    <li key={text} className="flex items-center gap-2.5">
+                      <span aria-hidden="true" className="flex size-[26px] items-center justify-center rounded-lg bg-snow">
+                        <Icon className="size-[15px]" />
+                      </span>
+                      {text}
+                    </li>
+                  ))}
+                </ul>
+              }
+            >
+              <PhonePair a={{ src: reportShot, alt: "이번 주 리포트의 젠슨 황 상원 청문회 일정과 결과에 따른 시나리오" }} b={{ src: deepShot, alt: "젠슨 황 상원 청문회 딥리서치 화면" }} />
+            </FlowStep>
+            <FlowStep n={3} last premium when="결과가 나오면" title={<>앱 알림으로 <br className="max-md:hidden" />받아요</>} body={<>미리 본 시나리오 가운데 <br className="max-md:hidden" />무엇이 됐는지까지 짚어요.</>}>
+              {/* 결과 알림 본문 꼴(core/result resultPushBody: 일정 제목 쉼표 앞 · 결과 한 줄). 11-18 엔비디아 실적의 실제 결과 */}
+              <div className="keep-light flex flex-col gap-3 rounded-[24px] bg-[#1F2340] px-4 py-[22px] md:gap-4 md:rounded-[32px] md:px-14 md:py-12">
+                <figure aria-label="결과 알림 예시" className="m-0 rounded-[18px] bg-paper px-[15px] pb-[15px] pt-[13px] text-ink shadow-[0_12px_28px_rgba(0,0,0,0.3)] md:rounded-[22px] md:px-5 md:pb-[18px] md:pt-4">
+                  <div className="flex items-center gap-[7px] text-[12.5px] font-semibold text-sub md:text-[13.5px]">
+                    <MangoIcon className="size-5 md:size-[22px]" round />
+                    <span className="font-bold text-ink">맹고</span>
+                    <span className="ml-auto">지금</span>
+                  </div>
+                  <p className="mt-[7px] text-[15.5px] font-extrabold md:text-[17px]">{RESULT_PUSH_TITLE}</p>
+                  <p className="mt-[3px] text-[14px] font-medium leading-[1.5] text-ink/82 md:text-[15.5px]">엔비디아 실적 · 젠슨 황 없는 첫 실적에서 매출 1,158억 달러로 예상치를 넘었어요</p>
+                </figure>
+                <figure aria-label="미리 본 시나리오와 결과" className="m-0 rounded-[18px] bg-white/8 px-[15px] pb-1 pt-[13px] md:rounded-[22px] md:px-5 md:pt-4">
+                  <p className="text-[12.5px] font-bold text-white/66 md:text-[13.5px]">엔비디아 실적, 젠슨 황 없이 치르는 첫 시험대</p>
+                  <ul className="mt-1">
+                    <li className="flex items-center gap-[9px] border-b border-white/12 py-2.5 md:py-[11px]">
+                      <span aria-hidden="true" className="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-mango text-[#1F2340] md:size-6">
+                        <IconCheck className="size-[13px] [stroke-width:3] md:size-[14px]" />
+                      </span>
+                      <span className="text-[15px] font-extrabold text-white md:text-[16.5px]">예상보다 좋으면</span>
+                      <span className="ml-auto text-[12.5px] font-extrabold text-mango md:text-[14px]">이렇게 됐어요</span>
+                    </li>
+                    <li className="flex items-center gap-[9px] py-2.5 md:py-[11px]">
+                      <span aria-hidden="true" className="size-[22px] shrink-0 rounded-full border-2 border-white/25 md:size-6" />
+                      <span className="text-[15px] font-semibold text-white/50 md:text-[16.5px]">예상에 못 미치면</span>
+                    </li>
+                  </ul>
+                </figure>
+              </div>
+            </FlowStep>
+          </ol>
+        </section>
+
+        <section aria-labelledby="moments-title" className="border-t border-line">
+          <div className="mx-auto max-w-[1100px] px-5 py-16 md:py-24">
+            <h2 id="moments-title" className="text-[26px] font-extrabold leading-[1.3] tracking-[-0.05em] md:text-center md:text-[40px]">
+              읽을 수 없을 땐, 들으면 돼요
+            </h2>
+            <ul className="mt-5 grid gap-6 md:mt-12 md:grid-cols-3 md:gap-7">
+              {MOMENTS.map(({ title, body, photo, alt }) => (
+                <li key={title}>
+                  <Image src={photo} alt={alt} sizes="(min-width: 768px) 340px, 100vw" className="aspect-[4/3] h-auto w-full rounded-[20px] object-cover md:rounded-[24px]" />
+                  <h3 className="mt-3.5 text-[19px] font-extrabold tracking-[-0.04em] md:mt-5 md:text-[22px]">{title}</h3>
+                  <p className="mt-1 text-[15px] font-medium leading-[1.6] text-sub md:mt-1.5 md:text-[16.5px]">{body}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 text-[12px] font-medium text-faint md:mt-5 md:text-center md:text-[12.5px]">사진은 AI로 만든 이미지예요.</p>
+          </div>
         </section>
 
         <section id="features" aria-label="맹고가 해 주는 일" className="scroll-mt-20 border-y border-line bg-snow">
@@ -317,41 +409,6 @@ export async function Landing() {
                   ))}
                 </ul>
               </div>
-            </Feature>
-
-            {/* 2026-12-01 사용자 '이번 주 리포트랑 딥리서치, 결과 알림 등 사용자가 혹할 만한 것들을 넣어야지': 새 기능을 두 번째 칸에. 화면은 이번 주(11-30 주) 실제 리포트·딥리서치 */}
-            <Feature
-              flip
-              title="이번 주 경제 일정, 미리 보고 결과까지"
-              body="매주 월요일 아침, 이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 미리 정리해 드려요. 주요 일정은 쟁점과 양쪽 입장, 결과 때 볼 숫자를 정리한 딥리서치로 깊게 보고, 출근길엔 2분 음성으로 들어요. Premium은 결과가 나오면 미리 본 시나리오 가운데 무엇이 됐는지 알림으로 받아요."
-            >
-              <div className="flex items-start justify-center gap-3 sm:gap-4">
-                <Phone src={reportShot} className="w-1/2 max-w-[220px]" />
-                <Phone src={deepShot} className="mt-10 w-1/2 max-w-[220px]" />
-              </div>
-            </Feature>
-
-            <Feature
-              title="관심사는 갈수록 맞춰져요"
-              body="가입하면 고를 것 없이 경제·부동산 소식으로 바로 시작하고, 키워드를 적을 필요도 없어요. 그 뒤로는 읽고 듣고 북마크한 소식에 맞춰 계속 맞춰 드려요. 많이 본 주제는 더, 넘긴 주제는 덜 받아요."
-            >
-              <Phone src={foundShot} className="mx-auto w-[62%] max-w-[240px]" />
-            </Feature>
-
-            {/* 2026-11-13 '출근길·퇴근길, 하루 두 번' 칸은 첫 화면과 같은 휴대폰 두 대라 뺐다(사용자 '중복되니까 제거하자'). 하루 두 번은 첫 화면 줄·FAQ에 있다 */}
-            <Feature
-              flip
-              title="듣기만 하면 돼요"
-              body="브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 드려요. 앱에서는 화면을 꺼도 계속 들리고, 보관함에서 고른 소식만 골라 들을 수도 있어요. 목소리는 여성·남성 중에 골라요."
-            >
-              <Phone src={listenShot} className="mx-auto w-[62%] max-w-[240px]" />
-            </Feature>
-
-            <Feature
-              title="다 읽지 않아도, 핵심만 요약해요"
-              body="긴 글을 끝까지 읽을 필요 없어요. 소식을 열면 맨 위에 핵심 요약부터 보여 드리고, 원문 사진과 출처 링크도 함께 붙여요. 영어로 된 해외 글도 한국어로 요약해요."
-            >
-              <Phone src={articleShot} className="mx-auto w-[62%] max-w-[240px]" />
             </Feature>
 
             {/* 2026-11-13 사용자 '뉴스 내용 중에 궁금한 게 있으면 AI 제미나이한테 물어보세요, 이런 것도 넣어줘' → 같은 날 '질문하는 것도 GPT로 바꾸자'(OpenAI gpt-6-luna) → 11-14 '어떤 모델 쓰는지 넣지 말자'로 모델 이름을 뺀다 */}
@@ -499,6 +556,73 @@ export async function Landing() {
       </main>
 
       <SiteFooter />
+    </div>
+  );
+}
+
+/**
+ * 서비스 흐름 한 단계(D안). 넓은 화면은 [번호·세로줄 | 글 | 화면] 세 칸, 휴대폰은 번호·때 한 줄 → 제목·글 → 화면.
+ * 3단계(결과 알림)만 망고색 번호(흐름의 끝), Premium 단계는 왕관과 'Premium'
+ */
+function FlowStep({
+  n,
+  when,
+  title,
+  body,
+  premium = false,
+  last = false,
+  extra,
+  children,
+}: {
+  n: number;
+  when: string;
+  title: React.ReactNode;
+  body: React.ReactNode;
+  premium?: boolean;
+  last?: boolean;
+  extra?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const mark = (
+    <>
+      <Crown className="size-4" />
+      Premium
+    </>
+  );
+  return (
+    <li className="md:grid md:grid-cols-[56px_minmax(0,1fr)_minmax(0,560px)] md:gap-10">
+      <div className="flex items-center gap-2.5 md:flex-col md:gap-0">
+        <span
+          aria-hidden="true"
+          className={`flex size-9 shrink-0 items-center justify-center rounded-full text-[17px] font-extrabold md:size-12 md:text-[21px] ${last ? "bg-mango text-[#1F2340]" : "bg-[#1F2340] text-mango"}`}
+        >
+          {n}
+        </span>
+        <span className="text-[14.5px] font-extrabold text-mango-deep md:hidden">{when}</span>
+        {premium && <span className="ml-auto flex items-center gap-1 text-[13px] font-bold text-sub md:hidden">{mark}</span>}
+        {!last && <span aria-hidden="true" className="hidden w-0.5 flex-1 bg-line md:mt-3 md:block" />}
+      </div>
+      <div className="md:pt-1.5">
+        <p className="hidden text-[16px] font-extrabold text-mango-deep md:block">{when}</p>
+        <h3 className="mt-3.5 text-[26px] font-extrabold leading-[1.3] tracking-[-0.05em] md:mt-2 md:text-[36px] md:leading-[1.26]">
+          <span className="sr-only">{n}단계. </span>
+          {title}
+        </h3>
+        <p className="mt-2 text-[16px] font-medium leading-[1.6] text-sub md:mt-4 md:max-w-[340px] md:text-[18px] md:leading-[1.65]">{body}</p>
+        {extra}
+        {premium && <p className="mt-[18px] hidden items-center gap-1.5 text-[15px] font-bold text-sub md:flex">{mark}</p>}
+      </div>
+      <div className={`mt-5 md:mt-0 ${last ? "" : "md:pb-[88px]"}`}>{children}</div>
+    </li>
+  );
+}
+
+/** 실제 앱 화면 두 장(둘째는 조금 아래로) */
+function PhonePair({ a, b }: { a: { src: StaticImageData; alt: string }; b: { src: StaticImageData; alt: string } }) {
+  return (
+    <div className="flex items-start justify-center gap-3 md:gap-6">
+      <Phone src={a.src} alt={a.alt} className="w-1/2 max-w-[250px]" />
+      <Phone src={b.src} alt={b.alt} className="mt-8 w-1/2 max-w-[250px] md:mt-14" />
     </div>
   );
 }
