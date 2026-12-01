@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 로딩 화면 E(2026-12-01 사용자): 안드로이드 12+ 시스템 스플래시의 움직이는 아이콘(values-v31/styles.xml windowSplashScreenAnimatedIcon).
+     소리 막대 망고(scripts/render-assets.mjs MARK와 같은 120칸 좌표, 300칸 안 반지름 97 원에 맞춘 SPLASH_MARK와 같은 배치)의
+     막대 다섯 개가 왼쪽부터 60ms씩 차례로 가운데에서 솟고(살짝 넘쳤다 제자리), 잎이 내려앉는다. 모두 0.8초 안. 한 번만 움직인다.
+     움직이기 전 기본 모습은 다 그려진 아이콘이라 애니메이션이 안 돌아도 지금 아이콘과 같다. 안드로이드 11 이하는 그림(splash.png) -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="288dp"
+            android:height="288dp"
+            android:viewportWidth="300"
+            android:viewportHeight="300">
+            <group android:translateX="150" android:translateY="150" android:scaleX="1.865385" android:scaleY="1.865385">
+                <group android:translateX="-60" android:translateY="-61">
+                    <group android:name="bar1" android:pivotX="30" android:pivotY="72.5">
+                        <path android:fillColor="#FFAA00" android:pathData="M25,63.5 a5,5 0 0 1 10,0 v18 a5,5 0 0 1 -10,0 z" />
+                    </group>
+                    <group android:name="bar2" android:pivotX="45" android:pivotY="71.5">
+                        <path android:fillColor="#FFAA00" android:pathData="M40,49.5 a5,5 0 0 1 10,0 v44 a5,5 0 0 1 -10,0 z" />
+                    </group>
+                    <group android:name="bar3" android:pivotX="60" android:pivotY="70.5">
+                        <path android:fillColor="#FFAA00" android:pathData="M55,42.5 a5,5 0 0 1 10,0 v56 a5,5 0 0 1 -10,0 z" />
+                    </group>
+                    <group android:name="bar4" android:pivotX="75" android:pivotY="70.5">
+                        <path android:fillColor="#FFAA00" android:pathData="M70,47.5 a5,5 0 0 1 10,0 v46 a5,5 0 0 1 -10,0 z" />
+                    </group>
+                    <group android:name="bar5" android:pivotX="90" android:pivotY="71.5">
+                        <path android:fillColor="#FFAA00" android:pathData="M85,61.5 a5,5 0 0 1 10,0 v20 a5,5 0 0 1 -10,0 z" />
+                    </group>
+                    <group android:name="leaf" android:pivotX="64" android:pivotY="32.5">
+                        <path android:name="leafPath" android:fillColor="#FFD27A" android:pathData="M64,32.5 C67,21.5 78,16.5 90,18.5 C87,29.5 76,34.5 64,32.5 Z" />
+                    </group>
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="bar1">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="0" android:valueType="floatType" android:duration="0" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1.12" android:valueType="floatType" android:duration="300" android:interpolator="@android:interpolator/decelerate_cubic" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="1.12" android:valueTo="1" android:valueType="floatType" android:duration="150" android:interpolator="@android:interpolator/accelerate_decelerate" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="bar2">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="0" android:valueType="floatType" android:duration="60" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1.12" android:valueType="floatType" android:duration="300" android:interpolator="@android:interpolator/decelerate_cubic" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="1.12" android:valueTo="1" android:valueType="floatType" android:duration="150" android:interpolator="@android:interpolator/accelerate_decelerate" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="bar3">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="0" android:valueType="floatType" android:duration="120" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1.12" android:valueType="floatType" android:duration="300" android:interpolator="@android:interpolator/decelerate_cubic" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="1.12" android:valueTo="1" android:valueType="floatType" android:duration="150" android:interpolator="@android:interpolator/accelerate_decelerate" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="bar4">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="0" android:valueType="floatType" android:duration="180" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1.12" android:valueType="floatType" android:duration="300" android:interpolator="@android:interpolator/decelerate_cubic" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="1.12" android:valueTo="1" android:valueType="floatType" android:duration="150" android:interpolator="@android:interpolator/accelerate_decelerate" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="bar5">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="0" android:valueType="floatType" android:duration="240" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1.12" android:valueType="floatType" android:duration="300" android:interpolator="@android:interpolator/decelerate_cubic" />
+                    <objectAnimator android:propertyName="scaleY" android:valueFrom="1.12" android:valueTo="1" android:valueType="floatType" android:duration="150" android:interpolator="@android:interpolator/accelerate_decelerate" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="leaf">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:duration="480">
+                    <propertyValuesHolder android:propertyName="translateX" android:valueFrom="6" android:valueTo="6" android:valueType="floatType" />
+                    <propertyValuesHolder android:propertyName="translateY" android:valueFrom="-14" android:valueTo="-14" android:valueType="floatType" />
+                    <propertyValuesHolder android:propertyName="rotation" android:valueFrom="-18" android:valueTo="-18" android:valueType="floatType" />
+                </objectAnimator>
+                <objectAnimator android:duration="320" android:interpolator="@android:interpolator/overshoot">
+                    <propertyValuesHolder android:propertyName="translateX" android:valueFrom="6" android:valueTo="0" android:valueType="floatType" />
+                    <propertyValuesHolder android:propertyName="translateY" android:valueFrom="-14" android:valueTo="0" android:valueType="floatType" />
+                    <propertyValuesHolder android:propertyName="rotation" android:valueFrom="-18" android:valueTo="0" android:valueType="floatType" />
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="leafPath">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:propertyName="fillAlpha" android:valueFrom="0" android:valueTo="0" android:valueType="floatType" android:duration="480" />
+                <objectAnimator android:propertyName="fillAlpha" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:duration="160" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

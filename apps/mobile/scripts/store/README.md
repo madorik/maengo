@@ -44,3 +44,10 @@
 - 데모 준비(개발 DB만, 찍기 전 데모 행을 CSV로 받아 두고 끝나면 되돌렸다): Premium·이름 '지민', 오늘 피드는 11-24 출근길에서 경제 밖(ai) 소식을 빼고 반도체 소식은 주식으로, 11-25 경제 소식 2개를 더해 10개(Premium이 9개 이하면 '남은 소식 받기' 버튼이 뜬다), 그 소식 `reads`를 비움. 오늘 인사이트는 넣지 않고 오늘 화면을 한 번 열어 개발 서버가 형식 20으로 만들게 했다(OpenAI, 3분쯤). 이번 주 리포트는 로컬에 넣어 둔 11-30 주 리포트
 - 이미지 차례는 새 제목·부제에 맞춰 오늘 → 듣기 → 이번 주 리포트 → 묶어서 요약 → 맹고 분석 → 맹고 AI(compose.mjs `SLIDES_KO`)
 - iOS: pbxproj 1.3.9/빌드 16 → archive → exportArchive(ExportOptions: app-store-connect, upload, teamID QYS79FM739) → `asc-build-state.mjs 16` → `asc-version.mjs 1.3.9 "<새 기능>"` → `upload.mjs … asc` → `asc-submit.mjs 1.3.9 16`. Play는 `upload.mjs … play`(글·스크린샷·그래픽·아이콘)
+
+### 2026-12-01 (1.4.0) 로딩 화면 E, 핫부스터 구독 심사
+- 로딩 화면 E(사용자 고름): 남색 바탕 아이콘 + 아래 '맹고'·'오늘 경제 핵심 요약, 출퇴근길 듣기'. `node scripts/render-assets.mjs --splash`가 스플래시 그림(iOS Splash.imageset, 안드로이드 11 이하 drawable*/splash.png)과 안드로이드 12+ 아래 글 그림(splash_branding.png)을 만든다(글자는 apps/web/assets/fonts의 Pretendard, sharp text fontfile). 안드로이드 12+ 움직이는 아이콘은 `res/drawable/splash_icon_anim.xml`(막대가 60ms씩 차례로 솟고 잎이 내려앉음, 0.8초), `values-v31/styles.xml`. 에뮬레이터(maengo_api36, Android 16)에서 녹화로 확인(에뮬레이터에 있던 옛 1.3.1 시험 설치는 서명이 달라 지우고 깔았다)
+- iOS 1.4.0 빌드 17: archive → exportArchive(upload) → 바로 VALID → `asc-version.mjs 1.4.0` → 심사 메모를 1.4.0판으로(STORE.md) → `asc-boost.mjs --submit`(핫부스터 구독 WAITING_FOR_REVIEW) → `asc-submit.mjs 1.4.0 17`(WAITING_FOR_REVIEW)
+- Android 1.4.0 versionCode 11: `gradlew bundleRelease` → `release.mjs <aab> production "<출시 노트>"`(심사 뒤 전체 출시)
+- 출시 노트: 앱을 열 때 보이는 첫 화면을 새로 다듬었어요. / 이번 주 일정과 '다음에 확인할 것'의 결과가 나오면 바로 알려 드려요(Premium).
+

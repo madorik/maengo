@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 안드로이드 12+ 로딩 화면 E(2026-12-01 사용자 '로딩 E에 밑에다가 텍스트 추가'): 남색 바탕, 막대가 차례로 솟고 잎이 내려앉는 아이콘(splash_icon_anim),
+         아래에 '맹고'와 '오늘 경제 핵심 요약, 출퇴근길 듣기'(splash_branding, 200×80dp, scripts/render-assets.mjs).
+         values/styles.xml의 같은 이름 스타일을 12+에서 통째로 바꾸므로 나머지 항목도 같이 둔다 -->
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">#1B1F3B</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_anim</item>
+        <item name="windowSplashScreenAnimationDuration">800</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/splash_branding</item>
+    </style>
+</resources>

@@ -19,7 +19,8 @@
     </style>
 
 
-    <!-- 안드로이드 12+ 시스템 스플래시: 남색 바탕에 앱 아이콘 "소리 막대 망고"(splash_icon, scripts/render-assets.mjs, 2026-11-25). 11 이하는 android:background의 splash.png -->
+    <!-- 안드로이드 12+ 시스템 스플래시: 남색 바탕에 앱 아이콘 "소리 막대 망고"(splash_icon, scripts/render-assets.mjs, 2026-11-25). 11 이하는 android:background의 splash.png.
+         12+는 values-v31/styles.xml이 이 스타일을 바꾼다(로딩 화면 E: 움직이는 아이콘 + 아래 이름·대표 문구, 2026-12-01) -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
         <item name="windowSplashScreenBackground">#1B1F3B</item>

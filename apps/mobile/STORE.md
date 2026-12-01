@@ -206,20 +206,21 @@
 
 2026-10-31 1.3 제출 때 위 표로 답함(검색 기록·진단·제품 개인화를 더함).
 
-### 앱 심사 메모(App Store 심사 정보 > 메모, 1.2)
-App Review 팀이 영어로 읽는다. 연락처(이름·전화·이메일)는 따로 넣는다.
+### 앱 심사 메모(App Store 심사 정보 > 메모, 1.4.0판 2026-12-01)
+App Review 팀이 영어로 읽는다. 연락처(이름·전화·이메일)는 따로 넣는다. 1.4.0에서 온보딩·알림 시각 설정·맹고 묶음 문장을 빼고(없어진 기능), 핫부스터 구독을 찾는 법을 넣었다.
 
 ```
-Maengo is a personalized news briefing app for Korean users. Sign in with Apple or Google creates an account instantly (no demo account needed). After choosing topics on the first screen, tap "오늘 맹고 받기" to receive today's news summaries.
+Maengo summarizes Korean economic news and reads it aloud for the commute. Sign in with Apple or Google creates an account instantly (no demo account needed); today's briefing opens right after sign-in.
 
 Native features beyond the web content:
-- Push notifications: daily delivery alert at the time the user sets (Settings > 알림).
-- Background audio: summaries are read aloud by text-to-speech; playback continues with the screen locked or while using other apps, with lock-screen / Control Center controls (Now Playing). (Premium feature; the 7-day free trial can be started in the sandbox.)
-- In-App Purchase: Premium monthly auto-renewable subscription (7-day free trial) and consumable "맹고" packs, with Restore Purchases and Manage Subscription in Settings > 플랜.
+- Push notifications: morning (8:10) and evening (17:10) briefing alerts, and result alerts for this week's economic schedule for Premium users (Settings > 알림).
+- Background audio: briefings are read aloud by text-to-speech; playback continues with the screen locked or while using other apps, with lock-screen / Control Center controls (Now Playing).
+- In-App Purchase: Premium monthly auto-renewable subscription (7-day free trial), with Restore Purchases and Manage Subscription in Settings > 플랜.
+- New in this version: a discounted Premium monthly subscription (maengo_premium_monthly_boost, KRW 1,900/month, no free trial, in its own subscription group). It is a one-time, 2-hour offer for free users who have never subscribed. To see it: sign in with a new account and tap the 리포트 (Report) tab at the bottom. A popup slides up with a 2-hour countdown; tap '월 1,900원으로 지금 시작', then the purchase button '월 ₩1,900으로 지금 시작' on the Premium page.
 - Sign in with Apple, and account deletion inside the app (Settings > 계정 삭제).
 - Native share sheet on each article (top-right share button).
 
-Content: summaries of public news articles and official blogs, each linking to the original source.
+Content: summaries of public news articles, each linking to the original source.
 ```
 
 ## iOS — TestFlight 공개 링크
