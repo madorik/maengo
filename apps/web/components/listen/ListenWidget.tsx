@@ -156,8 +156,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
   // 재생을 누르면 먼저 나올 소식(듣던 자리 이어 듣기·읽은 소식 건너뛰기 반영)
   const first = p.chapters[p.firstIndex];
   // 개수·시간은 재생 목록(챕터)에 든 소식으로 센다. 시간은 만든 음성이면 실제 길이, 아니면 대본 길이 어림값. 건너뛸 소식은 뺀다
-  // 맨 앞 브리핑은 소식이 아니라 세지 않는다
-  const count = p.ready ? p.progress.count - (p.hasBriefing ? 1 : 0) : total;
+  const count = p.ready ? p.progress.count : total;
   // 듣기 시간 표시는 빼고 개수만(사용자 2026-11-25 'n분 듣기처럼 시간 보여 주지 말고 재생 버튼만')
   const minutes = "";
   const voiceName = p.voice === "f" ? "여성" : "남성";
