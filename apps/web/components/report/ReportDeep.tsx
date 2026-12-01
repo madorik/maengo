@@ -1,0 +1,203 @@
+import Link from "next/link";
+import { asOfLabel, type DeepPreview, type OutlookDeep } from "@maengo/core/deep";
+import { eventDateLabel, type OutlookEvent } from "@maengo/core/outlook";
+import { kstDate } from "@maengo/core/kst";
+import { IconChevronRight } from "@/components/icons";
+import { CalendarDate, EventWhen } from "./blocks";
+import { GhostLines, OutcomeList } from "./Outcome";
+import { ReportSection } from "./parts";
+
+// 이번 주 리포트 '깊게 보기' 한 편(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). 위에서부터:
+// 머리(달력·제목·기준 시각) → 세 줄 요약 → 숫자로 보기 → 쟁점과 양쪽 입장 → 지난 기록 → 결과에 따른 시나리오 → 결과 때 확인할 숫자 → 참고한 기사.
+// Premium은 전부(ReportDeep), Free는 세 줄 요약·숫자로 보기·참고한 기사와 가린 칸의 이름(ReportDeepFree, 글은 서버가 보내지 않는다 deepPreview).
+// 숫자는 만들 때 읽은 기사 원문에 있는 값만 남는다(core/deep.ts cleanDeep). 글은 모두에게 같다(report_outlooks.data.deep)
+
+function DeepHead({ event, deep }: { event: OutlookEvent; deep: Pick<OutlookDeep, "asOf" | "sources"> }) {
+  return (
+    <header>
+      <p className="text-[13px] font-extrabold text-mango-deep">깊게 보기</p>
+      <div className="mt-3 flex gap-3.5">
+        <CalendarDate date={event.date} />
+        <div className="min-w-0 flex-1">
+          <EventWhen date={event.date} today={kstDate()} tags={event.tags} />
+          <h1 className="mt-0.5 text-[22px] font-extrabold leading-[1.38] tracking-[-0.045em] text-balance">{event.title}</h1>
+        </div>
+      </div>
+      <p className="mt-3 text-[13px] font-semibold text-sub">{`${asOfLabel(deep.asOf)} 기준 · 기사 ${deep.sources.length}건 참고`}</p>
+    </header>
+  );
+}
+
+function Summary({ lines }: { lines: string[] }) {
+  return (
+    <ReportSection id="deep-summary" title="세 줄 요약">
+      <ol className="mt-3 flex flex-col gap-3">
+        {lines.map((l, n) => (
+          <li key={l} className="flex gap-3">
+            <span aria-hidden="true" className="w-4 shrink-0 pt-[1px] text-[16px] font-extrabold tabular-nums text-mango-deep">
+              {n + 1}
+            </span>
+            <p className="min-w-0 flex-1 text-[16px] font-semibold leading-[1.65] tracking-[-0.02em] text-pretty">{l}</p>
+          </li>
+        ))}
+      </ol>
+    </ReportSection>
+  );
+}
+
+function Figures({ figures }: { figures: OutlookDeep["figures"] }) {
+  if (!figures.length) return null;
+  return (
+    <ReportSection id="deep-figures" title="숫자로 보기">
+      <ul className="mt-3 grid grid-cols-2 gap-2.5">
+        {figures.map((f) => (
+          <li key={f.label} className="rounded-[18px] bg-snow px-4 pb-3.5 pt-4">
+            <p className="text-[13px] font-bold text-sub">{f.label}</p>
+            <p className="mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.04em] tabular-nums text-balance">{f.value}</p>
+            {f.note && <p className="mt-1.5 text-[12.5px] font-semibold leading-[1.45] text-sub text-pretty">{f.note}</p>}
+          </li>
+        ))}
+      </ul>
+    </ReportSection>
+  );
+}
+
+function Sources({ sources }: { sources: OutlookDeep["sources"] }) {
+  if (!sources.length) return null;
+  return (
+    <ReportSection id="deep-sources" title="참고한 기사">
+      <ul className="mt-2">
+        {sources.map((s) => (
+          <li key={s.url} className="border-t border-line first:border-t-0">
+            <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-2 py-2.5 no-underline hover:text-mango-deep">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[12.5px] font-semibold text-sub">{`${s.outlet} · ${eventDateLabel(s.date)}`}</span>
+                <span className="mt-0.5 block text-[14px] font-bold leading-[1.45] text-pretty">{s.title}</span>
+              </span>
+              <IconChevronRight className="size-4 shrink-0 text-faint" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </ReportSection>
+  );
+}
+
+function Note() {
+  return <p className="text-[12.5px] font-medium leading-[1.6] text-sub">공개된 기사를 읽고 정리한 글이에요. 숫자는 기사에 나온 값만 썼고, 투자 권유가 아니에요.</p>;
+}
+
+/** Premium: 전부 */
+export function ReportDeep({ event, deep }: { event: OutlookEvent; deep: OutlookDeep }) {
+  return (
+    <article className="flex flex-col gap-10">
+      <DeepHead event={event} deep={deep} />
+      <Summary lines={deep.summary} />
+      <Figures figures={deep.figures} />
+
+      {deep.issues.length > 0 && (
+        <ReportSection id="deep-issues" title="쟁점과 양쪽 입장">
+          <div className="mt-1">
+            {deep.issues.map((i) => (
+              <section key={i.title} aria-label={i.title} className="border-t border-line py-4 first:border-t-0">
+                <h3 className="text-[17px] font-extrabold leading-[1.4] tracking-[-0.035em]">{i.title}</h3>
+                <dl className="mt-2.5 flex flex-col gap-2.5">
+                  {i.sides.map((s) => (
+                    <div key={s.who} className="flex gap-3">
+                      <dt className="w-[72px] shrink-0 pt-[2px] text-[13.5px] font-extrabold text-sub">{s.who}</dt>
+                      <dd className="min-w-0 flex-1 text-[15px] font-medium leading-[1.62] text-ink/80 text-pretty">{s.says}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+          </div>
+        </ReportSection>
+      )}
+
+      {deep.history && (
+        <ReportSection id="deep-history" title="지난 기록">
+          <p className="mt-2.5 text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty">{deep.history}</p>
+        </ReportSection>
+      )}
+
+      {deep.scenarios.length > 0 && (
+        <ReportSection id="deep-scenarios" title="결과에 따른 시나리오">
+          <OutcomeList paths={deep.scenarios} />
+        </ReportSection>
+      )}
+
+      {deep.checks.length > 0 && (
+        <ReportSection id="deep-checks" title="결과 때 확인할 숫자">
+          <ol className="mt-2">
+            {deep.checks.map((c, n) => (
+              <li key={c.what} className="flex gap-3 border-t border-line py-3.5 first:border-t-0">
+                <span aria-hidden="true" className="w-4 shrink-0 text-[16px] font-extrabold tabular-nums text-mango-deep">
+                  {n + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15.5px] font-extrabold leading-[1.4] tracking-[-0.03em]">{c.what}</p>
+                  <p className="mt-1 text-[14px] font-medium leading-[1.55] text-sub text-pretty">{c.why}</p>
+                </div>
+                {c.now && <p className="shrink-0 pt-[1px] text-right text-[15px] font-extrabold tabular-nums">{c.now}</p>}
+              </li>
+            ))}
+          </ol>
+        </ReportSection>
+      )}
+
+      <Sources sources={deep.sources} />
+      <Note />
+    </article>
+  );
+}
+
+/** Free: 세 줄 요약·숫자로 보기·참고한 기사. 나머지 칸은 이름과 왕관 달린 빈 줄(글은 서버가 보내지 않는다) */
+export function ReportDeepFree({ event, preview }: { event: OutlookEvent; preview: DeepPreview }) {
+  return (
+    <article className="flex flex-col gap-10">
+      <DeepHead event={event} deep={preview} />
+      <Summary lines={preview.summary} />
+      <Figures figures={preview.figures} />
+
+      {preview.locked.length > 0 && (
+        <section aria-labelledby="deep-locked" className="rounded-[22px] bg-snow px-5 pb-5 pt-[22px]">
+          <h2 id="deep-locked" className="text-[19px] font-extrabold leading-[1.45] tracking-[-0.04em]">
+            쟁점과 시나리오까지 Premium에서
+          </h2>
+          <p className="mt-1.5 text-[15px] font-medium leading-[1.6] text-ink/80">양쪽 입장과 근거, 결과에 따라 달라지는 것, 결과가 나올 때 확인할 숫자까지 볼 수 있어요.</p>
+          <ul className="mt-4 flex flex-col gap-5">
+            {preview.locked.map((l) => (
+              <li key={l.label}>
+                <p className="text-[15px] font-extrabold tracking-[-0.03em]">{l.count > 1 ? `${l.label} ${l.count}개` : l.label}</p>
+                <GhostLines />
+              </li>
+            ))}
+          </ul>
+          <Link href="/premium" className="btn mt-6 w-full">
+            Premium으로 전부 보기
+          </Link>
+        </section>
+      )}
+
+      <Sources sources={preview.sources} />
+      <Note />
+    </article>
+  );
+}
+
+/** 이번 주 일정 칸의 '깊게 보기' 줄(깊게 보기가 있는 일정만) */
+export function DeepLink({ start, index }: { start: string; index: number }) {
+  return (
+    <Link
+      href={`/report/deep?d=${start}&e=${index}`}
+      className="mt-4 flex min-h-12 items-center gap-2 rounded-[16px] border border-line px-4 py-2.5 no-underline hover:border-line-dark"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-extrabold tracking-[-0.03em]">깊게 보기</span>
+        <span className="block text-[13px] font-semibold text-sub">숫자·쟁점·시나리오를 한 장으로</span>
+      </span>
+      <IconChevronRight className="size-4 shrink-0 text-faint" />
+    </Link>
+  );
+}

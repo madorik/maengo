@@ -3,6 +3,7 @@ import type { AheadPreview } from "@maengo/core/outlook";
 import { kstDate } from "@maengo/core/kst";
 import { CalendarDate, EventWhen } from "./blocks";
 import { OutcomeLocked, OutcomePeek } from "./Outcome";
+import { DeepLink } from "./ReportDeep";
 import { ReportSection, VerdictFrame } from "./parts";
 
 // Free가 보는 이번 주 리포트(2026-11-29 사용자: Free한테는 미리 보기 형식으로만, 비용 많이 들이지 않고. 딱 궁금해할 타이틀과 2~3줄을 보여 주고
@@ -43,6 +44,8 @@ export function ReportAheadFree({ preview }: { preview: AheadPreview }) {
                   ) : (
                     e.outcomes > 0 && <OutcomeLocked count={e.outcomes} watch={e.watch} />
                   )}
+                  {/* 깊게 보기: Free도 세 줄 요약·숫자로 보기까지(2026-12-01 사용자) */}
+                  {e.deep !== undefined && <DeepLink start={preview.start} index={e.deep} />}
                 </li>
               );
             })}

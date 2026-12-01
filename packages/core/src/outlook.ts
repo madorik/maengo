@@ -1,6 +1,7 @@
 import type { CategoryId } from './categories';
 import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, dueOf, plusDays } from './calendar';
 import { ADVICE_TO } from './context';
+import type { OutlookDeep } from './deep';
 import type { Impact } from './feed/impact';
 import { isMarketKey, type MarketKey, type ReportMarket } from './markets';
 import { dayName, weekStart } from './report';
@@ -115,6 +116,10 @@ export interface Outlook {
   /** 위에서 가리키는 소식의 제목(만든 때 그대로) */
   items: Record<string, { title: string; category: CategoryId }>;
   model: string;
+  /** 주요 일정의 깊게 보기(키는 events 차례 번호, 2026-12-01~. core/deep.ts). Free에게는 deepPreview만 보낸다 */
+  deep?: Record<string, OutlookDeep>;
+  /** 깊게 보기를 만들다 실패한 때(키는 events 차례 번호, ISO). 같은 일정을 30분마다 다시 부르지 않게 */
+  deepTried?: Record<string, string>;
 }
 
 /** Premium '관심사별로 보면' 한 칸 */
@@ -364,7 +369,7 @@ export const OUTLOOK_EVENTS_MAX = 7;
  * 지수·가격이 오른다·내린다는 단정(사용자 2026-11-29 '오른다·안 오른다를 표시하기보다 그럴 가능성이 커요라는 식으로'). 그런 갈래는 버린다.
  * '반등할 가능성이 커져요'처럼 가능성으로 쓴 것은 괜찮다
  */
-const PRICE_CALL = /(오를|내릴|상승할|하락할|반등할|급등할|급락할|떨어질|올라갈)\s?(거예요|것이에요|겁니다|것입니다|게 확실|게 분명)|(반드시|틀림없이|확실히)\s?(오르|내리|상승|하락|반등)/;
+export const PRICE_CALL = /(오를|내릴|상승할|하락할|반등할|급등할|급락할|떨어질|올라갈)\s?(거예요|것이에요|겁니다|것입니다|게 확실|게 분명)|(반드시|틀림없이|확실히)\s?(오르|내리|상승|하락|반등)/;
 
 /** 갈래 둘을 다듬는다. 하나라도 모양이 안 맞거나 권유·오르내림 판단이 있으면 빈 배열(그 일정은 '결과에 따라' 없이 보인다) */
 export function cleanPaths(v: unknown): OutlookPath[] {
@@ -548,6 +553,8 @@ export function pickTeaser(events: readonly Pick<OutlookEvent, 'tags'>[], tags: 
  * '결과에 따라'는 갈래 수만(가린 줄을 그 수만큼 그린다)
  */
 export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'tags' | 'watch'> {
+  /** 깊게 보기가 있으면 그 일정의 차례 번호(Outlook.events, 깊게 보기 화면 주소 ?e=) */
+  deep?: number;
   /** '결과에 따라' 칸의 갈래 수. 갈래 없는 예전 정리는 1, 결과 글이 없으면 0(칸을 그리지 않는다) */
   outcomes: number;
   /**
@@ -558,6 +565,8 @@ export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' |
 }
 
 export interface AheadPreview {
+  /** 그 주 월요일(깊게 보기 화면 주소 ?d=) */
+  start: string;
   headline: string;
   /** 이번 주 일정 전부, 날짜 차례(같은 날이면 중요한 차례). 2026-12-01 사용자: Free도 주요 일정은 다 보여 주자 */
   events: AheadPreviewEvent[];
@@ -584,7 +593,8 @@ function peekText(s: string): string {
  * 이어 읽는 글(detail)·다른 갈래의 조건과 글·관심사별로 보면·지난주 정리는 보내지 않는다
  */
 export function aheadPreview(o: Outlook): AheadPreview {
-  const ordered = o.events.map((e, k) => ({ e, k })).sort((a, b) => a.e.date.localeCompare(b.e.date) || a.k - b.k).map((x) => x.e);
+  const withIndex = o.events.map((e, k) => ({ e, k })).sort((a, b) => a.e.date.localeCompare(b.e.date) || a.k - b.k);
+  const ordered = withIndex.map((x) => x.e);
   const outcomesOf = (e: OutlookEvent) => (e.paths?.length ? e.paths.length : e.detail ? 1 : 0);
   const peekAt = ordered.findIndex((e) => outcomesOf(e) > 0);
   const events = ordered.map((e, k): AheadPreviewEvent => {
@@ -597,6 +607,7 @@ export function aheadPreview(o: Outlook): AheadPreview {
       teaser: peekText(e.teaser),
       tags: e.tags,
       ...(e.watch ? { watch: e.watch } : {}),
+      ...(o.deep?.[withIndex[k]!.k] ? { deep: withIndex[k]!.k } : {}),
       outcomes: outcomesOf(e),
       ...(peek ? { peek } : {}),
     };
@@ -607,7 +618,7 @@ export function aheadPreview(o: Outlook): AheadPreview {
   locked.push({ label: '관심사별로 보면', count: null });
   if (o.recap.length) locked.push({ label: '지난주 일정의 결과', count: o.recap.length });
   if (o.markets?.length) locked.push({ label: '지난주 시장', count: o.markets.length });
-  return { headline: o.headline, events, locked };
+  return { start: o.start, headline: o.headline, events, locked };
 }
 
 // ---- 알림 ----

@@ -56,11 +56,25 @@ export function Outcome({ paths, watch, detail }: { paths?: OutlookPath[]; watch
   );
 }
 
+/** 갈래 목록만(머리 없이). 깊게 보기 화면의 '결과에 따른 시나리오'(ReportDeep) */
+export function OutcomeList({ paths }: { paths: OutlookPath[] }) {
+  return (
+    <dl>
+      {paths.map((p) => (
+        <div key={p.when} className="mt-4 first:mt-3">
+          <When path={p} />
+          <dd className="mt-1.5 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty">{p.then}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /**
  * 가린 줄(갈래마다 두 줄, 글자 없음). 가린 칸마다 앞에 Premium 왕관 하나를 달아 Premium에서 보는 칸인 걸 알린다(2026-12-01 사용자: 가려진 영역은 아이콘 달아 주고, Premium).
  * 왕관은 화면 읽기 프로그램에 'Premium'으로 읽힌다
  */
-function GhostLines({ groups = 1 }: { groups?: number }) {
+export function GhostLines({ groups = 1 }: { groups?: number }) {
   return (
     <span className="mt-3 flex items-start gap-2.5">
       <PremiumBadge className="-mt-[3px]" />

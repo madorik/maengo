@@ -29,7 +29,8 @@
     "./sections": "./src/sections.ts",
     "./context": "./src/context.ts",
     "./calendar": "./src/calendar.ts",
-    "./outlook": "./src/outlook.ts"
+    "./outlook": "./src/outlook.ts",
+    "./deep": "./src/deep.ts"
   },
   "dependencies": {
     "@google/genai": "^2.28.0"

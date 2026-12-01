@@ -1,0 +1,201 @@
+import { OPENAI_MODELS } from '@maengo/core/ai';
+import {
+  cleanDeep, cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, DEEP_SCHEMA, DEEP_SYSTEM, deepDue, deepPrompt, deepTargets, keywordPrompt,
+  type DeepArticle, type OutlookDeep,
+} from '@maengo/core/deep';
+import { addDays, kstDate } from '@maengo/core/kst';
+import { marketPromptLine } from '@maengo/core/markets';
+import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
+import { aheadStart, type Outlook } from '@maengo/core/outlook';
+import { check, db } from './lib/db';
+import { env } from './lib/env';
+import { extractArticle } from './lib/extract';
+import { recordOpenAiUsage } from './lib/usage';
+import { outlookOf } from './reports';
+
+// 이번 주 리포트의 '깊게 보기' 만들기(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). 규칙은 packages/core/src/deep.ts.
+// - 서버 스케줄러 작업 report_deep(30분마다)이 runReportDeep을 부른다: 이번 주 정리(report_outlooks)의 주요 일정 최대 3개에 깊게 보기가 없으면 만들고,
+//   일정 전날 21시 뒤에는 그때까지 나온 기사로 다시 만든다(사용자: 월요일 + 일정 전날 저녁, 알림은 없음). 출근길(07~10시)엔 돌지 않는다(사용자 2026-11-29 '8시엔 부하가 있어').
+// - 일정 하나에 AI 두 번(gpt-6-luna): 검색어 고르기(작다) → 기사 원문 10여 건을 읽어 분석. 기사는 제목에 검색어가 든 최근 3주 기사(items)에서 고르고,
+//   본문은 메모리에서만 쓴다(DB에 저장하지 않는다, PLAN.md 6.1). 분석에 쓴 숫자는 읽은 원문에 있는 것만 남는다(cleanDeep).
+// - 못 만들면 그 일정은 3시간 동안 다시 부르지 않는다(deepTried). 있던 깊게 보기는 지우지 않는다.
+
+/** 일정 하나를 만들 시간(검색어 몇 초 + 기사 읽기 30초 안 + 분석 최대 140초). 남은 시간이 이보다 적으면 다음 실행에 넘긴다 */
+const DEEP_MS = 185_000;
+const ANALYSIS_TIMEOUT_MS = 140_000;
+/** 기사를 찾는 기간 */
+const LOOKBACK_DAYS = 21;
+/** 읽어 볼 기사 수와 쓰는 기사 수 */
+const FETCH_MAX = 18;
+const USE_MAX = 12;
+/** 기사 한 건에서 쓰는 앞부분 */
+const ARTICLE_CHARS = 3_500;
+/** 본문이 이보다 짧으면 못 읽은 것으로 본다 */
+const ARTICLE_MIN = 400;
+/** 실패한 일정을 다시 부르기까지 */
+const RETRY_AFTER_MS = 3 * 3600_000;
+
+const kstHour = (now: Date) => (now.getUTCHours() + 9) % 24;
+const kstDay = (ts: string) => kstDate(new Date(ts));
+
+async function ask<T>(req: { system: string; user: string; schema: object; name: string; timeoutMs: number; effort?: 'low' | 'medium' }, onUsage?: (u: OpenAiUsage) => void): Promise<T> {
+  if (!env.openaiKey) throw new Error('OpenAI 키 없음');
+  return openaiChatJson<T>({ apiKey: env.openaiKey, model: OPENAI_MODELS.report, kind: 'report', ...req, onUsage });
+}
+
+type ItemRow = { id: number; title: string; canonical_url: string; published_at: string | null; fetched_at: string; cluster_id: number | null; source: { name: string } | null };
+
+/** 분석·해설 기사 제목(더 먼저 읽는다) */
+const ANALYSIS = /분석|종합|해설|쟁점|진단|전망|짚어|Q&A|팩트체크|예정처|보고서|숙제|과제/;
+/** 본문을 잘 읽어 온 언론사(같은 소식 묶음에서 먼저 고른다) */
+const PREFERRED = ['연합뉴스', '뉴시스', '경향신문', '한국경제', '동아일보', '매일경제', 'SBS', '전자신문'];
+const outletOf = (name: string) => name.replace(/\s+(정치|경제|사회|세계|국제|마켓|증권|부동산|산업|IT)$/, '').trim();
+
+/** 제목에 검색어가 든 최근 기사에서 읽어 볼 기사를 고른다: 소식 묶음마다 하나, 검색어가 많이 든·여러 곳이 다룬·최근·분석 기사 먼저 */
+async function pickItems(keywords: readonly string[], now: Date): Promise<ItemRow[]> {
+  const since = new Date(now.getTime() - LOOKBACK_DAYS * 86_400_000).toISOString();
+  const rows = new Map<number, ItemRow>();
+  // 검색어마다 따로(한 번에 묶으면 제목 색인을 못 탄다). 하나가 늦어 끊겨도(API는 문장 하나를 8초에 끊는다) 나머지로 간다
+  for (const kw of keywords) {
+    const { data, error } = await db
+      .from('items')
+      .select('id,title,canonical_url,published_at,fetched_at,cluster_id,source:sources(name)')
+      .eq('kind', 'article')
+      .ilike('title', `%${kw}%`)
+      .gte('fetched_at', since)
+      .lte('fetched_at', now.toISOString())
+      .order('fetched_at', { ascending: false })
+      .limit(150);
+    if (error) {
+      console.warn(`[report_deep] 기사 찾기 실패 '${kw}': ${error.message.slice(0, 120)}`);
+      continue;
+    }
+    for (const r of data as unknown as ItemRow[]) rows.set(r.id, r);
+  }
+  const groups = new Map<string, ItemRow[]>();
+  for (const r of rows.values()) {
+    const key = r.cluster_id ? `c${r.cluster_id}` : `i${r.id}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const ageDays = (r: ItemRow) => (now.getTime() - Date.parse(r.published_at ?? r.fetched_at)) / 86_400_000;
+  const scored = [...groups.values()].map((g) => {
+    const rank = (r: ItemRow) => {
+      const at = PREFERRED.findIndex((p) => outletOf(r.source?.name ?? '').startsWith(p));
+      return at < 0 ? 99 : at;
+    };
+    const pick = [...g].sort((a, b) => rank(a) - rank(b) || ageDays(a) - ageDays(b))[0]!;
+    const hits = new Set(g.flatMap((r) => keywords.filter((k) => r.title.includes(k)))).size;
+    const newest = Math.min(...g.map(ageDays));
+    const fresh = newest <= 1 ? 4 : newest <= 3 ? 3 : newest <= 7 ? 2 : newest <= 14 ? 1 : 0;
+    const score = hits * 3 + Math.min(g.length, 4) * 2 + fresh + (g.some((r) => ANALYSIS.test(r.title)) ? 3 : 0);
+    return { pick: g.find((r) => ANALYSIS.test(r.title) && rank(r) < 99) ?? pick, score };
+  });
+  return scored.sort((a, b) => b.score - a.score).slice(0, FETCH_MAX).map((s) => s.pick);
+}
+
+/** 고른 기사의 원문을 읽는다(6건씩). 날짜 차례로 A1부터 */
+async function readArticles(items: readonly ItemRow[]): Promise<DeepArticle[]> {
+  const read: { r: ItemRow; text: string }[] = [];
+  for (let i = 0; i < items.length && read.length < USE_MAX; i += 6) {
+    const batch = await Promise.all(items.slice(i, i + 6).map(async (r) => ({ r, text: await extractArticle(r.canonical_url, 8000) })));
+    for (const b of batch) if (b.text.length >= ARTICLE_MIN && read.length < USE_MAX) read.push(b);
+  }
+  return read
+    .sort((a, b) => (a.r.published_at ?? a.r.fetched_at).localeCompare(b.r.published_at ?? b.r.fetched_at))
+    .map(({ r, text }, k) => ({
+      ref: `A${k + 1}`,
+      outlet: outletOf(r.source?.name ?? '') || '기사',
+      title: r.title,
+      url: r.canonical_url,
+      date: kstDay(r.published_at ?? r.fetched_at),
+      text: text.slice(0, ARTICLE_CHARS),
+    }));
+}
+
+export interface DeepTrace {
+  keywords?: string[];
+  prompt?: string;
+  raw?: unknown;
+  usage: OpenAiUsage[];
+}
+
+/**
+ * 일정 하나(Outlook.events[k])의 깊게 보기를 만든다(저장하지 않는다. 시험할 때도 이것만 부른다). 못 만들면 던진다.
+ * record=false면 사용량을 DB(usage_log)에 남기지 않는다(로컬 시험)
+ */
+export async function composeDeep(outlook: Outlook, k: number, now = new Date(), opts: { record?: boolean; trace?: DeepTrace } = {}): Promise<OutlookDeep> {
+  const e = outlook.events[k];
+  if (!e) throw new Error(`일정 ${k} 없음`);
+  const logs: Promise<void>[] = [];
+  const onUsage = (u: OpenAiUsage) => {
+    opts.trace?.usage.push(u);
+    if (opts.record !== false) logs.push(recordOpenAiUsage(u));
+  };
+  try {
+    const kw = cleanKeywords(await ask({ system: DEEP_KEYWORD_SYSTEM, user: keywordPrompt(e), schema: DEEP_KEYWORD_SCHEMA, name: 'deep_keywords', timeoutMs: 20_000 }, onUsage));
+    if (opts.trace) opts.trace.keywords = kw;
+    if (!kw.length) throw new Error('검색어 없음');
+    const articles = await readArticles(await pickItems(kw, now));
+    if (articles.length < 3) throw new Error(`읽은 기사 부족(${articles.length})`);
+    const markets = (outlook.markets ?? []).map((m) => marketPromptLine(m, addDays(outlook.start, -7))).filter((l): l is string => !!l);
+    const prompt = deepPrompt(e, articles, markets, now.toISOString());
+    if (opts.trace) opts.trace.prompt = prompt;
+    const raw = await ask({ system: DEEP_SYSTEM, user: prompt, schema: DEEP_SCHEMA, name: 'week_deep', timeoutMs: ANALYSIS_TIMEOUT_MS, effort: 'medium' }, onUsage);
+    if (opts.trace) opts.trace.raw = raw;
+    const deep = cleanDeep(raw, { source: prompt, articles, model: OPENAI_MODELS.report, asOf: now.toISOString() });
+    if (!deep) throw new Error('깊게 보기 모양이 맞지 않음');
+    return deep;
+  } finally {
+    await Promise.all(logs);
+  }
+}
+
+/** 그 주 정리에 깊게 보기(또는 실패한 때)를 적는다. 정리의 다른 칸은 그대로 */
+async function saveDeep(start: string, k: number, deep: OutlookDeep | null, now: Date): Promise<void> {
+  const o = await outlookOf(start);
+  if (!o) return;
+  const key = String(k);
+  const data: Outlook = deep
+    ? { ...o, deep: { ...(o.deep ?? {}), [key]: deep } }
+    : { ...o, deepTried: { ...(o.deepTried ?? {}), [key]: now.toISOString() } };
+  check(await db.from('report_outlooks').update({ data }).eq('start_date', start), 'report_outlooks deep');
+}
+
+/**
+ * 서버 스케줄러 작업 report_deep(30분마다). 이번 주 주요 일정의 깊게 보기가 없으면 만들고, 일정 전날 21시 뒤엔 다시 만든다.
+ * 07~10시(출근길)엔 돌지 않는다. 시간이 모자라면 unfinished로 다음 실행(5분 뒤)이 잇는다
+ */
+export async function runReportDeep(now = new Date(), deadline = now.getTime() + 240_000): Promise<{ stats: Record<string, number>; unfinished: boolean }> {
+  const stats = { targets: 0, made: 0, failed: 0, later: 0 };
+  const hour = kstHour(now);
+  if (hour >= 7 && hour < 10) return { stats, unfinished: false };
+  const today = kstDate(now);
+  const start = aheadStart(today);
+  const outlook = await outlookOf(start);
+  if (!outlook) return { stats, unfinished: false };
+  const tomorrow = addDays(today, 1);
+  const todo = deepTargets(outlook.events, today).filter((k) => {
+    const tried = outlook.deepTried?.[String(k)];
+    if (tried && now.getTime() - Date.parse(tried) < RETRY_AFTER_MS) return false;
+    return deepDue(outlook.events[k]!, outlook.deep?.[String(k)], today, hour, tomorrow);
+  });
+  stats.targets = todo.length;
+  let unfinished = false;
+  for (const [n, k] of todo.entries()) {
+    if (deadline - Date.now() < DEEP_MS) {
+      stats.later += todo.length - n;
+      unfinished = true;
+      break;
+    }
+    try {
+      await saveDeep(start, k, await composeDeep(outlook, k, new Date()), now);
+      stats.made++;
+    } catch (e) {
+      stats.failed++;
+      console.error(`[report_deep] ${start} 일정 ${k} 실패: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+      await saveDeep(start, k, null, now).catch((err: unknown) => console.error('[report_deep] 실패 기록', String(err).slice(0, 120)));
+    }
+  }
+  if (stats.targets) console.log('[report_deep]', JSON.stringify({ start, ...stats, unfinished }));
+  return { stats, unfinished };
+}

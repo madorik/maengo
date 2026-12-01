@@ -1,6 +1,7 @@
 import 'server-only';
 import { kstDate } from '@maengo/core/kst';
-import { aheadStart, isAheadData, type AheadData, type Outlook } from '@maengo/core/outlook';
+import { isOutlookDeep, type OutlookDeep } from '@maengo/core/deep';
+import { aheadStart, isAheadData, type AheadData, type Outlook, type OutlookEvent } from '@maengo/core/outlook';
 import type { ReportData, ReportPeriod } from '@maengo/core/report';
 import { db } from './db';
 import type { ScheduleInput } from '../today-empty';
@@ -43,6 +44,18 @@ export async function reportList(profile: Profile, period: ReportPeriod): Promis
 async function outlookOf(start: string): Promise<Outlook | null> {
   const row = soft(await db.from('report_outlooks').select('data').eq('start_date', start).maybeSingle(), 'report_outlooks', null as { data: Outlook } | null);
   return row?.data?.v === 1 ? row.data : null;
+}
+
+/**
+ * 일정 하나의 깊게 보기(2026-12-01, core/deep.ts). 모두에게 같은 글이라 리포트 줄이 없어도 읽는다. 주·차례 번호가 이상하거나 없으면 null.
+ * Free에게 보낼 땐 부르는 쪽이 deepPreview로 추린다
+ */
+export async function deepOf(start: string, k: number): Promise<{ start: string; index: number; event: OutlookEvent; deep: OutlookDeep } | null> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !Number.isInteger(k) || k < 0 || k > 9) return null;
+  const outlook = await outlookOf(start);
+  const event = outlook?.events[k];
+  const deep = outlook?.deep?.[String(k)];
+  return event && isOutlookDeep(deep) ? { start, index: k, event, deep } : null;
 }
 
 export async function reportOf(profile: Profile, period: ReportPeriod, start: string): Promise<ReportView | null> {
