@@ -165,7 +165,7 @@ function Row({ entry: e, busy, inPlayer, onAdd, onRemove }: { entry: LibraryEntr
       </button>
       <div className="min-w-0 flex-1 pl-1">
         <div className="flex items-center gap-2 text-[13px] font-extrabold">
-          <CategoryChip category={e.category} />
+          <CategoryChip category={e.category} section={e.section} />
           <span className="inline-flex min-w-0 items-center gap-1 truncate text-sub">
             <IconDoc className="size-3.5 shrink-0" />
             {e.sourceLabel}

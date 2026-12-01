@@ -133,7 +133,7 @@ export function ArticleView({
         className={`mx-auto max-w-[680px] px-5 pt-6 ${stacked ? "pb-[calc(var(--listen-bar-h,104px)+164px)]" : "pb-[calc(var(--listen-bar-h,104px)+88px)]"}`}
       >
         <div className="flex flex-wrap items-center gap-2">
-          <CategoryChip category={item.category} />
+          <CategoryChip category={item.category} section={item.section} />
           <SourceChip item={item} />
           {item.coverage && item.kind === "article" && <span className="text-[13px] font-bold text-sub">{item.coverage}</span>}
         </div>
