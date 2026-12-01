@@ -1,4 +1,5 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
+import { keywordPattern, titleHits } from '@maengo/core/result';
 import {
   cleanDeep, cleanDeepScript, cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, DEEP_SCHEMA, DEEP_SCRIPT_SCHEMA, DEEP_SCRIPT_SYSTEM, DEEP_SYSTEM, deepDue, deepPrompt,
   deepScriptPrompt, deepTargets, keywordPrompt, type DeepArticle, type OutlookDeep,
@@ -61,7 +62,8 @@ async function pickItems(keywords: readonly string[], now: Date): Promise<ItemRo
       .from('items')
       .select('id,title,canonical_url,published_at,fetched_at,cluster_id,source:sources(name)')
       .eq('kind', 'article')
-      .ilike('title', `%${kw}%`)
+      // 띄어쓰기와 관계없이(2026-12-01 '젠슨황'으로 '젠슨 황' 기사를 못 찾았다, core/result keywordPattern)
+      .filter('title', 'imatch', keywordPattern(kw))
       .gte('fetched_at', since)
       .lte('fetched_at', now.toISOString())
       .order('fetched_at', { ascending: false })
@@ -84,7 +86,7 @@ async function pickItems(keywords: readonly string[], now: Date): Promise<ItemRo
       return at < 0 ? 99 : at;
     };
     const pick = [...g].sort((a, b) => rank(a) - rank(b) || ageDays(a) - ageDays(b))[0]!;
-    const hits = new Set(g.flatMap((r) => keywords.filter((k) => r.title.includes(k)))).size;
+    const hits = new Set(g.flatMap((r) => keywords.filter((k) => titleHits(r.title, [k])))).size;
     const newest = Math.min(...g.map(ageDays));
     const fresh = newest <= 1 ? 4 : newest <= 3 ? 3 : newest <= 7 ? 2 : newest <= 14 ? 1 : 0;
     const score = hits * 3 + Math.min(g.length, 4) * 2 + fresh + (g.some((r) => ANALYSIS.test(r.title)) ? 3 : 0);

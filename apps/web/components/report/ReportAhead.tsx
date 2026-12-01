@@ -6,6 +6,7 @@ import { articleToken } from "@/lib/server/share-token";
 import { CalendarDate, dateParts, EventWhen, MarketBlock } from "./blocks";
 import { deepHref, Outcome, ResultNote } from "./Outcome";
 import { ReportAppHint } from "./ReportAppHint";
+import { ResultFollowButton } from "./ResultFollowButton";
 import { ReportSection, VerdictFrame } from "./parts";
 
 // 이번 주 리포트 한 편(Premium, 2026-11-29 사용자: '지난 거 봐서 뭐해? 이번 주에 어떤 이슈들이 있을지 미리 알려 주는 거'). 위에서부터:
@@ -35,7 +36,8 @@ function NewsLinks({ ids, items }: { ids: number[]; items: Outlook["items"] }) {
   );
 }
 
-export function ReportAhead({ start, data, outlook }: { start: string; data: AheadData; outlook: Outlook }) {
+/** follows: 결과 알림을 걸 수 있는 일정마다 받는지(lib/server/result-follows.ts eventFollowState). 없는 일정은 버튼을 안 그린다 */
+export function ReportAhead({ start, data, outlook, follows = {} }: { start: string; data: AheadData; outlook: Outlook; follows?: Record<number, boolean> }) {
   const { events, items } = outlook;
   const personal = data.personal ?? [];
   const today = kstDate();
@@ -67,6 +69,12 @@ export function ReportAhead({ start, data, outlook }: { start: string; data: Ahe
                     <EventWhen date={e.date} today={today} tags={e.tags} />
                     <h3 className="mt-0.5 text-[18px] font-extrabold leading-[1.4] tracking-[-0.035em] text-balance">{e.title}</h3>
                   </div>
+                  {/* 결과 알림(2026-12-01 사용자): 결과가 나오면 바로 알림. 딥리서치가 있는 일정은 처음부터 켜져 있다 */}
+                  {k in follows && (
+                    <div className="shrink-0 self-start pt-0.5">
+                      <ResultFollowButton start={start} index={k} initialOn={follows[k]} premium />
+                    </div>
+                  )}
                 </div>
                 <p className="mt-3 text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty">{e.teaser}</p>
                 {/* 결과가 나왔으면(결과 바로 알림, 2026-12-01) */}

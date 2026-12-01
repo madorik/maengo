@@ -1,0 +1,253 @@
+"use client";
+
+import { BOOST_HOURS, type BoostReason, discountPct } from "@maengo/core/plans";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { IconClose } from "@/components/icons";
+import { useProfile } from "@/components/providers/ProfileProvider";
+import { withBase } from "@/lib/base-path";
+import { useCountdown } from "./useCountdown";
+import { loadOnce, useInApp } from "./useStore";
+
+// 핫부스터 팝업(2026-12-01 사용자가 캔버스 시안 F1을 고름: 남색 카드, 큰 망고색 67%). 아래에서 올라온다(처음엔 위에서 내려왔다, 사용자 '아래에서 위로 나오게 하자').
+// 띄울 까닭(브리핑 여러 번·결제 페이지 두 번·리포트)이 생기면 서버가 줄을 넣고(lib/server/booster.ts), 화면을 옮길 때마다 묻는다.
+// 앱 안에서, 스토어가 핫부스터 상품을 팔 때만 띄운다(웹에선 결제가 안 되고, iOS는 애플 승인 전엔 상품을 안 준다. 심사 환경·TestFlight는 준다 — 사용자 '심사가 통과해야 뜨게').
+// 띄울 수 있다고 확인한 뒤에만 서버에 2시간 타이머를 건다(POST).
+// ✕·바깥 누르기·Esc·뒤로 가기·아래로 밀기로 닫는다. 한 번 닫으면 이 앱 실행 동안은 다시 안 띄운다(시간 안에 앱을 다시 열면 한 번 더).
+// 결제 페이지는 그 자리에 가격·타이머가 있어 띄우지 않는다. 모두에게 뜨는 게 아니라서 '오픈 기념'이라 하지 않고, 뜬 까닭에 맞춘 문장을 쓴다.
+
+type Booster = { expiresAt: string; priceKrw: number; listPriceKrw: number | null; reason: BoostReason };
+/** GET은 아직 타이머를 걸지 않았으면 expiresAt이 null */
+type Offer = Omit<Booster, "expiresAt"> & { expiresAt: string | null };
+
+/** 뜬 까닭별 문장(2026-12-01 사용자가 정함): 두 줄 제목, 그 아래 큰 '67% 할인'으로 이어지는 말 */
+const LEAD: Record<BoostReason, { title: readonly [string, string]; sub: string }> = {
+  listen: { title: ["출퇴근길마다", "맹고를 켜 주셨죠"], sub: `고마운 마음에 ${BOOST_HOURS}시간 동안` },
+  premium_visit: { title: ["결제할까?", "몇 번이나 고민하셨죠"], sub: `그래서 ${BOOST_HOURS}시간 동안만` },
+  report: { title: ["이번 주 일정,", "어떻게 될지 궁금하셨죠?"], sub: `결과 알림까지 받는 Premium을 ${BOOST_HOURS}시간 동안` },
+};
+
+const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+const seenKey = (b: Booster) => `maengo_booster_seen_${b.expiresAt}`;
+/** 아래로 이만큼(px) 밀거나 빠르게 튕기면 닫는다 */
+const SWIPE_CLOSE = 56;
+/** 화면 아래로 다 내려간 자리 */
+const AWAY = "translateY(calc(100% + 40px))";
+
+export function BoosterPopup() {
+  const pathname = usePathname();
+  const { id: uid } = useProfile();
+  const inApp = useInApp();
+  const [booster, setBooster] = useState<Booster | null>(null);
+  const [open, setOpen] = useState(false);
+  const left = useCountdown(booster?.expiresAt);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const heroRef = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
+  const drag = useRef<{ y0: number; t0: number; dy: number; moving: boolean } | null>(null);
+  const swallowClick = useRef(false);
+
+  useEffect(() => {
+    if (!inApp || pathname.startsWith("/premium")) return;
+    let live = true;
+    const ask = async (method: "GET" | "POST") => {
+      const r = await fetch(withBase("/api/booster"), { method, cache: "no-store" });
+      return r.ok ? ((await r.json()) as { booster: Offer | null }).booster : null;
+    };
+    void (async () => {
+      const offer = await ask("GET");
+      if (!live || !offer?.listPriceKrw) return;
+      // 스토어가 할인 상품을 파는지 먼저 본다(못 사는 가격을 보여 주지도, 타이머를 흘려보내지도 않게)
+      const store = await loadOnce(uid).catch(() => null);
+      if (!live || !store?.boost) return;
+      const b = offer.expiresAt ? offer : await ask("POST");
+      if (!live || !b?.expiresAt || !b.listPriceKrw) return;
+      const shown = { ...b, expiresAt: b.expiresAt };
+      setBooster(shown);
+      let seen = false;
+      try {
+        seen = sessionStorage.getItem(seenKey(shown)) === "1";
+        sessionStorage.setItem(seenKey(shown), "1");
+      } catch {}
+      if (!seen) setOpen(true);
+    })().catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [pathname, inApp, uid]);
+
+  // 열기: 아래에서 올라오고, 거의 다 올라왔을 때 67%가 한 번 찍힌다(동작 줄이기면 흐려지기만)
+  useEffect(() => {
+    const d = dialogRef.current;
+    const panel = panelRef.current;
+    const scrim = scrimRef.current;
+    if (!open || !d || !panel || !scrim || d.open) return;
+    closing.current = false;
+    d.showModal();
+    // 첫 포커스는 카드에(브라우저가 ✕에 주면 열자마자 포커스 테두리가 보인다). 화면 읽기는 카드 제목부터 읽는다
+    panel.focus({ preventScroll: true });
+    // 카드가 화면보다 길면(가로 화면 등) 안쪽 스크롤에 손짓을 맡긴다
+    panel.style.touchAction = panel.scrollHeight > panel.clientHeight ? "auto" : "none";
+    scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-out" });
+    if (reducedMotion()) {
+      panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+      return;
+    }
+    panel.animate([{ transform: AWAY, easing: "cubic-bezier(.2,.9,.3,1)" }, { transform: "translateY(-6px)", offset: 0.7, easing: "ease-in-out" }, { transform: "none" }], { duration: 520 });
+    heroRef.current?.animate([{ opacity: 0, transform: "scale(1.3)" }, { opacity: 1, transform: "scale(.97)", offset: 0.6 }, { opacity: 1, transform: "none" }], {
+      duration: 520,
+      delay: 420,
+      easing: "cubic-bezier(.2,.9,.3,1.1)",
+      fill: "backwards",
+    });
+  }, [open]);
+
+  /** 아래로 내려가며 닫는다. from: 손가락으로 밀어 둔 자리(px) */
+  const dismiss = (from = 0) => {
+    const d = dialogRef.current;
+    const panel = panelRef.current;
+    const scrim = scrimRef.current;
+    if (!d?.open || closing.current) return;
+    closing.current = true;
+    const done = () => d.close();
+    if (!panel || !scrim) return done();
+    scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: "forwards" });
+    const out = reducedMotion()
+      ? panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" })
+      : panel.animate([{ transform: `translateY(${from}px)` }, { transform: AWAY }], { duration: 260, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" });
+    out.finished.then(done, done);
+  };
+
+  // 닫히면(우리가 닫았든 브라우저가 바로 닫았든) 움직임 흔적을 지운다
+  const onClosed = () => {
+    for (const el of [panelRef.current, scrimRef.current, heroRef.current]) {
+      el?.getAnimations().forEach((a) => a.cancel());
+      if (el) el.style.transform = "";
+    }
+    closing.current = false;
+    drag.current = null;
+    setOpen(false);
+  };
+
+  if (!booster || left === null || !booster.listPriceKrw) return null;
+  const lead = LEAD[booster.reason] ?? LEAD.listen;
+  // 할인율은 정가 대비(₩5,900 → ₩1,900이면 67%, core/plans BOOST_PRICE_KRW)
+  const pct = discountPct({ priceKrw: booster.priceKrw, listPriceKrw: booster.listPriceKrw });
+  const perDay = Math.round(booster.priceKrw / 30);
+  const cta = `월 ${won(booster.priceKrw)}으로 지금 시작`;
+  const ctaClass =
+    "mt-4 flex min-h-[58px] w-full items-center justify-center rounded-2xl bg-[#FFC23D] text-[17.5px] font-extrabold tracking-[-0.03em] text-[#1F2340] no-underline active:scale-[0.98] focus-visible:outline-white";
+  const [hhmm, ss] = left ? [left.slice(0, 5), left.slice(6)] : ["00:00", "00"];
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="booster-title"
+      onCancel={(e) => {
+        // Esc·안드로이드 뒤로 가기(lib/native/shell.ts requestClose): 바로 닫지 않고 내려가며 닫는다
+        e.preventDefault();
+        dismiss();
+      }}
+      onClose={onClosed}
+      className="sheet fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-clip bg-transparent p-0 text-white backdrop:bg-transparent"
+    >
+      <div ref={scrimRef} aria-hidden onClick={() => dismiss()} className="absolute inset-0 bg-[rgb(17_19_38/0.55)]" />
+      <section
+        ref={panelRef}
+        tabIndex={-1}
+        aria-labelledby="booster-title"
+        onTouchStart={(e) => {
+          if (closing.current || e.touches.length > 1 || panelRef.current?.style.touchAction === "auto") return;
+          drag.current = { y0: e.touches[0]!.clientY, t0: e.timeStamp, dy: 0, moving: false };
+        }}
+        onTouchMove={(e) => {
+          const g = drag.current;
+          const panel = panelRef.current;
+          if (!g || !panel) return;
+          const dy = e.touches[0]!.clientY - g.y0;
+          if (!g.moving && Math.abs(dy) < 8) return;
+          g.moving = true;
+          g.dy = dy;
+          // 아래로는 손가락을 따라가고, 위로는 조금만(고무줄)
+          panel.style.transform = `translateY(${dy > 0 ? dy : dy * 0.25}px)`;
+        }}
+        onTouchEnd={(e) => {
+          const g = drag.current;
+          const panel = panelRef.current;
+          drag.current = null;
+          if (!g?.moving || !panel) return;
+          swallowClick.current = true;
+          window.setTimeout(() => (swallowClick.current = false), 120);
+          const flick = g.dy > 24 && e.timeStamp - g.t0 < 250;
+          if (g.dy >= SWIPE_CLOSE || flick) return dismiss(g.dy);
+          const from = panel.style.transform;
+          panel.style.transform = "";
+          panel.animate([{ transform: from }, { transform: "none" }], { duration: 240, easing: "cubic-bezier(.2,.9,.3,1.1)" });
+        }}
+        onClickCapture={(e) => {
+          // 밀다가 뗀 자리의 버튼이 눌리지 않게
+          if (!swallowClick.current) return;
+          swallowClick.current = false;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        className="absolute inset-x-2.5 bottom-[calc(env(safe-area-inset-bottom)+12px)] mx-auto outline-none max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-24px)] max-w-[480px] overflow-y-auto overscroll-contain rounded-[28px] bg-[#1F2340] px-[22px] pb-5 pt-[26px] tracking-[-0.02em] text-white shadow-[0_22px_48px_rgb(0_0_0/0.45)] ring-1 ring-white/10 [word-break:keep-all]"
+      >
+        <button
+          type="button"
+          onClick={() => dismiss()}
+          aria-label="닫기"
+          className="absolute right-2.5 top-3 flex size-11 items-center justify-center rounded-xl text-white/55 hover:text-white focus-visible:outline-white"
+        >
+          <IconClose className="size-5 [stroke-width:2.2]" />
+        </button>
+
+        <h2 id="booster-title" className="pr-11 text-[min(24px,6.2vw)] font-extrabold leading-[1.34] tracking-[-0.05em]">
+          {lead.title[0]}
+          <br />
+          {lead.title[1]}
+        </h2>
+        <p className="mt-2.5 text-[15.5px] font-semibold leading-normal text-balance text-white/66">{lead.sub}</p>
+
+        <div ref={heroRef} className="mt-1 flex origin-bottom-left items-end gap-2.5">
+          <p aria-hidden className="text-[min(144px,37vw)] font-black leading-[0.9] tracking-[-0.07em] text-[#FFC23D]">
+            {pct}
+            <span className="text-[0.486em] tracking-[-0.04em]">%</span>
+          </p>
+          <p aria-hidden className="mb-3 text-[30px] font-black tracking-[-0.05em]">
+            할인
+          </p>
+          <span className="sr-only">{pct}% 할인</span>
+        </div>
+
+        <p className="mt-[18px] flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+          <span className="text-[16px] font-bold text-white/45">
+            정가 <del>월 {won(booster.listPriceKrw)}</del>
+          </span>
+          <span className="text-[28px] font-extrabold tracking-[-0.04em]">월 {won(booster.priceKrw)}</span>
+        </p>
+        <p className="mt-1 text-[14px] font-semibold text-white/66">하루 약 {perDay}원꼴, 해지할 때까지 계속</p>
+
+        <p role="timer" className="mt-5 flex items-baseline justify-between gap-2.5 border-t border-white/12 pt-3.5">
+          <span className="whitespace-nowrap text-[14.5px] font-extrabold text-[#FF8A1F]">이 가격이 닫히기까지</span>
+          {/* 좁은 폰(320px)에서도 한 줄에 들어가게 화면 폭에 맞춰 줄인다 */}
+          <span className={`text-[min(34px,8.6vw)] font-extrabold tracking-[-0.03em] tabular-nums ${left ? "" : "invisible"}`}>
+            {hhmm}:<span className="text-[#FF8A1F]">{ss}</span>
+          </span>
+        </p>
+        {/* 앱 안에서만 뜨므로 결제 페이지로 바로 간다(거기 할인 결제 버튼이 있다) */}
+        <Link href="/premium?from=booster" onClick={() => dialogRef.current?.close()} className={ctaClass}>
+          {cta}
+        </Link>
+        <p className="mt-3 text-center text-[13px] font-medium text-white/50">체험 기간 없이 바로 결제돼요</p>
+      </section>
+    </dialog>
+  );
+}
+
+function reducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}

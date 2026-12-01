@@ -4,6 +4,7 @@ import { BillingBanner } from "@/components/premium/BillingBanner";
 import { ReportBanner } from "@/components/report/ReportBanner";
 import { InsightFallback, InsightFlows, InsightHead } from "@/components/today/BriefingInsight";
 import { EmptyToday } from "@/components/today/EmptyToday";
+import { FollowResultSheet } from "@/components/today/FollowResultSheet";
 import { TodayList } from "@/components/today/TodayList";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { getTodayData } from "@/lib/server/feed";
@@ -32,6 +33,8 @@ export default function TodayPage() {
           <Suspense fallback={null}>
             <ReportBanner />
           </Suspense>
+          {/* 확인거리 결과 알림을 눌러 왔으면(?follow=) 그 결과 시트(2026-12-01) */}
+          <FollowResultSheet />
         </>
       }
       head={

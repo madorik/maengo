@@ -15,6 +15,7 @@ import type { FeedbackKind } from '@maengo/core/types';
 import type { FeedItem, LibraryData, LibraryEntry, LibraryReadFilter, ProfileView, TodayData } from '../types';
 import { ai } from './ai';
 import { isAdmin } from './admin';
+import { noteBoosterSignal } from './booster';
 import { db, must } from './db';
 import { instantBuilding } from './instant-lock';
 import { entitlements, type Profile } from './profile';
@@ -1006,6 +1007,8 @@ export async function markRead(profile: Profile, clusterId: number, { read, list
     ),
     'reads upsert',
   );
+  // 처음 들은 소식이면 핫부스터 신호(브리핑을 3번 넘게 들었는지, lib/server/booster.ts). 기다리지 않는다
+  if (listened && !cur?.listened_at) void noteBoosterSignal(profile, 'listen');
   // 처음 연 것·처음 들은 것만 분야 비중을 올린다(같은 소식을 다시 열어도 한 번만)
   const delta = (read && !cur?.read_at ? NUDGE.read : 0) + (listened && !cur?.listened_at ? NUDGE.listen : 0);
   if (delta) await nudgeSection(profile, clusterId, delta);

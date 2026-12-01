@@ -1,16 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/server/db";
+import { addWatchFollow, removeWatchFollow, type WatchPush } from "@/lib/server/result-follows";
 import { currentProfile } from "@/lib/server/session";
 
 // 오늘의 이슈 분석에서 한 일 남기기(2026-11-28 사용자: 정리한 할 일 다 해).
 // - open: 흐름 상세를 열었다(상세를 여는지 몰랐다. 무엇을 더하든 효과를 보려면 먼저 필요)
 // - follow·unfollow: 확인거리의 '결과 알림'을 눌렀다·껐다(다음 브리핑에서 결과를 먼저 찾는다, lib/server/briefing-insight.ts pendingChecks)
 // 그날 그 브리핑 인사이트 줄(briefing_insights.data.marks)에 DB 함수 insight_mark로 남긴다(줄을 잠그고 고쳐 동시에 눌러도 잃지 않는다)
+// 2026-12-01 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해': follow면 결과 알림 신청(result_follows)도 넣어 결과 기사가 나오면 바로 알린다(Premium만).
+// 응답 push: on(바로 알림) · premium(Free, 다음 브리핑에서 먼저만) · limit(한꺼번에 5개까지) · off
 
 const KINDS = ["open", "follow", "unfollow"] as const;
 type Kind = (typeof KINDS)[number];
 
-/** POST { date: 'YYYY-MM-DD', slot: 'am'|'pm', kind, flow: 0~2, text?: 확인거리 글(follow·unfollow) } → { marks } */
+/** POST { date: 'YYYY-MM-DD', slot: 'am'|'pm', kind, flow: 0~2, text?: 확인거리 글(follow·unfollow) } → { marks, push? } */
 export async function POST(request: NextRequest) {
   const profile = await currentProfile();
   if (!profile) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -29,5 +32,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "failed" }, { status: 500 });
   }
   if (!data) return NextResponse.json({ error: "not_found" }, { status: 404 });
-  return NextResponse.json({ marks: data });
+  if (kind === "open") return NextResponse.json({ marks: data });
+  // 결과 알림 신청은 표시를 남긴 뒤에(실패해도 표시는 남는다: 다음 브리핑에서 먼저 찾는 것은 그대로)
+  let push: WatchPush = "off";
+  try {
+    const w = { date, slot: slot as "am" | "pm", flow, text: text! };
+    if (kind === "follow") push = await addWatchFollow(profile, w);
+    else await removeWatchFollow(profile.id, w);
+  } catch (e) {
+    console.error("[insight] 결과 알림 신청 실패", (e as Error).message);
+  }
+  return NextResponse.json({ marks: data, push });
 }

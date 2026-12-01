@@ -14,6 +14,8 @@ if (!project || !key) {
 
 // 가격(원)은 Test Store에만 넣는다(실제 스토어는 스토어에서 정한다). BILLING.md 상품 표와 같다
 const PREMIUM = { id: "maengo_premium_monthly", title: "맹고 Premium(월)", package: "$rc_monthly", packageName: "Premium 월 구독", krw: 3800 };
+// 핫부스터(2026-12-01, BILLING.md '핫부스터'): 할인 구독(체험 없음, 계속 ₩1,900). 앱은 패키지 이름이 아니라 상품 ID로 찾는다(lib/native/billing.ts loadStore)
+const BOOST = { id: "maengo_premium_monthly_boost", title: "맹고 Premium 할인 가격(월)", package: "boost", packageName: "핫부스터 할인 구독", krw: 1900, position: 7 };
 const PACK_KRW = { 10: 1100, 30: 2900, 50: 4400, 100: 7900 };
 const PACKS = [10, 30, 50, 100].map((n) => ({ id: `maengo_pack_${n}`, title: `맹고 ${n}개`, package: `pack_${n}`, packageName: `맹고 ${n}개`, krw: PACK_KRW[n] }));
 
@@ -73,6 +75,7 @@ async function product(p, type, sub) {
   return made;
 }
 const premium = await product(PREMIUM, "subscription", true);
+const boost = await product(BOOST, "subscription", true);
 const packs = [];
 for (const p of PACKS) packs.push({ ...p, product: await product(p, "consumable", false) });
 
@@ -89,8 +92,14 @@ try {
 } catch (e) {
   console.log(`권한에 붙이기 건너뜀(이미 붙어 있을 수 있음): ${e.message}`);
 }
+try {
+  await call("POST", `/entitlements/${ent.id}/actions/attach_products`, { product_ids: [boost.id] });
+  console.log("권한 premium ← 핫부스터 상품");
+} catch (e) {
+  console.log(`핫부스터 권한 붙이기 건너뜀(이미 붙어 있을 수 있음): ${e.message}`);
+}
 
-// 3. 오퍼링 default(Current) ← 패키지 5개
+// 3. 오퍼링 default(Current) ← 패키지 6개(Premium·묶음 4·핫부스터)
 const offerings = await list("/offerings");
 let offering = offerings.find((o) => o.lookup_key === "default");
 if (!offering) {
@@ -98,11 +107,11 @@ if (!offering) {
   console.log("오퍼링 만듦: default");
 }
 const existing = await list(`/offerings/${offering.id}/packages`);
-const wanted = [{ ...PREMIUM, product: premium }, ...packs];
+const wanted = [{ ...PREMIUM, product: premium }, ...packs, { ...BOOST, product: boost }];
 for (const [i, p] of wanted.entries()) {
   let pkg = existing.find((x) => x.lookup_key === p.package);
   if (!pkg) {
-    pkg = await call("POST", `/offerings/${offering.id}/packages`, { lookup_key: p.package, display_name: p.packageName, position: i + 1 });
+    pkg = await call("POST", `/offerings/${offering.id}/packages`, { lookup_key: p.package, display_name: p.packageName, position: p.position ?? i + 1 });
     console.log(`패키지 만듦: ${p.package}`);
   }
   // 새 프로젝트의 예시 상품(monthly 등)처럼 이 앱의 다른 상품이 붙어 있으면 뗀다(한 패키지에 앱마다 상품 하나)

@@ -40,6 +40,22 @@
 
 **2026-11-12 맹고 묶음 판매 중지**(사용자: 오늘 화면 '더 보기'가 무료로 대신한다). Play 구매 옵션 비활성·App Store 판매 지역 비움(`scripts/store/packs-off.mjs`). 상품·웹훅·지갑 표는 지우지 않고 남겨 둔다(산 기록·환불 대비). 아래는 예전 기록. 맹고 추가 구매는 Free·Premium 모두(2026-10-15 사용자 결정, plans 표 `can_buy_maengo`). 스토어 결제에 수량 지정이 없어서 수량마다 상품을 하나씩 둔다. 수량을 바꾸려면 `packages/core/src/plans.ts`의 `MAENGO_PACKS`와 세 곳의 상품을 같이 바꾼다.
 
+## 핫부스터(2026-12-01)
+
+사용자: '원가에 50% 할인 핫부스터 기능 넣자'. 구독한 적 없는 Free가 브리핑을 3번(KST 날짜·오전/오후마다 한 번) 들었거나, 결제 페이지에 두 번 왔거나, 리포트에 들어오면 '2시간 동안 67% 할인'(처음엔 3시간)을 타이머와 함께 아래에서 올라오는 팝업으로 한 번 띄운다(`apps/web/lib/server/booster.ts`, `components/premium/BoosterPopup.tsx`). 모두가 아니라 써 보려는 사람에게만 뜨므로 '오픈 기념'이라 하지 않고 뜬 까닭에 맞춘 문장을 쓴다(다시 들으러 온 사람·결제를 고민하는 사람·리포트를 열어 본 사람). 체험 없이 바로 결제하고, 해지할 때까지 계속 **₩1,900**(정가 ₩5,900 대비 67%, 2026-12-01 사용자 '67% 할인이고'. 처음엔 ₩2,900·50%)으로 매달 결제한다. 해지하려고 설정 > 플랜의 '구독 관리'를 누르면 지금 받고 있는 혜택(핫부스터면 '할인 가격으로 쓰고 있어요, 해지하면 이 가격으로 다시 시작할 수 없어요')을 먼저 보여 준다.
+
+| ID | 종류 | 가격 |
+|---|---|---|
+| `maengo_premium_monthly_boost` | 자동 갱신 구독 1개월, **무료 체험 없음** | **₩1,900**(화면엔 정가 ₩5,900 취소선 + 67% 할인) |
+
+- **App Store Connect**(2026-12-01 만듦, `scripts/store/asc-boost.mjs`): 정가와 **따로** 구독 그룹 `맹고 Premium 할인`(표시 이름 '맹고 Premium')에 만들었다. 같은 그룹이면 아이폰 설정 > 구독에서 정가 구독자도 ₩1,900으로 갈아탈 수 있어서다(사용자 '따로 그룹'). 한국어 이름 '맹고 Premium 할인 가격', 설명 '결과 알림, 이번 주 리포트 전부, 지난 소식 듣기', 175개 나라(한국 ₩1,900, 다른 나라는 애플 환산), 유입 혜택 없음, 심사 메모(리포트 탭을 열면 팝업), 심사용 화면 1206×2622(다른 크기는 IMAGE_INCORRECT_DIMENSIONS). 상태 READY_TO_SUBMIT. 심사 제출은 `node asc-boost.mjs --submit` — **운영에 핫부스터 화면이 배포되고 스위치가 1이 된 뒤에** 낸다(심사자가 팝업을 찾아야 한다)
+- **Play Console**(2026-12-01 만듦, `scripts/store/play-products.mjs`): 구독 `maengo_premium_monthly_boost`, 기본 요금제 `monthly`(한국 ₩1,900, 다른 나라 구글 환산, 혜택 없음), 활성. 이 스크립트는 예전엔 맹고 묶음도 다시 켰다 → 이제 `--packs`를 줄 때만 묶음을 건드린다(12-01 1분쯤 묶음이 다시 켜져 `packs-off.mjs play`로 바로 끔)
+- **RevenueCat**(2026-12-01, `pnpm revenuecat:setup app_store`·`play_store`): 상품 `maengo_premium_monthly_boost`(iOS)·`maengo_premium_monthly_boost:monthly`(Android)를 권한 `premium`에 붙이고, 오퍼링 `default`에 패키지 `boost`(위치 7)로 넣었다. 앱은 상품 ID로 찾는다(`lib/native/billing.ts` `loadStore`의 boost). 정가 화면엔 영향 없음(서버가 핫부스터를 줄 때만 할인 버튼)
+- **언제 뜨나**: 팝업은 **앱 안에서, 스토어가 핫부스터 상품을 줄 때만** 뜬다(`components/premium/BoosterPopup.tsx`). 웹에서는 안 뜬다(결제가 앱에서만이라). iOS 운영 앱은 애플 승인 전엔 상품을 못 받으니 저절로 안 뜨고, 심사 환경·TestFlight(샌드박스)는 받으니 뜬다(사용자 '심사가 통과해야 뜨게'). 타이머(2시간)는 팝업이 뜰 수 있다고 확인한 뒤에 건다(`POST /api/booster`, 못 보여 주는 사람의 시간만 흘러가지 않게)
+- **스위치** Vercel 운영 환경 변수 `BOOSTER_ENABLED`: `internal` = 내부 계정만(관리자·회사 메일·데모, `lib/server/admin.ts isInternalAccount`) — TestFlight·안드로이드 라이선스 테스터로 시험 결제할 때, `1` = 모두(안드로이드는 바로, iOS는 승인 뒤부터), 그 밖 = 끔. 환경 변수를 바꾸면 다시 배포해야 먹는다
+- **순서**: 운영 마이그레이션 `20261201200000_result_follows.sql` → `20261201210000_boosters.sql`(파일마다 `db query --yes`) → 배포 → `BOOSTER_ENABLED=internal`로 시험 결제(결제 뒤 Premium·`boosters.purchased_at`·구독 관리의 혜택 안내) → `BOOSTER_ENABLED=1` 배포 → `node asc-boost.mjs --submit`
+- 할인 표시: 정가 ₩5,900은 그 가격에 판 적이 없다. '정가 대비 67%' 표시는 공정위 가격 표시 기준(실제 판매한 종전 가격과 견주어야 함)에 걸릴 수 있다고 사용자에게 알렸고, 사용자가 정가 기준을 골랐다(2026-12-01)
+
 ## 할 일
 
 ### 1. App Store Connect

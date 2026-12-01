@@ -100,6 +100,41 @@ export function daysBefore(date: string, n: number): string {
 export const PREMIUM_PRODUCT = 'maengo_premium_monthly';
 /** RevenueCat 권한(entitlement) ID. Premium 구독 상품을 여기에 붙인다 */
 export const PREMIUM_ENTITLEMENT = 'premium';
+
+// ---- 핫부스터(2026-12-01 사용자: '원가에 50% 할인 핫부스터 기능 넣자') ----
+// 구독한 적 없는 Free가 Premium에 마음이 갈 때(브리핑을 3번 넘게 들었을 때·결제 페이지에 두 번 왔을 때·리포트에 들어왔을 때)
+// '2시간 동안 67% 할인'을 타이머와 함께 아래에서 올라오는 팝업으로 한 번 보여 준다(2026-12-01 사용자, 처음엔 3시간·50%). 체험 없이 바로 결제하고, 구독하는 동안 계속 할인 가격으로 매달 결제한다.
+// 모두가 아니라 써 보려는 사람에게만 뜨므로 '오픈 기념'이라 하지 않고, 뜬 까닭(BoostReason)에 맞춘 문장을 쓴다(2026-12-01 사용자, components/premium/BoosterPopup.tsx).
+// 스토어에는 같은 구독 그룹(iOS)·따로 구독(Play)으로 할인 가격 상품을 하나 더 둔다(무료 체험 없음, apps/mobile/BILLING.md '핫부스터').
+/** 핫부스터 구독 상품(무료 체험 없음, 계속 BOOST_PRICE_KRW) */
+export const BOOST_PRODUCT = 'maengo_premium_monthly_boost';
+/** 핫부스터 가격 ₩1,900: 정가(plans.list_price_krw ₩5,900) 대비 67% 할인(2026-12-01 사용자 '67% 할인이고', 처음엔 ₩2,900·50%였다) */
+export const BOOST_PRICE_KRW = 1900;
+/** 처음 보여 준 때부터 이 시간 안에 결제해야 한다(2026-12-01 사용자 '2시간 동안 67% 할인', 처음엔 3시간) */
+export const BOOST_HOURS = 2;
+/** 핫부스터를 띄운 까닭(표 boosters.reason): 브리핑을 여러 번 들음·결제 페이지에 두 번 옴·리포트에 들어옴 */
+export type BoostReason = 'listen' | 'premium_visit' | 'report';
+/** 핫부스터를 띄우는 때: 브리핑을 들은 횟수(KST 날짜·오전/오후마다 한 번)와 결제 페이지에 온 횟수 */
+export const BOOST_LISTEN_TIMES = 3;
+export const BOOST_PREMIUM_VISITS = 2;
+
+/** Premium 구독 상품인지(정가 상품·핫부스터 상품, 플레이 'id:기본요금제' 꼴도) */
+export function isPremiumProduct(id: string): boolean {
+  const base = id.split(':')[0];
+  return base === PREMIUM_PRODUCT || base === BOOST_PRODUCT;
+}
+
+/** 브리핑을 들은 횟수: 끝까지 들은 소식 시각(ISO)을 KST 날짜·오전/오후로 묶어 센다(같은 브리핑에서 여러 소식을 들어도 한 번) */
+export function listenTimes(listenedAt: readonly string[]): number {
+  const keys = new Set<string>();
+  for (const iso of listenedAt) {
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) continue;
+    const k = new Date(t + 9 * 3600_000);
+    keys.add(`${k.toISOString().slice(0, 10)}${k.getUTCHours() < 12 ? 'am' : 'pm'}`);
+  }
+  return keys.size;
+}
 export const MAENGO_PACKS: Record<string, number> = {
   maengo_pack_10: 10,
   maengo_pack_30: 30,

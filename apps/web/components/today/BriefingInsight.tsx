@@ -8,7 +8,7 @@ import { ToneIcon } from "@/components/ui/ToneIcon";
 import { AskChat, type AskTarget } from "@/components/article/AskChat";
 import { AiMark } from "@/components/ui/AiMark";
 import { usePlayer } from "@/components/providers/PlayerProvider";
-import { useCallName } from "@/components/providers/ProfileProvider";
+import { useCallName, useProfile } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { PhotoImg } from "@/components/ui/PhotoImg";
 import { Sheet } from "@/components/ui/Sheet";
@@ -148,6 +148,9 @@ export function InsightFlows({
   const [open, setOpen] = useState<number | null>(null);
   /** 연 흐름·'결과 알림'을 누른 확인거리(형식 20, 서버 briefing_insights.data.marks와 같은 모양) */
   const [marks, setMarks] = useState<NonNullable<BriefingInsight["marks"]>>(made.marks ?? {});
+  /** 결과 알림을 눌렀을 때 서버가 알려 준 바로 알림 여부(on: 결과 기사가 나오면 바로 알림, limit: 한꺼번에 5개까지라 다음 브리핑에서만) */
+  const [pushState, setPushState] = useState<"on" | "limit" | null>(null);
+  const premium = useProfile().plan === "plus";
   /** 이 화면에서 이미 '열었다'를 보낸 흐름 */
   const sentOpen = useRef(new Set<number>());
   const count = insight.flows.length;
@@ -159,7 +162,7 @@ export function InsightFlows({
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ date: data.date, slot: data.slot ?? "am", ...body }),
     })
-      .then((r) => (r.ok ? (r.json() as Promise<{ marks?: BriefingInsight["marks"] }>) : null))
+      .then((r) => (r.ok ? (r.json() as Promise<{ marks?: BriefingInsight["marks"]; push?: "on" | "premium" | "limit" | "off" }>) : null))
       .catch(() => null);
   // 흐름 상세를 연 것을 남긴다(2026-11-28: 상세를 여는지 몰랐다). 흐름마다 한 번
   const openFlow = (k: number) => {
@@ -175,6 +178,7 @@ export function InsightFlows({
     setMarks({ ...marks, follow: on ? [...rest, { flow: k, text }] : rest });
     const res = await mark({ kind: on ? "follow" : "unfollow", flow: k, text });
     setMarks(res?.marks ?? before);
+    if (on && (res?.push === "on" || res?.push === "limit")) setPushState(res.push);
   };
   return (
     <section aria-labelledby="flows-title" className="mt-4">
@@ -205,6 +209,8 @@ export function InsightFlows({
             care={careOf(insight, open, personalOff, name)}
             followed={(marks.follow ?? []).filter((x) => x.flow === open).map((x) => x.text)}
             onFollow={(text, on) => void follow(open, text, on)}
+            premium={premium}
+            pushLimit={pushState === "limit"}
             onClose={() => setOpen(null)}
           />
         )}
@@ -574,6 +580,8 @@ function FlowDetail({
   care,
   followed,
   onFollow,
+  premium,
+  pushLimit,
   onClose,
 }: {
   flow: BriefingInsight["flows"][number];
@@ -582,6 +590,10 @@ function FlowDetail({
   /** '결과 알림'을 누른 이 흐름 확인거리(형식 20) */
   followed: string[];
   onFollow: (text: string, on: boolean) => void;
+  /** Premium이면 결과 기사가 나오는 그때 바로 알림(2026-12-01 결과 알림 신청), Free는 다음 브리핑에서 먼저 */
+  premium: boolean;
+  /** 바로 알림이 한꺼번에 5개를 넘어 이번 것은 다음 브리핑에서만 */
+  pushLimit: boolean;
   onClose: () => void;
 }) {
   const { data, listenAccess } = useToday();
@@ -741,7 +753,24 @@ function FlowDetail({
                 );
               })}
             </ul>
-            {followed.length > 0 && <p className="mt-3.5 text-[13px] font-medium leading-[1.6] text-sub">결과가 나오면 다음 브리핑에서 먼저 알려 드려요.</p>}
+            {/* 2026-12-01 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해': Premium은 결과 기사가 나오면 바로 알림(result_follows), Free는 다음 브리핑에서 먼저 */}
+            {followed.length > 0 && (
+              <p className="mt-3.5 text-[13px] font-medium leading-[1.6] text-sub">
+                {premium && !pushLimit ? (
+                  "결과 기사가 나오면 바로 알림으로 알려 드려요."
+                ) : premium ? (
+                  "바로 알림은 한꺼번에 5개까지예요. 이건 결과가 나오면 다음 브리핑에서 먼저 알려 드려요."
+                ) : (
+                  <>
+                    결과가 나오면 다음 브리핑에서 먼저 알려 드려요. 기사가 나오는 그때 바로 받는 알림은{" "}
+                    <Link href="/premium?from=watch_follow" className="font-bold text-ink underline underline-offset-2">
+                      Premium
+                    </Link>
+                    이에요.
+                  </>
+                )}
+              </p>
+            )}
           </Part>
         </div>
       )}

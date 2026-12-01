@@ -1,7 +1,7 @@
 import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
 import { INTRO_ELIGIBILITY_STATUS, Purchases, type PurchasesPackage } from "@revenuecat/purchases-capacitor";
-import { MAENGO_PACKS, PREMIUM_PRODUCT } from "@maengo/core/plans";
+import { BOOST_PRODUCT, MAENGO_PACKS, PREMIUM_PRODUCT } from "@maengo/core/plans";
 import { withBase } from "@/lib/base-path";
 
 // 앱 안 결제(RevenueCat → 애플 인앱 결제·구글 플레이 결제). 웹 브라우저에서는 쓰지 않는다.
@@ -76,8 +76,11 @@ function testTrialDays(): number | null {
   return apiKey()?.startsWith("test_") && Number.isInteger(n) && n > 0 ? n : null;
 }
 
-/** 지금 오퍼링에서 Premium과 맹고 묶음을 꺼낸다(가격은 스토어가 그 나라 통화로 준다) */
-export async function loadStore(userId: string): Promise<{ premium: StoreItem | null; packs: StoreItem[] }> {
+/**
+ * 지금 오퍼링에서 Premium과 맹고 묶음을 꺼낸다(가격은 스토어가 그 나라 통화로 준다).
+ * boost: 핫부스터 상품(체험 없음, 계속 월 ₩1,900 = 정가 대비 67%, 2026-12-01). 오퍼링에 없으면 null(화면은 정가 상품만)
+ */
+export async function loadStore(userId: string): Promise<{ premium: StoreItem | null; boost: StoreItem | null; packs: StoreItem[] }> {
   await ready(userId);
   const offerings = await Purchases.getOfferings();
   const pkgs = offerings.current?.availablePackages ?? [];
@@ -94,6 +97,7 @@ export async function loadStore(userId: string): Promise<{ premium: StoreItem | 
   }
   return {
     premium,
+    boost: items.find((i) => i.productId === BOOST_PRODUCT) ?? null,
     packs: items.filter((i) => i.maengo !== null).sort((a, b) => a.maengo! - b.maengo!),
   };
 }
@@ -162,6 +166,13 @@ export async function restore(userId: string): Promise<void> {
   await ready(userId);
   await Purchases.restorePurchases();
   if (!(await syncServer())) throw new Error("sync");
+}
+
+/** 지금 쓰는 Premium 구독 상품(해지 전 혜택 시트가 핫부스터 가격인지 본다). 없으면 null */
+export async function activeProductId(userId: string): Promise<string | null> {
+  await ready(userId);
+  const { customerInfo } = await Purchases.getCustomerInfo();
+  return customerInfo.activeSubscriptions?.[0]?.split(":")[0] ?? null;
 }
 
 /** 스토어의 구독 관리 화면(해지·결제 수단) */

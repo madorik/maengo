@@ -1,10 +1,12 @@
 // Play 인앱 상품 만들기(BILLING.md '상품' 표, asc-products.mjs의 Play판). node play-products.mjs
-// 구독 maengo_premium_monthly(기본 요금제 monthly: 매월 자동 갱신 ₩3,800, 혜택 free-trial-7d: 신규 고객 7일 무료) + 일회성 maengo_pack_10·30·50·100.
+// 구독 maengo_premium_monthly(기본 요금제 monthly: 매월 자동 갱신 ₩3,800, 혜택 free-trial-7d: 신규 고객 7일 무료) + 핫부스터 구독 maengo_premium_monthly_boost(monthly ₩1,900, 혜택 없음) + 일회성 maengo_pack_10·30·50·100.
 // 이미 있는 것은 건너뛰고 활성화만 맞춘다(여러 번 돌려도 된다). 가격은 한국(KR) 기준이고 다른 나라는 구글 환산 가격으로 맞춘다.
 // 판매자 계정(결제 프로필)이 없으면 만들기에서 오류가 난다.
 import { play, PKG } from "./stores.mjs";
 
 const PREMIUM = { productId: "maengo_premium_monthly", basePlanId: "monthly", offerId: "free-trial-7d", title: "맹고 Premium", description: "하루 소식 10개, 음성 듣기, 관심사 20개", krw: 3800 };
+// 핫부스터(2026-12-01, BILLING.md '핫부스터'): 따로 구독, 기본 요금제 monthly ₩1,900, 혜택(무료 체험) 없음
+const BOOST = { productId: "maengo_premium_monthly_boost", basePlanId: "monthly", offerId: null, title: "맹고 Premium 할인 가격", description: "결과 알림, 이번 주 리포트 전부, 지난 소식 듣기", krw: 1900 };
 const PACKS = [
   { n: 10, krw: 1100 },
   { n: 30, krw: 2900 },
@@ -24,8 +26,8 @@ async function prices(krw) {
 }
 
 // ---------- 구독 ----------
-async function subscription() {
-  const p = PREMIUM;
+/** p.offerId가 있으면 그 무료 체험 혜택도 만든다(핫부스터는 없음) */
+async function subscription(p) {
   const { regions, other, rv } = await prices(p.krw);
   let sub = ((await play("GET", "/subscriptions"))?.subscriptions ?? []).find((s) => s.productId === p.productId);
   if (!sub) {
@@ -49,6 +51,7 @@ async function subscription() {
     await play("POST", `/subscriptions/${p.productId}/basePlans/${p.basePlanId}:activate`, {});
     console.log("기본 요금제 활성화:", p.basePlanId);
   }
+  if (!p.offerId) return;
 
   const offers = (await play("GET", `/subscriptions/${p.productId}/basePlans/${p.basePlanId}/offers`))?.subscriptionOffers ?? [];
   let offer = offers.find((o) => o.offerId === p.offerId);
@@ -105,8 +108,11 @@ async function packs() {
   }
 }
 
-await subscription();
-await packs();
+await subscription(PREMIUM);
+await subscription(BOOST);
+// 맹고 묶음은 2026-11-12 판매 중지(packs-off.mjs). packs()는 구매 옵션을 다시 활성화하므로 --packs를 줄 때만 돈다
+// (2026-12-01 핫부스터를 만들며 그냥 돌렸다가 묶음이 1분쯤 다시 켜졌고 packs-off.mjs play로 바로 껐다)
+if (process.argv.includes("--packs")) await packs();
 const subs = (await play("GET", "/subscriptions"))?.subscriptions ?? [];
 for (const s of subs) for (const b of s.basePlans) console.log(" ", s.productId, b.basePlanId, b.state);
 for (const x of (await play("GET", "/oneTimeProducts"))?.oneTimeProducts ?? []) console.log(" ", x.productId, x.purchaseOptions?.map((o) => o.state).join(","));

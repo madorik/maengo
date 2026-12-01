@@ -5,7 +5,10 @@ import { notFound } from "next/navigation";
 import { IconBack } from "@/components/icons";
 import { ReportDeep, ReportDeepFree } from "@/components/report/ReportDeep";
 import { entitlements } from "@/lib/server/profile";
-import { deepOf } from "@/lib/server/report";
+import { deepOf, outlookOf } from "@/lib/server/report";
+import { eventFollowState } from "@/lib/server/result-follows";
+import { addDays, kstDate } from "@maengo/core/kst";
+import { followable } from "@maengo/core/result";
 import { requireProfile } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "딥리서치 · 이번 주 리포트" };
@@ -19,13 +22,18 @@ export default async function ReportDeepPage({ searchParams }: { searchParams: P
   const view = await deepOf(sp.d ?? "", Number(sp.e));
   if (!view) notFound();
   const premium = entitlements(profile).reports;
+  // 결과 알림(2026-12-01): Premium은 이 일정 알림을 받는지(딥리서치 일정은 처음부터 켜짐), Free는 걸 수 있는 일정이면 왕관 버튼
+  const outlook = premium ? await outlookOf(view.start) : null;
+  const follow = outlook ? (await eventFollowState(profile.id, view.start, outlook))[view.index] : undefined;
+  const today = kstDate();
+  const followOpen = !premium && followable(view.event, !!view.result, today, (new Date().getUTCHours() + 9) % 24, addDays(today, -1));
   return (
     <div className="mx-auto max-w-[640px] px-5 pb-8 pt-3.5 lg:pb-10 lg:pt-10">
       <Link href={`/report?d=${view.start}#ev-${view.event.date}`} className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-[14px] font-bold text-sub no-underline hover:text-ink">
         <IconBack className="size-4" />
         이번 주 리포트
       </Link>
-      <div className="mt-2">{premium ? <ReportDeep start={view.start} index={view.index} event={view.event} deep={view.deep} result={view.result} /> : <ReportDeepFree event={view.event} preview={deepPreview(view.deep)} result={view.result} />}</div>
+      <div className="mt-2">{premium ? <ReportDeep start={view.start} index={view.index} event={view.event} deep={view.deep} result={view.result} follow={follow} /> : <ReportDeepFree start={view.start} event={view.event} preview={deepPreview(view.deep)} result={view.result} followOpen={followOpen} />}</div>
     </div>
   );
 }

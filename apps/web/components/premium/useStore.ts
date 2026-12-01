@@ -9,14 +9,15 @@ import type { StoreItem } from "@/lib/native/billing";
 // /premium 페이지의 앱 안 결제 조각들이 같이 쓰는 상태. 스토어 상품은 한 번만 불러 나눠 쓴다.
 // 결제·복원을 마치면 서버(/api/billing/sync)가 플랜·추가 구매한 맹고를 맞추고, 화면을 새로 그린다.
 
-export type Store = { premium: StoreItem | null; packs: StoreItem[] };
+export type Store = { premium: StoreItem | null; boost?: StoreItem | null; packs: StoreItem[] };
 export type Billing = typeof import("@/lib/native/billing");
 
 const billing = (): Promise<Billing> => import("@/lib/native/billing");
 const noSubscribe = () => () => {};
 let loading: Promise<Store> | null = null;
 
-function loadOnce(uid: string): Promise<Store> {
+/** 앱 스토어 상품을 한 번만 불러 나눠 쓴다(결제 페이지·핫부스터 팝업) */
+export function loadOnce(uid: string): Promise<Store> {
   loading ??= billing()
     .then((b) => b.loadStore(uid))
     .catch((e) => {

@@ -15,6 +15,7 @@ import { ListenWidget } from "@/components/listen/ListenWidget";
 import { TourHost } from "@/components/today/FeatureTour";
 import { PlayerProvider } from "@/components/providers/PlayerProvider";
 import { ProfileProvider } from "@/components/providers/ProfileProvider";
+import { BoosterPopup } from "@/components/premium/BoosterPopup";
 import { TodayProvider } from "@/components/providers/TodayProvider";
 import { ToastProvider } from "@/components/ui/Toast";
 import { appInfoOf, isAppUserAgent } from "@/lib/app-client";
@@ -59,6 +60,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {inApp && !profile.pushEnabled && <AppPushOffer />}
             {/* 글 하나 듣기의 잠금 화면 버튼·속도·목소리(화면을 옮겨도 이어지는 소리, lib/player/item-audio.ts) */}
             <ItemAudioHost />
+            {/* 핫부스터: 구독한 적 없는 Free에게 뜬 까닭에 맞춘 '2시간 동안 67% 할인' 팝업 한 번(2026-12-01, lib/server/booster.ts) */}
+            {profile.plan === "free" && <BoosterPopup />}
             {/* 처음 온 회원의 기능 안내: 오늘 → 소식 → 설정으로 화면을 옮겨 가며 이어진다(오늘 화면이 시작한다) */}
             <TourHost />
           </PlayerProvider>

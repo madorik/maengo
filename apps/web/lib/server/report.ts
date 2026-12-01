@@ -42,7 +42,7 @@ export async function reportList(profile: Profile, period: ReportPeriod): Promis
 }
 
 /** 그 주 일정·정리(모두에게 같다). 없으면 null */
-async function outlookOf(start: string): Promise<Outlook | null> {
+export async function outlookOf(start: string): Promise<Outlook | null> {
   const row = soft(await db.from('report_outlooks').select('data').eq('start_date', start).maybeSingle(), 'report_outlooks', null as { data: Outlook } | null);
   return row?.data?.v === 1 ? row.data : null;
 }

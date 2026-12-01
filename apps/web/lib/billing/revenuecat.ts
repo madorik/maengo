@@ -1,4 +1,4 @@
-import { packAmount, PREMIUM_ENTITLEMENT, PREMIUM_PRODUCT } from '@maengo/core/plans';
+import { isPremiumProduct, packAmount, PREMIUM_ENTITLEMENT } from '@maengo/core/plans';
 
 // RevenueCat REST v1 GET /subscribers/{app_user_id}의 subscriber를 우리 상태로 읽는다(순수 함수, 서버·테스트 공용).
 // 웹훅 내용은 믿지 않고 신호로만 쓰고, 늘 이 응답으로 맞춘다(순서가 뒤바뀌거나 두 번 와도 결과가 같다).
@@ -143,7 +143,7 @@ export interface PaymentRow {
   source: string;
 }
 
-const kindOf = (productId: string): PaymentRow['kind'] => (sameProduct(productId, PREMIUM_PRODUCT) ? 'subscription' : packAmount(productId) ? 'pack' : 'other');
+const kindOf = (productId: string): PaymentRow['kind'] => (isPremiumProduct(productId) ? 'subscription' : packAmount(productId) ? 'pack' : 'other');
 const isoOf = (ms: number | null | undefined) => (typeof ms === 'number' ? new Date(ms).toISOString() : null);
 
 /** 구독자 응답에 든 거래들. 구독은 지금 기간의 거래 하나(갱신마다 바뀐다), 맹고 묶음은 산 것 전부 */

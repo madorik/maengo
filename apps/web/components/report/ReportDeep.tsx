@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { asOfLabel, type DeepPreview, type OutlookDeep } from "@maengo/core/deep";
 import type { OutlookResult } from "@maengo/core/result";
+import { ResultFollowButton } from "./ResultFollowButton";
 import { eventDateLabel, type OutlookEvent } from "@maengo/core/outlook";
 import { kstDate } from "@maengo/core/kst";
 import { IconChevronRight } from "@/components/icons";
@@ -90,11 +91,27 @@ function Note() {
 }
 
 /** Premium: 전부 */
-export function ReportDeep({ start, index, event, deep, result }: { start: string; index: number; event: OutlookEvent; deep: OutlookDeep; result?: OutlookResult }) {
+/** follow: 결과 알림을 받는지(걸 수 있을 때만, 결과가 나왔거나 지난 일정은 undefined) */
+export function ReportDeep({
+  start,
+  index,
+  event,
+  deep,
+  result,
+  follow,
+}: {
+  start: string;
+  index: number;
+  event: OutlookEvent;
+  deep: OutlookDeep;
+  result?: OutlookResult;
+  follow?: boolean;
+}) {
   return (
     <article className="flex flex-col gap-10">
       <DeepHead event={event} deep={deep} />
       {result && <ResultNote result={result} className="-mt-4" />}
+      {follow !== undefined && <FollowRow start={start} index={index} on={follow} premium />}
       {/* 딥리서치 듣기(출근길 3분, 2026-12-01). 대본이 있을 때만 */}
       {!!deep.script?.length && (
         <div className="-mt-4">
@@ -162,11 +179,12 @@ export function ReportDeep({ start, index, event, deep, result }: { start: strin
 }
 
 /** Free: 세 줄 요약·숫자로 보기·참고한 기사. 나머지 칸은 이름과 왕관 달린 빈 줄(글은 서버가 보내지 않는다) */
-export function ReportDeepFree({ event, preview, result }: { event: OutlookEvent; preview: DeepPreview; result?: OutlookResult }) {
+export function ReportDeepFree({ start, event, preview, result, followOpen = false }: { start: string; event: OutlookEvent; preview: DeepPreview; result?: OutlookResult; followOpen?: boolean }) {
   return (
     <article className="flex flex-col gap-10">
       <DeepHead event={event} deep={preview} />
       {result && <ResultNote result={result} free className="-mt-4" />}
+      {followOpen && <FollowRow start={start} index={-1} on={false} premium={false} />}
       {preview.listenMinutes && (
         <div className="-mt-4">
           <DeepListenLocked />
@@ -198,5 +216,15 @@ export function ReportDeepFree({ event, preview, result }: { event: OutlookEvent
       <Sources sources={preview.sources} />
       <Note />
     </article>
+  );
+}
+
+/** 결과 알림 한 줄(2026-12-01 사용자 '이번 주 일정 리서치에서도 결과 알림 받기'): Premium은 켜고 끄고, Free는 왕관 버튼(Premium 안내) */
+function FollowRow({ start, index, on, premium }: { start: string; index: number; on: boolean; premium: boolean }) {
+  return (
+    <div className="-mt-4 flex items-center justify-between gap-3 rounded-2xl bg-snow px-4 py-2.5">
+      <p className="min-w-0 text-[14px] font-semibold leading-snug text-ink/80">{premium ? "결과가 나오면 바로 알림으로 받아요" : "결과가 나오면 바로 알림은 Premium이에요"}</p>
+      <ResultFollowButton start={start} index={index} initialOn={on} premium={premium} />
+    </div>
   );
 }

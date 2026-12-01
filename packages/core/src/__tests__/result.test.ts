@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cleanResult, resultPrompt, resultPushBody, resultScore, resultTargets, resultTimeLabel, type ResultArticle } from '../result';
+import {
+  cleanResult, cleanWatchResult, followable, keywordPattern, resultPrompt, resultPushBody, resultScore, resultTargets, resultTimeLabel, titleHits,
+  watchPushBody, watchResultPrompt, watchWindow, WATCH_DAYS, type ResultArticle,
+} from '../result';
 
 const articles: ResultArticle[] = [
   { ref: 'N1', outlet: '연합뉴스', title: '국회, 818조 원 예산안 본회의 통과', url: 'https://example.com/1', at: '2026-12-02T14:40:00Z', text: '국회는 2일 밤 본회의를 열어 818조2천억원 규모의 2027년도 예산안을 통과시켰다. 미래대응기금은 150조원으로 줄었다.' },
@@ -15,6 +18,55 @@ test('결과 찾을 일정: 딥리서치가 있고 결과가 없는 일정, 그�
   assert.deepEqual(resultTargets(events, have, '2026-12-02', 18, '2026-12-01'), [0]); // 어제 일정은 18시까지
   assert.deepEqual(resultTargets(events, { deep: { 0: {} }, results: { 0: {} } }, '2026-12-02', 9, '2026-12-01'), []); // 이미 결과
   assert.deepEqual(resultTargets(events, { deep: { 2: {} } }, '2026-12-02', 9, '2026-12-01'), []); // 딥리서치 없는 일정은 안 본다
+  // 딥리서치가 없어도 누가 결과 알림을 신청했으면 본다(2026-12-01 결과 알림 신청)
+  assert.deepEqual(resultTargets(events, { deep: {} }, '2026-12-02', 9, '2026-12-01', new Set([0])), [0]);
+  assert.deepEqual(resultTargets(events, { deep: {}, results: { 0: {} } }, '2026-12-02', 9, '2026-12-01', new Set([0])), []);
+});
+
+test('결과 알림을 걸 수 있는 일정: 결과가 아직이고 일정 날이 안 지났거나 다음 날 18시 전', () => {
+  assert.equal(followable({ date: '2026-12-03' }, false, '2026-12-02', 9, '2026-12-01'), true);
+  assert.equal(followable({ date: '2026-12-02' }, false, '2026-12-02', 23, '2026-12-01'), true);
+  assert.equal(followable({ date: '2026-12-01' }, false, '2026-12-02', 17, '2026-12-01'), true);
+  assert.equal(followable({ date: '2026-12-01' }, false, '2026-12-02', 18, '2026-12-01'), false);
+  assert.equal(followable({ date: '2026-12-03' }, true, '2026-12-02', 9, '2026-12-01'), false);
+});
+
+test('검색어는 띄어쓰기와 관계없이 찾는다(2026-12-01 젠슨황청문회로 기사 0건)', () => {
+  assert.equal(titleHits('젠슨 황 엔비디아 CEO 비공개 청문회', ['젠슨황']), true);
+  assert.equal(titleHits('젠슨황 美하원 청문회 정보委 제외', ['젠슨 황']), true);
+  assert.equal(titleHits('국회 예산안 처리', ['고용보고서']), false);
+  assert.equal(keywordPattern('젠슨황'), '젠\\s*슨\\s*황');
+  assert.ok(new RegExp(keywordPattern('젠슨황')).test('젠슨 황 청문회'));
+  assert.equal(keywordPattern('S&P(500)'), 'S\\s*&\\s*P\\s*\\(\\s*5\\s*0\\s*0\\s*\\)');
+});
+
+test('확인거리 결과 찾을 때: 예정일이면 그날 0시~다음 날 18시, 없으면 지금부터 7일', () => {
+  const now = new Date('2026-12-01T09:00:00Z');
+  const w = watchWindow('2026-12-03', now);
+  assert.equal(w.since.toISOString(), '2026-12-02T15:00:00.000Z');
+  assert.equal(w.until.toISOString(), '2026-12-04T09:00:00.000Z');
+  const none = watchWindow(null, now);
+  assert.equal(none.since.toISOString(), now.toISOString());
+  assert.equal(none.until.getTime() - now.getTime(), WATCH_DAYS * 86_400_000);
+  // 예정일이 이미 지났으면 지금부터 7일
+  assert.equal(watchWindow('2026-11-20', now).since.toISOString(), now.toISOString());
+});
+
+test('확인거리 결과 다듬기와 알림 본문', () => {
+  const at = '2026-12-02T14:50:00Z';
+  const prompt = watchResultPrompt('국회 예산안 처리 여부', '2026-12-02', articles, at);
+  assert.match(prompt, /\[확인거리\] 국회 예산안 처리 여부 \(예정일 12월 2일/);
+  const input = { source: prompt, articles, model: 'm', at };
+  assert.equal(cleanWatchResult({ decided: false, headline: '', refs: [] }, input), null);
+  const r = cleanWatchResult({ decided: true, headline: '국회가 818조 2천억 원 규모 예산안을 본회의에서 통과시켰어요', refs: ['N1'] }, input)!;
+  assert.equal(r.scenario, null);
+  assert.equal(r.meaning, '');
+  assert.equal(r.sources[0]!.outlet, '연합뉴스');
+  // 기사에 없는 숫자는 버린다
+  assert.equal(cleanWatchResult({ decided: true, headline: '국회가 900조 원 규모 예산안을 본회의에서 통과시켰어요', refs: ['N1'] }, input), null);
+  assert.equal(watchPushBody('국회 예산안 처리 여부', r), '국회 예산안 처리 여부 · 국회가 818조 2천억 원 규모 예산안을 본회의에서 통과시켰어요');
+  // 긴 확인거리는 26자 안쪽으로 줄여 결과 한 줄이 보이게
+  assert.match(watchPushBody('아주 긴 확인거리 글이 서른 글자를 훌쩍 넘어서 이어지는 경우에는 줄여요', r), /^.{25}… · 국회가/);
 });
 
 test('결과를 알리는 제목을 먼저, 예정·앞두고는 뒤로', () => {

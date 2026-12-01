@@ -32,7 +32,9 @@ test('앱에서 열기: intent 주소·열 화면·휴대폰 웹', async () => {
   assert.equal(appScreenOf('/article/in5MELeGyAf_hiJzRitkEw'), '/article/in5MELeGyAf_hiJzRitkEw');
   // 앱 딥링크로 못 여는 화면은 오늘로
   assert.equal(appScreenOf('/settings'), '/today');
-  assert.equal(appScreenOf('/premium'), '/today');
+  assert.equal(appScreenOf('/onboarding'), '/today');
+  // 핫부스터 시트가 휴대폰 웹에서 앱의 결제 페이지를 연다(2026-12-01)
+  assert.equal(appScreenOf('/premium'), '/premium');
   const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
   const android = 'Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
   const pc = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';

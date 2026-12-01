@@ -5,7 +5,8 @@ import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
 import type { Outlook } from '@maengo/core/outlook';
 import { weekStart } from '@maengo/core/report';
 import {
-  cleanResult, RESULT_PUSH_TITLE, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultScore, resultTargets,
+  cleanResult, cleanWatchResult, keywordPattern, RESULT_PUSH_TITLE, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultScore, resultTargets, titleHits,
+  watchKeywordPrompt, watchPushBody, watchResultPrompt, WATCH_KEYWORD_SYSTEM, WATCH_RESULT_SCHEMA, WATCH_RESULT_SYSTEM,
   type OutlookResult, type ResultArticle, type ResultWatch,
 } from '@maengo/core/result';
 import { check, db, selectAll } from './lib/db';
@@ -23,6 +24,11 @@ import { outlookOf } from './reports';
 //   ① 통신사 최신 기사 RSS(바로)와 DB 기사(수집 06·15시)에서 검색어가 든 새 기사를 찾고 ② 처음 보는 기사가 있을 때만 원문을 읽어
 //   AI(gpt-6-luna)에게 결과가 사실로 나왔는지, 딥리서치 시나리오 가운데 무엇인지 묻는다 ③ 나왔으면 저장하고 Premium(알림 켠 사람)에게 바로 알린다.
 // - 같은 기사로 AI를 다시 부르지 않는다(resultWatch.seen). 기사 본문은 메모리에서만 쓴다.
+// 2026-12-01 결과 알림 신청(result_follows, 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해'):
+// - 딥리서치가 있는 일정은 Premium 모두 자동(끈 사람 active=false는 빼고), 딥리서치가 없는 일정은 신청한 Premium만. 신청이 있으면 딥리서치 없이도 찾는다
+//   (그 일정의 '결과에 따라' 갈래를 시나리오로)
+// - 오늘의 이슈 분석 '다음에 확인할 것'에 신청한 확인거리(kind 'watch')도 같은 방법으로 결과 기사를 찾아 그 사람에게 보낸다(runWatchFollows)
+// - 검색어는 띄어쓰기와 관계없이 찾는다(core/result titleHits·keywordPattern, 2026-12-01 '젠슨황청문회'로 기사 0건)
 
 /** 바로 읽는 통신사 RSS(수집 작업과 따로, 출처가 꺼져 있어도). 피드마다 최근 2~19시간치(연합 전체 2.1시간, 2026-12-01 재 봄)라 1시간마다 봐도 놓치지 않는다 */
 const LIVE_FEEDS: { url: string; outlet: string }[] = [
@@ -52,7 +58,7 @@ type Candidate = { url: string; title: string; outlet: string; at: string };
 
 /** 검색어가 제목에 든 새 기사: 통신사 RSS(지금) + DB(수집된 것). since 뒤 기사만, 결과를 알리는 제목·최근 차례 */
 async function candidates(keywords: readonly string[], since: Date): Promise<Candidate[]> {
-  const hit = (title: string) => keywords.some((k) => title.includes(k));
+  const hit = (title: string) => titleHits(title, keywords);
   const out = new Map<string, Candidate>();
   const live = await mapLimit(LIVE_FEEDS, 5, async (f) => {
     try {
@@ -71,7 +77,7 @@ async function candidates(keywords: readonly string[], since: Date): Promise<Can
       .from('items')
       .select('title,canonical_url,published_at,fetched_at,source:sources(name)')
       .eq('kind', 'article')
-      .ilike('title', `%${kw}%`)
+      .filter('title', 'imatch', keywordPattern(kw))
       .gte('fetched_at', since.toISOString())
       .order('fetched_at', { ascending: false })
       .limit(40);
@@ -107,8 +113,12 @@ export async function findResult(
   opts: { record?: boolean; trace?: ResultTrace } = {},
 ): Promise<{ result: OutlookResult | null; watch: ResultWatch }> {
   const e = outlook.events[k];
-  const deep = outlook.deep?.[String(k)] as OutlookDeep | undefined;
-  if (!e || !deep) throw new Error(`일정 ${k} 또는 딥리서치 없음`);
+  if (!e) throw new Error(`일정 ${k} 없음`);
+  // 딥리서치가 없으면(신청으로 찾는 일정) 리포트의 '결과에 따라' 갈래와 볼 숫자로 견준다
+  const deep: Pick<OutlookDeep, 'scenarios' | 'checks' | 'keywords'> = (outlook.deep?.[String(k)] as OutlookDeep | undefined) ?? {
+    scenarios: e.paths ?? [],
+    checks: e.watch ? [{ what: e.watch.label, now: e.watch.value, why: '' }] : [],
+  };
   const logs: Promise<void>[] = [];
   const onUsage = (u: OpenAiUsage) => {
     opts.trace?.usage.push(u);
@@ -163,6 +173,19 @@ async function saveResult(start: string, k: number, patch: { result?: OutlookRes
   check(await db.from('report_outlooks').update({ data }).eq('start_date', start), 'report_outlooks result');
 }
 
+/** 그 주 일정 결과 알림 신청: 일정 차례마다 켠 사람·끈 사람 */
+async function eventFollows(start: string): Promise<Map<number, { on: Set<string>; off: Set<string> }>> {
+  const rows = await selectAll<{ user_id: string; event_idx: number; active: boolean }>((f, t) =>
+    db.from('result_follows').select('user_id,event_idx,active').eq('kind', 'event').eq('start_date', start).order('id').range(f, t),
+  );
+  const out = new Map<number, { on: Set<string>; off: Set<string> }>();
+  for (const r of rows) {
+    const m = out.get(r.event_idx) ?? out.set(r.event_idx, { on: new Set(), off: new Set() }).get(r.event_idx)!;
+    (r.active ? m.on : m.off).add(r.user_id);
+  }
+  return out;
+}
+
 /** Premium(체험 포함, 기한 안)이고 알림을 켠 회원 */
 async function premiumPushUsers(now: Date): Promise<string[]> {
   const rows = await selectAll<{ id: string; premium_until: string | null }>((f, t) =>
@@ -186,7 +209,9 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
   for (const start of starts) {
     const outlook = await outlookOf(start);
     if (!outlook) continue;
-    const todo = resultTargets(outlook.events, outlook, today, hour, yesterday);
+    const follows = await eventFollows(start);
+    const followed = new Set([...follows].filter(([, m]) => m.on.size > 0).map(([k]) => k));
+    const todo = resultTargets(outlook.events, outlook, today, hour, yesterday, followed);
     stats.targets += todo.length;
     for (const k of todo) {
       if (deadline - Date.now() < TARGET_MS) {
@@ -200,10 +225,14 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
         if (!result) continue;
         stats.found++;
         const body = resultPushBody(outlook.events[k]!, result);
-        const users = await premiumPushUsers(now);
+        // 딥리서치 일정은 Premium 모두(끈 사람 빼고), 아니면 신청한 Premium만
+        const f = follows.get(k);
+        const hasDeep = !!outlook.deep?.[String(k)];
+        const users = (await premiumPushUsers(now)).filter((id) => (hasDeep ? !f?.off.has(id) : !!f?.on.has(id)));
+        const path = hasDeep ? `/report/deep?d=${start}&e=${k}&from=result` : `/report?d=${start}&from=result`;
         let sent = 0;
         await mapLimit(users, 5, async (id) => {
-          const r = await pushToUser(id, { title: RESULT_PUSH_TITLE, body, path: `/report/deep?d=${start}&e=${k}&from=result` }).catch(() => null);
+          const r = await pushToUser(id, { title: RESULT_PUSH_TITLE, body, path }).catch(() => null);
           if (r?.status === 'sent') sent++;
         });
         stats.pushed += sent;
@@ -215,6 +244,104 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
       }
     }
   }
-  if (stats.targets) console.log('[report_result]', JSON.stringify({ ...stats, unfinished }));
+  if (!unfinished) {
+    const w = await runWatchFollows(now, deadline);
+    Object.assign(stats, w.stats);
+    unfinished = w.unfinished;
+  }
+  if (stats.targets || (stats as Record<string, number>).watchTargets) console.log('[report_result]', JSON.stringify({ ...stats, unfinished }));
+  return { stats, unfinished };
+}
+
+type WatchRow = {
+  id: number;
+  user_id: string;
+  text: string;
+  due: string | null;
+  insight_date: string;
+  since_at: string;
+  until_at: string;
+  keywords: string[] | null;
+  seen: string[];
+};
+
+/**
+ * 확인거리 결과 알림(오늘의 이슈 분석 '다음에 확인할 것' 신청, result_follows kind 'watch'): 찾을 때(since_at~until_at)인 것마다
+ * 일정 결과와 같은 방법으로 새 기사를 찾고, 결과가 나왔으면 적고 그 사람(Premium, 알림 켬)에게 바로 보낸다
+ */
+export async function runWatchFollows(now = new Date(), deadline = now.getTime() + 240_000): Promise<{ stats: Record<string, number>; unfinished: boolean }> {
+  const stats = { watchTargets: 0, watchChecked: 0, watchFound: 0, watchPushed: 0, watchFailed: 0 };
+  const rows = check(
+    await db
+      .from('result_follows')
+      .select('id,user_id,text,due,insight_date,since_at,until_at,keywords,seen')
+      .eq('kind', 'watch')
+      .eq('active', true)
+      .is('result', null)
+      .lte('since_at', now.toISOString())
+      .gt('until_at', now.toISOString())
+      .order('checked_at', { ascending: true, nullsFirst: true })
+      .limit(60),
+    'result_follows watch',
+  ) as WatchRow[];
+  if (!rows.length) return { stats, unfinished: false };
+  const premium = new Set(await premiumPushUsers(now));
+  const todo = rows.filter((r) => premium.has(r.user_id));
+  stats.watchTargets = todo.length;
+  let unfinished = false;
+  for (const r of todo) {
+    if (deadline - Date.now() < TARGET_MS) {
+      unfinished = true;
+      break;
+    }
+    const logs: Promise<void>[] = [];
+    const onUsage = (u: OpenAiUsage) => void logs.push(recordOpenAiUsage(u));
+    try {
+      let keywords = r.keywords ?? [];
+      if (!keywords.length) {
+        keywords = cleanKeywords(
+          await ask({ system: WATCH_KEYWORD_SYSTEM, user: watchKeywordPrompt(r.text, r.due), schema: DEEP_KEYWORD_SCHEMA, name: 'watch_keywords', timeoutMs: 20_000 }, onUsage),
+        );
+      }
+      const seen = new Set(r.seen ?? []);
+      const found = keywords.length ? (await candidates(keywords, new Date(r.since_at))).slice(0, 12) : [];
+      const fresh = found.filter((c) => !seen.has(c.url));
+      stats.watchChecked++;
+      const save = (patch: Record<string, unknown>) =>
+        db.from('result_follows').update({ keywords, seen: [...new Set([...found.map((c) => c.url), ...seen])].slice(0, SEEN_MAX), checked_at: new Date().toISOString(), ...patch }).eq('id', r.id);
+      if (!fresh.length || !found.some((c) => resultScore(c.title) > 0)) {
+        await save({});
+        continue;
+      }
+      const read = await mapLimit(found.slice(0, ARTICLES_MAX + 2), 4, async (c) => ({ c, text: (await extractArticle(c.url, 6000)).slice(0, ARTICLE_CHARS) }));
+      const articles: ResultArticle[] = read
+        .filter((x) => x.text.length >= 200)
+        .slice(0, ARTICLES_MAX)
+        .map(({ c, text }, i) => ({ ref: `N${i + 1}`, outlet: c.outlet, title: c.title, url: c.url, at: c.at, text }));
+      if (!articles.length) {
+        await save({});
+        continue;
+      }
+      const at = new Date().toISOString();
+      const prompt = watchResultPrompt(r.text, r.due, articles, at);
+      const raw = await ask({ system: WATCH_RESULT_SYSTEM, user: prompt, schema: WATCH_RESULT_SCHEMA, name: 'watch_result', timeoutMs: 60_000 }, onUsage);
+      const result = cleanWatchResult(raw, { source: prompt, articles, model: OPENAI_MODELS.report, at });
+      if (!result) {
+        await save({});
+        continue;
+      }
+      stats.watchFound++;
+      await save({ result });
+      const sent = await pushToUser(r.user_id, { title: RESULT_PUSH_TITLE, body: watchPushBody(r.text, result), path: `/today?follow=${r.id}&from=result` }).catch(() => null);
+      if (sent?.status === 'sent') stats.watchPushed++;
+      await db.from('result_follows').update({ pushed_at: new Date().toISOString() }).eq('id', r.id);
+      console.log(`[report_result] 확인거리 #${r.id} 결과: ${result.headline} (알림 ${sent?.status ?? '실패'})`);
+    } catch (e) {
+      stats.watchFailed++;
+      console.error(`[report_result] 확인거리 #${r.id} 실패: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+    } finally {
+      await Promise.all(logs);
+    }
+  }
   return { stats, unfinished };
 }

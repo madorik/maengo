@@ -1,9 +1,11 @@
 import Link from "next/link";
 import type { AheadPreview } from "@maengo/core/outlook";
-import { kstDate } from "@maengo/core/kst";
+import { addDays, kstDate } from "@maengo/core/kst";
+import { followable } from "@maengo/core/result";
 import { CalendarDate, EventWhen } from "./blocks";
 import { deepHref, OutcomeLocked, OutcomePeek, ResultNote } from "./Outcome";
 import { ReportSection, VerdictFrame } from "./parts";
+import { ResultFollowButton } from "./ResultFollowButton";
 
 // Free가 보는 이번 주 리포트(2026-11-29 사용자: Free한테는 미리 보기 형식으로만, 비용 많이 들이지 않고. 딱 궁금해할 타이틀과 2~3줄을 보여 주고
 // Premium 가입해 전체 보기로 이끈다. 미리 보기가 흥미를 못 끌면 할 이유가 없으니 적당히 잘 줘야 한다).
@@ -15,6 +17,10 @@ import { ReportSection, VerdictFrame } from "./parts";
 export function ReportAheadFree({ preview }: { preview: AheadPreview }) {
   const { events, locked } = preview;
   const today = kstDate();
+  // 결과 알림(2026-12-01): Free는 왕관 버튼, 누르면 Premium 안내(바로 알림은 Premium만)
+  const now = new Date();
+  const hour = (now.getUTCHours() + 9) % 24;
+  const yesterday = addDays(today, -1);
   return (
     <div className="flex flex-col gap-11">
       <VerdictFrame label="이번 주 한 줄" headline={preview.headline} />
@@ -33,6 +39,11 @@ export function ReportAheadFree({ preview }: { preview: AheadPreview }) {
                       <EventWhen date={e.date} today={today} tags={e.tags} />
                       <h3 className="mt-0.5 text-[18px] font-extrabold leading-[1.4] tracking-[-0.035em] text-balance">{e.title}</h3>
                     </div>
+                    {followable(e, !!e.result, today, hour, yesterday) && (
+                      <div className="shrink-0 self-start pt-0.5">
+                        <ResultFollowButton start={preview.start} index={-1} premium={false} />
+                      </div>
+                    )}
                   </div>
                   {/* 2~3줄은 두 줄까지만, 둘째 줄은 흐리게(서버도 앞부분만 보낸다. 2026-12-01 사용자: 일정 전체 정보가 나오네, 이것도 2줄까지만) */}
                   <p className="mt-3 line-clamp-2 text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">

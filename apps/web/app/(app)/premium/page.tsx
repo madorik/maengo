@@ -10,6 +10,7 @@ import { getPlans } from "@/lib/server/plans";
 import { PlanSync } from "@/components/app/PlanSync";
 import { hadSubscription, subscriptionView } from "@/lib/server/billing";
 import { requireProfile } from "@/lib/server/session";
+import { activeBooster, noteBoosterSignal } from "@/lib/server/booster";
 
 export const metadata: Metadata = { title: "맹고 Premium" };
 
@@ -74,7 +75,10 @@ function Step({ when, title, last = false, children }: { when: string; title: st
 // ?trial=1: 가입 선물 팝업의 '무료로 시작해보기'에서 왔다 → 체험 안내 팝업을 바로 띄운다
 export default async function PremiumPage({ searchParams }: { searchParams: Promise<{ trial?: string }> }) {
   const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
-  const [plans, hadSub, sub] = await Promise.all([getPlans(), hadSubscription(profile.id), subscriptionView(profile.id)]);
+  // 핫부스터(2026-12-01): 결제 페이지에 두 번 오면 띄울 준비를 하고(팝업은 이 페이지를 나가면 앱 안에서 뜬다),
+  // 팝업이 이미 떠서 시간이 남았으면 가격·결제 버튼을 할인가로(lib/server/booster.ts)
+  await noteBoosterSignal(profile, "premium_visit");
+  const [plans, hadSub, sub, boost] = await Promise.all([getPlans(), hadSubscription(profile.id), subscriptionView(profile.id), activeBooster(profile)]);
   const free = plans.get("free")!;
   const plus = plans.get("plus")!;
 
@@ -112,9 +116,9 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
           </div>
 
           {/* 앱은 결제 버튼과 같은 스토어 가격, 웹은 plans 표 가격 */}
-          <PremiumPrice uid={profile.id} priceKrw={plus.priceKrw} listPriceKrw={plus.listPriceKrw} />
+          <PremiumPrice uid={profile.id} priceKrw={plus.priceKrw} listPriceKrw={plus.listPriceKrw} boost={boost} />
           <div id="premium-buy" className="mt-5 scroll-mt-20">
-            <PremiumBuy uid={profile.id} plan={profile.plan} firstSub={!hadSub} sub={sub} autoTrial={sp.trial === "1"} dark />
+            <PremiumBuy uid={profile.id} plan={profile.plan} firstSub={!hadSub} sub={sub} autoTrial={sp.trial === "1"} boost={boost} dark />
           </div>
           <PlanSync plan={profile.plan} />
           <PurchaseDoneHost />
@@ -235,7 +239,7 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
 
         {/* 다 읽고 내려온 사람을 위해 한 번 더(살 수 있을 때만) */}
         <div className="mt-10">
-          <PremiumBuy uid={profile.id} plan={profile.plan} firstSub={!hadSub} sub={sub} repeat />
+          <PremiumBuy uid={profile.id} plan={profile.plan} firstSub={!hadSub} sub={sub} boost={boost} repeat />
         </div>
         <RestorePurchases uid={profile.id} />
       </main>

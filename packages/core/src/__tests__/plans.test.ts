@@ -33,3 +33,18 @@ test('보관 기간 표기: 없으면 무제한, 30일 단위는 개월', () => 
   assert.equal(archiveLabel(180), '6개월');
   assert.equal(archiveLabel(45), '45일');
 });
+
+// 핫부스터(2026-12-01): 할인 상품도 Premium 구독, 들은 횟수는 KST 날짜·오전/오후마다 한 번
+test('핫부스터: Premium 상품 가르기와 브리핑을 들은 횟수', async () => {
+  const { BOOST_PRICE_KRW, BOOST_PRODUCT, discountPct, isPremiumProduct, listenTimes } = await import('../plans');
+  assert.equal(isPremiumProduct('maengo_premium_monthly'), true);
+  assert.equal(isPremiumProduct(BOOST_PRODUCT), true);
+  assert.equal(isPremiumProduct(`${BOOST_PRODUCT}:monthly`), true);
+  assert.equal(isPremiumProduct('maengo_pack_10'), false);
+  // 정가 5,900원 대비 67%(화면 할인율은 내림, 1,900원)
+  assert.equal(discountPct({ priceKrw: BOOST_PRICE_KRW, listPriceKrw: 5900 }), 67);
+  // 같은 출근길 브리핑에서 소식 셋 = 한 번, 그날 퇴근길 = 두 번째, 다음 날 아침 = 세 번째(KST)
+  assert.equal(listenTimes(['2026-12-01T23:20:00Z', '2026-12-01T23:25:00Z', '2026-12-01T23:30:00Z']), 1);
+  assert.equal(listenTimes(['2026-12-01T23:20:00Z', '2026-12-02T08:20:00Z', '2026-12-02T23:10:00Z']), 3);
+  assert.equal(listenTimes(['x']), 0);
+});

@@ -14,6 +14,8 @@ import { ReportTeaser } from "@/components/report/ReportTeaser";
 import { WeekStrip } from "@/components/report/WeekStrip";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { entitlements } from "@/lib/server/profile";
+import { eventFollowState } from "@/lib/server/result-follows";
+import { noteBoosterSignal } from "@/lib/server/booster";
 import { makeableStart, reportList, reportOf } from "@/lib/server/report";
 import { requireProfile } from "@/lib/server/session";
 
@@ -34,6 +36,8 @@ export const metadata: Metadata = { title: "이번 주 리포트" };
 export default async function ReportPage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
   const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
   const premium = entitlements(profile).reports;
+  // 핫부스터(2026-12-01): Free가 리포트에 들어오면 띄운다(lib/server/booster.ts)
+  if (!premium) await noteBoosterSignal(profile, "report");
   const period: ReportPeriod = "week";
 
   return (
@@ -55,6 +59,8 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
   const at = picked >= 0 ? picked : ready.findIndex((r) => r.start === makeable);
   const current = at >= 0 ? ready[at] : undefined;
   const report = current ? await reportOf(profile, period, current.start) : null;
+  // 결과 알림(2026-12-01): Premium의 이번 주 일정마다 받는지(lib/server/result-follows.ts)
+  const follows = report?.kind === "ahead" && premium ? await eventFollowState(profile.id, report.start, report.outlook) : {};
   // 이번 주 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입, 지난 7일에 앱을 안 연 Free) 지금 만들 수 있다
   const canMake = !list.some((r) => r.start === makeable);
   // 이번 주 것이 없을 때 지난 리포트로 가는 길(가장 최근 것)
@@ -140,7 +146,7 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
           <div className="mt-[18px]">
             {report.kind === "ahead" ? (
               premium ? (
-                <ReportAhead start={report.start} data={report.data} outlook={report.outlook} />
+                <ReportAhead start={report.start} data={report.data} outlook={report.outlook} follows={follows} />
               ) : (
                 <ReportAheadFree preview={aheadPreview(report.outlook)} />
               )
