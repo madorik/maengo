@@ -1,4 +1,7 @@
 import type { OutlookEvent, OutlookPath, OutlookSignal } from "@maengo/core/outlook";
+import { resultTimeLabel, type OutlookResult } from "@maengo/core/result";
+import Link from "next/link";
+import { IconChevronRight } from "@/components/icons";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 
 // 이번 주 일정의 '결과에 따라' 칸(2026-11-29 사용자: '결과에 따라' 정보가 더 유의미하니 '오 이런 것도 알려 주네?' 느낌으로).
@@ -9,15 +12,41 @@ import { PremiumBadge } from "@/components/ui/PremiumBadge";
 
 const SIGNAL_NAME: Record<OutlookSignal, string> = { green: "청신호", neutral: "보통", yellow: "주의", red: "적신호" };
 
-function Head({ watch }: { watch?: OutlookEvent["watch"] }) {
+/** 딥리서치 화면 주소(주요 일정만, ?d=그 주 월요일&e=일정 차례 번호) */
+export const deepHref = (start: string, index: number) => `/report/deep?d=${start}&e=${index}`;
+
+/**
+ * 머리 줄: '결과에 따라'와 볼 숫자. 딥리서치가 있는 일정은 오른쪽에 '자세히 보기 ›' 글자 링크(딥리서치 화면으로)(2026-12-01 사용자: 제목 옆 망고 칸은
+ * '이미 딥서치 된 결과'처럼 보여서, 결과에 따라 옆에 텍스트 링크처럼). 그땐 한 줄에 다 안 들어가 볼 숫자를 아랫줄로 내린다
+ */
+function Head({ watch, deep }: { watch?: OutlookEvent["watch"]; deep?: string }) {
+  const value = watch && (
+    <>
+      {watch.label} <span className="font-extrabold tabular-nums text-ink">{watch.value}</span>
+    </>
+  );
+  if (deep)
+    return (
+      <>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-[13px] font-bold text-sub">결과에 따라</p>
+          {/* 2026-12-01 사용자: 글자는 '자세히 보기 ›'만. 화면 읽기에는 무엇을 자세히 보는지 '딥리서치'까지 */}
+          <Link
+            href={deep}
+            aria-label="딥리서치 자세히 보기"
+            className="relative inline-flex shrink-0 items-center gap-0.5 text-[13.5px] font-extrabold text-mango-deep no-underline before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:underline"
+          >
+            자세히 보기
+            <IconChevronRight className="size-4" />
+          </Link>
+        </div>
+        {value && <p className="mt-1 text-[13px] font-semibold text-sub">{value}</p>}
+      </>
+    );
   return (
     <div className="flex items-baseline justify-between gap-3">
       <p className="text-[13px] font-bold text-sub">결과에 따라</p>
-      {watch && (
-        <p className="min-w-0 truncate text-[13px] font-semibold text-sub">
-          {watch.label} <span className="font-extrabold tabular-nums text-ink">{watch.value}</span>
-        </p>
-      )}
+      {value && <p className="min-w-0 truncate text-[13px] font-semibold text-sub">{value}</p>}
     </div>
   );
 }
@@ -35,11 +64,11 @@ function When({ path }: { path: Pick<OutlookPath, "when" | "signal"> }) {
 }
 
 /** Premium: 두 갈래. 갈래가 없는 예전 정리는 글(detail) 그대로 */
-export function Outcome({ paths, watch, detail }: { paths?: OutlookPath[]; watch?: OutlookEvent["watch"]; detail: string }) {
-  if (!paths?.length && !detail) return null;
+export function Outcome({ paths, watch, detail, deep }: { paths?: OutlookPath[]; watch?: OutlookEvent["watch"]; detail: string; deep?: string }) {
+  if (!paths?.length && !detail && !deep) return null;
   return (
     <section aria-label="결과에 따라" className="mt-5 border-t border-line pt-4">
-      <Head watch={watch} />
+      <Head watch={watch} deep={deep} />
       {paths?.length ? (
         <dl>
           {paths.map((p) => (
@@ -56,13 +85,15 @@ export function Outcome({ paths, watch, detail }: { paths?: OutlookPath[]; watch
   );
 }
 
-/** 갈래 목록만(머리 없이). 깊게 보기 화면의 '결과에 따른 시나리오'(ReportDeep) */
-export function OutcomeList({ paths }: { paths: OutlookPath[] }) {
+/** 갈래 목록만(머리 없이). 딥리서치 화면의 '결과에 따른 시나리오'(ReportDeep) */
+export function OutcomeList({ paths, matched }: { paths: OutlookPath[]; matched?: number | null }) {
   return (
     <dl>
-      {paths.map((p) => (
+      {paths.map((p, i) => (
         <div key={p.when} className="mt-4 first:mt-3">
           <When path={p} />
+          {/* 결과가 나왔으면 맞은 시나리오에 글자로(칩 없이) */}
+          {matched === i && <p className="mt-1 text-[13px] font-extrabold text-mango-deep">결과가 이렇게 됐어요</p>}
           <dd className="mt-1.5 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty">{p.then}</dd>
         </div>
       ))}
@@ -94,10 +125,10 @@ export function GhostLines({ groups = 1 }: { groups?: number }) {
  * Free, 결과 글이 있는 첫 일정: 첫 갈래의 조건과 어떻게 되는지 두 줄쯤만 보이고(두 줄째는 흐리게) 나머지 갈래는 빈 줄(2026-12-01 사용자:
  * 결과에 따라는 첫 번째 것 2줄 정도만 보여 주고 나머지는 가리자). 서버는 앞부분(aheadPreview peek)만 보낸다
  */
-export function OutcomePeek({ peek, count, watch }: { peek: { when?: string; signal?: OutlookSignal; then: string }; count: number; watch?: OutlookEvent["watch"] }) {
+export function OutcomePeek({ peek, count, watch, deep }: { peek: { when?: string; signal?: OutlookSignal; then: string }; count: number; watch?: OutlookEvent["watch"]; deep?: string }) {
   return (
     <section aria-label="결과에 따라, 앞부분만 보여요. 전부는 Premium에서 볼 수 있어요" className="mt-5 border-t border-line pt-4">
-      <Head watch={watch} />
+      <Head watch={watch} deep={deep} />
       <dl>
         <div className="mt-4">
           {peek.when ? <When path={{ when: peek.when, signal: peek.signal }} /> : <dt className="sr-only">결과에 따라</dt>}
@@ -120,11 +151,26 @@ export function OutcomePeek({ peek, count, watch }: { peek: { when?: string; sig
 }
 
 /** Free, 나머지 일정: 머리(볼 숫자)만 보이고 결과 글은 왕관 하나와 갈래 수만큼 빈 줄(서버가 보내지 않는다) */
-export function OutcomeLocked({ count, watch }: { count: number; watch?: OutlookEvent["watch"] }) {
+export function OutcomeLocked({ count, watch, deep }: { count: number; watch?: OutlookEvent["watch"]; deep?: string }) {
   return (
     <section aria-label="결과에 따라, Premium에서 볼 수 있어요" className="mt-5 border-t border-line pt-4">
-      <Head watch={watch} />
-      <GhostLines groups={count} />
+      <Head watch={watch} deep={deep} />
+      {count > 0 && <GhostLines groups={count} />}
+    </section>
+  );
+}
+
+/**
+ * 결과 바로 알림으로 찾은 결과(2026-12-01, core/result.ts). 일정 칸과 딥리서치 화면 위에 회색 면으로. 결과는 모두에게 보이고,
+ * Free에게는 'Premium은 결과가 나온 그때 알림으로 받아요' 한 줄(결제할 이유가 생기는 순간)
+ */
+export function ResultNote({ result, free = false, className = "" }: { result: Pick<OutlookResult, "at" | "headline" | "meaning">; free?: boolean; className?: string }) {
+  return (
+    <section aria-label="결과" className={`rounded-[18px] bg-snow px-4 pb-3.5 pt-3 ${className}`}>
+      <p className="text-[12.5px] font-bold text-sub">{`결과 · ${resultTimeLabel(result.at)}`}</p>
+      <p className="mt-1 text-[16px] font-extrabold leading-[1.5] tracking-[-0.03em] text-pretty">{result.headline}</p>
+      {result.meaning && <p className="mt-1.5 text-[14.5px] font-medium leading-[1.62] text-ink/78 text-pretty">{result.meaning}</p>}
+      {free && <p className="mt-2.5 text-[12.5px] font-bold text-mango-deep">Premium은 결과가 나온 그때 알림으로 받아요</p>}
     </section>
   );
 }

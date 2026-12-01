@@ -1,7 +1,7 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
 import {
-  cleanDeep, cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, DEEP_SCHEMA, DEEP_SYSTEM, deepDue, deepPrompt, deepTargets, keywordPrompt,
-  type DeepArticle, type OutlookDeep,
+  cleanDeep, cleanDeepScript, cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, DEEP_SCHEMA, DEEP_SCRIPT_SCHEMA, DEEP_SCRIPT_SYSTEM, DEEP_SYSTEM, deepDue, deepPrompt,
+  deepScriptPrompt, deepTargets, keywordPrompt, type DeepArticle, type OutlookDeep,
 } from '@maengo/core/deep';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { marketPromptLine } from '@maengo/core/markets';
@@ -13,15 +13,15 @@ import { extractArticle } from './lib/extract';
 import { recordOpenAiUsage } from './lib/usage';
 import { outlookOf } from './reports';
 
-// 이번 주 리포트의 '깊게 보기' 만들기(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). 규칙은 packages/core/src/deep.ts.
-// - 서버 스케줄러 작업 report_deep(30분마다)이 runReportDeep을 부른다: 이번 주 정리(report_outlooks)의 주요 일정 최대 3개에 깊게 보기가 없으면 만들고,
+// 이번 주 리포트의 '딥리서치' 만들기(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). 규칙은 packages/core/src/deep.ts.
+// - 서버 스케줄러 작업 report_deep(30분마다)이 runReportDeep을 부른다: 이번 주 정리(report_outlooks)의 주요 일정 최대 3개에 딥리서치가 없으면 만들고,
 //   일정 전날 21시 뒤에는 그때까지 나온 기사로 다시 만든다(사용자: 월요일 + 일정 전날 저녁, 알림은 없음). 출근길(07~10시)엔 돌지 않는다(사용자 2026-11-29 '8시엔 부하가 있어').
 // - 일정 하나에 AI 두 번(gpt-6-luna): 검색어 고르기(작다) → 기사 원문 10여 건을 읽어 분석. 기사는 제목에 검색어가 든 최근 3주 기사(items)에서 고르고,
 //   본문은 메모리에서만 쓴다(DB에 저장하지 않는다, PLAN.md 6.1). 분석에 쓴 숫자는 읽은 원문에 있는 것만 남는다(cleanDeep).
-// - 못 만들면 그 일정은 3시간 동안 다시 부르지 않는다(deepTried). 있던 깊게 보기는 지우지 않는다.
+// - 못 만들면 그 일정은 3시간 동안 다시 부르지 않는다(deepTried). 있던 딥리서치는 지우지 않는다.
 
-/** 일정 하나를 만들 시간(검색어 몇 초 + 기사 읽기 30초 안 + 분석 최대 140초). 남은 시간이 이보다 적으면 다음 실행에 넘긴다 */
-const DEEP_MS = 185_000;
+/** 일정 하나를 만들 시간(검색어 몇 초 + 기사 읽기 30초 안 + 분석 최대 140초 + 음성 대본 20초쯤). 남은 시간이 이보다 적으면 다음 실행에 넘긴다 */
+const DEEP_MS = 200_000;
 const ANALYSIS_TIMEOUT_MS = 140_000;
 /** 기사를 찾는 기간 */
 const LOOKBACK_DAYS = 21;
@@ -116,11 +116,13 @@ export interface DeepTrace {
   keywords?: string[];
   prompt?: string;
   raw?: unknown;
+  /** 음성 대본 AI 답 */
+  script?: unknown;
   usage: OpenAiUsage[];
 }
 
 /**
- * 일정 하나(Outlook.events[k])의 깊게 보기를 만든다(저장하지 않는다. 시험할 때도 이것만 부른다). 못 만들면 던진다.
+ * 일정 하나(Outlook.events[k])의 딥리서치를 만든다(저장하지 않는다. 시험할 때도 이것만 부른다). 못 만들면 던진다.
  * record=false면 사용량을 DB(usage_log)에 남기지 않는다(로컬 시험)
  */
 export async function composeDeep(outlook: Outlook, k: number, now = new Date(), opts: { record?: boolean; trace?: DeepTrace } = {}): Promise<OutlookDeep> {
@@ -143,14 +145,27 @@ export async function composeDeep(outlook: Outlook, k: number, now = new Date(),
     const raw = await ask({ system: DEEP_SYSTEM, user: prompt, schema: DEEP_SCHEMA, name: 'week_deep', timeoutMs: ANALYSIS_TIMEOUT_MS, effort: 'medium' }, onUsage);
     if (opts.trace) opts.trace.raw = raw;
     const deep = cleanDeep(raw, { source: prompt, articles, model: OPENAI_MODELS.report, asOf: now.toISOString() });
-    if (!deep) throw new Error('깊게 보기 모양이 맞지 않음');
-    return deep;
+    if (!deep) throw new Error('딥리서치 모양이 맞지 않음');
+    // 출근길 3분 음성 대본(Premium '딥리서치 듣기'). 못 만들면 듣기 없이 둔다(딥리서치는 그대로 저장)
+    let script: string[] | null = null;
+    try {
+      const source = deepScriptPrompt(e, deep);
+      const rawScript = await ask({ system: DEEP_SCRIPT_SYSTEM, user: source, schema: DEEP_SCRIPT_SCHEMA, name: 'deep_script', timeoutMs: 60_000 }, onUsage);
+      if (opts.trace) opts.trace.script = rawScript;
+      // 숫자는 딥리서치 글과 읽은 기사 원문에 있는 값만
+      script = cleanDeepScript(rawScript, `${source}\n${prompt}`);
+      if (!script) console.warn(`[report_deep] 음성 대본 모양이 맞지 않음(일정 ${k})`);
+    } catch (err) {
+      console.warn(`[report_deep] 음성 대본 실패(일정 ${k}): ${String((err as Error)?.message ?? err).slice(0, 120)}`);
+    }
+    // 결과 바로 알림이 같은 검색어로 새 기사를 찾는다(report-result.ts)
+    return { ...deep, keywords: kw, ...(script ? { script } : {}) };
   } finally {
     await Promise.all(logs);
   }
 }
 
-/** 그 주 정리에 깊게 보기(또는 실패한 때)를 적는다. 정리의 다른 칸은 그대로 */
+/** 그 주 정리에 딥리서치(또는 실패한 때)를 적는다. 정리의 다른 칸은 그대로 */
 async function saveDeep(start: string, k: number, deep: OutlookDeep | null, now: Date): Promise<void> {
   const o = await outlookOf(start);
   if (!o) return;
@@ -162,7 +177,7 @@ async function saveDeep(start: string, k: number, deep: OutlookDeep | null, now:
 }
 
 /**
- * 서버 스케줄러 작업 report_deep(30분마다). 이번 주 주요 일정의 깊게 보기가 없으면 만들고, 일정 전날 21시 뒤엔 다시 만든다.
+ * 서버 스케줄러 작업 report_deep(30분마다). 이번 주 주요 일정의 딥리서치가 없으면 만들고, 일정 전날 21시 뒤엔 다시 만든다.
  * 07~10시(출근길)엔 돌지 않는다. 시간이 모자라면 unfinished로 다음 실행(5분 뒤)이 잇는다
  */
 export async function runReportDeep(now = new Date(), deadline = now.getTime() + 240_000): Promise<{ stats: Record<string, number>; unfinished: boolean }> {

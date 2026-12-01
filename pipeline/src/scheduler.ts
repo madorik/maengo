@@ -14,6 +14,7 @@ import { afterTaskFailure, afterTaskSuccess, type TaskRow } from './lib/retry';
 import { TRIAL_PUSH_MS } from './lib/trial';
 import { flushUsage, recordUsage } from './lib/usage';
 import { runReportDeep } from './report-deep';
+import { runReportResults } from './report-result';
 import { runReportPushes, runReports } from './reports';
 import { remindTrialEnding } from './trial-reminder';
 
@@ -25,7 +26,8 @@ import { remindTrialEnding } from './trial-reminder';
 // 작업이 실패하면 30분 뒤 다시(하루 세 번까지, lib/retry.ts). 관리자 화면 알림 종에 띄운다(apps/web/lib/server/admin-alerts.ts).
 // trial_reminder(하루 한 번 12:00 KST): 내일 무료 체험이 끝나는 사람에게 푸시 한 번(trial-reminder.ts).
 // reports(하루 한 번 05:00 KST): 이번 주 리포트를 만든다(reports.ts, 2026-11-29 '8시엔 부하가 있어' 08:00 → 05:00). 알림은 report_push(09:00 KST)가 따로 보낸다.
-// report_deep(30분마다): 이번 주 주요 일정의 '깊게 보기'를 만들고 일정 전날 21시 뒤에 다시 만든다(report-deep.ts, 2026-12-01). 07~10시엔 돌지 않는다.
+// report_deep(30분마다): 이번 주 주요 일정의 '딥리서치'를 만들고 일정 전날 21시 뒤에 다시 만든다(report-deep.ts, 2026-12-01). 07~10시엔 돌지 않는다.
+// report_result(1시간마다, 밤에도): 딥리서치로 미리 본 일정의 결과가 기사로 나오면 저장하고 Premium에게 바로 알린다(report-result.ts, 2026-12-01).
 // 작업이 '다 못 했다'(unfinished)고 하면 성공으로 적지 않고 놓아줘 다음 실행(5분 뒤)이 바로 잇는다(차례 시각은 그대로).
 
 /** 이 시각까지만 새 작업을 시작한다(시작 후 4분) */
@@ -36,9 +38,9 @@ const BUDGET_MS = 240_000;
  */
 const AI_HARD_MS = 280_000;
 /** 작업마다 최소 이만큼은 남아 있어야 시작한다(수집은 출처 79곳에 약 10초, 임베딩은 300개에 수십 초, 체험 끝 알림은 한 사람 보낼 시간) */
-const MIN_LEFT_MS: Record<string, number> = { daily: 0, trial_reminder: TRIAL_PUSH_MS, reports: 60_000, report_push: 15_000, report_deep: 185_000, ingest: 60_000, ingest_pm: 60_000, summarize: 60_000 };
+const MIN_LEFT_MS: Record<string, number> = { daily: 0, trial_reminder: TRIAL_PUSH_MS, reports: 60_000, report_push: 15_000, report_deep: 200_000, report_result: 100_000, ingest: 60_000, ingest_pm: 60_000, summarize: 60_000 };
 /** 가벼운 하루 정리를 먼저, 무거운 요약은 마지막에 */
-const ORDER = ['daily', 'trial_reminder', 'reports', 'report_push', 'report_deep', 'ingest', 'ingest_pm', 'summarize'];
+const ORDER = ['daily', 'trial_reminder', 'reports', 'report_push', 'report_deep', 'report_result', 'ingest', 'ingest_pm', 'summarize'];
 
 /** claim_scheduler_tasks가 돌려주는 줄(표 전체 칸) */
 type Task = TaskRow & { name: string; config: Record<string, number> };
@@ -141,6 +143,7 @@ async function runTask(task: Task, now: Date, deadline: number, hooks: Scheduler
   if (task.name === 'reports') return runReports(now, deadline);
   if (task.name === 'report_push') return runReportPushes(now, deadline);
   if (task.name === 'report_deep') return runReportDeep(now, deadline);
+  if (task.name === 'report_result') return runReportResults(now, deadline);
   const ctx = makeCtx(now, deadline, task.config);
   try {
     // 오후 수집(ingest_pm, 15:00 KST)은 퇴근길 브리핑 몫(2026-11-10). 하는 일은 오전 수집과 같다

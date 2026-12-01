@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asOfLabel, cleanDeep, spaceAmounts, cleanKeywords, deepDue, deepPreview, deepPrompt, deepTargets, numbersIn, numbersOk, sourceNumbers, type DeepArticle } from '../deep';
+import { asOfLabel, cleanDeep, cleanDeepScript, scriptMinutes, spaceAmounts, cleanKeywords, deepDue, deepPreview, deepPrompt, deepTargets, numbersIn, numbersOk, sourceNumbers, type DeepArticle } from '../deep';
 import { aheadPreview, type Outlook } from '../outlook';
 
 const SOURCE = [
@@ -68,7 +68,7 @@ const good = {
   refs: ['A1', 'A9'],
 };
 
-test('깊게 보기 다듬기: 자료에 없는 숫자·권유·오르내림 단정은 줄째 버린다', () => {
+test('딥리서치 다듬기: 자료에 없는 숫자·권유·오르내림 단정은 줄째 버린다', () => {
   const d = cleanDeep(good, { source: SOURCE, articles, model: 'm', asOf: '2026-12-01T12:00:00Z' })!;
   assert.ok(d);
   assert.equal(d.summary.length, 3);
@@ -81,18 +81,18 @@ test('깊게 보기 다듬기: 자료에 없는 숫자·권유·오르내림 단
   assert.equal(d.newsUntil, '2026-11-30');
 });
 
-test('깊게 보기 다듬기: 요약이 둘 넘게 안 남거나 숫자·시나리오가 모두 비면 실패', () => {
+test('딥리서치 다듬기: 요약이 둘 넘게 안 남거나 숫자·시나리오가 모두 비면 실패', () => {
   assert.equal(cleanDeep({ ...good, summary: ['짧음', '자료에 없는 2030년 이야기를 길게 쓴 요약 문장이에요 정말로요.'] }, { source: SOURCE, articles, model: 'm', asOf: 'x' }), null);
   assert.equal(cleanDeep({ ...good, figures: [], scenarios: [] }, { source: SOURCE, articles, model: 'm', asOf: 'x' }), null);
   assert.equal(cleanDeep(null, { source: SOURCE, articles, model: 'm', asOf: 'x' }), null);
 });
 
-test('깊게 보기 다듬기: 받은 자료 번호가 글에 새면 버린다', () => {
+test('딥리서치 다듬기: 받은 자료 번호가 글에 새면 버린다', () => {
   const d = cleanDeep({ ...good, summary: [...good.summary.slice(0, 2), 'A1에 따르면 예결위가 합의하지 못했어요.'] }, { source: SOURCE, articles, model: 'm', asOf: 'x' })!;
   assert.equal(d.summary.length, 2);
 });
 
-test('Free 깊게 보기: 요약·숫자·기사만, 나머지는 칸 이름과 개수', () => {
+test('Free 딥리서치: 요약·숫자·기사만, 나머지는 칸 이름과 개수', () => {
   const d = cleanDeep(good, { source: SOURCE, articles, model: 'm', asOf: '2026-12-01T12:00:00Z' })!;
   const p = deepPreview(d);
   assert.deepEqual(Object.keys(p).sort(), ['asOf', 'figures', 'locked', 'newsUntil', 'sources', 'summary']);
@@ -133,7 +133,7 @@ test('자료 글과 기준 시각', () => {
   assert.match(p, /A1 연합뉴스 · 11월 30일\(월\) · 예결위/);
 });
 
-test('Free 미리 보기: 깊게 보기가 있는 일정엔 차례 번호를 붙인다', () => {
+test('Free 미리 보기: 딥리서치가 있는 일정엔 차례 번호를 붙인다', () => {
   const o = {
     v: 1, start: '2026-11-30', headline: '이번 주 한 줄이에요 길게', recap: [], items: {}, model: 'm',
     events: [
@@ -145,4 +145,16 @@ test('Free 미리 보기: 깊게 보기가 있는 일정엔 차례 번호를 붙
   const p = aheadPreview(o);
   assert.equal(p.start, '2026-11-30');
   assert.deepEqual(p.events.map((e) => [e.title, e.deep]), [['예산안', 1], ['고용', undefined]]);
+});
+
+test('음성 대본 다듬기: 기호·자료에 없는 숫자가 든 문단은 버리고, 네 문단 넘게 남아야 쓴다', () => {
+  const p = (t: string) => `${t} 이 문단은 듣기 좋게 길이를 맞춘 문장이에요. 출근길에 귀로만 들어도 따라올 수 있게 차분하게 풀어 줘요. 한 번 더 이어서 설명하면 흐름이 잡혀요.`;
+  const ok = [p('이번 주 딥리서치, 수요일 예산안 처리 시한이에요.'), p('정부안 총액은 820조 9천억 원이에요.'), p('미래대응기금은 162조 3천억 원 규모예요.'), p('결과가 나오면 맹고가 바로 알려 드릴게요.'), p('여야 입장이 엇갈려요.')];
+  const got = cleanDeepScript({ paragraphs: [...ok, p('금리 차는 (0.22%p)예요.'), p('국가채무가 999조 원 늘어요.')] }, SOURCE)!;
+  assert.equal(got.length, 5); // 괄호 문단·자료에 없는 숫자 문단을 버림
+  assert.equal(cleanDeepScript({ paragraphs: ok.slice(0, 3) }, SOURCE), null); // 세 문단뿐
+  assert.equal(cleanDeepScript({}, SOURCE), null);
+  assert.equal(scriptMinutes(got), 1);
+  assert.equal(scriptMinutes(['가'.repeat(957)]), 2); // 시험 합성 2분 3초
+  assert.equal(scriptMinutes(['가'.repeat(1400)]), 3);
 });

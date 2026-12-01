@@ -8,10 +8,10 @@ import { entitlements } from "@/lib/server/profile";
 import { deepOf } from "@/lib/server/report";
 import { requireProfile } from "@/lib/server/session";
 
-export const metadata: Metadata = { title: "깊게 보기 · 이번 주 리포트" };
+export const metadata: Metadata = { title: "딥리서치 · 이번 주 리포트" };
 
 /**
- * 이번 주 리포트 '깊게 보기'(2026-12-01 사용자: 블로그 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). ?d=그 주 월요일&e=일정 차례 번호(Outlook.events).
+ * 이번 주 리포트 '딥리서치'(2026-12-01 사용자: 블로그 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). ?d=그 주 월요일&e=일정 차례 번호(Outlook.events).
  * Premium은 전부, Free는 세 줄 요약·숫자로 보기·참고한 기사까지(서버가 deepPreview로 추려 보낸다). 글은 모두에게 같다. 규칙 core/deep.ts, 만들기 pipeline/src/report-deep.ts
  */
 export default async function ReportDeepPage({ searchParams }: { searchParams: Promise<{ d?: string; e?: string }> }) {
@@ -25,7 +25,7 @@ export default async function ReportDeepPage({ searchParams }: { searchParams: P
         <IconBack className="size-4" />
         이번 주 리포트
       </Link>
-      <div className="mt-2">{premium ? <ReportDeep event={view.event} deep={view.deep} /> : <ReportDeepFree event={view.event} preview={deepPreview(view.deep)} />}</div>
+      <div className="mt-2">{premium ? <ReportDeep start={view.start} index={view.index} event={view.event} deep={view.deep} result={view.result} /> : <ReportDeepFree event={view.event} preview={deepPreview(view.deep)} result={view.result} />}</div>
     </div>
   );
 }

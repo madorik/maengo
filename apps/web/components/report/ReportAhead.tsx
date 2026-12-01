@@ -4,8 +4,7 @@ import type { AheadData, Outlook, OutlookEvent } from "@maengo/core/outlook";
 import { IconChevronRight } from "@/components/icons";
 import { articleToken } from "@/lib/server/share-token";
 import { CalendarDate, dateParts, EventWhen, MarketBlock } from "./blocks";
-import { Outcome } from "./Outcome";
-import { DeepLink } from "./ReportDeep";
+import { deepHref, Outcome, ResultNote } from "./Outcome";
 import { ReportAppHint } from "./ReportAppHint";
 import { ReportSection, VerdictFrame } from "./parts";
 
@@ -70,9 +69,10 @@ export function ReportAhead({ start, data, outlook }: { start: string; data: Ahe
                   </div>
                 </div>
                 <p className="mt-3 text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty">{e.teaser}</p>
-                <Outcome paths={e.paths} watch={e.watch} detail={e.detail} />
-                {/* 주요 일정의 깊게 보기(2026-12-01, 블로그 분석 글처럼) */}
-                {outlook.deep?.[k] && <DeepLink start={start} index={k} />}
+                {/* 결과가 나왔으면(결과 바로 알림, 2026-12-01) */}
+                {outlook.results?.[k] && <ResultNote result={outlook.results[k]!} className="mt-4" />}
+                {/* 주요 일정은 결과에 따라 옆에 딥리서치 링크(2026-12-01) */}
+                <Outcome paths={e.paths} watch={e.watch} detail={e.detail} deep={outlook.deep?.[k] ? deepHref(start, k) : undefined} />
                 <NewsLinks ids={e.ids} items={items} />
               </li>
             );

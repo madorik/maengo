@@ -2,6 +2,7 @@ import type { CategoryId } from './categories';
 import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, dueOf, plusDays } from './calendar';
 import { ADVICE_TO } from './context';
 import type { OutlookDeep } from './deep';
+import type { OutlookResult, ResultWatch } from './result';
 import type { Impact } from './feed/impact';
 import { isMarketKey, type MarketKey, type ReportMarket } from './markets';
 import { dayName, weekStart } from './report';
@@ -116,10 +117,14 @@ export interface Outlook {
   /** 위에서 가리키는 소식의 제목(만든 때 그대로) */
   items: Record<string, { title: string; category: CategoryId }>;
   model: string;
-  /** 주요 일정의 깊게 보기(키는 events 차례 번호, 2026-12-01~. core/deep.ts). Free에게는 deepPreview만 보낸다 */
+  /** 주요 일정의 딥리서치(키는 events 차례 번호, 2026-12-01~. core/deep.ts). Free에게는 deepPreview만 보낸다 */
   deep?: Record<string, OutlookDeep>;
-  /** 깊게 보기를 만들다 실패한 때(키는 events 차례 번호, ISO). 같은 일정을 30분마다 다시 부르지 않게 */
+  /** 딥리서치를 만들다 실패한 때(키는 events 차례 번호, ISO). 같은 일정을 30분마다 다시 부르지 않게 */
   deepTried?: Record<string, string>;
+  /** 딥리서치로 미리 본 일정의 결과(키는 events 차례 번호, 2026-12-01~, core/result.ts). 모두에게 보인다(알림은 Premium만) */
+  results?: Record<string, OutlookResult>;
+  /** 결과를 찾아본 기록(키는 events 차례 번호) */
+  resultWatch?: Record<string, ResultWatch>;
 }
 
 /** Premium '관심사별로 보면' 한 칸 */
@@ -553,7 +558,9 @@ export function pickTeaser(events: readonly Pick<OutlookEvent, 'tags'>[], tags: 
  * '결과에 따라'는 갈래 수만(가린 줄을 그 수만큼 그린다)
  */
 export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'tags' | 'watch'> {
-  /** 깊게 보기가 있으면 그 일정의 차례 번호(Outlook.events, 깊게 보기 화면 주소 ?e=) */
+  /** 결과가 나왔으면 그 결과(모두에게 보인다, 알림만 Premium) */
+  result?: Pick<OutlookResult, 'at' | 'headline' | 'meaning'>;
+  /** 딥리서치가 있으면 그 일정의 차례 번호(Outlook.events, 딥리서치 화면 주소 ?e=) */
   deep?: number;
   /** '결과에 따라' 칸의 갈래 수. 갈래 없는 예전 정리는 1, 결과 글이 없으면 0(칸을 그리지 않는다) */
   outcomes: number;
@@ -565,7 +572,7 @@ export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' |
 }
 
 export interface AheadPreview {
-  /** 그 주 월요일(깊게 보기 화면 주소 ?d=) */
+  /** 그 주 월요일(딥리서치 화면 주소 ?d=) */
   start: string;
   headline: string;
   /** 이번 주 일정 전부, 날짜 차례(같은 날이면 중요한 차례). 2026-12-01 사용자: Free도 주요 일정은 다 보여 주자 */
@@ -573,6 +580,8 @@ export interface AheadPreview {
   /** Premium에서 더 보이는 칸과 개수 */
   locked: { label: string; count: number | null }[];
 }
+
+const pickResult = (r: OutlookResult) => ({ at: r.at, headline: r.headline, meaning: r.meaning });
 
 /** '결과에 따라' 앞부분으로 보낼 글의 최대 길이(15px 글자로 모바일 두 줄쯤, 화면은 두 줄에서 자르고 흐리게) */
 const PEEK_MAX = 60;
@@ -608,6 +617,7 @@ export function aheadPreview(o: Outlook): AheadPreview {
       tags: e.tags,
       ...(e.watch ? { watch: e.watch } : {}),
       ...(o.deep?.[withIndex[k]!.k] ? { deep: withIndex[k]!.k } : {}),
+      ...(o.results?.[withIndex[k]!.k] ? { result: pickResult(o.results[withIndex[k]!.k]!) } : {}),
       outcomes: outcomesOf(e),
       ...(peek ? { peek } : {}),
     };

@@ -1,0 +1,220 @@
+import { OPENAI_MODELS } from '@maengo/core/ai';
+import { cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, keywordPrompt, type OutlookDeep } from '@maengo/core/deep';
+import { addDays, kstDate } from '@maengo/core/kst';
+import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
+import type { Outlook } from '@maengo/core/outlook';
+import { weekStart } from '@maengo/core/report';
+import {
+  cleanResult, RESULT_PUSH_TITLE, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultScore, resultTargets,
+  type OutlookResult, type ResultArticle, type ResultWatch,
+} from '@maengo/core/result';
+import { check, db, selectAll } from './lib/db';
+import { env } from './lib/env';
+import { extractArticle } from './lib/extract';
+import { parseFeed } from './lib/feed';
+import { fetchText } from './lib/http';
+import { mapLimit } from './lib/limit';
+import { pushToUser } from './lib/push';
+import { recordOpenAiUsage } from './lib/usage';
+import { outlookOf } from './reports';
+
+// 결과 바로 알림(2026-12-01 사용자: 결제할 이유 1번 '결과 바로 알림 + 미리 본 시나리오 가운데 무엇이 됐는지'). 규칙은 packages/core/src/result.ts.
+// - 서버 스케줄러 작업 report_result(1시간마다, 밤에도. 처음 10분마다였다가 같은 날 사용자 '1시간에 한 번씩'): 이번 주 딥리서치가 있는 일정 가운데 일정 날(다음 날 18시까지) 결과가 아직 없는 것마다
+//   ① 통신사 최신 기사 RSS(바로)와 DB 기사(수집 06·15시)에서 검색어가 든 새 기사를 찾고 ② 처음 보는 기사가 있을 때만 원문을 읽어
+//   AI(gpt-6-luna)에게 결과가 사실로 나왔는지, 딥리서치 시나리오 가운데 무엇인지 묻는다 ③ 나왔으면 저장하고 Premium(알림 켠 사람)에게 바로 알린다.
+// - 같은 기사로 AI를 다시 부르지 않는다(resultWatch.seen). 기사 본문은 메모리에서만 쓴다.
+
+/** 바로 읽는 통신사 RSS(수집 작업과 따로, 출처가 꺼져 있어도). 피드마다 최근 2~19시간치(연합 전체 2.1시간, 2026-12-01 재 봄)라 1시간마다 봐도 놓치지 않는다 */
+const LIVE_FEEDS: { url: string; outlet: string }[] = [
+  { url: 'https://www.yna.co.kr/rss/news.xml', outlet: '연합뉴스' },
+  { url: 'https://www.yna.co.kr/rss/economy.xml', outlet: '연합뉴스' },
+  { url: 'https://www.yna.co.kr/rss/international.xml', outlet: '연합뉴스' },
+  { url: 'https://www.newsis.com/RSS/economy.xml', outlet: '뉴시스' },
+  { url: 'https://www.newsis.com/RSS/politics.xml', outlet: '뉴시스' },
+];
+/** 한 번에 AI에게 보여 주는 기사 수와 한 건 길이 */
+const ARTICLES_MAX = 5;
+const ARTICLE_CHARS = 3_000;
+/** 기억해 두는 본 기사 주소 수 */
+const SEEN_MAX = 60;
+/** 일정 하나를 볼 시간(RSS·기사 읽기 + AI 한 번 + 알림) */
+const TARGET_MS = 90_000;
+
+const kstHour = (now: Date) => (now.getUTCHours() + 9) % 24;
+const outletOf = (name: string) => name.replace(/\s+(정치|경제|사회|세계|국제|마켓|증권|부동산|산업|IT)$/, '').trim();
+
+async function ask<T>(req: { system: string; user: string; schema: object; name: string; timeoutMs: number }, onUsage: (u: OpenAiUsage) => void): Promise<T> {
+  if (!env.openaiKey) throw new Error('OpenAI 키 없음');
+  return openaiChatJson<T>({ apiKey: env.openaiKey, model: OPENAI_MODELS.report, kind: 'report', ...req, onUsage });
+}
+
+type Candidate = { url: string; title: string; outlet: string; at: string };
+
+/** 검색어가 제목에 든 새 기사: 통신사 RSS(지금) + DB(수집된 것). since 뒤 기사만, 결과를 알리는 제목·최근 차례 */
+async function candidates(keywords: readonly string[], since: Date): Promise<Candidate[]> {
+  const hit = (title: string) => keywords.some((k) => title.includes(k));
+  const out = new Map<string, Candidate>();
+  const live = await mapLimit(LIVE_FEEDS, 5, async (f) => {
+    try {
+      return parseFeed(await fetchText(f.url, { timeoutMs: 10_000, attempts: 2 }), 'ko').map((e) => ({ e, outlet: f.outlet }));
+    } catch (e) {
+      console.warn(`[report_result] RSS 실패 ${f.url}: ${String((e as Error).message ?? e).slice(0, 80)}`);
+      return [];
+    }
+  });
+  for (const { e, outlet } of live.flat()) {
+    if (!e.publishedAt || e.publishedAt < since || !hit(e.title)) continue;
+    out.set(e.url, { url: e.url, title: e.title, outlet, at: e.publishedAt.toISOString() });
+  }
+  for (const kw of keywords) {
+    const { data, error } = await db
+      .from('items')
+      .select('title,canonical_url,published_at,fetched_at,source:sources(name)')
+      .eq('kind', 'article')
+      .ilike('title', `%${kw}%`)
+      .gte('fetched_at', since.toISOString())
+      .order('fetched_at', { ascending: false })
+      .limit(40);
+    if (error) {
+      console.warn(`[report_result] 기사 찾기 실패 '${kw}': ${error.message.slice(0, 100)}`);
+      continue;
+    }
+    for (const r of data as unknown as { title: string; canonical_url: string; published_at: string | null; fetched_at: string; source: { name: string } | null }[]) {
+      const at = r.published_at ?? r.fetched_at;
+      if (Date.parse(at) < since.getTime() || out.has(r.canonical_url)) continue;
+      out.set(r.canonical_url, { url: r.canonical_url, title: r.title, outlet: outletOf(r.source?.name ?? '') || '기사', at });
+    }
+  }
+  return [...out.values()].sort((a, b) => resultScore(b.title) - resultScore(a.title) || b.at.localeCompare(a.at));
+}
+
+export interface ResultTrace {
+  keywords?: string[];
+  candidates?: Candidate[];
+  prompt?: string;
+  raw?: unknown;
+  usage: OpenAiUsage[];
+}
+
+/**
+ * 일정 하나(Outlook.events[k])의 결과를 찾는다(저장·알림 없이, 시험할 때도 이것만 부른다). 결과가 아직이면 result null.
+ * watch는 이번에 본 기사까지 더한 새 기록. record=false면 사용량을 DB에 남기지 않는다
+ */
+export async function findResult(
+  outlook: Outlook,
+  k: number,
+  now = new Date(),
+  opts: { record?: boolean; trace?: ResultTrace } = {},
+): Promise<{ result: OutlookResult | null; watch: ResultWatch }> {
+  const e = outlook.events[k];
+  const deep = outlook.deep?.[String(k)] as OutlookDeep | undefined;
+  if (!e || !deep) throw new Error(`일정 ${k} 또는 딥리서치 없음`);
+  const logs: Promise<void>[] = [];
+  const onUsage = (u: OpenAiUsage) => {
+    opts.trace?.usage.push(u);
+    if (opts.record !== false) logs.push(recordOpenAiUsage(u));
+  };
+  try {
+    const old = outlook.resultWatch?.[String(k)];
+    let keywords = deep.keywords?.length ? deep.keywords : (old?.keywords ?? []);
+    if (!keywords.length) {
+      keywords = cleanKeywords(await ask({ system: DEEP_KEYWORD_SYSTEM, user: keywordPrompt(e), schema: DEEP_KEYWORD_SCHEMA, name: 'deep_keywords', timeoutMs: 20_000 }, onUsage));
+    }
+    if (opts.trace) opts.trace.keywords = keywords;
+    const seen = new Set(old?.seen ?? []);
+    const watch = (urls: string[]): ResultWatch => ({ keywords, seen: [...new Set([...urls, ...seen])].slice(0, SEEN_MAX), checkedAt: now.toISOString() });
+    if (!keywords.length) return { result: null, watch: watch([]) };
+
+    // 일정 날 0시(KST)부터 나온 기사. 결과는 그날 이후에 나온다
+    const since = new Date(`${e.date}T00:00:00+09:00`);
+    const found = (await candidates(keywords, since)).slice(0, 12);
+    if (opts.trace) opts.trace.candidates = found;
+    const fresh = found.filter((c) => !seen.has(c.url));
+    // 처음 보는 기사가 없거나, 결과를 알리는 제목이 하나도 없으면 AI를 부르지 않는다
+    if (!fresh.length || !found.some((c) => resultScore(c.title) > 0)) return { result: null, watch: watch(fresh.map((c) => c.url)) };
+
+    const read = await mapLimit(found.slice(0, ARTICLES_MAX + 2), 4, async (c) => ({ c, text: (await extractArticle(c.url, 6000)).slice(0, ARTICLE_CHARS) }));
+    const articles: ResultArticle[] = read
+      .filter((x) => x.text.length >= 200)
+      .slice(0, ARTICLES_MAX)
+      .map(({ c, text }, i) => ({ ref: `N${i + 1}`, outlet: c.outlet, title: c.title, url: c.url, at: c.at, text }));
+    if (!articles.length) return { result: null, watch: watch(fresh.map((c) => c.url)) };
+    const prompt = resultPrompt(e, deep, articles, now.toISOString());
+    if (opts.trace) opts.trace.prompt = prompt;
+    const raw = await ask({ system: RESULT_SYSTEM, user: prompt, schema: RESULT_SCHEMA, name: 'week_result', timeoutMs: 60_000 }, onUsage);
+    if (opts.trace) opts.trace.raw = raw;
+    const result = cleanResult(raw, { source: prompt, articles, scenarios: deep.scenarios.length, model: OPENAI_MODELS.report, at: now.toISOString() });
+    return { result, watch: watch(found.map((c) => c.url)) };
+  } finally {
+    await Promise.all(logs);
+  }
+}
+
+/** 그 주 정리에 결과와 찾아본 기록을 적는다(다른 칸은 그대로) */
+async function saveResult(start: string, k: number, patch: { result?: OutlookResult; watch: ResultWatch }): Promise<void> {
+  const o = await outlookOf(start);
+  if (!o) return;
+  const key = String(k);
+  const data: Outlook = {
+    ...o,
+    resultWatch: { ...(o.resultWatch ?? {}), [key]: patch.watch },
+    ...(patch.result ? { results: { ...(o.results ?? {}), [key]: patch.result } } : {}),
+  };
+  check(await db.from('report_outlooks').update({ data }).eq('start_date', start), 'report_outlooks result');
+}
+
+/** Premium(체험 포함, 기한 안)이고 알림을 켠 회원 */
+async function premiumPushUsers(now: Date): Promise<string[]> {
+  const rows = await selectAll<{ id: string; premium_until: string | null }>((f, t) =>
+    db.from('profiles').select('id,premium_until').eq('plan', 'plus').eq('push_enabled', true).order('id').range(f, t),
+  );
+  return rows.filter((r) => !r.premium_until || Date.parse(r.premium_until) > now.getTime()).map((r) => r.id);
+}
+
+/**
+ * 서버 스케줄러 작업 report_result(1시간마다, 밤에도). 이번 주(그리고 월요일 새벽엔 지난주 일요일 일정) 딥리서치 일정의 결과를 찾아,
+ * 나오면 저장하고 Premium(알림 켠 사람)에게 바로 알린다. 시간이 모자라면 unfinished로 다음 실행(5분 뒤)이 잇는다
+ */
+export async function runReportResults(now = new Date(), deadline = now.getTime() + 240_000): Promise<{ stats: Record<string, number>; unfinished: boolean }> {
+  const stats = { targets: 0, checked: 0, found: 0, pushed: 0, failed: 0 };
+  const today = kstDate(now);
+  const yesterday = addDays(today, -1);
+  const hour = kstHour(now);
+  // 일정이 든 주(월요일 시작). 월요일엔 어제(일요일) 일정이 지난주 정리에 있어 그 주도 본다
+  const starts = [...new Set([weekStart(today), weekStart(yesterday)])];
+  let unfinished = false;
+  for (const start of starts) {
+    const outlook = await outlookOf(start);
+    if (!outlook) continue;
+    const todo = resultTargets(outlook.events, outlook, today, hour, yesterday);
+    stats.targets += todo.length;
+    for (const k of todo) {
+      if (deadline - Date.now() < TARGET_MS) {
+        unfinished = true;
+        break;
+      }
+      try {
+        const { result, watch } = await findResult(outlook, k, new Date());
+        stats.checked++;
+        await saveResult(start, k, { watch, ...(result ? { result } : {}) });
+        if (!result) continue;
+        stats.found++;
+        const body = resultPushBody(outlook.events[k]!, result);
+        const users = await premiumPushUsers(now);
+        let sent = 0;
+        await mapLimit(users, 5, async (id) => {
+          const r = await pushToUser(id, { title: RESULT_PUSH_TITLE, body, path: `/report/deep?d=${start}&e=${k}&from=result` }).catch(() => null);
+          if (r?.status === 'sent') sent++;
+        });
+        stats.pushed += sent;
+        await saveResult(start, k, { watch, result: { ...result, pushed: { count: sent, at: new Date().toISOString() } } });
+        console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline} (알림 ${sent}/${users.length})`);
+      } catch (e) {
+        stats.failed++;
+        console.error(`[report_result] ${start} 일정 ${k} 실패: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+      }
+    }
+  }
+  if (stats.targets) console.log('[report_result]', JSON.stringify({ ...stats, unfinished }));
+  return { stats, unfinished };
+}

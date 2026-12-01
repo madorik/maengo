@@ -2,8 +2,7 @@ import Link from "next/link";
 import type { AheadPreview } from "@maengo/core/outlook";
 import { kstDate } from "@maengo/core/kst";
 import { CalendarDate, EventWhen } from "./blocks";
-import { OutcomeLocked, OutcomePeek } from "./Outcome";
-import { DeepLink } from "./ReportDeep";
+import { deepHref, OutcomeLocked, OutcomePeek, ResultNote } from "./Outcome";
 import { ReportSection, VerdictFrame } from "./parts";
 
 // Free가 보는 이번 주 리포트(2026-11-29 사용자: Free한테는 미리 보기 형식으로만, 비용 많이 들이지 않고. 딱 궁금해할 타이틀과 2~3줄을 보여 주고
@@ -39,13 +38,15 @@ export function ReportAheadFree({ preview }: { preview: AheadPreview }) {
                   <p className="mt-3 line-clamp-2 text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">
                     {e.teaser}
                   </p>
+                  {e.result && <ResultNote result={e.result} free className="mt-4" />}
+                  {/* 딥리서치: Free도 세 줄 요약·숫자로 보기까지(2026-12-01 사용자). 결과에 따라 옆 글자 링크 */}
                   {e.peek ? (
-                    <OutcomePeek peek={e.peek} count={e.outcomes} watch={e.watch} />
+                    <OutcomePeek peek={e.peek} count={e.outcomes} watch={e.watch} deep={e.deep !== undefined ? deepHref(preview.start, e.deep) : undefined} />
                   ) : (
-                    e.outcomes > 0 && <OutcomeLocked count={e.outcomes} watch={e.watch} />
+                    (e.outcomes > 0 || e.deep !== undefined) && (
+                      <OutcomeLocked count={e.outcomes} watch={e.watch} deep={e.deep !== undefined ? deepHref(preview.start, e.deep) : undefined} />
+                    )
                   )}
-                  {/* 깊게 보기: Free도 세 줄 요약·숫자로 보기까지(2026-12-01 사용자) */}
-                  {e.deep !== undefined && <DeepLink start={preview.start} index={e.deep} />}
                 </li>
               );
             })}
