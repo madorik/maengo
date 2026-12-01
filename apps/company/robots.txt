@@ -1,5 +1,6 @@
-# watalabs.com 전체 규칙. 맹고 부분은 apps/web/app/robots.ts와 같게 둔다.
-# 맹고 로그인 화면(/maengo/login)은 막지 않는다: noindex가 걸려 있어 검색엔진이 그걸 읽어야 색인에서 빠진다.
+# watalabs.com 전체 규칙. 맹고 부분은 apps/web/app/robots.ts(PRIVATE_PATHS)와 같게 둔다.
+# 맹고 로그인 화면(/maengo/login)과 공유 글(/maengo/s/)은 막지 않는다: noindex가 걸려 있어 검색엔진이 그걸 읽어야 색인에서 빠진다.
+# AI 검색 크롤러(GPTBot·OAI-SearchBot·ChatGPT-User·ClaudeBot·PerplexityBot·Google-Extended 등)도 아래 '*' 규칙으로 일부러 연다(2026-12-01).
 User-agent: *
 Allow: /
 Disallow: /maengo/api/
@@ -7,8 +8,15 @@ Disallow: /maengo/today
 Disallow: /maengo/article/
 Disallow: /maengo/listen
 Disallow: /maengo/library
+Disallow: /maengo/playlist
+Disallow: /maengo/report
+Disallow: /maengo/premium
 Disallow: /maengo/settings
+Disallow: /maengo/keywords
+Disallow: /maengo/onboarding
+Disallow: /maengo/auth/
 Disallow: /maengo/admin
+Disallow: /maengo/go/
 
 Sitemap: https://watalabs.com/sitemap.xml
 Sitemap: https://watalabs.com/maengo/sitemap.xml

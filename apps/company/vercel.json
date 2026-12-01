@@ -20,12 +20,12 @@
     },
     {
       "source": "/topics",
-      "destination": "/maengo/topics",
+      "destination": "/maengo",
       "permanent": true
     },
     {
       "source": "/topics/:path*",
-      "destination": "/maengo/topics/:path*",
+      "destination": "/maengo",
       "permanent": true
     }
   ],
