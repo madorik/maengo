@@ -6,7 +6,7 @@
  */
 export const WAIT = {
   title: "조금 더 자연스러운 문장으로 다듬고 있어요",
-  soonTitle: "거의 다 됐어요",
+  premiumTitle: "Premium은 더 자연스럽게 들려 드려요",
   lateTitle: "오늘따라 듣는 분이 많네요",
   thanksTitle: "기다려 주셔서 고마워요",
 } as const;
@@ -26,8 +26,13 @@ export interface WaitStage {
 }
 
 /**
- * 기다림 단계(처음 → 곧 → 늦어짐 → 고마움). 늦어짐은 어림 시간 3초 뒤.
+ * 기다림 단계(처음 → Free만 Premium 목소리 알림 → 늦어짐 → 고마움). 늦어짐은 어림 시간 3초 뒤.
  * 말투는 다정하게(2026-11-27 사용자: 안내 글을 좀 더 감성적으로, '조금 더 자연스러운 문장으로 다듬고 있어요. 10초 정도 걸릴 것 같아요. 조금만 기다려주세요~!' 이런 식으로)
+ *
+ * Free 안내 음성은 Premium(Gemini) 목소리로 만든다(2026-12-01 사용자: Free 음성 만드는 건 프리미엄 버전으로, '프리미엄으로 더 자연스러운 말투로 들어 보세요'처럼
+ * 프리미엄이 프리보다 더 자연스럽다는 걸 알려 주자). 기다리는 동안 Premium 목소리를 직접 들려주고, 그다음 나오는 Free 음성과 견줘 보게 한다.
+ * 안내는 Free 음성이 다 되는 순간(약 11초) 끊기므로 둘째 말까지 그 전에 끝나야 한다(Gemini로 잼: 처음 말 4.3초, 둘째 말 4.7초 → 9.7초쯤 끝).
+ * 그래서 Free의 처음 말은 '10초만 기다려 주세요'로 줄이고, 예전의 '거의 다 됐어요'(8.5초) 자리에 Premium 알림을 둔다. Premium 안내는 그대로
  */
 export function waitStages(premium: boolean): WaitStage[] {
   const late = waitSeconds(premium) * 1000 + 3000;
@@ -38,12 +43,20 @@ export function waitStages(premium: boolean): WaitStage[] {
       title: WAIT.title,
       note: `${time} 정도 걸릴 것 같아요. 조금만 기다려주세요~!`,
       short: `다듬는 중이에요, ${time}쯤`,
-      say: `${WAIT.title}. ${time} 정도 걸릴 것 같아요. 조금만 기다려 주세요!`,
+      say: premium ? `${WAIT.title}. ${time} 정도 걸릴 것 같아요. 조금만 기다려 주세요!` : `${WAIT.title}. ${time}만 기다려 주세요!`,
     },
-    // Premium은 처음 말이 끝날 무렵 다 되므로 '곧'은 Free만. 처음 말(약 6.7초)과 1초쯤 띄우고, 보통 다 되는 11~12초 전에 끝나게 8.5초
+    // Free만: 지금 들리는 안내가 Premium 목소리라고 알린다. TTS가 영어로 읽지 않게 말은 '프리미엄'으로 쓴다
     ...(premium
       ? []
-      : [{ atMs: 8500, title: WAIT.soonTitle, note: "곧 들려 드릴게요!", short: "거의 다 됐어요!", say: "거의 다 됐어요. 곧 들려 드릴게요!" }]),
+      : [
+          {
+            atMs: 5000,
+            title: WAIT.premiumTitle,
+            note: "지금 들리는 안내가 Premium 목소리예요. 문장을 더 자연스러운 말투로 읽어 드려요",
+            short: "Premium 목소리예요",
+            say: "지금 이 목소리가 프리미엄이에요. 더 자연스러운 말투로 들어 보세요!",
+          },
+        ]),
     {
       atMs: late,
       title: WAIT.lateTitle,

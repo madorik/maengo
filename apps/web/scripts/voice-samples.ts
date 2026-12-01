@@ -1,5 +1,5 @@
 // 설정 > 듣기 미리 듣기 샘플과 음성을 만드는 동안 트는 안내(MP3)를 기본 음성(Chirp, Free)과 Premium 음성(Gemini)으로 하나씩 만든다. 이미 있는 파일은 건너뛴다.
-// 안내 뒤에는 띵 소리를 붙인다(wait-chime.ts).
+// 안내 뒤에는 띵 소리를 붙인다(wait-chime.ts). 안내는 Free 것(wait-*.mp3)도 Premium 목소리로 만든다(2026-12-01, lib/player/labels.ts waitStages).
 // 실행(apps/web에서): node --conditions=react-server --env-file=.env.local --import tsx scripts/voice-samples.ts [--force | --wait]
 // --force는 모두 다시, --wait는 안내만 다시 만든다.
 // react-server 조건은 server-only 모듈(mp3·ai)을 스크립트에서 불러오려고 붙인다.
@@ -32,10 +32,11 @@ for (const { engine, persona, voice, file: rel, lines, wait } of jobs) {
   }
   if (wait) {
     // 기다림 안내: 단계마다 말을 따로 만들어 그 시각에 두고 사이를 띵 소리로 채운다(lib/voice-samples.ts waitCues)
+    // 목소리는 Free 안내도 Premium(Gemini)으로(2026-12-01 사용자: 기다리는 동안 Premium 목소리로 '더 자연스러운 말투로 들어 보세요'). 말(단계)은 엔진마다 다르다
     const cues = [];
     let rate = 0;
     for (const { atMs, text } of waitCues(engine.id)) {
-      const speech = await engine.client.speak({ model: engine.model, persona, voice, lines: [{ text }] });
+      const speech = await premiumTts.client.speak({ model: premiumTts.model, persona, voice, lines: [{ text }] });
       rate = speech.sampleRate;
       cues.push({ atMs, pcm16: speech.pcm });
     }

@@ -83,7 +83,7 @@ export function WaitRing({ since }: { since: number | null }) {
   );
 }
 
-/** 떠 있는 막대의 둘째 줄(좁은 자리): '다듬는 중이에요, 10초쯤' → '거의 다 됐어요!' → '듣는 분이 많아 조금 더 걸려요' */
+/** 떠 있는 막대의 둘째 줄(좁은 자리): '다듬는 중이에요, 10초쯤' → (Free만) 'Premium 목소리예요' → '듣는 분이 많아 조금 더 걸려요' */
 export function WaitShort({ since }: { since: number | null }) {
   const { audio: premium } = useProfile();
   const elapsed = useElapsed(since);

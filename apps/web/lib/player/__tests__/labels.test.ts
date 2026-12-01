@@ -4,16 +4,17 @@ import { WAIT_DELAY_MS, waitFill, waitStageAt, waitStages } from '../labels';
 import { waitCues } from '../../voice-samples';
 
 describe('기다림 단계(화면과 안내 음성이 같은 때 같은 말)', () => {
-  it('Free: 처음 10초 정도 → 8.5초 거의 다 됨 → 15초 듣는 분이 많음 → 30초 고마움', () => {
+  it('Free: 처음 10초 정도 → 5초 Premium 목소리 알림 → 15초 듣는 분이 많음 → 30초 고마움', () => {
     assert.equal(waitStageAt(0, false).note, '10초 정도 걸릴 것 같아요. 조금만 기다려주세요~!');
-    assert.equal(waitStageAt(8000, false).title, '조금 더 자연스러운 문장으로 다듬고 있어요');
-    assert.equal(waitStageAt(8600, false).title, '거의 다 됐어요');
+    assert.equal(waitStageAt(4900, false).title, '조금 더 자연스러운 문장으로 다듬고 있어요');
+    assert.equal(waitStageAt(5000, false).title, 'Premium은 더 자연스럽게 들려 드려요');
+    assert.equal(waitStageAt(14_000, false).title, 'Premium은 더 자연스럽게 들려 드려요');
     assert.equal(waitStageAt(15_500, false).title, '오늘따라 듣는 분이 많네요');
     assert.equal(waitStageAt(31_000, false).title, '기다려 주셔서 고마워요');
   });
-  it("Premium은 5초 정도, '거의 다 됨' 없이 9초에 늦어짐", () => {
+  it("Premium은 5초 정도, Premium 알림 없이 9초에 늦어짐", () => {
     assert.equal(waitStageAt(0, true).note, '5초 정도 걸릴 것 같아요. 조금만 기다려주세요~!');
-    assert.equal(waitStages(true).some((s) => s.title === '거의 다 됐어요'), false);
+    assert.equal(waitStages(true).some((s) => s.title === 'Premium은 더 자연스럽게 들려 드려요'), false);
     assert.equal(waitStageAt(9500, true).title, '오늘따라 듣는 분이 많네요');
   });
   it('막대 한 줄은 좁은 자리용 짧은 말(15자 안)', () => {
@@ -29,7 +30,10 @@ describe('기다림 단계(화면과 안내 음성이 같은 때 같은 말)', (
       cues.map((c) => c.atMs),
       waitStages(false).map((s) => Math.max(0, s.atMs - WAIT_DELAY_MS)),
     );
-    assert.equal(cues[0]!.text, '조금 더 자연스러운 문장으로 다듬고 있어요. 10초 정도 걸릴 것 같아요. 조금만 기다려 주세요!');
+    // Free 안내는 Free 음성이 다 되는 약 11초 전에 둘째 말까지 끝나게 짧게(2026-12-01)
+    assert.equal(cues[0]!.text, '조금 더 자연스러운 문장으로 다듬고 있어요. 10초만 기다려 주세요!');
+    assert.equal(cues[1]!.text, '지금 이 목소리가 프리미엄이에요. 더 자연스러운 말투로 들어 보세요!');
+    assert.equal(waitCues('gemini')[0]!.text, '조금 더 자연스러운 문장으로 다듬고 있어요. 5초 정도 걸릴 것 같아요. 조금만 기다려 주세요!');
     assert.equal(waitCues('gemini').length, 3);
   });
   it('진행 막대는 끝까지 채우지 않는다', () => {
