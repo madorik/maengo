@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "이번 주 리포트" };
 
 /**
  * 이번 주 리포트(2026-11-29 사용자: '지난 거 봐서 뭐해? 이번 주에 어떤 이슈들이 있을지 미리 알려 주는 거', 이름 '이번 주 리포트'. 그 전엔 '주간 리포트'로 지난주를 정리했다).
- * 이번 주 리포트는 Premium이 전부(ReportAhead), Free는 이번 주 한 줄과 일정 하나의 맛보기(ReportAheadFree). 예전 지난주 리포트는 그 모양 그대로 다시 볼 수 있다(ReportBody·ReportFree).
+ * 이번 주 리포트는 Premium이 전부(ReportAhead), Free는 이번 주 한 줄과 일정 전부, '결과에 따라'는 첫 일정 앞부분만(ReportAheadFree, 2026-12-01). 예전 지난주 리포트는 그 모양 그대로 다시 볼 수 있다(ReportBody·ReportFree).
  * 2026-11-10 주간 리포트(월간은 뺐다). ?d=그 주 월요일(없으면 가장 최근 리포트). 예전 알림 주소의 ?p=는 무시한다.
  * 리포트는 아침 작업(08:00 KST)이 만들어 두고, 다 끝난 지난 기간 리포트가 아직 없으면 '지금 만들기'로 바로 만든다.
  * Premium은 전체(ReportBody), Free는 총평·숫자와 맛보기까지(ReportFree, 2026-11-19 사용자: Free에게도 보내고 더 보기는 Premium으로).
@@ -88,12 +88,12 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
       </header>
       {report ? (
         <>
-          {/* 한 주 달력: 일정 있는 날에 점(이번 주 리포트), Premium은 누르면 그날 일정으로 */}
+          {/* 한 주 달력: 일정 있는 날에 점(이번 주 리포트), 누르면 그날 일정으로(2026-12-01부터 Free도 일정을 다 보여 줘서 함께) */}
           <WeekStrip
             start={report.start}
             today={today}
             marked={report.kind === "ahead" ? report.outlook.events.map((e) => e.date) : []}
-            linked={premium && report.kind === "ahead"}
+            linked={report.kind === "ahead"}
           />
           {/* 2026-11-29 전 리포트는 지난주를 정리한 예전 형식이라 그렇게 적는다 */}
           {report.kind === "past" && <p className="mt-2 text-[13px] font-semibold text-sub">예전 형식(지난주 정리) 리포트예요</p>}
@@ -142,7 +142,7 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
               premium ? (
                 <ReportAhead start={report.start} data={report.data} outlook={report.outlook} />
               ) : (
-                <ReportAheadFree preview={aheadPreview(report.outlook, report.data)} />
+                <ReportAheadFree preview={aheadPreview(report.outlook)} />
               )
             ) : premium ? (
               <ReportBody period={period} start={report.start} data={report.data} />

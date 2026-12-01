@@ -15,8 +15,8 @@ const isAdvice = (text: string) => ADVICE_TO.test(text);
 // 이름은 '이번 주 리포트'). 매주 월요일 아침, 그 주에 나올 경제 일정과 결과에 따라 달라지는 것을 미리 정리한다.
 // - 일정·정리(Outlook)는 모든 회원이 같아서 주마다 AI 한 번만(report_outlooks 표). 날짜는 AI가 만들지 않는다: 발표 일정(FRED·금통위·FOMC 표),
 //   지난주 브리핑 확인거리의 날짜, 지난주 소식 글의 날짜에서 모은 후보(outlookCandidates) 가운데 AI가 고른다.
-// - Premium은 회원마다 '내 관심사에 닿는 것'(AheadData.personal, AI 한 번). Free는 AI 없이 관심사에 가장 닿는 일정 하나를 골라(pickTeaser)
-//   제목과 2~3줄만 보여 준다(사용자: Free는 미리 보기 형식으로만, 비용 많이 들이지 않고, 궁금해할 타이틀과 2~3줄, 흥미를 못 끌면 할 이유가 없다).
+// - Premium은 회원마다 '내 관심사에 닿는 것'(AheadData.personal, AI 한 번). Free는 AI 없이 일정 전부의 제목과 2~3줄을 보여 주고
+//   '결과에 따라'는 첫 일정의 앞부분 두 줄쯤만(aheadPreview, 2026-12-01 사용자. 전엔 관심사에 가장 닿는 일정 하나만, pickTeaser는 이제 Free 알림 본문에만).
 // 만드는 쪽은 pipeline/src/reports.ts, 보여 주는 쪽은 apps/web/app/(app)/(main)/report. 예전 '지난주 리포트'(ReportData v1)는 report.ts에 그대로.
 // DB는 만지지 않는다. 날짜는 KST 'YYYY-MM-DD'.
 
@@ -543,41 +543,65 @@ export function pickTeaser(events: readonly Pick<OutlookEvent, 'tags'>[], tags: 
   return best;
 }
 
+/** Free가 보는 일정 하나: 날짜·제목·2~3줄은 전부, '결과에 따라'는 갈래 수만(가린 줄을 그 수만큼 그린다) */
+export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'tags' | 'watch'> {
+  /** '결과에 따라' 칸의 갈래 수. 갈래 없는 예전 정리는 1, 결과 글이 없으면 0(칸을 그리지 않는다) */
+  outcomes: number;
+  /**
+   * '결과에 따라' 앞부분(날짜 차례로 결과 글이 있는 첫 일정 하나만): 첫 갈래의 조건·신호와 어떻게 되는지 두 줄쯤(PEEK_MAX자까지).
+   * 나머지 갈래와 다른 일정의 결과 글은 보내지 않는다(2026-12-01 사용자: 결과에 따라는 첫 번째 것 두 줄 정도만 보여 주고 나머지는 가리자)
+   */
+  peek?: { when?: string; signal?: OutlookSignal; then: string };
+}
+
 export interface AheadPreview {
   headline: string;
-  /**
-   * 보여 주는 일정 하나(제목·2~3줄 전부. 이어 읽는 글 detail은 보내지 않는다).
-   * 갈래는 조건(when)과 신호(signal)만 보낸다: 어떻게 되는지(then)는 Premium(2026-11-29). 볼 숫자(watch)는 보낸다
-   */
-  teaser: (Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'tags' | 'watch'> & { paths?: Pick<OutlookPath, 'when' | 'signal'>[] }) | null;
-  /** 나머지 일정의 날짜만(제목은 보내지 않는다), 날짜 차례 */
-  rest: string[];
+  /** 이번 주 일정 전부, 날짜 차례(같은 날이면 중요한 차례). 2026-12-01 사용자: Free도 주요 일정은 다 보여 주자 */
+  events: AheadPreviewEvent[];
   /** Premium에서 더 보이는 칸과 개수 */
   locked: { label: string; count: number | null }[];
 }
 
-/** Free에게 내려보낼 것만 추린다: 이번 주 한 줄, 맛보기 일정 하나, 나머지는 날짜와 개수만 */
-export function aheadPreview(o: Outlook, d: Pick<AheadData, 'teaser'>): AheadPreview {
-  const at = o.events[d.teaser] ? d.teaser : 0;
-  const e = o.events[at];
-  const rest = o.events.filter((_, k) => k !== at).map((x) => x.date).sort();
-  const locked: AheadPreview['locked'] = [{ label: '이번 주 일정 전부', count: o.events.length }];
-  const details = o.events.filter((x) => x.detail).length;
-  if (details) locked.push({ label: '결과에 따라 달라지는 것', count: details });
+/** '결과에 따라' 앞부분으로 보낼 글의 최대 길이(15px 글자로 모바일 두 줄쯤, 화면은 두 줄에서 자르고 흐리게) */
+const PEEK_MAX = 60;
+
+/** 앞부분: 첫 문장(짧으면 둘째 문장까지)을 PEEK_MAX자까지 */
+function peekText(s: string): string {
+  const sentences = s.split(/(?<=[.?!])\s+/).filter(Boolean);
+  let t = sentences[0] ?? '';
+  if (t.length < 30 && sentences[1]) t = `${t} ${sentences[1]}`;
+  return t.length > PEEK_MAX ? t.slice(0, PEEK_MAX).trimEnd() : t;
+}
+
+/**
+ * Free에게 내려보낼 것만 추린다: 이번 주 한 줄, 일정 전부(날짜·제목·2~3줄·볼 숫자), '결과에 따라'는 첫 일정의 앞부분만.
+ * 이어 읽는 글(detail)·다른 갈래의 조건과 글·관심사별로 보면·지난주 정리는 보내지 않는다
+ */
+export function aheadPreview(o: Outlook): AheadPreview {
+  const ordered = o.events.map((e, k) => ({ e, k })).sort((a, b) => a.e.date.localeCompare(b.e.date) || a.k - b.k).map((x) => x.e);
+  const outcomesOf = (e: OutlookEvent) => (e.paths?.length ? e.paths.length : e.detail ? 1 : 0);
+  const peekAt = ordered.findIndex((e) => outcomesOf(e) > 0);
+  const events = ordered.map((e, k): AheadPreviewEvent => {
+    const first = e.paths?.[0];
+    const peek =
+      k !== peekAt ? undefined : first ? { when: first.when, ...(first.signal ? { signal: first.signal } : {}), then: peekText(first.then) } : { then: peekText(e.detail) };
+    return {
+      date: e.date,
+      title: e.title,
+      teaser: e.teaser,
+      tags: e.tags,
+      ...(e.watch ? { watch: e.watch } : {}),
+      outcomes: outcomesOf(e),
+      ...(peek ? { peek } : {}),
+    };
+  });
+  const locked: AheadPreview['locked'] = [];
+  const outcomes = ordered.filter((e) => outcomesOf(e) > 0).length;
+  if (outcomes) locked.push({ label: '결과에 따라 달라지는 것', count: outcomes });
   locked.push({ label: '관심사별로 보면', count: null });
   if (o.recap.length) locked.push({ label: '지난주 일정의 결과', count: o.recap.length });
   if (o.markets?.length) locked.push({ label: '지난주 시장', count: o.markets.length });
-  const teaser = e
-    ? {
-        date: e.date,
-        title: e.title,
-        teaser: e.teaser,
-        tags: e.tags,
-        ...(e.watch ? { watch: e.watch } : {}),
-        ...(e.paths?.length ? { paths: e.paths.map((p) => ({ when: p.when, ...(p.signal ? { signal: p.signal } : {}) })) } : {}),
-      }
-    : null;
-  return { headline: o.headline, teaser, rest, locked };
+  return { headline: o.headline, events, locked };
 }
 
 // ---- 알림 ----

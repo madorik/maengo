@@ -111,19 +111,52 @@ const outlook: Outlook = {
   model: 'test',
 };
 
-test('Free 맛보기: 관심이 닿는 일정을 고르고, 다른 일정은 날짜만·이어 읽는 글은 보내지 않는다', () => {
+test('Free 맛보기 일정(알림 본문용): 관심이 닿는 일정을 고른다', () => {
   assert.deepEqual(interestTags(['아파트 청약을 준비해요', '반도체']), ['반도체', '부동산']);
   assert.deepEqual(interestTags(['주식을 해요']), ['국내 주식']);
   assert.equal(pickTeaser(outlook.events, ['부동산']), 2);
   assert.equal(pickTeaser(outlook.events, []), 0); // 관심을 모르면 가장 중요한 일정
-  const p = aheadPreview(outlook, { teaser: 2 });
-  assert.equal(p.teaser?.title, '비밀스러운 다른 일정 제목');
-  assert.deepEqual(p.rest, ['2026-11-30', '2026-12-04']);
+});
+
+test("Free 이번 주 리포트: 일정은 전부 날짜 차례로, '결과에 따라'는 결과 글이 있는 첫 일정의 첫 갈래 앞부분만", () => {
+  const withPaths: Outlook = {
+    ...outlook,
+    events: [
+      {
+        ...outlook.events[0]!,
+        detail: '갈래를 이어 붙인 글',
+        paths: [
+          { when: '예상보다 강하면', then: '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요. 둘째 문장은 비밀스러운 뒷부분이에요.', signal: 'red' },
+          { when: '예상보다 약하면', then: '다른 갈래의 비밀스러운 글이에요.', signal: 'yellow' },
+        ],
+      },
+      outlook.events[1]!, // 결과 글 없음
+      { ...outlook.events[2]!, paths: [{ when: '숨긴 조건', then: '숨긴 결과 글이에요.', signal: 'green' }, { when: '숨긴 조건 둘', then: '숨긴 결과 글 둘이에요.' }] },
+    ],
+  };
+  const p = aheadPreview(withPaths);
+  assert.deepEqual(p.events.map((e) => [e.date, e.title, e.outcomes]), [
+    ['2026-11-30', '증안펀드 집행 시점이 정해지는 회의', 0],
+    ['2026-12-01', '비밀스러운 다른 일정 제목', 2],
+    ['2026-12-04', '미국 고용보고서, 코스피 반등을 가를 숫자', 2],
+  ]);
+  assert.deepEqual(p.events.map((e) => e.teaser), ['두 번째 맛보기.', '세 번째 맛보기.', '맛보기 글이에요.']);
+  // 날짜 차례로 결과 글이 있는 첫 일정(12-01)의 첫 갈래만
+  assert.deepEqual(p.events[1]!.peek, { when: '숨긴 조건', signal: 'green', then: '숨긴 결과 글이에요. 숨긴 결과 글 둘이에요.'.slice(0, '숨긴 결과 글이에요.'.length) });
+  assert.equal(p.events[0]!.peek, undefined);
+  assert.equal(p.events[2]!.peek, undefined);
   const sent = JSON.stringify(p);
-  assert.ok(!sent.includes('이어 읽'), '이어 읽는 글은 내려보내지 않는다');
-  assert.ok(!sent.includes('증안펀드 집행 시점'), '다른 일정 제목은 내려보내지 않는다');
-  assert.deepEqual(p.locked.map((l) => [l.label, l.count]), [['이번 주 일정 전부', 3], ['결과에 따라 달라지는 것', 2], ['관심사별로 보면', null]]);
-  assert.equal(aheadPreview(outlook, { teaser: 9 }).teaser?.title, outlook.events[0]!.title); // 모르는 번호면 첫 일정
+  for (const hidden of ['이어 읽는 글', '갈래를 이어 붙인', '예상보다 강하면', '연준의 금리', '다른 갈래', '숨긴 조건 둘', '숨긴 결과 글 둘']) assert.ok(!sent.includes(hidden), hidden);
+  assert.deepEqual(p.locked.map((l) => [l.label, l.count]), [['결과에 따라 달라지는 것', 2], ['관심사별로 보면', null]]);
+});
+
+test("Free '결과에 따라' 앞부분: 첫 문장(짧으면 둘째까지), 60자까지", () => {
+  const one = (then: string) => aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, paths: [{ when: '강하면', then }] }] }).events[0]!.peek?.then;
+  assert.equal(one('연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요. 뒷부분은 보내지 않아요.'), '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요.');
+  assert.equal(one('짧은 첫 문장이에요. 둘째 문장까지 보여요. 셋째는 안 보여요.'), '짧은 첫 문장이에요. 둘째 문장까지 보여요.');
+  assert.equal(one('가'.repeat(80))?.length, 60);
+  // 갈래 없는 예전 정리는 글 앞부분만(조건 없음)
+  assert.deepEqual(aheadPreview({ ...outlook, events: [outlook.events[0]!] }).events[0]!.peek, { then: '비밀스러운 이어 읽는 글이에요.' });
 });
 
 test('관심사별로 보면: E번호를 일정 차례로, 권유·모르는 번호·같은 이름은 버린다', () => {
@@ -171,7 +204,7 @@ test('볼 숫자: 자료에 그대로 있는 숫자만, 자료가 없으면 버�
   assert.equal(cleanWatch({ label: '지난주 마감', value: '4,915.68' }), undefined); // 자료를 안 주면
 });
 
-test('정리: 갈래가 있으면 detail은 갈래를 이어 붙인 글, Free 맛보기엔 조건과 칩 개수만', () => {
+test('정리: 갈래가 있으면 detail은 갈래를 이어 붙인 글, Free에는 첫 갈래 앞부분만', () => {
   const candidates = outlookCandidates(START, { us: [{ id: 50, date: '2026-12-04' }], watches: [], news: [] });
   const raw = {
     headline: '금요일 미국 고용보고서가 이번 주 증시의 분기점이에요',
@@ -198,8 +231,10 @@ test('정리: 갈래가 있으면 detail은 갈래를 이어 붙인 글, Free �
   assert.equal(e.paths?.length, 2);
   assert.equal(e.detail, '예상보다 강하면 연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요. 예상보다 약하면 금리 인하 기대가 살아나지만 경기 둔화 우려가 함께 커질 수 있어요.');
   assert.deepEqual(e.watch, { label: '지난주 마감', value: '4,915.68' });
-  const p = aheadPreview({ ...outlook, events: out!.events }, { teaser: 0 });
-  assert.deepEqual(p.teaser?.paths, [{ when: '예상보다 강하면', signal: 'red' }, { when: '예상보다 약하면', signal: 'yellow' }]);
+  // Free는 첫 갈래의 조건과 앞부분만, 둘째 갈래는 갈래 수로만(2026-12-01)
+  const p = aheadPreview({ ...outlook, events: out!.events });
+  assert.deepEqual(p.events[0]!.peek, { when: '예상보다 강하면', signal: 'red', then: '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요.' });
+  assert.equal(p.events[0]!.outcomes, 2);
   const sent = JSON.stringify(p);
-  assert.ok(!sent.includes('금리 인하 기대가 줄어'), '어떻게 되는지는 내려보내지 않는다');
+  assert.ok(!sent.includes('예상보다 약하면') && !sent.includes('경기 둔화'), '둘째 갈래는 내려보내지 않는다');
 });

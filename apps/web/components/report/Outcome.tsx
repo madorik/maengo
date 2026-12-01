@@ -4,7 +4,7 @@ import type { OutlookEvent, OutlookPath, OutlookSignal } from "@maengo/core/outl
 // 같은 날 고친 차례: 오르내림 칩 → 빼고 '결과에 따라 어떻게 되는지'만(가능성으로 2~3문장) → 칩·머리 띠·아이콘은 촌스럽다 → 시안 T1(조건에 망고 형광펜 + 문장, 상자 없이)
 // → '눈에 띄게 청신호·황색 신호·빨간 신호처럼 어떤 신호인지 시각적으로', '보통일 수도 있고' → 신호등 그림은 촌스럽다 → 조건 형광펜 색으로(시안 U1), '색깔로 할 거면 청신호 같은 글자는 없어도 돼'.
 // 형광펜 색: 청신호 연초록, 보통 연회색, 주의(황색) 망고, 적신호 연분홍(globals.css outcome-mark). 신호 이름은 화면 읽기 프로그램에만 글자로 남긴다.
-// Free는 OutcomeLocked(조건과 신호 색은 보이고 어떻게 되는지는 빈 줄, 서버도 보내지 않는다)
+// Free는 결과 글이 있는 첫 일정만 OutcomePeek(첫 갈래 두 줄쯤), 나머지는 OutcomeLocked(빈 줄). 가린 글은 서버도 보내지 않는다(2026-12-01 사용자)
 
 const SIGNAL_NAME: Record<OutlookSignal, string> = { green: "청신호", neutral: "보통", yellow: "주의", red: "적신호" };
 
@@ -55,30 +55,55 @@ export function Outcome({ paths, watch, detail }: { paths?: OutlookPath[]; watch
   );
 }
 
-/** Free: 조건과 신호는 보이고 어떻게 되는지는 빈 줄(서버가 보내지 않는다). 갈래가 없는 예전 정리면 빈 줄만 */
-export function OutcomeLocked({ paths, watch }: { paths?: Pick<OutlookPath, "when" | "signal">[]; watch?: OutlookEvent["watch"] }) {
+/** 가린 줄 두 개(글자 없음) */
+function GhostLines() {
   return (
-    <section aria-label="결과에 따라, 어떻게 되는지는 Premium에서 볼 수 있어요" className="mt-5 border-t border-line pt-4">
+    <span aria-hidden="true" className="mt-3 flex flex-col gap-2">
+      <span className="block h-[11px] w-full rounded-full bg-line" />
+      <span className="block h-[11px] w-3/5 rounded-full bg-line" />
+    </span>
+  );
+}
+
+/**
+ * Free, 결과 글이 있는 첫 일정: 첫 갈래의 조건과 어떻게 되는지 두 줄쯤만 보이고(두 줄째는 흐리게) 나머지 갈래는 빈 줄(2026-12-01 사용자:
+ * 결과에 따라는 첫 번째 것 2줄 정도만 보여 주고 나머지는 가리자). 서버는 앞부분(aheadPreview peek)만 보낸다
+ */
+export function OutcomePeek({ peek, count, watch }: { peek: { when?: string; signal?: OutlookSignal; then: string }; count: number; watch?: OutlookEvent["watch"] }) {
+  return (
+    <section aria-label="결과에 따라, 앞부분만 보여요. 전부는 Premium에서 볼 수 있어요" className="mt-5 border-t border-line pt-4">
       <Head watch={watch} />
-      {paths?.length ? (
-        <dl>
-          {paths.map((p) => (
-            <div key={p.when} className="mt-4">
-              <When path={p} />
-              <dd aria-hidden="true" className="mt-3 flex flex-col gap-2">
-                <span className="block h-[11px] w-full rounded-full bg-line" />
-                <span className="block h-[11px] w-3/5 rounded-full bg-line" />
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <span aria-hidden="true" className="mt-3 flex flex-col gap-2">
-          <span className="block h-[11px] w-full rounded-full bg-line" />
-          <span className="block h-[11px] w-3/5 rounded-full bg-line" />
-        </span>
-      )}
+      <dl>
+        <div className="mt-4">
+          {peek.when ? <When path={{ when: peek.when, signal: peek.signal }} /> : <dt className="sr-only">결과에 따라</dt>}
+          <dd className="mt-1.5 line-clamp-2 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">
+            {peek.then}
+          </dd>
+        </div>
+        {Array.from({ length: Math.max(0, count - 1) }, (_, k) => (
+          <div key={k} className="mt-4">
+            <dt className="sr-only">다른 결과</dt>
+            <dd>
+              <GhostLines />
+            </dd>
+          </div>
+        ))}
+      </dl>
       <p className="mt-4 text-[13px] font-bold">결과에 따라 어떻게 되는지는 Premium에서 봐요</p>
+    </section>
+  );
+}
+
+/** Free, 나머지 일정: 머리(볼 숫자)만 보이고 결과 글은 갈래 수만큼 빈 줄(서버가 보내지 않는다) */
+export function OutcomeLocked({ count, watch }: { count: number; watch?: OutlookEvent["watch"] }) {
+  return (
+    <section aria-label="결과에 따라, Premium에서 볼 수 있어요" className="mt-5 border-t border-line pt-4">
+      <Head watch={watch} />
+      {Array.from({ length: Math.max(1, count) }, (_, k) => (
+        <div key={k} className={k ? "mt-4" : ""}>
+          <GhostLines />
+        </div>
+      ))}
     </section>
   );
 }
