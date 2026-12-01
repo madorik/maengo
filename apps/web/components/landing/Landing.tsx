@@ -6,13 +6,13 @@ import { Crown, IconCheck, IconDoc, IconExternal, IconGlobe } from "@/components
 import { MangoIcon } from "@/components/MangoIcon";
 import { JsonLd } from "@/components/public/PublicPage";
 import { SiteFooter } from "@/components/public/SiteFooter";
-import { TopicGroupIcon } from "@/components/TopicGroupIcon";
 import { ASK_DAILY } from "@/lib/ask";
 import { MORE_MAX, MORE_STEP } from "@/lib/more";
-import { detailsLine, PUBLIC_TOPICS, topicsPath } from "@/lib/public-topics";
 import {
   APP_OPERATING_SYSTEMS,
   APP_STORE_URL,
+  BRIEFING_AM_LABEL,
+  BRIEFING_PM_LABEL,
   COMPANY_NAME,
   COMPANY_NAME_EN,
   PLAY_STORE_URL,
@@ -23,6 +23,7 @@ import {
   SITE_NAME_EN,
   STORE_URLS,
   SUPPORT_EMAIL,
+  TRIAL_DAYS,
   appUrl,
   organizationId,
   organizationJsonLd,
@@ -32,6 +33,7 @@ import { AppQr } from "@/components/app-install/AppQr";
 import { AuthLink } from "./AuthLink";
 import articleShot from "./app-article.webp";
 import askShot from "./app-ask.webp";
+import deepShot from "./app-deep.webp";
 import foundShot from "./app-found.webp";
 import libraryShot from "./app-library.webp";
 import listenShot from "./app-listen.webp";
@@ -57,15 +59,19 @@ const SECTION_NAMES = SECTIONS.filter((s) => FOCUS_SECTIONS.includes(s.id)).map(
  * 요금 카드의 기능 목록(/premium 비교표와 같은 내용). 숫자는 plans 표.
  * 2026-11-10 개편: 하루 소식 → 브리핑마다 소식, 메뉴에서 뺀 내 관심 링크는 빼고 Premium에 주간 리포트.
  * 2026-11-26: Free도 오늘 브리핑은 끝까지 듣고 지난 소식만 하루 몇 개, 맹고 AI 질문 줄은 뺐다(파는 혜택이 아니라서, 기능은 그대로)
+ * 2026-12-01 SEO 점검·결제 페이지 개편에 맞춤: 이번 주 리포트는 Free도 받고(일정 미리 보기·딥리서치 요약), Premium은 시나리오 전부·딥리서치 전체와 음성·결과 알림, 무료 체험
  */
 function planItems(l: PlanLimits): string[] {
+  const plus = l.id === "plus";
   return [
     `출근길·퇴근길 브리핑마다 소식 ${l.dailyItems}개`,
     ...(l.audio
       ? ["자연스러운 AI 목소리로 음성 듣기(TTS) 무제한"]
       : ["오늘 브리핑은 귀로 끝까지 듣기", ...(l.dailyListens > 0 ? [`지난 소식 음성 듣기 하루 ${l.dailyListens}개`] : [])]),
-    ...(l.id === "plus" ? ["이번 주 리포트(이번 주 경제 일정 미리 보기)"] : []),
+    plus ? "이번 주 리포트: 일정마다 시나리오, 딥리서치 전체와 약 2분 음성" : "이번 주 리포트: 경제 일정 미리 보기와 딥리서치 요약",
+    ...(plus ? ["일정의 결과가 나오면 알림"] : []),
     l.archiveDays == null ? "받은 소식 무제한 보관" : `받은 소식 ${archiveLabel(l.archiveDays)} 보관, 북마크는 계속`,
+    ...(plus ? [`처음 구독하면 ${TRIAL_DAYS}일 무료 체험`] : []),
   ];
 }
 
@@ -92,7 +98,8 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
   ],
   ["어떤 소식을 모아요?", `${SECTION_NAMES.join("·")} 소식을 국내 언론사와 해외 매체에서 모아요. 여러 곳에서 같은 소식을 다루면 하나로 묶고, 많이 다룬 소식을 먼저 놓고, 모든 소식에 원문 출처와 사진을 붙여요.`],
   ["해외 소식도 한국어로 받을 수 있나요?", "네. 해외 매체와 공식 블로그의 영어 글도 한국어로 요약해요. 원문 링크가 함께 붙어서 필요하면 바로 원문을 확인할 수 있어요."],
-  ["소식은 언제 와요?", "출근길·퇴근길 하루 두 번 와요. 아침과 오후에 새 소식을 모아 요약하고, 정한 시각(처음은 오전 7시·오후 6시, 설정에서 바꿔요)에 브리핑이 도착해요. 알림을 켜 두면 그 시각에 알려 드려요."],
+  // 2026-12-01 알림 시각 고정(core/kst BRIEFING_TIMES). 그 전엔 '처음은 오전 7시·오후 6시, 설정에서 바꿔요'
+  ["소식은 언제 와요?", `출근길·퇴근길 하루 두 번 와요. 매일 ${BRIEFING_AM_LABEL}(출근길)과 ${BRIEFING_PM_LABEL}(퇴근길)에 브리핑이 도착하고, 앱에서 알림을 켜 두면 그 시각에 알려 드려요.`],
   // 2026-11-12 '더 보기'(lib/more.ts): 맹고 '하나 더 받기'를 대신한다
   ["소식을 더 보고 싶으면요?", `브리핑을 다 받은 뒤 '소식 ${MORE_STEP}개 더 보기'를 누르면 최근 이틀 동안 나온 관심 분야 소식을 더 보여 드려요. 브리핑마다 ${MORE_MAX}개까지, Free도 똑같이 돼요.`],
   [
@@ -104,13 +111,31 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
         `네. 출근길·퇴근길 브리핑은 Free도 기본 목소리로 끝까지 들을 수 있어요.${free.dailyListens > 0 ? ` 지난 소식은 하루 ${free.dailyListens}개까지 무료예요.` : ""} Premium은 지난 소식까지 제한 없이, 문장이 자연스럽게 이어지는 AI 목소리(여성·남성 중 선택)로 들어요. 앱에서는 화면을 꺼도 계속 들려요.`,
   ],
   ["운전 중이나 손을 쓰기 어려울 때도 들을 수 있나요?", "네. 브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 주고, 앱에서는 화면을 꺼도 계속 들려요. 운전할 때는 출발 전에 재생을 눌러 두면 화면을 보지 않고 들을 수 있어요."],
-  ["이번 주 리포트는 뭐예요?", "매주 월요일 아침, 이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 한 장으로 미리 정리해요. Free는 이번 주 한 줄과 일정 하나를 먼저 보고, Premium은 일정 전부와 결과에 따라 달라지는 것, 관심사별로 보면, 지난주 일정의 결과까지 봐요."],
+  // 2026-12-01: Free도 일정 전부(첫 일정 시나리오 두 줄·딥리서치 요약), Premium은 시나리오 전부·딥리서치 전체와 음성·결과 알림
+  [
+    "이번 주 리포트는 뭐예요?",
+    "매주 월요일 아침, 이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 미리 정리한 리포트예요. Free도 일정을 전부 보고, 첫 일정의 시나리오를 두 줄까지, 주요 일정의 딥리서치는 요약까지 봐요. Premium은 모든 일정의 시나리오와 딥리서치 전체·약 2분 음성을 보고, 일정의 결과가 나오면 알림으로 받아요.",
+  ],
   ["원문은 어디서 읽어요?", "모든 소식에 원문 링크가 있어요. 맹고는 요약과 다시 쓴 전체 글을 보여 주고, 원문은 출처에서 읽을 수 있어요."],
   [
     "소식에 대해 더 물어볼 수 있나요?",
     `네. 소식 화면 오른쪽 아래 물어보기 버튼을 누르면 궁금한 걸 글이나 말로 AI에게 물어볼 수 있어요. 읽던 소식을 바탕으로 물은 것부터 바로 답하고, 소식과 관계없는 질문에도 답해요. Free는 하루 ${ASK_DAILY.free}번, Premium은 하루 ${ASK_DAILY.plus}번까지 물어볼 수 있어요.`,
   ],
-  ["무료로 얼마나 쓸 수 있나요?", `가입하면 Free 플랜으로 브리핑마다 소식 ${free.dailyItems}개를 받아요.${free.audio ? "" : " 출근길·퇴근길 브리핑은 귀로 끝까지 들을 수 있어요."} 지난 소식까지 음성 듣기 무제한${plus.dailyItems > free.dailyItems ? `, 브리핑마다 소식 ${plus.dailyItems}개` : ""}, 이번 주 리포트는 Premium(${monthlyPrice(plus)}${discountPct(plus) > 0 ? `, 정가 ${plus.listPriceKrw!.toLocaleString("ko-KR")}원에서 ${discountPct(plus)}% 할인` : ""})에서 쓸 수 있고, 맹고 앱에서 결제해요.`],
+  // 2026-12-01 SEO 점검: '지난 소식 듣기 무제한'이 Free 혜택처럼 읽히고 '이번 주 리포트는 Premium'이 틀렸다 → Free 답과 Premium 답을 나눈다
+  [
+    "무료로 얼마나 쓸 수 있나요?",
+    `Free로 출근길·퇴근길 브리핑마다 소식 ${free.dailyItems}개를 받고${free.audio ? "" : ", 브리핑은 귀로 끝까지 들어요"}. 오늘의 이슈 분석, 이번 주 리포트의 경제 일정과 딥리서치 요약, ${
+      free.archiveDays == null ? "받은 소식 무제한 보관" : `받은 소식 ${archiveLabel(free.archiveDays)} 보관`
+    }도 Free로 써요.${!free.audio && free.dailyListens > 0 ? ` 지난 소식 듣기는 하루 ${free.dailyListens}개예요.` : ""}`,
+  ],
+  [
+    "Premium은 얼마예요?",
+    `${monthlyPrice(plus)}${discountPct(plus) > 0 ? `(정가 ${plus.listPriceKrw!.toLocaleString("ko-KR")}원에서 ${discountPct(plus)}% 할인)` : ""}이에요. 처음 구독하면 ${TRIAL_DAYS}일 무료 체험이 있고, 결제는 ${
+      PLAY_STORE_URL ? "iPhone·Android" : "iPhone"
+    } 맹고 앱에서만 해요. Premium은 이번 주 일정의 결과가 나오면 알림으로 받고, 모든 일정의 시나리오와 딥리서치 전체·약 2분 음성을 봐요.${
+      plus.audio && !free.audio ? " 지난 소식도 제한 없이, 더 자연스러운 AI 목소리로 들어요." : ""
+    }`,
+  ],
   ["Premium은 언제든 해지할 수 있나요?", "네. 결제한 스토어(App Store·Google Play)의 구독 관리에서 언제든 해지할 수 있어요. 해지해도 이미 결제한 기간이 끝날 때까지는 Premium으로 써요."],
 ];
 
@@ -145,10 +170,10 @@ const MOMENTS: { title: string; body: string }[] = [
 ];
 
 /** 실제 앱 화면 한 장(휴대폰 틀) */
-function Phone({ src, className = "", priority = false }: { src: StaticImageData; className?: string; priority?: boolean }) {
+function Phone({ src, alt = "", className = "", priority = false }: { src: StaticImageData; alt?: string; className?: string; priority?: boolean }) {
   return (
     <div className={`rounded-[34px] bg-[#1F2340] p-2 shadow-[0_18px_44px_rgb(31_35_64/0.2)] ${className}`}>
-      <Image src={src} alt="" sizes="(min-width: 768px) 240px, 45vw" priority={priority} className="h-auto w-full rounded-[27px]" />
+      <Image src={src} alt={alt} sizes="(min-width: 768px) 240px, 45vw" priority={priority} className="h-auto w-full rounded-[27px]" />
     </div>
   );
 }
@@ -158,6 +183,22 @@ export async function Landing() {
   const free = plans.get("free")!;
   const plus = plans.get("plus")!;
   const FAQ = faq(free, plus);
+  // 한눈에 보기(2026-12-01 SEO·GEO 점검): 맹고를 설명하는 사실을 접히지 않은 글로 한 번에. AI 답변이 그대로 옮겨 가도 맞게 숫자는 plans 표·고정 시각에서
+  const FACTS: [string, string][] = [
+    ["무엇", SITE_DEFINITION],
+    ["다루는 소식", `${SECTION_NAMES.join("·")} 뉴스. 모든 소식에 원문 출처가 붙어요.`],
+    ["브리핑 시각", `매일 ${BRIEFING_AM_LABEL}(출근길)과 ${BRIEFING_PM_LABEL}(퇴근길)`],
+    [
+      "브리핑마다",
+      plus.dailyItems > free.dailyItems
+        ? `소식 Free ${free.dailyItems}개, Premium ${plus.dailyItems}개`
+        : `소식 ${free.dailyItems}개, 다 들어도 약 ${Math.round(free.dailyItems * LISTEN_MIN_PER_ITEM)}분`,
+    ],
+    ["이번 주 리포트", "매주 월요일 아침, 이번 주 경제 일정과 결과에 따라 달라지는 것"],
+    ["요금", `Free 0원, Premium ${monthlyPrice(plus)}(처음 구독하면 ${TRIAL_DAYS}일 무료)`],
+    ["쓰는 곳", `웹과 ${PLAY_STORE_URL ? "iPhone·Android" : "iPhone"} 앱`],
+    ["만든 곳", `${COMPANY_NAME}(${COMPANY_NAME_EN})`],
+  ];
   const navLink = "inline-flex min-h-11 items-center rounded-full px-2.5 text-[15px] font-semibold text-sub no-underline hover:bg-snow sm:px-3";
   return (
     <div className="min-h-dvh bg-paper">
@@ -171,9 +212,6 @@ export async function Landing() {
             <span className="text-[15px] font-medium text-sub max-[519px]:hidden">오늘 경제 핵심 요약</span>
           </Link>
           <nav aria-label="소개 메뉴" className="flex items-center gap-1 whitespace-nowrap">
-            <Link href={topicsPath()} className={navLink}>
-              1분 요약
-            </Link>
             <a href="#pricing" className={navLink}>
               요금
             </a>
@@ -208,6 +246,8 @@ export async function Landing() {
                 "관심 분야 소식만, 핵심만 요약",
                 "오늘의 이슈 분석과 맞춤 인사이트까지",
                 "출근길·퇴근길 하루 두 번, 다 들으면 끝",
+                // 2026-12-01 새 기능을 첫 화면에도
+                "이번 주 경제 일정, 미리 보고 결과까지",
                 free.audio ? "누구나 귀로 듣기" : "Free도 브리핑은 귀로 끝까지",
               ]
                 .filter((t): t is string => !!t)
@@ -237,8 +277,9 @@ export async function Landing() {
           </div>
 
           <div aria-hidden="true" className="mx-auto flex w-full max-w-[460px] items-start justify-center gap-3 sm:gap-4 md:order-1">
-            <Phone src={todayShot} priority className="w-1/2 max-w-[220px]" />
-            <Phone src={todayPmShot} className="mt-12 w-1/2 max-w-[220px]" />
+            {/* 첫 화면 두 장만 대체 글(이미지 검색용, 2026-12-01). 묶음이 aria-hidden이라 화면 읽기 프로그램은 읽지 않는다 */}
+            <Phone src={todayShot} alt="맹고 출근길 브리핑 화면" priority className="w-1/2 max-w-[220px]" />
+            <Phone src={todayPmShot} alt="맹고 퇴근길 브리핑 화면" className="mt-12 w-1/2 max-w-[220px]" />
           </div>
         </section>
 
@@ -278,16 +319,28 @@ export async function Landing() {
               </div>
             </Feature>
 
+            {/* 2026-12-01 사용자 '이번 주 리포트랑 딥리서치, 결과 알림 등 사용자가 혹할 만한 것들을 넣어야지': 새 기능을 두 번째 칸에. 화면은 이번 주(11-30 주) 실제 리포트·딥리서치 */}
             <Feature
               flip
+              title="이번 주 경제 일정, 미리 보고 결과까지"
+              body="매주 월요일 아침, 이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 미리 정리해 드려요. 주요 일정은 쟁점과 양쪽 입장, 결과 때 볼 숫자를 정리한 딥리서치로 깊게 보고, 출근길엔 2분 음성으로 들어요. Premium은 결과가 나오면 미리 본 시나리오 가운데 무엇이 됐는지 알림으로 받아요."
+            >
+              <div className="flex items-start justify-center gap-3 sm:gap-4">
+                <Phone src={reportShot} className="w-1/2 max-w-[220px]" />
+                <Phone src={deepShot} className="mt-10 w-1/2 max-w-[220px]" />
+              </div>
+            </Feature>
+
+            <Feature
               title="관심사는 갈수록 맞춰져요"
-              body="처음엔 궁금한 분야만 골라요. 하나만 골라도 시작하고, 키워드를 적을 필요는 없어요. 그 뒤로는 읽고 듣고 북마크한 소식에 맞춰 계속 맞춰 드려요. 많이 본 분야는 더, 넘긴 분야는 덜 받아요."
+              body="가입하면 고를 것 없이 경제·부동산 소식으로 바로 시작하고, 키워드를 적을 필요도 없어요. 그 뒤로는 읽고 듣고 북마크한 소식에 맞춰 계속 맞춰 드려요. 많이 본 주제는 더, 넘긴 주제는 덜 받아요."
             >
               <Phone src={foundShot} className="mx-auto w-[62%] max-w-[240px]" />
             </Feature>
 
             {/* 2026-11-13 '출근길·퇴근길, 하루 두 번' 칸은 첫 화면과 같은 휴대폰 두 대라 뺐다(사용자 '중복되니까 제거하자'). 하루 두 번은 첫 화면 줄·FAQ에 있다 */}
             <Feature
+              flip
               title="듣기만 하면 돼요"
               body="브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 드려요. 앱에서는 화면을 꺼도 계속 들리고, 보관함에서 고른 소식만 골라 들을 수도 있어요. 목소리는 여성·남성 중에 골라요."
             >
@@ -295,7 +348,6 @@ export async function Landing() {
             </Feature>
 
             <Feature
-              flip
               title="다 읽지 않아도, 핵심만 요약해요"
               body="긴 글을 끝까지 읽을 필요 없어요. 소식을 열면 맨 위에 핵심 요약부터 보여 드리고, 원문 사진과 출처 링크도 함께 붙여요. 영어로 된 해외 글도 한국어로 요약해요."
             >
@@ -304,6 +356,7 @@ export async function Landing() {
 
             {/* 2026-11-13 사용자 '뉴스 내용 중에 궁금한 게 있으면 AI 제미나이한테 물어보세요, 이런 것도 넣어줘' → 같은 날 '질문하는 것도 GPT로 바꾸자'(OpenAI gpt-6-luna) → 11-14 '어떤 모델 쓰는지 넣지 말자'로 모델 이름을 뺀다 */}
             <Feature
+              flip
               title="궁금한 건 AI에게 물어보세요"
               body={`소식을 읽다 물어보기 버튼을 누르면, AI가 그 소식을 분석해 궁금해할 만한 예상 질문을 미리 만들어 둬요. 예상 질문을 골라도 되고, 다른 게 궁금하면 글이나 말로 직접 물어봐도 돼요.`}
             >
@@ -311,7 +364,6 @@ export async function Landing() {
             </Feature>
 
             <Feature
-              flip
               title="모든 소식엔 출처가 있어요"
               body="국내 경제지와 언론사, 해외 매체에서 모으고(영어 글도 한국어로), 소식마다 원문 링크가 붙어 있어 더 궁금하면 바로 확인할 수 있어요."
             >
@@ -336,13 +388,11 @@ export async function Landing() {
             </Feature>
 
             <Feature
-              title="지난 소식은 보관함에, 한 주는 리포트로"
-              body="받은 소식은 보관함에 2주 동안 최신순으로 쌓이고(북마크한 소식은 계속), 분야로 거르거나 찾아서 골라 들을 수 있어요. Premium은 매주 월요일 아침, 이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 미리 정리한 이번 주 리포트를 받아요."
+              flip
+              title="지난 소식은 보관함에"
+              body="받은 소식은 보관함에 2주 동안 최신순으로 쌓이고(북마크한 소식은 계속), 분야로 거르거나 찾아서 골라 들을 수 있어요."
             >
-              <div className="flex items-start justify-center gap-3 sm:gap-4">
-                <Phone src={libraryShot} className="w-1/2 max-w-[220px]" />
-                <Phone src={reportShot} className="mt-10 w-1/2 max-w-[220px]" />
-              </div>
+              <Phone src={libraryShot} className="mx-auto w-[62%] max-w-[240px]" />
             </Feature>
           </div>
         </section>
@@ -366,27 +416,7 @@ export async function Landing() {
           </ol>
         </section>
 
-        {/* 맹고가 다루는 분야. 분야마다 소식 목록을 보여 주는 공개 페이지(검색 노출용)로 잇는다 */}
-        <section id="topics" aria-labelledby="topics-title" className="mx-auto max-w-[1100px] scroll-mt-20 px-5 pb-16 md:pb-24">
-          <h2 id="topics-title" className="text-center text-[28px] font-bold tracking-[-0.04em] md:text-[36px]">
-            맹고가 다루는 분야
-          </h2>
-          <p className="mt-3 text-center text-[16px] font-medium text-sub">{SECTION_NAMES.join("·")} 소식을 다뤄요. 분야를 누르면 맹고가 요약한 소식을 볼 수 있어요.</p>
-          <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {PUBLIC_TOPICS.map((t) => (
-              <li key={t.slug}>
-                <Link href={topicsPath(t.slug)} className="tile flex h-full items-center gap-3 p-4 no-underline hover:border-line-dark">
-                  <TopicGroupIcon id={t.id} className="size-11 rounded-2xl" iconClassName="size-6" />
-                  <span className="min-w-0">
-                    <span className="block text-[17px] font-bold">{t.name}</span>
-                    <span className="block truncate text-[14px] font-medium text-sub">{detailsLine(t, 3)}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-
+        {/* '맹고가 다루는 분야'(공개 분야 페이지로 잇는 카드)는 공개 페이지를 없애며 뺐다(2026-12-01). 다루는 소식은 '한눈에 보기'·FAQ에 있다 */}
         <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 border-y border-line bg-snow">
           <div className="mx-auto max-w-[880px] px-5 py-16 md:py-24">
             <h2 id="pricing-title" className="text-center text-[28px] font-bold tracking-[-0.04em] md:text-[36px]">
@@ -406,6 +436,20 @@ export async function Landing() {
               />
             </div>
           </div>
+        </section>
+
+        <section aria-labelledby="facts-title" className="mx-auto max-w-[760px] px-5 pt-16 md:pt-24">
+          <h2 id="facts-title" className="text-center text-[28px] font-bold tracking-[-0.04em] md:text-[36px]">
+            맹고 한눈에 보기
+          </h2>
+          <dl className="mt-8 border-t border-line">
+            {FACTS.map(([k, v]) => (
+              <div key={k} className="flex flex-col gap-1 border-b border-line py-4 sm:flex-row sm:gap-6">
+                <dt className="shrink-0 text-[15px] font-bold text-sub sm:w-[120px]">{k}</dt>
+                <dd className="text-[16px] font-medium leading-relaxed">{v}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
         <section aria-labelledby="faq-title" className="mx-auto max-w-[760px] px-5 pt-16 md:pt-24">
@@ -447,7 +491,7 @@ export async function Landing() {
               <h2 id="cta-title" className="text-[26px] font-bold leading-snug tracking-[-0.04em] md:text-[34px]">
                 오늘 퇴근길부터 들어 보세요
               </h2>
-              <p className="mt-2 text-[16px] font-medium text-ink/75">궁금한 분야만 고르면 첫 브리핑을 바로 보여 드려요.</p>
+              <p className="mt-2 text-[16px] font-medium text-ink/75">가입하면 고를 것 없이 첫 브리핑을 바로 보여 드려요.</p>
             </div>
             <AuthLink signedOut={START} signedIn={OPEN} className="btn btn-ink min-h-14 shrink-0 px-8 text-[17px]" />
           </div>
@@ -560,8 +604,17 @@ function LandingJsonLd({ faq, premiumKrw }: { faq: [string, string][]; premiumKr
             description: SITE_DESCRIPTION,
             publisher,
             offers: [
-              { "@type": "Offer", name: "Free", price: "0", priceCurrency: "KRW" },
-              { "@type": "Offer", name: "Premium", price: String(premiumKrw), priceCurrency: "KRW", priceSpecification: monthly(premiumKrw) },
+              { "@type": "Offer", name: "Free", price: "0", priceCurrency: "KRW", url: `${url}#pricing`, availability: "https://schema.org/InStock" },
+              {
+                "@type": "Offer",
+                name: "Premium",
+                price: String(premiumKrw),
+                priceCurrency: "KRW",
+                priceSpecification: monthly(premiumKrw),
+                url: `${url}#pricing`,
+                availability: "https://schema.org/InStock",
+                description: `월 구독. 처음 구독하면 ${TRIAL_DAYS}일 무료 체험, 결제는 맹고 앱에서`,
+              },
             ],
           },
           {

@@ -4,7 +4,7 @@ import { geminiChatJson } from '@maengo/core/gemini';
 import { archiveLabel } from '@maengo/core/plans';
 import { ASK_DAILY } from '../ask';
 import { categoryLabel, lineBreakSentences, stripReplyFrame } from '../inquiry';
-import { appUrl } from '../site';
+import { appUrl, BRIEFING_AM_LABEL, BRIEFING_PM_LABEL, TRIAL_DAYS } from '../site';
 import { logUsage } from './ai';
 import { db, must } from './db';
 import { inquiryFacts, mentionsBilling, type FactLine } from './inquiry-facts';
@@ -62,14 +62,15 @@ async function guide(): Promise<string> {
   const free = plans.get('free')!;
   const plus = plans.get('plus')!;
   return [
-    `- 맹고: 정치·경제·부동산·사회·생활/문화·IT/과학·세계·스포츠·엔터 소식 중 회원의 관심에 맞는 것만 골라 핵심을 요약하고 음성으로도 들려주는 서비스. 출근길·퇴근길 하루 두 번 브리핑. 관심사는 회원이 고르지 않고, 처음에 끌리는 소식 몇 개를 누르면 맹고가 분야를 찾고 그 뒤로 읽기·듣기·북마크·덜 받기에 맞춰 비중을 맞춘다(2026-11-10 개편). 웹(${appUrl('/')})과 iOS·Android 앱.`,
-    `- 플랜: Free(무료, 브리핑마다 소식 ${free.dailyItems}개, 음성은 오늘 브리핑 끝까지·지난 소식 하루 ${free.dailyListens}개, 보관함 ${archiveLabel(free.archiveDays)}) / Premium(월 ${plus.priceKrw.toLocaleString('ko-KR')}원, 브리핑마다 소식 ${plus.dailyItems}개, 음성 전부와 골라 듣기, 이번 주 리포트(매주 월요일 아침 이번 주 경제 일정 미리 보기, Free는 일정 하나만), 보관함 ${archiveLabel(plus.archiveDays)}). 처음 구독하면 7일 무료 체험.`,
+    // 2026-12-01 사실 맞춤(SEO 점검 때 함께): 경제·부동산만(11-29), 온보딩 없음, 알림 시각 고정, 이번 주 리포트·딥리서치·결과 알림, 맹고(재화) 없앰(11-12)
+    `- 맹고: 경제·부동산 소식만 다루는 서비스(2026-11-29부터). 핵심을 요약하고 그 소식이 회원에게 미칠 영향을 짚으며 음성으로도 들려준다. 매일 ${BRIEFING_AM_LABEL}(출근길)·${BRIEFING_PM_LABEL}(퇴근길) 하루 두 번 브리핑. 가입하면 고르는 단계 없이 바로 시작하고, 읽기·듣기·북마크·덜 받기에 맞춰 주제 비중을 맞춘다. 웹(${appUrl('/')})과 iOS·Android 앱.`,
+    `- 플랜: Free(무료, 브리핑마다 소식 ${free.dailyItems}개, 음성은 오늘 브리핑 끝까지·지난 소식 하루 ${free.dailyListens}개, 이번 주 리포트는 일정 전부·첫 일정 시나리오 두 줄·딥리서치 요약, 보관함 ${archiveLabel(free.archiveDays)}) / Premium(월 ${plus.priceKrw.toLocaleString('ko-KR')}원, 브리핑마다 소식 ${plus.dailyItems}개, 음성 전부와 골라 듣기·더 자연스러운 목소리, 이번 주 리포트의 모든 일정 시나리오·딥리서치 전체와 약 2분 음성, 일정 결과가 나오면 알림, 보관함 ${archiveLabel(plus.archiveDays)}). 처음 구독하면 ${TRIAL_DAYS}일 무료 체험. 이슈 분석의 이자 계산기는 Free·Premium 모두.`,
     `- 맹고 AI: 소식 화면 오른쪽 아래 버튼을 눌러 궁금한 것을 글이나 말로 묻는다(읽던 소식을 맥락으로, 소식과 관계없는 질문도 답함). 하루 Free ${ASK_DAILY.free}번, Premium ${ASK_DAILY.plus}번(한국 시간 자정에 다시 채워짐). 말로 묻기는 웹 브라우저(크롬·사파리)와 이 기능이 든 새 앱 버전에서 된다.`,
-    '- 맹고(재화): 브리핑 소식보다 더 받고 싶을 때 1맹고로 소식 하나를 더 받는다. 가입하면 맹고 10개를 준다. 앱에서 10·30·50·100개 묶음으로 추가 구매할 수 있다.',
+    "- 더 보기: 브리핑을 다 받은 뒤 '더 보기'로 최근 소식을 10개씩, 브리핑마다 30개까지 무료로 더 본다(플랜과 관계없음). 서비스 안 재화였던 '맹고'와 추가 구매는 2026-11-12에 없앴다.",
     '- 결제: 앱 안에서 App Store·Google Play로만 한다. 웹에서는 결제하지 않는다.',
     '- 구독 해지: 아이폰은 설정 > 맨 위 이름 > 구독, 안드로이드는 Play 스토어 > 프로필 > 결제 및 정기 결제 > 정기 결제. 앱의 설정 > 플랜 > 구독 관리로도 열린다. 맹고가 대신 해지할 수는 없다.',
     "- 구매 복원: 같은 맹고 계정에서 앱의 '구매 복원'을 누른다. 다른 맹고 계정에서 산 구매는 운영자가 확인 후 옮긴다.",
-    '- 알림: 설정 > 알림에서 켜고 끄기와 출근길·퇴근길 받을 시각(처음은 07:00·18:00)을 바꾼다. 앱을 처음 열 때 알림을 허용해야 기기가 등록된다. 관심사는 따로 설정하는 메뉴가 없다: 읽고 듣고 북마크한 소식, 덜 받기를 누른 소식에 맞춰 맹고가 분야 비중을 바꾼다. 예전에 넣은 내 관심 링크·내 키워드는 그대로 소식으로 오지만 새로 넣는 메뉴는 2026-11-10에 뺐다.',
+    `- 알림: 설정 > 알림에서 켜고 끈다. 시각은 모두 ${BRIEFING_AM_LABEL}·${BRIEFING_PM_LABEL}로 고정이고 바꿀 수 없다(2026-12-01, 출퇴근 시간 설정은 뺐다). 앱을 처음 열 때 알림을 허용해야 기기가 등록된다. 관심사는 따로 설정하는 메뉴가 없다: 읽고 듣고 북마크한 소식, 덜 받기를 누른 소식에 맞춰 맹고가 분야 비중을 바꾼다. 예전에 넣은 내 관심 링크·내 키워드는 그대로 소식으로 오지만 새로 넣는 메뉴는 2026-11-10에 뺐다.`,
     "- 계정 삭제: 설정 맨 아래 '계정 삭제'. 지우면 기록이 모두 지워진다.",
   ].join('\n');
 }

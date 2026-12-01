@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { AuthLink } from "@/components/landing/AuthLink";
-import { topicsPath } from "@/lib/public-topics";
 import { SiteFooter } from "./SiteFooter";
 
 /**
- * 공개 분야 페이지(/topics/…)의 틀. 소개 페이지와 같은 머리·바닥을 쓴다.
+ * 공개 페이지(공유받은 소식 /s/…)의 틀. 소개 페이지와 같은 머리·바닥을 쓴다(공개 분야 페이지 /topics…는 2026-12-01 없앰).
  * 로그인 여부에 따른 버튼만 AuthLink가 브라우저에서 바꾸고, 나머지는 정적으로 그린다.
  */
 export function PublicPage({ children }: { children: React.ReactNode }) {
@@ -19,9 +18,6 @@ export function PublicPage({ children }: { children: React.ReactNode }) {
             <span className="text-[15px] font-medium text-sub max-[519px]:hidden">오늘 경제 핵심 요약</span>
           </Link>
           <nav aria-label="공개 메뉴" className="flex items-center gap-1">
-            <Link href={topicsPath()} className="inline-flex min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-sub no-underline hover:bg-snow">
-              1분 요약
-            </Link>
             <Link href="/#pricing" className="hidden min-h-11 items-center rounded-full px-3 text-[15px] font-semibold text-sub no-underline hover:bg-snow sm:inline-flex">
               요금
             </Link>

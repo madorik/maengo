@@ -34,13 +34,7 @@ const nextConfig: NextConfig = {
   // 코드로 그리는 apple-icon.tsx는 basePath가 안 붙은 주소(/apple-icon)로 나가서 파일로 둔다.
   async headers() {
     const icon = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }];
-    // 공개 분야 화면(/topics…)은 누가 열어도 같다(로그인 버튼만 브라우저에서 바뀐다, components/public/PublicPage.tsx).
-    // 주소의 ?page=·기간(searchParams) 때문에 요청마다 서버가 그려서 한 번에 CPU 0.5초쯤 들고(2026-11-21 Vercel 표본), 검색·SNS 로봇이 자주 읽는다.
-    // Vercel CDN에만 10분 담아 둔다(Vercel-CDN-Cache-Control은 브라우저·다른 CDN에 가지 않고 Next의 Cache-Control보다 우선). 10분 안에 새 소식이 늦게 보일 수 있다.
-    // 캐시 키에 배포 주소가 들어 있어 새 배포는 빈 캐시로 시작한다
-    const publicCdn = [{ key: "Vercel-CDN-Cache-Control", value: "max-age=600, stale-while-revalidate=3600" }];
     return [
-      { source: "/topics/:path*", headers: publicCdn },
       { source: "/icon.svg", headers: icon },
       { source: "/apple-icon.png", headers: icon },
       { source: "/manifest.webmanifest", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
@@ -50,9 +44,10 @@ const nextConfig: NextConfig = {
   // API·서비스 워커는 리다이렉트를 안 따르는 곳(cron·결제 웹훅)이 있어 vercel.json에서 /maengo로 이어 준다.
   async redirects() {
     return [
-      // 지난 소식 주소(2026-11-10에 한 시간 남짓 열었다가 같은 날 분야·주제 페이지의 목록 하나로 합침). 쪽·기간(?page=&from=&to=)은 그대로 넘어간다
-      { source: "/topics/:slug/archive", destination: "/topics/:slug", permanent: true },
-      { source: "/topics/:slug/:detail/archive", destination: "/topics/:slug/:detail", permanent: true },
+      // 공개 분야 페이지(1분 요약 /topics, 분야·주제)는 2026-12-01에 없앴다(사용자 '공개 페이지는 이제 제공 안 할 거야 다 없애').
+      // 검색에 남은 주소는 소개 페이지로 영구 이동시킨다
+      { source: "/topics", destination: "/", permanent: true },
+      { source: "/topics/:path*", destination: "/", permanent: true },
       { source: "/", destination: BASE_PATH, basePath: false, permanent: false },
       { source: "/:path((?!maengo|api/|_next/|push-sw\\.js).*)", destination: `${BASE_PATH}/:path`, basePath: false, permanent: false },
     ];

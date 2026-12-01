@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LegalPage } from "@/components/legal/LegalPage";
-import { OPERATOR_NAME, supportEmail } from "@/lib/site";
+import { OPERATOR_NAME, pageMetadata, supportEmail } from "@/lib/site";
 
-export const metadata: Metadata = { title: "계정 삭제 안내", alternates: { canonical: "/delete-account" } };
+export const metadata: Metadata = pageMetadata({ title: "계정 삭제 안내", description: "맹고 계정과 기록을 지우는 방법이에요. 설정에서 바로 지우거나, 로그인할 수 없으면 메일로 요청할 수 있어요.", path: "/delete-account" });
 
 // 구글 플레이 '계정 삭제 요청 URL'과 애플 심사에 거는 공개 페이지. 실제 삭제는 설정 > 계정의 deleteAccount(app/actions.ts).
 export default function DeleteAccountPage() {

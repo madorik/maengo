@@ -7,11 +7,10 @@ import { PublicPage, StartBand } from "@/components/public/PublicPage";
 import { CategoryChip } from "@/components/ui/CategoryChip";
 import { sharedItem } from "@/lib/server/shared-item";
 import { decodeShareToken, sharePath } from "@/lib/server/share-token";
-import { topicsPath } from "@/lib/public-topics";
 import { SITE_NAME, appUrl } from "@/lib/site";
 
 // 공유받은 소식(2026-10-23). 앱·웹의 '공유'가 이 주소를 보낸다(components/article/ShareButton.tsx, 주소는 actions.ts shareLinkFor).
-// 1분 요약·분야·지난 소식 목록의 카드를 누르면 여는 1분 요약 전체 글도 이 화면이다(2026-11-10 사용자, components/public/TopicItem.tsx).
+// (2026-11-10~12-01엔 1분 요약·분야 목록의 카드도 이 화면을 열었다. 공개 분야 페이지는 12-01 없앰)
 // 주소는 소식 번호가 아니라 암호화한 토큰(2026-11-08, lib/server/share-token.ts). 번호를 바꿔 다른 글을 보지 못하고, 옛 숫자 주소는 없는 페이지다.
 // 로그인 없이 제목·한 줄 요약·전체 글(2026-11-08 사용자)·원문 링크가 보이고, 아래에 맹고 시작하기를 둔다. 검색에는 내지 않는다.
 // 요약은 거의 바뀌지 않아서 하루마다 새로 그린다(처음 열 때 그리고 저장해 둔다).
@@ -83,13 +82,7 @@ export default async function SharedItemPage({ params }: Props) {
           <span className="sr-only">(새 탭에서 열림)</span>
         </a>
 
-        {/* 1분 요약 목록에서 카드를 눌러 들어온 사람도, 공유받은 사람도 다른 소식으로 이어 가게(2026-11-10) */}
-        <p className="mt-8">
-          <Link href={topicsPath()} className="inline-flex min-h-11 items-center gap-1 text-[15px] font-extrabold text-sky-dark no-underline hover:underline">
-            다른 소식도 1분 요약으로 보기
-            <IconChevronRight className="size-4" />
-          </Link>
-        </p>
+        {/* '다른 소식도 1분 요약으로 보기' 링크는 1분 요약(/topics)을 없애며 뺐다(2026-12-01). 아래 시작 띠로 잇는다 */}
       </article>
 
       <StartBand title="오늘 경제 핵심만 받아 보세요" body="맹고가 경제·부동산 소식을 골라 오늘 경제 핵심만 요약해 하루 두 번 보내 드려요. 음성으로도 들을 수 있어요." />

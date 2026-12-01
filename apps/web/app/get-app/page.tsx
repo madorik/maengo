@@ -3,7 +3,7 @@ import Link from "next/link";
 import { IconExternal } from "@/components/icons";
 import { MangoIcon } from "@/components/MangoIcon";
 import { withBase } from "@/lib/base-path";
-import { APP_STORE_URL, PLAY_STORE_URL } from "@/lib/site";
+import { APP_STORE_URL, pageMetadata, PLAY_STORE_URL } from "@/lib/site";
 
 // 앱 받기(2026-11-12 사용자 '앱에서 알림 받는 게 메인이어야 해, PC 웹에서 접속하면 다 앱 다운로드로 돌리자').
 // PC 브라우저로 로그인·오늘·보관함 같은 앱 화면을 열면 proxy.ts가 여기로 보낸다(관리자는 예외).
@@ -11,11 +11,13 @@ import { APP_STORE_URL, PLAY_STORE_URL } from "@/lib/site";
 // 2026-11-23: PC에서도 웹으로 가입하고, 가입을 마치면 여기로 온다(?from=signup, 둘러보기에서 체험을 누르고 왔으면 ?from=trial, app/actions.ts).
 // 그때는 '가입했어요'로 맞이하고, 앱에서 같은 계정으로 로그인하면 고른 관심 분야가 이어진다고 알린다
 
-export const metadata: Metadata = {
+// 내용이 짧고 사이트맵에도 없는 안내 페이지라 색인하지 않는다(robots.txt로 막지 않고 noindex, 링크는 따라가게, 2026-12-01 SEO 점검)
+export const metadata: Metadata = pageMetadata({
   title: "맹고 앱 받기",
   description: "맹고는 앱에서 출근길·퇴근길 알림으로 맞춤 인사이트를 받아요. 휴대폰 카메라로 QR을 찍어 앱을 받아 주세요.",
-  alternates: { canonical: "/get-app" },
-};
+  path: "/get-app",
+  noindex: true,
+});
 
 const POINTS = ["출근길·퇴근길에 알림으로 브리핑이 와요", "화면을 꺼도 이어서 들어요", "관심 분야 소식과 맞춤 인사이트를 한 번에"];
 

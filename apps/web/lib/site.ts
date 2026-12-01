@@ -1,5 +1,7 @@
 // 사이트 공통 정보(SEO). 제목·설명·주소를 한곳에서 관리한다.
+import { BRIEFING_TIMES, notifyTimeLabel } from "@maengo/core/kst";
 import { DEFAULT_SITE_ORIGIN, REPORT_OPENAI_FROM } from "@maengo/core/site";
+import type { Metadata } from "next";
 import { withBase } from "./base-path";
 
 // 화면 문구는 '소식'. 검색용(제목·키워드)에는 '뉴스 요약' 같은 검색어를 쓴다(2026-11-08 사용자 결정, 맹고-문서/검색-노출.md).
@@ -13,8 +15,11 @@ export const SITE_TITLE = "맹고 - 오늘 경제 핵심 요약, 출퇴근길 �
 /** 맹고가 무엇인지 한 문장으로. 소개 첫 화면·자주 묻는 질문·llms.txt가 같은 말을 쓴다 */
 /** 2026-11-10 개편: 관심사를 고르는 앱이 아니라 맹고가 읽고 듣는 소식에 맞춰 골라 주는 앱. 2026-11-12: 핵심(내게 미칠 영향)을 넣음 */
 export const SITE_DEFINITION = "맹고는 오늘 경제 뉴스의 핵심만 AI가 골라 요약하고, 출근길·퇴근길에 읽어 주는 앱이에요.";
-export const SITE_DESCRIPTION =
-  "오늘 경제 핵심 요약, 출퇴근길 듣기. 맹고는 경제·부동산 뉴스를 골라 핵심만 요약하고, 그 뉴스가 나한테 어떤 영향을 줄지 짚어 출근길·퇴근길 하루 두 번 읽어 드려요. 월요일엔 이번 주 경제 일정을 미리 정리해 드려요.";
+/** 브리핑이 오는 시각 글('아침 8시 10분'·'오후 5시 10분'). 2026-12-01부터 고정(core/kst BRIEFING_TIMES). 소개·FAQ·llms.txt가 같은 말을 쓴다 */
+export const BRIEFING_AM_LABEL = notifyTimeLabel(BRIEFING_TIMES.am);
+export const BRIEFING_PM_LABEL = notifyTimeLabel(BRIEFING_TIMES.pm);
+/** 2026-12-01 SEO 점검: 124자라 모바일 검색 결과에서 잘렸다 → 80자 안팎, 고정 시각을 넣었다(제목·대표 문구는 그대로) */
+export const SITE_DESCRIPTION = `오늘 경제 핵심 요약, 출퇴근길 듣기. 경제·부동산 뉴스의 핵심과 나한테 미칠 영향을 매일 ${BRIEFING_AM_LABEL}·${BRIEFING_PM_LABEL}에 요약해 읽어 드려요.`;
 // 2026-11-12 재테크하는 직장인: 검색어 칸이라 경제·주식·금리·환율·부동산을 써도 된다(화면엔 안 보인다)
 export const SITE_KEYWORDS = [
   "맹고",
@@ -48,8 +53,26 @@ export const SITE_KEYWORDS = [
 export function ogImages() {
   return [{ url: appUrl("/opengraph-image"), width: 1200, height: 630, alt: SITE_TITLE }];
 }
+/**
+ * 공개 페이지(문의·약관·처리방침·계정 삭제·앱 받기)의 메타데이터. 제목·설명·대표 주소와 공유 카드(og·twitter)를 그 페이지 것으로 준다.
+ * 2026-12-01 SEO 점검: layout의 og(소개 페이지 주소·제목)를 물려받아 og:url이 canonical과 달랐고 설명도 소개 문구와 같았다
+ */
+export function pageMetadata(o: { title: string; description: string; path: string; noindex?: boolean }): Metadata {
+  const url = appUrl(o.path);
+  const full = `${o.title} | ${SITE_NAME}`;
+  return {
+    title: o.title,
+    description: o.description,
+    alternates: { canonical: url },
+    openGraph: { type: "website", locale: "ko_KR", siteName: SITE_NAME, title: full, description: o.description, url, images: ogImages() },
+    twitter: { card: "summary_large_image", title: full, description: o.description },
+    ...(o.noindex ? { robots: { index: false, follow: true } } : {}),
+  };
+}
+/** 처음 구독하는 회원의 무료 체험 일수(App Store·Google Play 상품 설정과 같게, 앱은 스토어 값을 쓴다). 소개·FAQ·llms.txt 글에만 쓴다 */
+export const TRIAL_DAYS = 7;
 /** 소개 페이지 문구를 바꾼 날. 사이트맵 lastmod로 나간다(빌드 시각을 쓰면 배포마다 모두 '바뀜'이 돼 검색엔진이 믿지 않는다) */
-export const LANDING_UPDATED_ON = "2026-11-13";
+export const LANDING_UPDATED_ON = "2026-12-01";
 
 /**
  * 다른 이름. 검색·AI가 과일 '망고'(Mango)나 비슷한 이름의 다른 서비스와 헷갈리지 않게 구조화 데이터에 같이 적는다
@@ -131,7 +154,8 @@ export const SUPPORT_EMAIL = "watalabs.help@gmail.com";
  * 이용약관·개인정보 처리방침 시행일. 2026-11-06 영업 시작에 맞춰 이 날로 하고 그 전 개정 이력은 지웠다(사용자 결정).
  * 이 뒤로 내용을 바꾸면 날짜도 바꾸고 약관 페이지 부칙 아래에 개정 이력을 다시 단다. 앱 안 팝업 공지는 하지 않는다(2026-10-18 사용자 결정)
  */
-export const LEGAL_EFFECTIVE_ON = "2026-11-12";
+// 2026-12-01 약관 개정(경제·부동산만, 브리핑 시각 고정, 이번 주 리포트·딥리서치·결과 알림·이자 계산기). 유료 회원이 없어 바로 시행(사용자)
+export const LEGAL_EFFECTIVE_ON = "2026-12-01";
 /** "2026-11-17" → "2026년 11월 17일" */
 export const koDate = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);

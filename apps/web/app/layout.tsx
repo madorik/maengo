@@ -40,7 +40,7 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    url: appUrl("/"),
+    // og:url은 페이지마다 준다(여기 두면 문의·약관 등이 소개 페이지 주소를 물려받는다, 2026-12-01 SEO 점검)
   },
   twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
   formatDetection: { telephone: false, email: false, address: false },

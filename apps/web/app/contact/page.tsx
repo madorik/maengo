@@ -3,9 +3,9 @@ import { ContactForm } from "@/components/contact/ContactForm";
 import { BackButton } from "@/components/ui/BackButton";
 import { INQUIRY_CATEGORIES } from "@/lib/inquiry";
 import { currentProfile } from "@/lib/server/session";
-import { appUrl } from "@/lib/site";
+import { pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = { title: "문의하기", alternates: { canonical: appUrl("/contact") } };
+export const metadata: Metadata = pageMetadata({ title: "문의하기", description: "맹고를 쓰다 궁금한 점이나 결제·구독 문의를 남기는 양식이에요. 로그인하지 않아도 보낼 수 있어요.", path: "/contact" });
 
 // 문의하기 양식(2026-10-26, 메일 링크 대신). 로그인하지 않아도 보낼 수 있다(소개 페이지 위 메뉴).
 // 로그인했으면 답장 받을 메일을 미리 채우고, 회원 번호·플랜·최근 결제·앱 버전은 서버가 붙인다(lib/server/inquiry.ts).

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LegalPage, Recipient } from "@/components/legal/LegalPage";
-import { CEO_NAME, koDate, OPERATOR_NAME, PRIVACY_EFFECTIVE_ON, PRIVACY_PREVIOUS_ON, supportEmail } from "@/lib/site";
+import { CEO_NAME, koDate, OPERATOR_NAME, pageMetadata, PRIVACY_EFFECTIVE_ON, PRIVACY_PREVIOUS_ON, supportEmail } from "@/lib/site";
 
-export const metadata: Metadata = { title: "개인정보 처리방침", alternates: { canonical: "/privacy" } };
+export const metadata: Metadata = pageMetadata({ title: "개인정보 처리방침", description: "맹고가 어떤 개인정보를 왜 모으고 얼마나 보관하는지, 어떻게 지우는지 알려 드리는 개인정보 처리방침이에요.", path: "/privacy" });
 
 // 시행일 전 안내(맨 위)는 날짜로 켜고 끈다. 하루에 한 번 새로 그려 시행일이 지나면 저절로 사라진다
 export const revalidate = 86400;
@@ -80,7 +80,7 @@ export default function PrivacyPage() {
         <li>관심사에 맞는 소식을 골라 매일 피드를 만들고, 요약 글과 음성으로 제공</li>
         <li>읽음·좋아요·싫어요를 반영해 피드를 고치고, 본 소식이 다시 나오지 않게 하기</li>
         <li>받은 소식을 엮은 &lsquo;오늘의 흐름&rsquo;과, 알려 준 맞춤 정보에 맞춰 그 소식이 회원에게 어떤 뜻인지 짚는 &lsquo;맞춤 체크&rsquo; 만들기, Premium 회원의 &lsquo;주간 리포트&rsquo;(한 주 받은 소식 정리와 맞춤 체크) 만들기(투자·금융 상품 권유나 광고에는 쓰지 않음)</li>
-        <li>알림을 켠 경우 정한 시각에 알림 보내기</li>
+        <li>알림을 켠 경우 브리핑 시각(아침 8시 10분·오후 5시 10분)에 브리핑 알림, Premium 회원에게는 이번 주 일정의 결과가 나왔을 때 결과 알림 보내기</li>
         <li>서비스를 고치기 위한 이용 통계 분석(어떤 기능을 얼마나 쓰는지. 이름·이메일은 쓰지 않는다)</li>
         <li>부정 이용 막기(성인 관련 관심사 차단 포함), 서비스 운영 비용 관리, 문의 응대</li>
       </ul>
@@ -208,7 +208,7 @@ export default function PrivacyPage() {
       <h2>6. 이용자의 권리와 행사 방법</h2>
       <ul>
         <li>이용자는 언제든 자기 개인정보를 열람·정정·삭제하거나 처리를 멈추라고 요구할 수 있습니다.</li>
-        <li>관심사·알림 켜고 끄기·알림 시각·듣기 설정은 설정 화면에서 직접 바꿀 수 있습니다.</li>
+        <li>알림 켜고 끄기와 듣기 설정은 설정 화면에서 직접 바꿀 수 있습니다(브리핑 시각은 모든 회원이 같습니다).</li>
         <li>
           계정과 모든 기록은 설정 맨 아래 &lsquo;계정 삭제&rsquo;로 바로 지울 수 있습니다. 자세한 방법은 <Link href="/delete-account">계정 삭제 안내</Link>를 보세요.
         </li>
@@ -257,7 +257,7 @@ export default function PrivacyPage() {
       <h3>개정 이력</h3>
       <ul>
         <li>
-          {koDate(PRIVACY_EFFECTIVE_ON)} 시행: 주간 리포트(Premium)를 OpenAI API로 만들고(안 될 때는 Google Gemini API), OpenAI에 맡기는 일과 보내는 항목에 주간 리포트를 더했습니다(5. 처리 위탁과 국외 이전).
+          {koDate(PRIVACY_EFFECTIVE_ON)} 시행: 주간 리포트(Premium)를 OpenAI API로 만들고(안 될 때는 Google Gemini API), OpenAI에 맡기는 일과 보내는 항목에 주간 리포트를 더했습니다(5. 처리 위탁과 국외 이전). 브리핑 시각을 모든 회원이 같은 시각으로 바꾼 것과 결과 알림을 적었습니다(2. 처리 목적, 6. 이용자의 권리와 행사 방법. 처리 항목은 그대로).
         </li>
         <li>
           {koDate(PRIVACY_PREVIOUS_ON)} 시행: 오늘의 흐름·맞춤 체크와 소식 화면의 맹고 AI 답·추천 질문을 OpenAI API로 만들고(안 될 때는 Google Gemini API) 국외 이전 받는 곳에 OpenAI를 더했습니다(5. 처리 위탁과 국외 이전). 가입할 때 고르는 요즘 신경 쓰는 경제 부문·하는 일(선택)을 맞춤 정보에 더했습니다(1. 처리하는 개인정보).
