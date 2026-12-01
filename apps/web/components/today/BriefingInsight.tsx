@@ -12,6 +12,7 @@ import { useCallName } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { PhotoImg } from "@/components/ui/PhotoImg";
 import { Sheet } from "@/components/ui/Sheet";
+import { MoneyPart } from "./MoneyPart";
 import { Thumb } from "./Thumb";
 import { SECTION_LABEL, isSection } from "@maengo/core/sections";
 import { kstDate } from "@maengo/core/kst";
@@ -701,6 +702,8 @@ function FlowDetail({
           <MarketRows markets={flow.markets} />
         </div>
       )}
+      {/* 내 돈으로 보면(2026-12-01, 결제할 이유 3번): 금리·환율 움직임을 대출 이자·해외 결제액으로. 금리·환율이 없으면 그리지 않는다 */}
+      {!!flow.markets?.length && <MoneyPart markets={flow.markets} />}
       {!!flow.story?.length && (
         <div className="mt-9">
           <StoryRows story={flow.story} now={flow.fact || flow.title} />
