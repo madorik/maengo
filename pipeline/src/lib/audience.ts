@@ -1,4 +1,5 @@
 import { excludesCluster, popularityBoost, type Impact, type RankCandidate } from '@maengo/core/feed';
+import { BRIEFING_TIMES } from '@maengo/core/kst';
 import { rankingWeights, TOPICS } from '@maengo/core/topics';
 import type { FeedbackKind, Plan, Topic } from '@maengo/core/types';
 import { db, check, fromVector, inChunks, selectAfterId, selectAll } from './db';
@@ -44,7 +45,7 @@ export async function loadAudience(ctx: Ctx, only?: string | string[]): Promise<
   const plans = await getPlans();
   for (const p of profiles) {
     const plan = effectivePlan(p.plan, p.premium_until, ctx.now);
-    byId.set(p.id, { id: p.id, plan, dailyItems: plans.get(plan)!.dailyItems, weights: {}, exclude: new Set(), known: [], notifyAt: String(p.notify_at).slice(0, 5) });
+    byId.set(p.id, { id: p.id, plan, dailyItems: plans.get(plan)!.dailyItems, weights: {}, exclude: new Set(), known: [], notifyAt: BRIEFING_TIMES.am });
   }
   const topics = await selectAll<{ user_id: string; topic_id: string; weight: number; slot: number | null }>((f, t) =>
     db.from('user_topics').select('user_id,topic_id,weight,slot').in('user_id', ids).range(f, t),

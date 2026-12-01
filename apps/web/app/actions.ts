@@ -20,7 +20,6 @@ import { markReportSeen } from "@/lib/server/report";
 import { addCustomTopics, addTopics, removeTopic, setGroupPicks } from "@/lib/server/topics";
 import { signSession } from "@/lib/session-token";
 import { supabaseAuth } from "@/lib/supabase/server";
-import { isNotifyTime } from "@maengo/core/kst";
 import { isReportPeriod } from "@maengo/core/report";
 import type { TopicResult } from "@/lib/types";
 
@@ -107,27 +106,6 @@ export async function deleteAccount() {
   jar.delete(SESSION_COOKIE);
   jar.delete(SIGNED_IN_HINT);
   redirect("/login?deleted=1");
-}
-
-export interface NotifyResult {
-  notifyAt: string;
-  /** 저장하지 못했을 때만(성공은 고른 버튼으로 보인다) */
-  error?: string;
-}
-
-/** 설정 > 알림 시간. 하루 아무 때나 1분 단위('HH:MM') */
-export async function saveNotifyAt(_prev: NotifyResult | null, formData: FormData): Promise<NotifyResult> {
-  const profile = await requireProfile();
-  const value = formData.get("notifyAt");
-  // 출근길(am, notify_at)·퇴근길(pm, notify_at_pm) 알림 시각(2026-11-10 하루 두 번)
-  const pm = formData.get("slot") === "pm";
-  const current = pm ? profile.notifyAtPm : profile.notifyAt;
-  if (!isNotifyTime(value)) return { notifyAt: current, error: "고를 수 없는 시간이에요." };
-  if (value !== current) {
-    must(await db.from("profiles").update(pm ? { notify_at_pm: value } : { notify_at: value }).eq("id", profile.id), "profiles notify_at");
-    revalidatePath("/", "layout");
-  }
-  return { notifyAt: value };
 }
 
 export interface PushResult {

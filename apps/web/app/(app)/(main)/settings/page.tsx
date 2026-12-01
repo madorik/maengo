@@ -7,7 +7,7 @@ import { DarkModeSwitch } from "@/components/settings/DarkModeSwitch";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { ListenPrefs } from "@/components/settings/ListenPrefs";
 import { LogoutRow } from "@/components/settings/LogoutRow";
-import { NotifyTimePicker } from "@/components/settings/NotifyTimePicker";
+import { BRIEFING_TIMES, notifyTimeLabel } from "@maengo/core/kst";
 import { ProfileHead } from "@/components/settings/ProfileHead";
 import { BillingBanner } from "@/components/premium/BillingBanner";
 import { ManageSubscription, TrialLine } from "@/components/premium/StoreParts";
@@ -126,11 +126,19 @@ export default async function SettingsPage() {
         </Section>
 
         <Section id="notify" title="알림" action={<PushToggle enabled={profile.pushEnabled} webTokens={webTokens} />}>
-          {/* 하루 두 번 브리핑(2026-11-10): 출근길·퇴근길 알림 시각. 기본 07:00·18:00, 여기서 바꾼다 */}
-          <p className="mb-2 mt-1 text-[14px] font-semibold text-sub">출근길 브리핑</p>
-          <NotifyTimePicker current={profile.notifyAt} slot="am" />
-          <p className="mb-2 mt-5 text-[14px] font-semibold text-sub">퇴근길 브리핑</p>
-          <NotifyTimePicker current={profile.notifyAtPm} slot="pm" />
+          {/* 하루 두 번 브리핑 알림 시각. 2026-12-01 사용자: 시간 고르기(스크롤하다 시간이 바뀌어 불편)는 빼고 모두 같은 시각에 보낸다, 보내는 시각만 알려 준다(core/util/kst.ts BRIEFING_TIMES) */}
+          <dl className="mt-1">
+            {[
+              { name: "출근길 브리핑", at: notifyTimeLabel(BRIEFING_TIMES.am) },
+              { name: "퇴근길 브리핑", at: notifyTimeLabel(BRIEFING_TIMES.pm) },
+            ].map((b) => (
+              <div key={b.name} className="flex items-center justify-between border-t border-line py-3 first:border-t-0">
+                <dt className="text-[15px] font-semibold">{b.name}</dt>
+                <dd className="text-[15px] font-extrabold tabular-nums">{b.at}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-1 text-[13px] font-medium leading-relaxed text-sub">매일 이 시각에 알림으로 브리핑을 보내 드려요.</p>
         </Section>
 
         {/* 맞춤 인사이트(2026-11-11): 끄면 내 맞춤 정보·최근 본 소식을 오늘의 흐름에 쓰지 않는다(개인정보 처리방침 5조 국외 이전 거부 방법) */}

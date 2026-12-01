@@ -1,5 +1,6 @@
 import 'server-only';
 import { PERSONA } from '@maengo/core/audio';
+import { BRIEFING_TIMES } from '@maengo/core/kst';
 import type { PlanLimits } from '@maengo/core/plans';
 import type { Persona, Plan, Voice } from '@maengo/core/types';
 import type { Provider } from '../session-token';
@@ -101,8 +102,9 @@ export async function loadProfile(
     displayName: row.display_name,
     ...who,
     onboarded: row.onboarded_at !== null,
-    notifyAt: row.notify_at.slice(0, 5),
-    notifyAtPm: (row.notify_at_pm ?? '18:00').slice(0, 5),
+    // 브리핑 알림 시각은 모두 같다(2026-12-01 사용자: 출퇴근 시간 설정 빼고 고정, core/util/kst.ts BRIEFING_TIMES)
+    notifyAt: BRIEFING_TIMES.am,
+    notifyAtPm: BRIEFING_TIMES.pm,
     pushEnabled: row.push_enabled,
     plan,
     limits: plans.get(plan)!,
