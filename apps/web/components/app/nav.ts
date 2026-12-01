@@ -18,9 +18,6 @@ export const NAV = [
   { href: "/settings", label: "설정", Icon: IconGear },
 ] as const;
 
-/** Premium 기능 칸(아래 메뉴·왼쪽 메뉴에 왕관을 붙인다, 2026-11-29 사용자 '이번 주 리포트는 프리미엄 기능이라는 마크 넣어줘') */
-export const PREMIUM_TABS: ReadonlySet<string> = new Set(["/report"]);
-
 /** 아래 메뉴 칸이 아닌 화면이 어느 칸에 속하는지(그 칸을 켠다) */
 const NAV_PARENT: Record<string, string> = {
   "/playlist": "/library",
