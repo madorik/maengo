@@ -13,22 +13,22 @@ import { TRIAL_AGREE_TEXT, TrialConsent, trialChargeDay, trialNotice } from "./T
 // /premium 페이지의 앱 안 결제 조각. 웹 브라우저에서는 앱에서 살 수 있다는 것만 알린다(웹 결제는 없다).
 
 /** 못 불러온 까닭(code)을 작게 붙인다. 문의·심사 반려 때 기기 화면만 보고 원인을 짚게(2026-11-04) */
-function LoadFailed({ retry, code }: { retry: () => void; code?: string | null }) {
+function LoadFailed({ retry, code, dark = false }: { retry: () => void; code?: string | null; dark?: boolean }) {
   return (
-    <p role="alert" className="text-[14px] font-bold text-cherry">
+    <p role="alert" className={`text-[14px] font-bold ${dark ? "text-[#FF9AA2]" : "text-cherry"}`}>
       스토어를 불러오지 못했어요.
       <button type="button" onClick={retry} className="ml-2 underline">
         다시 불러오기
       </button>
-      {code && <span className="mt-1 block text-[12px] font-semibold text-sub">{code}</span>}
+      {code && <span className={`mt-1 block text-[12px] font-semibold ${dark ? "text-white/60" : "text-sub"}`}>{code}</span>}
     </p>
   );
 }
 
-function ErrorText({ text }: { text: string | null }) {
+function ErrorText({ text, dark = false }: { text: string | null; dark?: boolean }) {
   if (!text) return null;
   return (
-    <p role="alert" className="mt-2 text-[14px] font-bold text-cherry">
+    <p role="alert" className={`mt-2 text-[14px] font-bold ${dark ? "text-[#FF9AA2]" : "text-cherry"}`}>
       {text}
     </p>
   );
@@ -56,40 +56,43 @@ export function useStorePrice(uid: string): string | null {
 }
 
 /** 체험 중이면 '무료 체험 중' + 첫 결제일(해지했으면 끝나는 날). 설정 > 플랜과 /premium이 같이 쓴다. 금액은 스토어 가격을 알 때만 */
-export function TrialLine({ uid, sub, className = "" }: { uid: string; sub: SubscriptionInfo | null; className?: string }) {
+export function TrialLine({ uid, sub, className = "", dark = false }: { uid: string; sub: SubscriptionInfo | null; className?: string; dark?: boolean }) {
   const price = useStorePrice(uid);
   if (sub?.status !== "trial") return null;
   const day = dayLabel(sub.periodEnd);
   return (
-    <p className={`text-[14px] font-bold text-sub ${className}`}>
+    <p className={`text-[14px] font-bold ${dark ? "text-white/70" : "text-sub"} ${className}`}>
       무료 체험 중 · {sub.cancelAtPeriodEnd ? `${day}에 끝나요` : price ? `${day}부터 월 ${price} 결제` : `${day}부터 자동 결제`}
     </p>
   );
 }
 
 /**
- * /premium 머리의 월 가격. 앱에서는 결제 버튼과 같은 스토어 가격(그 나라 통화), 웹(스토어 없음)이나 스토어를 불러오기 전에는 DB 가격.
- * 정가 취소선·할인율은 원화일 때만(정가는 DB plans 표의 원화 값이라 다른 통화와는 견줄 수 없다)
+ * /premium 머리(남색)의 월 가격. 앱에서는 결제 버튼과 같은 스토어 가격(그 나라 통화), 웹(스토어 없음)이나 스토어를 불러오기 전에는 DB 가격.
+ * 정가 취소선·할인율·하루 값은 원화일 때만(정가는 DB plans 표의 원화 값이라 다른 통화와는 견줄 수 없다).
+ * 2026-12-01 결제 페이지 개편: 할인율은 칩 말고 망고 글자로, 그 아래 '하루 약 127원꼴이에요'(사용자). 하루 값 = 월 가격 ÷ 30 반올림
  */
 export function PremiumPrice({ uid, priceKrw, listPriceKrw }: { uid: string; priceKrw: number; listPriceKrw: number | null }) {
   const s = useStore(uid);
   const product = s.inApp ? s.store?.premium?.pkg.product : undefined;
   const price = product?.priceString ?? krwLabel(priceKrw);
-  const listed = product ? (product.currencyCode === "KRW" ? { priceKrw: product.price, listPriceKrw } : null) : { priceKrw, listPriceKrw };
-  const pct = listed ? discountPct(listed) : 0;
+  const krw = product ? (product.currencyCode === "KRW" ? product.price : null) : priceKrw;
+  const pct = krw != null ? discountPct({ priceKrw: krw, listPriceKrw }) : 0;
+  const perDay = krw != null && krw > 0 ? Math.round(krw / 30) : null;
   return (
     <>
-      {pct > 0 && (
-        <p className="relative mt-6 flex items-center gap-2">
-          {/* 스토어 가격(₩3,800)과 같은 꼴로 */}
-          <del className="font-round text-[17px] font-bold text-white/50">{product ? `₩${listPriceKrw!.toLocaleString("ko-KR")}` : krwLabel(listPriceKrw!)}</del>
-          <span className="rounded-lg bg-orange px-2 py-0.5 font-round text-[13px] font-black text-white">{pct}% 할인</span>
-        </p>
-      )}
-      <p className={`relative flex items-baseline gap-1.5 ${pct > 0 ? "mt-1.5" : "mt-6"}`}>
-        <span className="font-round text-[34px] font-black leading-none tracking-[-0.02em] text-mango">{price}</span>
-        <span className="text-[15px] font-bold text-white/60">/ 월</span>
+      <p className="mt-6 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="text-[34px] font-extrabold leading-none tracking-[-0.04em]">{price}</span>
+        <span className="text-[15px] font-bold text-white/62">/ 월</span>
+        {pct > 0 && (
+          <>
+            {/* 스토어 가격(₩3,800)과 같은 꼴로 */}
+            <del className="ml-1 text-[15px] font-semibold text-white/45">{product ? `₩${listPriceKrw!.toLocaleString("ko-KR")}` : krwLabel(listPriceKrw!)}</del>
+            <span className="text-[14px] font-extrabold text-mango">{pct}% 할인</span>
+          </>
+        )}
       </p>
+      {perDay != null && <p className="mt-2 text-[14px] font-semibold text-white/72">하루 약 {perDay.toLocaleString("ko-KR")}원꼴이에요</p>}
     </>
   );
 }
@@ -112,6 +115,8 @@ export function PremiumBuy({
   firstSub,
   sub,
   autoTrial = false,
+  dark = false,
+  repeat = false,
 }: {
   uid: string;
   plan: Plan;
@@ -119,6 +124,10 @@ export function PremiumBuy({
   sub: SubscriptionInfo | null;
   /** 가입 선물 팝업의 '무료로 시작해보기'로 왔다(?trial=1): 스토어를 불러오면 체험 안내 팝업을 바로 띄운다(한 번만) */
   autoTrial?: boolean;
+  /** 남색 바탕 위(/premium 머리) */
+  dark?: boolean;
+  /** 페이지 맨 아래에 한 번 더: 살 수 있을 때(앱 안·Free·상품을 불러옴)만 버튼과 약관 링크를 그리고, 그 밖(웹 안내·쓰는 중·불러오는 중·실패)은 머리 하나로 충분하다 */
+  repeat?: boolean;
 }) {
   const s = useStore(uid);
   const [consent, setConsent] = useState<{ lines: string[]; chargeLabel: string } | null>(null);
@@ -131,21 +140,23 @@ export function PremiumBuy({
   // 체험을 줄 수 있을 때만(앱 안·Free·처음 구독·스토어가 체험을 줌). 아니면 요금제 화면만 보인다
   const autoPremium = !autoDone && s.inApp && plan === "free" && firstSub ? s.store?.premium : undefined;
   const shown = consent ?? (autoPremium?.trialDays ? consentFor(autoPremium.trialDays, autoPremium.price) : null);
+  if (repeat && !(s.inApp && plan === "free" && s.store?.premium)) return null;
   if (s.inApp === null) return <div aria-hidden="true" className="h-14" />;
-  if (!s.inApp) return <AppOnlyNotice />;
+  // 남색 머리 안에서는 흰 글자를 물려받지 않게 글자색을 정한다
+  if (!s.inApp) return <AppOnlyNotice className={dark ? "text-ink" : ""} />;
   // 구독 관리는 설정 > 플랜에만 둔다(ManageSubscription)
   if (plan !== "free") {
     return (
       <div className="text-center">
-        <p className="text-[16px] font-black">{sub?.status === "trial" ? "Premium 무료 체험 중이에요" : "Premium을 쓰고 있어요"}</p>
-        <TrialLine uid={uid} sub={sub} className="mt-1" />
+        <p className={`text-[16px] font-black ${dark ? "text-white" : ""}`}>{sub?.status === "trial" ? "Premium 무료 체험 중이에요" : "Premium을 쓰고 있어요"}</p>
+        <TrialLine uid={uid} sub={sub} className="mt-1" dark={dark} />
       </div>
     );
   }
-  if (s.loadFailed) return <LoadFailed retry={s.retry} code={s.loadFailed} />;
-  if (!s.store) return <div aria-hidden="true" className="h-14 animate-pulse rounded-2xl bg-snow" />;
+  if (s.loadFailed) return <LoadFailed retry={s.retry} code={s.loadFailed} dark={dark} />;
+  if (!s.store) return <div aria-hidden="true" className={`h-14 animate-pulse rounded-2xl ${dark ? "bg-white/10" : "bg-snow"}`} />;
   const premium = s.store.premium;
-  if (!premium) return <LoadFailed retry={s.retry} code="no_premium_product" />;
+  if (!premium) return <LoadFailed retry={s.retry} code="no_premium_product" dark={dark} />;
   // 스토어가 체험을 줄 수 있고(0원 첫 기간, iOS는 자격 확인) 우리 회원이 처음 구독할 때만
   const trialDays = firstSub ? premium.trialDays : null;
 
@@ -186,19 +197,20 @@ export function PremiumBuy({
       <button type="button" onClick={start} disabled={s.busy !== null} className="btn min-h-14 w-full text-[17px]">
         {s.busy === premium.productId ? "결제 중" : trialDays ? `${trialDays}일 무료로 시작` : `Premium 시작 · 월 ${premium.price}`}
       </button>
-      <p className="mt-2 text-center text-[13px] font-medium leading-relaxed text-sub">
-        {trialDays
-          ? `무료 체험이 끝나면 월 ${premium.price}이 자동으로 결제되고 매달 갱신돼요. 체험 중에 해지하면 결제되지 않아요. 결제 뒤 Premium 기능을 쓰면 그 결제는 환불할 수 없어요. `
-          : "매달 자동으로 갱신되고, 스토어의 구독 관리에서 언제든 해지할 수 있어요. 결제 뒤 Premium 기능을 쓰면 그 결제는 환불할 수 없어요. "}
-        <Link href="/terms" className="underline">
-          이용약관
-        </Link>{" "}
-        ·{" "}
-        <Link href="/privacy" className="underline">
-          개인정보처리방침
-        </Link>
-      </p>
-      <ErrorText text={s.error} />
+      {/* 2026-12-01 자동 결제·해지·환불 안내 문장은 뺐다(사용자 '불필요한 정보'). 체험은 결제 전 안내 팝업(TrialConsent)이 같은 내용을 체크받고 보여 준다.
+          약관·개인정보 링크는 앱 심사(구독 화면에 링크)를 위해 맨 아래 버튼 밑에만 남긴다 */}
+      {!dark && (
+        <p className="mt-3 text-center text-[13px] font-semibold text-sub">
+          <Link href="/terms" className="underline">
+            이용약관
+          </Link>{" "}
+          ·{" "}
+          <Link href="/privacy" className="underline">
+            개인정보처리방침
+          </Link>
+        </p>
+      )}
+      <ErrorText text={s.error} dark={dark} />
       {trialDays && (
         <TrialConsent
           open={shown !== null}
