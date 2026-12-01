@@ -5,8 +5,8 @@ import { MangoIcon } from "@/components/MangoIcon";
 import { IconClose } from "@/components/icons";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
-import { track } from "@/lib/analytics";
-import { hiddenRecently, hideFor7Days, installHref, isMobileWeb, markNudgeClosed, markNudgeShown, nudgeAllowed, SAME_ACCOUNT } from "@/lib/app-install";
+import { hiddenRecently, hideFor7Days, isMobileWeb, markNudgeClosed, markNudgeShown, nudgeAllowed, SAME_ACCOUNT } from "@/lib/app-install";
+import { AppOpenLink } from "./AppOpenLink";
 
 // 휴대폰 웹에서 화면이 꺼져 브리핑 듣기가 멈췄을 때 한 번 권하는 앱(2026-11-11, lib/app-install.ts).
 // 재생 중에 화면이 꺼졌다가(visibilitychange hidden) 돌아왔을 때 멈춰 있으면 위쪽에 띄운다. 끝까지 들었거나(done) 계속 재생 중이면 띄우지 않는다.
@@ -26,7 +26,8 @@ export function ListenAppNudge() {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
-    if (usesApp || !isMobileWeb()) return;
+    // 앱을 연 적 있는 회원도 휴대폰 웹에서 듣다 멈췄으면 본다(누르면 앱이 열린다, 2026-12-01)
+    if (!isMobileWeb()) return;
     let wasPlaying = false;
     let timer = 0;
     const onVisibility = () => {
@@ -60,13 +61,9 @@ export function ListenAppNudge() {
           <p className="text-[14px] font-bold leading-snug text-balance">앱에서는 화면을 꺼도 끝까지 들려요</p>
           <p className="mt-0.5 text-[12px] font-medium leading-snug text-sub">{SAME_ACCOUNT}</p>
         </div>
-        <a
-          href={installHref("listen_stopped")}
-          onClick={() => track("app_install_click", { where: "listen_stopped" })}
-          className="btn btn-ink min-h-9 shrink-0 px-4 text-[14px]"
-        >
+        <AppOpenLink where="listen_stopped" installed={usesApp} className="btn btn-ink min-h-9 shrink-0 px-4 text-[14px]">
           앱에서 듣기
-        </a>
+        </AppOpenLink>
         <button
           type="button"
           aria-label="닫기"

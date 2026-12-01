@@ -7,7 +7,8 @@ import { track } from "@/lib/analytics";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { Toggle } from "@/components/ui/Switch";
 import { appPushRegisteredHere, isAppUserAgent } from "@/lib/app-client";
-import { installHref, isMobileWeb, SAME_ACCOUNT } from "@/lib/app-install";
+import { isMobileWeb, SAME_ACCOUNT } from "@/lib/app-install";
+import { AppOpenLink } from "@/components/app-install/AppOpenLink";
 import { registeredHere, registerThisBrowser, type RegisterResult } from "@/lib/web-push";
 
 const FAIL: Record<Extract<RegisterResult, { ok: false }>["reason"], string> = {
@@ -85,13 +86,9 @@ export function PushToggle({ enabled, webTokens }: { enabled: boolean; webTokens
             휴대폰 알림은 맹고 앱으로 받아요
             <span className="mt-0.5 block text-[13px]">{SAME_ACCOUNT}</span>
           </p>
-          <a
-            href={installHref("push_settings")}
-            onClick={() => track("app_install_click", { where: "push_settings" })}
-            className="btn btn-ink min-h-9 shrink-0 px-4 text-[14px]"
-          >
+          <AppOpenLink where="push_settings" className="btn btn-ink min-h-9 shrink-0 px-4 text-[14px]">
             알림 받기
-          </a>
+          </AppOpenLink>
         </div>
       )}
       <p aria-live="polite" className="mt-2 basis-full text-[14px] font-bold text-cherry empty:hidden">

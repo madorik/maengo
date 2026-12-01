@@ -1,7 +1,7 @@
 import 'server-only';
 import { cookies, headers } from 'next/headers';
 import type { NextResponse } from 'next/server';
-import { isPcBrowser } from '../app-install';
+import { isMobileWebUa, isPcBrowser, LOGIN_APP_PROMPT } from '../app-install';
 import { db } from './db';
 import { startWithFocus } from './onboarding';
 import { redirectInApp } from './redirect';
@@ -28,8 +28,11 @@ export async function afterSignIn(userId: string): Promise<NextResponse> {
  */
 export async function landingPath(first: boolean): Promise<string> {
   const trial = await takeTrialIntent();
-  if ((first || trial) && isPcBrowser((await headers()).get('user-agent'))) return `/get-app?from=${trial ? 'trial' : 'signup'}`;
-  return trial ? TRIAL_PATH : '/today';
+  const ua = (await headers()).get('user-agent');
+  if ((first || trial) && isPcBrowser(ua)) return `/get-app?from=${trial ? 'trial' : 'signup'}`;
+  if (trial) return TRIAL_PATH;
+  // 휴대폰 웹에서 로그인했으면 오늘 화면에서 '앱으로 보기'를 한 번 묻는다(2026-12-01 사용자, components/app-install/WebAppNudges.tsx)
+  return isMobileWebUa(ua) ? `/today?${LOGIN_APP_PROMPT}=1` : '/today';
 }
 
 /** 요금제에서 체험 안내 팝업을 바로 띄우는 주소(PremiumBuy autoTrial) */

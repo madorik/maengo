@@ -4,8 +4,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MangoIcon } from "@/components/MangoIcon";
 import { IconClose } from "@/components/icons";
-import { track } from "@/lib/analytics";
-import { hiddenRecently, hideFor7Days, installHref, isIosSafari, isMobileWeb, markNudgeClosed, markNudgeShown, nudgeAllowed } from "@/lib/app-install";
+import { hiddenRecently, hideFor7Days, isIosSafari, isMobileWeb, markNudgeClosed, markNudgeShown, nudgeAllowed } from "@/lib/app-install";
+import { AppOpenLink } from "./AppOpenLink";
 
 // 휴대폰 웹의 로그인 전 화면 맨 위 띠(2026-11-11, lib/app-install.ts). 소개·둘러보기·공유받은 소식·분야 페이지에만.
 // iPhone 사파리는 애플 기본 배너가 같은 자리에 떠서 숨긴다. 닫으면 7일 동안 안 보인다.
@@ -46,9 +46,10 @@ export function AppBanner() {
         <p className="text-[15px] font-bold leading-tight">맹고 앱</p>
         <p className="mt-0.5 truncate text-[13px] text-sub">출퇴근 알림 받고, 화면 꺼도 들어요</p>
       </div>
-      <a href={installHref(where)} onClick={() => track("app_install_click", { where })} className="btn btn-ink min-h-9 shrink-0 px-4 text-[14px]">
+      {/* 안드로이드는 앱이 있으면 앱을 연다(AppOpenLink) */}
+      <AppOpenLink where={where} className="btn btn-ink min-h-9 shrink-0 px-4 text-[14px]">
         받기
-      </a>
+      </AppOpenLink>
       <button
         type="button"
         aria-label="닫기"

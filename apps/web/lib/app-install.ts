@@ -3,9 +3,11 @@
 // - PC 웹의 '휴대폰으로 받기' QR(소개 첫 화면, 로그인한 PC 왼쪽 메뉴). QR 그림은 public/qr/app-<자리>.svg(주소 /go/app?from=qr_<자리>)
 // - 로그인한 휴대폰 웹: 알림을 켤 수 없을 때(설정 > 알림), 화면이 꺼져 브리핑 듣기가 멈췄을 때
 // 누르면 /go/app?from=<자리>로 가고, 그 라우트가 기기를 보고 App Store·Play로 보낸다(app/go/app/route.ts).
+// 2026-12-01 사용자 '모바일 웹에서 로그인한 경우 앱을 열어 주던가, 앱이 없으면 앱 다운로드 페이지로': 휴대폰에선 누르면 앱이 있으면 앱을 연다(openAppOrInstall).
+// 휴대폰 웹에서 로그인하면 오늘 화면에서 '앱으로 보기'를 한 번 묻는다(lib/server/sign-in.ts landingPath → components/app-install/WebAppNudges.tsx)
 // 서버·브라우저가 같이 쓴다(서버 전용 모듈을 import하지 않는다).
-import { isAppUserAgent } from "@/lib/app-client";
-import { withBase } from "@/lib/base-path";
+import { APP_SCHEME, appLinkPath, isAppUserAgent } from "./app-client";
+import { withBase } from "./base-path";
 
 export type MobileOs = "ios" | "android";
 
@@ -38,6 +40,56 @@ export function isMobileWeb(): boolean {
   const ua = navigator.userAgent;
   if (isAppUserAgent(ua) || !mobileOsOf(ua)) return false;
   return !window.matchMedia?.("(display-mode: standalone)").matches;
+}
+
+/** 휴대폰 웹 브라우저인지(서버에서 User-Agent로. 앱 안·PC는 아니다. 홈 화면에 추가한 웹 앱은 서버에선 못 가른다) */
+export function isMobileWebUa(ua: string | null | undefined): boolean {
+  return !isAppUserAgent(ua) && !!mobileOsOf(ua);
+}
+
+/** 휴대폰 웹에서 로그인한 뒤 오늘 화면에 붙이는 표시. 이게 있으면 '앱으로 보기'를 한 번 묻고 주소에서 지운다 */
+export const LOGIN_APP_PROMPT = "app_prompt";
+
+/** 안드로이드 앱 패키지(apps/mobile/android/app/build.gradle applicationId, 앱 딥링크 스킴과 같은 값) */
+const ANDROID_PACKAGE = "kr.maengo.app";
+
+/** 앱 딥링크로 열 수 있는 화면이면 그 주소, 아니면 오늘(kr.maengo.app://open/<화면>, app-client.ts appLinkPath) */
+export function appScreenOf(pathname: string): string {
+  return appLinkPath(`${APP_SCHEME}://open${pathname}`) ?? "/today";
+}
+
+/**
+ * 안드로이드: 앱이 있으면 그 화면을 앱에서 열고, 없으면(또는 위젯 딥링크가 없는 1.3 전 앱이면) fallback(앱 받기 → Play)으로 가는 intent 주소.
+ * Chrome·삼성 인터넷·카카오톡 안 브라우저가 알아듣는다. fallback은 http(s) 전체 주소여야 한다
+ */
+export function androidIntentHref(path: string, fallback: string): string {
+  return `intent://open${path}#Intent;scheme=${APP_SCHEME};package=${ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(fallback)};end`;
+}
+
+/**
+ * 휴대폰 웹의 '앱에서 열기'·'앱 받기' 버튼(브라우저에서만 부른다). 브라우저는 누르지 않으면 앱을 못 열게 막아서 늘 누를 때 부른다.
+ * - 안드로이드: intent 주소 하나로, 앱이 있으면 그 화면을 앱에서, 없으면 Play
+ * - iPhone: 앱을 연 적 있는 회원(installed)이면 앱 주소(kr.maengo.app://open/…)를 연다(사파리가 '맹고에서 열까요?'를 묻는다).
+ *   아니면 App Store로(앱이 깔려 있으면 App Store가 '열기'를 보인다). 없는 앱 주소를 열면 사파리가 '주소가 유효하지 않음' 창을 띄우고,
+ *   몇 초 뒤 스토어로 넘기는 방식은 '열까요?' 창이 떠 있는 동안에도 넘어가 버려서 쓰지 않는다
+ * 앱으로 열면 true, 스토어로 보내면 false
+ */
+export function openAppOrInstall({ where, path, installed }: { where: string; path: string; installed: boolean }): boolean {
+  const os = mobileOsOf(navigator.userAgent);
+  const store = new URL(installHref(where), window.location.origin).href;
+  if (os === "android") {
+    window.location.href = androidIntentHref(path, store);
+    return true;
+  }
+  if (os === "ios" && installed) {
+    // 앱 주소(kr.maengo.app://…)라 앱 안 페이지 이동이 아니다
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = `${APP_SCHEME}://open${path}`;
+    return true;
+  }
+  // 앱 받기는 페이지가 아니라 스토어로 넘기는 라우트(app/go/app/route.ts)라 라우터 대신 주소로 간다
+  window.location.href = store;
+  return false;
 }
 
 /** 앱 받기 주소. where는 GA4 app_install_click의 where와 같은 값(어느 자리에서 눌렀는지) */
