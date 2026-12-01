@@ -155,6 +155,10 @@ test("Free '결과에 따라' 앞부분: 첫 문장(짧으면 둘째까지), 60�
   assert.equal(one('연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요. 뒷부분은 보내지 않아요.'), '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요.');
   assert.equal(one('짧은 첫 문장이에요. 둘째 문장까지 보여요. 셋째는 안 보여요.'), '짧은 첫 문장이에요. 둘째 문장까지 보여요.');
   assert.equal(one('가'.repeat(80))?.length, 60);
+  // 일정 2~3줄(teaser)도 앞부분만(2026-12-01 사용자: 2줄까지만)
+  const long = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요.' }] });
+  assert.equal(long.events[0]!.teaser, '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이'); // 낱말 중간에서 자르지 않는다
+  assert.ok(!JSON.stringify(long).includes('숫자로 봐요'));
   // 갈래 없는 예전 정리는 글 앞부분만(조건 없음)
   assert.deepEqual(aheadPreview({ ...outlook, events: [outlook.events[0]!] }).events[0]!.peek, { then: '비밀스러운 이어 읽는 글이에요.' });
 });

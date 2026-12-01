@@ -1,4 +1,5 @@
 import type { OutlookEvent, OutlookPath, OutlookSignal } from "@maengo/core/outlook";
+import { PremiumBadge } from "@/components/ui/PremiumBadge";
 
 // 이번 주 일정의 '결과에 따라' 칸(2026-11-29 사용자: '결과에 따라' 정보가 더 유의미하니 '오 이런 것도 알려 주네?' 느낌으로).
 // 같은 날 고친 차례: 오르내림 칩 → 빼고 '결과에 따라 어떻게 되는지'만(가능성으로 2~3문장) → 칩·머리 띠·아이콘은 촌스럽다 → 시안 T1(조건에 망고 형광펜 + 문장, 상자 없이)
@@ -55,12 +56,22 @@ export function Outcome({ paths, watch, detail }: { paths?: OutlookPath[]; watch
   );
 }
 
-/** 가린 줄 두 개(글자 없음) */
-function GhostLines() {
+/**
+ * 가린 줄(갈래마다 두 줄, 글자 없음). 가린 칸마다 앞에 Premium 왕관 하나를 달아 Premium에서 보는 칸인 걸 알린다(2026-12-01 사용자: 가려진 영역은 아이콘 달아 주고, Premium).
+ * 왕관은 화면 읽기 프로그램에 'Premium'으로 읽힌다
+ */
+function GhostLines({ groups = 1 }: { groups?: number }) {
   return (
-    <span aria-hidden="true" className="mt-3 flex flex-col gap-2">
-      <span className="block h-[11px] w-full rounded-full bg-line" />
-      <span className="block h-[11px] w-3/5 rounded-full bg-line" />
+    <span className="mt-3 flex items-start gap-2.5">
+      <PremiumBadge className="-mt-[3px]" />
+      <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col gap-5">
+        {Array.from({ length: Math.max(1, groups) }, (_, k) => (
+          <span key={k} className="flex flex-col gap-2">
+            <span className="block h-[11px] w-full rounded-full bg-line" />
+            <span className="block h-[11px] w-3/5 rounded-full bg-line" />
+          </span>
+        ))}
+      </span>
     </span>
   );
 }
@@ -80,30 +91,26 @@ export function OutcomePeek({ peek, count, watch }: { peek: { when?: string; sig
             {peek.then}
           </dd>
         </div>
-        {Array.from({ length: Math.max(0, count - 1) }, (_, k) => (
-          <div key={k} className="mt-4">
+        {count > 1 && (
+          <div className="mt-4">
             <dt className="sr-only">다른 결과</dt>
             <dd>
-              <GhostLines />
+              <GhostLines groups={count - 1} />
             </dd>
           </div>
-        ))}
+        )}
       </dl>
       <p className="mt-4 text-[13px] font-bold">결과에 따라 어떻게 되는지는 Premium에서 봐요</p>
     </section>
   );
 }
 
-/** Free, 나머지 일정: 머리(볼 숫자)만 보이고 결과 글은 갈래 수만큼 빈 줄(서버가 보내지 않는다) */
+/** Free, 나머지 일정: 머리(볼 숫자)만 보이고 결과 글은 왕관 하나와 갈래 수만큼 빈 줄(서버가 보내지 않는다) */
 export function OutcomeLocked({ count, watch }: { count: number; watch?: OutlookEvent["watch"] }) {
   return (
     <section aria-label="결과에 따라, Premium에서 볼 수 있어요" className="mt-5 border-t border-line pt-4">
       <Head watch={watch} />
-      {Array.from({ length: Math.max(1, count) }, (_, k) => (
-        <div key={k} className={k ? "mt-4" : ""}>
-          <GhostLines />
-        </div>
-      ))}
+      <GhostLines groups={count} />
     </section>
   );
 }

@@ -543,7 +543,10 @@ export function pickTeaser(events: readonly Pick<OutlookEvent, 'tags'>[], tags: 
   return best;
 }
 
-/** Free가 보는 일정 하나: 날짜·제목·2~3줄은 전부, '결과에 따라'는 갈래 수만(가린 줄을 그 수만큼 그린다) */
+/**
+ * Free가 보는 일정 하나: 날짜·제목은 전부, 2~3줄(teaser)은 앞부분 두 줄쯤만(PEEK_MAX자까지, 2026-12-01 사용자: 일정 전체 정보가 나오네, 이것도 2줄까지만),
+ * '결과에 따라'는 갈래 수만(가린 줄을 그 수만큼 그린다)
+ */
 export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'tags' | 'watch'> {
   /** '결과에 따라' 칸의 갈래 수. 갈래 없는 예전 정리는 1, 결과 글이 없으면 0(칸을 그리지 않는다) */
   outcomes: number;
@@ -565,16 +568,19 @@ export interface AheadPreview {
 /** '결과에 따라' 앞부분으로 보낼 글의 최대 길이(15px 글자로 모바일 두 줄쯤, 화면은 두 줄에서 자르고 흐리게) */
 const PEEK_MAX = 60;
 
-/** 앞부분: 첫 문장(짧으면 둘째 문장까지)을 PEEK_MAX자까지 */
+/** 앞부분: 첫 문장(짧으면 둘째 문장까지)을 PEEK_MAX자까지(넘으면 그 안의 마지막 띄어쓰기에서). 화면은 두 줄에서 자르고 흐리게 */
 function peekText(s: string): string {
   const sentences = s.split(/(?<=[.?!])\s+/).filter(Boolean);
   let t = sentences[0] ?? '';
   if (t.length < 30 && sentences[1]) t = `${t} ${sentences[1]}`;
-  return t.length > PEEK_MAX ? t.slice(0, PEEK_MAX).trimEnd() : t;
+  if (t.length <= PEEK_MAX) return t;
+  // 낱말 중간에서 자르지 않게 띄어쓰기에서(띄어쓰기가 없으면 그 자리에서)
+  const cut = t.slice(0, PEEK_MAX + 1).lastIndexOf(' ');
+  return t.slice(0, cut > PEEK_MAX / 2 ? cut : PEEK_MAX).trimEnd();
 }
 
 /**
- * Free에게 내려보낼 것만 추린다: 이번 주 한 줄, 일정 전부(날짜·제목·2~3줄·볼 숫자), '결과에 따라'는 첫 일정의 앞부분만.
+ * Free에게 내려보낼 것만 추린다: 이번 주 한 줄, 일정 전부(날짜·제목·볼 숫자, 2~3줄은 앞부분만), '결과에 따라'는 첫 일정의 앞부분만.
  * 이어 읽는 글(detail)·다른 갈래의 조건과 글·관심사별로 보면·지난주 정리는 보내지 않는다
  */
 export function aheadPreview(o: Outlook): AheadPreview {
@@ -588,7 +594,7 @@ export function aheadPreview(o: Outlook): AheadPreview {
     return {
       date: e.date,
       title: e.title,
-      teaser: e.teaser,
+      teaser: peekText(e.teaser),
       tags: e.tags,
       ...(e.watch ? { watch: e.watch } : {}),
       outcomes: outcomesOf(e),
