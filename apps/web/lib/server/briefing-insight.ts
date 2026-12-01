@@ -24,7 +24,7 @@ import {
   factBases,
   findLinks,
   fixClaims,
-  leadOwnership,
+  plainHeadline,
   mentionsBasis,
   politicsToMarket,
   recentBases,
@@ -194,14 +194,14 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
 출력: JSON {headline, headlineBasis, headlineFact, headlineTone, push, pushNote, flows, checks, personal, followups}
 - headline: 화면 맨 위 큰 제목이자 이 기능에서 가장 중요한 한 줄. 오늘 소식 하나가 이 회원의 사정에 어떤 영향·의미가 있는지를 말한다(30자 안팎).
   · 오늘 브리핑을 요약하거나 소식 여러 개를 늘어놓지 않는다(나쁜 예: "AI주 변동성 예고, 건설 실적 개선과 개인정보 유출").
-  · 꼴: '[회원 사정], [그 사정에 무엇이 달라지는지·어떤 의미인지]'. 제목만 보고 나한테 하는 말인 줄 알 수 있게 근거의 사정 이름(국내 주식·미국 주식·IT·개발 일·제조 일·대출 이자·내 키워드 반도체 등)을 앞에 넣는다.
-  · 예: "하시는 미국 주식, 이번 하락은 엔비디아만의 악재예요", "하시는 제조 일, 반도체 밖 업종은 이익 전망이 내려갔어요", "신경 쓰는 대출 이자, 내려갈 때가 늦어져요", "신경 쓰는 국내 주식, AI 기판주엔 기대가 이미 반영됐어요", "하시는 IT·개발 일, 반복 코딩 시간을 줄일 모델이 나왔어요", "수출입 일, 중국 출장에 출국 제한 위험이 더해졌어요".
+  · 꼴: '[회원 사정], [그 사정에 무엇이 달라지는지·어떤 의미인지]'. 제목만 보고 나한테 하는 말인 줄 알 수 있게 근거의 사정 이름(국내 주식·미국 주식·IT·개발 일·제조 일·대출 이자·반도체 등)을 앞에 넣는다.
+  · 예: "미국 주식, 이번 하락은 엔비디아만의 악재예요", "제조 일, 반도체 밖 업종은 이익 전망이 내려갔어요", "대출 이자, 내려갈 때가 늦어져요", "국내 주식, AI 기판주엔 기대가 이미 반영됐어요", "IT·개발 일, 반복 코딩 시간을 줄일 모델이 나왔어요", "수출입 일, 중국 출장에 출국 제한 위험이 더해졌어요".
   · 고르는 차례: 오늘 소식이 실제로 닿는 근거 가운데 F 사정(요즘 신경 쓰는 경제 부문 → 일 → 경제 사정) → K 내 키워드 → R 최근 본 소식. 영향이 가장 크고 구체적인 것 하나.
   · 같은 근거에 닿는 소식이 여럿이면 더 크게 움직인 사건을 고른다: 지수·주가·환율·금리가 크게 오르내렸거나, 많은 사람에게 닿는 결정·사고, 다룬 언론이 많은 것. 예: 국내 주식 근거에 '주주가치 개혁 논의 시작'과 'SK하이닉스 하루 11% 급락'이 함께 닿으면 급락.
   · 그 사정에 무엇이 달라지는지를 요약 속 사실로 설명할 수 있는 근거만 쓴다. 설명할 수 없으면(예: AI 인프라 부채 경고와 '일할 때 AI 도구를 가끔 써요') 그 근거는 건너뛰고 다음 근거를 본다. 일(하는 일·수출입 일)은 출장·수출·원가·업황처럼 일에 직접 닿는 소식이 있으면 먼저 쓴다.
   · 끝맺음은 결과로 쓴다: 무엇이 오르는지·내리는지·늘어나는지·줄어드는지·늦어지는지, 또는 '~엔 부담 요인이에요·~엔 긍정 요인이에요'. '중요해요·부각됐어요·변수예요·주목돼요·커지고 있어요'처럼 무엇이 달라지는지 없이 끝내지 않는다.
   · R(최근 본 소식)로 고를 때도 "해임 논의가 사임으로 이어졌어요"처럼 소식을 잇기만 하지 않는다. 그 다음 이야기가 무엇을 뜻하는지까지 말한다.
-  · '하시는'은 F에 '~해요'(주식을 해요·~ 일을 해요·~에서 일해요)로 알려 준 사정에만 쓴다. 신경 쓰는 것은 '신경 쓰는', 관심은 '관심 있는', 최근 본 소식은 '어제 들은'처럼 근거 그대로.
+  · 사정 이름 앞에 '하시는'·'신경 쓰는'·'관심 있는'·'어제 들은' 같은 꾸밈말을 붙이지 않는다. 사정 이름만 쓴다(미국 주식·대출 이자·제조 일). R(최근 본 소식)이 근거면 그 소식의 주인공(엔비디아·종부세 등)을 앞에 쓴다.
   · '나에게'·'당신에게'·'맞춤' 같은 말로 맞춤이라고 써 붙이지 않는다. 글 자체로 알 수 있게 쓴다.
   · 숫자·날짜는 headlineFact에 넣고 제목에는 꼭 필요할 때만 넣는다.
   · F·K·R 가운데 오늘 소식이 실제로 닿는 근거가 없으면(분야 S만 있거나 근거가 '없음') 억지로 잇지 않는다. headlineBasis는 빈 문자열로 두고, 제목은 오늘 가장 큰 소식 하나가 갖는 의미를 사정 이름 없이 쓴다(예: "엔비디아 악재, 반도체 전체로 번지진 않았어요").
@@ -946,7 +946,7 @@ function leadOf(
   const raw = plainWords(fix(str(out.headlineFact, 120)));
   const modelFact = raw && !unknownNumber(raw, source) ? raw : '';
   if (!hit && strong) {
-    const headline = mentionsBasis(strong.title, strong.about) ? strong.title : `${strong.about}, ${strong.title}`;
+    const headline = plainHeadline(mentionsBasis(strong.title, strong.about) ? strong.title : `${strong.about}, ${strong.title}`);
     const fact = flows.find((f) => f.ids.includes(strong.id))?.fact || modelFact || first.fact || '';
     return { headline, lead: { fact, tone: strong.tone, about: strong.about } };
   }
@@ -955,16 +955,17 @@ function leadOf(
   if (own) {
     const effect = own.effect!.replace(/\.$/, '');
     return {
-      headline: mentionsBasis(effect, own.tag!) ? effect : `${own.tag}, ${effect}`,
+      headline: plainHeadline(mentionsBasis(effect, own.tag!) ? effect : `${own.tag}, ${effect}`),
       lead: { fact: own.fact || modelFact || '', tone: own.tone ?? 'watch', about: own.tag! },
     };
   }
   const about = hit ? basisLabel(hit, '') : '';
   let headline = fix(str(out.headline, 60));
   if (hit) {
-    headline = leadOwnership(alignReadClaim(headline, hit), hit);
+    headline = dropOwnership(headline, hit);
     if (headline && !mentionsBasis(headline, about)) headline = `${about}, ${headline}`;
   }
+  headline = plainHeadline(headline);
   if (!headline || INVESTING.test(headline) || unknownNumber(headline, source)) headline = first.effect || first.title;
   return { headline, lead: { fact: modelFact || first.fact || '', tone: toneOf(out.headlineTone), about } };
 }

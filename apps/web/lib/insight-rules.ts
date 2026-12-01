@@ -248,14 +248,20 @@ export function dropOwnership(text: string, b: Basis): string {
   return text.replace(/(보유한|보유 중인|가지고 있는|갖고 있는) /g, "");
 }
 
+/** 회원을 가리키는 꾸밈말: 하시는·신경 쓰는·관심 있는(사정 이름 앞에 붙는 것) */
+const MEMBER_MODIFIER = /(하시는|신경 쓰(시)?는|관심 있(으신|는)|관심 가는) /g;
+
 /**
- * 큰 제목(형식 13)의 '하시는'은 '~해요'로 알려 준 사정(주식을 해요·IT·개발 일을 해요·제조업에서 일해요)에만 둔다.
- * 신경 쓰는 것·관심만 알려 준 회원에게는 뺀다(하지 않는 걸 한다고 단정하지 않게)
+ * 브리핑 큰 제목(핵심 요약 타이틀, 형식 13)엔 회원을 가리키는 꾸밈말(하시는·신경 쓰는·관심 있는·어제 들은)을 쓰지 않고 사정 이름만 남긴다
+ * (2026-12-01 사용자 '하시는, 신경 쓰는 이런 걸로 핵심 요약 타이틀에 넣지 마'). 예: '하시는 미국 주식, …' → '미국 주식, …'.
+ * '어제 들은 소식, …'처럼 꾸밈말을 떼면 남는 게 없는 머리는 통째로 뗀다. 전에는 '하시는'을 '~해요'로 알려 준 사정에만 뒀다(2026-11-16)
  */
-export function leadOwnership(text: string, b: Basis): string {
-  const doing = b.kind === "fact" && /해요$/.test(b.line.trim());
-  const t = dropOwnership(text, b);
-  return doing ? t : t.replace(/하시는 /g, "");
+export function plainHeadline(text: string): string {
+  return text
+    .replace(new RegExp(`^${READ_CLAIM.source} ?소식, ?`), "")
+    .replace(new RegExp(`${READ_CLAIM.source} `, "g"), "")
+    .replace(MEMBER_MODIFIER, "")
+    .trim();
 }
 
 /** 꼬리표에서 사정 이름이 아닌 말(누구 이야기인지 가르지 못한다) */

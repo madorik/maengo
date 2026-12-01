@@ -131,16 +131,16 @@ test('내 계정 오늘 퇴근길(11-13)에서 본 것: 확인한도 근거대�
 });
 
 // 형식 13(2026-11-16 사용자: 오늘 뉴스가 나한테 무슨 영향인지 알려 줘야 인사이트, '나에게' 같은 꼬리표 말고 글로)
-test('큰 제목: 하시는은 해요로 알려 준 사정에만, 사정 이름이 글에 있는지, 지어낸 숫자', async () => {
-  const { leadOwnership, mentionsBasis, unknownNumber } = await import('../insight-rules');
-  const ctx = { stock: at('yes'), stock_market: at('both'), focus: at('kr_stock'), job: at('maker'), trade: at('yes') };
-  const { bases } = factBases(contextFactItems(ctx));
-  const by = (label: string) => bases.find((b) => b.label === label)!;
-  assert.equal(leadOwnership('하시는 미국 주식, 이번 하락은 엔비디아만의 악재예요', by('국내·미국 주식')), '하시는 미국 주식, 이번 하락은 엔비디아만의 악재예요');
-  assert.equal(leadOwnership('하시는 제조 일, 반도체 밖 업종은 이익 전망이 내려갔어요', by('제조 일')), '하시는 제조 일, 반도체 밖 업종은 이익 전망이 내려갔어요');
-  // 신경 쓴다고만 알려 줬으면 한다고 단정하지 않는다
-  assert.equal(leadOwnership('하시는 국내 주식, AI 기판주엔 기대가 이미 반영됐어요', by('신경 쓰는 국내 주식')), '국내 주식, AI 기판주엔 기대가 이미 반영됐어요');
-  assert.equal(leadOwnership('하시는 수출입 일, 원화 강세가 실적을 눌러요', by('수출입 일')), '수출입 일, 원화 강세가 실적을 눌러요');
+test('큰 제목: 회원 꾸밈말(하시는·신경 쓰는·관심 있는·어제 들은)은 빼고 사정 이름만, 사정 이름이 글에 있는지, 지어낸 숫자', async () => {
+  const { plainHeadline, mentionsBasis, unknownNumber } = await import('../insight-rules');
+  // 2026-12-01 사용자: '하시는, 신경 쓰는 이런 걸로 핵심 요약 타이틀에 넣지 마'
+  assert.equal(plainHeadline('하시는 미국 주식, 이번 하락은 엔비디아만의 악재예요'), '미국 주식, 이번 하락은 엔비디아만의 악재예요');
+  assert.equal(plainHeadline('신경 쓰는 대출 이자, 내려갈 때가 늦어져요'), '대출 이자, 내려갈 때가 늦어져요');
+  assert.equal(plainHeadline('관심 있는 반도체, 수출이 실적 기대를 키워요'), '반도체, 수출이 실적 기대를 키워요');
+  assert.equal(plainHeadline('어제 들은 엔비디아 소식, 청문회가 이틀 남았어요'), '엔비디아 소식, 청문회가 이틀 남았어요');
+  assert.equal(plainHeadline('어제 들은 소식, 해임 논의가 사임으로 이어졌어요'), '해임 논의가 사임으로 이어졌어요');
+  // 사정 이름이 없는 일반 제목은 그대로
+  assert.equal(plainHeadline('엔비디아 악재, 반도체 전체로 번지진 않았어요'), '엔비디아 악재, 반도체 전체로 번지진 않았어요');
 
   assert.equal(mentionsBasis('하시는 미국 주식, 이번 하락은 엔비디아만의 악재예요', '국내·미국 주식'), true);
   assert.equal(mentionsBasis('하시는 IT·개발 일, 반복 코딩 시간을 줄일 모델이 나왔어요', 'IT·개발 일'), true);
