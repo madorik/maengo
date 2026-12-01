@@ -1,136 +1,122 @@
-// 홍보 영상용 실제 앱 화면 캡처(데모 계정, iOS UA, 로컬 운영 빌드 3100). node capture.mjs <outDir>
-// raw.mjs(apps/mobile/scripts/store)와 같은 방식. 탭 위치용으로 버튼 좌표(CSS px)도 bbox.json에 남긴다.
+// 홍보 영상(2026-11-26 판)용 실제 앱 화면. 로컬 개발 서버(:3000, PORT로 바꿈, 로컬 DB 데모 계정, Premium). node capture.mjs [outDir]
+// 393×852 @3x(아이폰 화면 비율). 읽은 소식 흐림은 찍을 때만 끈다. 위치(CSS px)는 raw/meta.json에.
 import { chromium } from "playwright-core";
 import { writeFileSync } from "node:fs";
-
 const outDir = process.argv[2] || "raw";
-const BASE = "http://localhost:3100/maengo";
+const PORT = process.env.PORT || "3000";
+const BASE = `http://localhost:${PORT}/maengo`;
 const W = 393, H = 852, SCALE = 3;
-const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MaengoApp/1.2.0 (ios)";
-
-const bbox = {};
+const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MaengoApp/1.3.6 (ios)";
+const CSS = `nextjs-portal{display:none!important}
+li[data-cluster] p.text-faint{color:var(--color-mango-deep)!important}
+li[data-cluster] h3.text-faint{color:var(--color-ink)!important}
+li[data-cluster] .opacity-55{opacity:1!important}
+[aria-label^="플레이어 펼치기"]{visibility:hidden!important}`;
+const meta = {};
+const audio = new Set();
 const browser = await chromium.launch({ channel: "chrome" });
+const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: SCALE, isMobile: true, hasTouch: true, colorScheme: "light", locale: "ko-KR", userAgent: UA });
+await ctx.addInitScript(() => { localStorage.setItem("maengo_terms_seen", "2026-11-01"); localStorage.setItem("maengo_feature_tour_seen", "1"); });
+await ctx.addCookies([{ name: "maengo_listen_collapsed", value: "1", url: `http://localhost:${PORT}` }]);
+const page = await ctx.newPage();
+page.on("response", (r) => { const ct = r.headers()["content-type"] || ""; if (ct.startsWith("audio/") || /\.(mp3|wav|ogg|m4a)(\?|$)/.test(r.url())) audio.add(r.url()); });
+await page.goto(`${BASE}/login`, { waitUntil: "load" });
+await page.getByRole("button", { name: /데모/ }).first().click();
+await page.waitForURL(/\/(today|onboarding)/, { timeout: 60000 });
 
-async function session({ collapsed }) {
-  const ctx = await browser.newContext({
-    viewport: { width: W, height: H },
-    deviceScaleFactor: SCALE,
-    isMobile: true,
-    hasTouch: true,
-    colorScheme: "light",
-    locale: "ko-KR",
-    userAgent: UA,
-  });
-  await ctx.addInitScript(() => localStorage.setItem("maengo_terms_seen", "2026-10-14"));
-  if (collapsed) await ctx.addCookies([{ name: "maengo_listen_collapsed", value: "1", url: "http://localhost:3100" }]);
-  const page = await ctx.newPage();
-  await page.goto(`${BASE}/login`, { waitUntil: "load" });
-  await page.getByRole("button", { name: /데모/ }).first().click();
-  await page.waitForURL(/\/(today|onboarding)/, { timeout: 30000 });
-  return page;
-}
-
-async function settle(page, ms = 1500) {
-  await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+async function settle(ms = 2500) {
+  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
+  await page.addStyleTag({ content: CSS });
   await page.waitForTimeout(ms);
 }
-
-async function shot(page, name) {
-  await page.screenshot({ path: `${outDir}/${name}.png` });
+async function shot(name, opts = {}) {
+  await page.addStyleTag({ content: CSS });
+  await page.screenshot({ path: `${outDir}/${name}.png`, ...opts });
   console.log("shot", name, page.url());
 }
-
-async function box(page, locator, key) {
-  const b = await locator.boundingBox().catch(() => null);
-  if (b) bbox[key] = b;
-  console.log("bbox", key, b);
+async function rect(locator, key) {
+  const b = await locator.first().boundingBox().catch(() => null);
+  const sy = await page.evaluate(() => window.scrollY);
+  if (b) meta[key] = { x: b.x, y: b.y + sy, w: b.width, h: b.height };
+  console.log("rect", key, meta[key]);
 }
 
-// 0) 데모 도구: 이미 요약된 소식으로 오늘 피드를 다시 고른다(Premium 10개, AI 호출 없음)
-const page = await session({ collapsed: true });
-if (process.argv.includes("--rebuild")) {
-  await page.goto(`${BASE}/settings`, { waitUntil: "load" });
-  await settle(page);
-  const rebuild = page.getByRole("button", { name: "오늘 피드 다시 고르기" });
-  if (await rebuild.count()) {
-    await rebuild.first().click();
-    await page.waitForTimeout(4000);
-    console.log("feed rebuilt");
-  } else console.log("demo tools not found");
-}
+// 리포트를 먼저 열어 오늘 화면의 '리포트가 나왔어요' 카드를 거둔다
+await page.goto(`${BASE}/report`, { waitUntil: "load" });
+await settle(4000);
+await shot("report-full", { fullPage: true });
+meta.reportHeight = await page.evaluate(() => document.documentElement.scrollHeight);
 
-// 1) 오늘: 듣기 창 접힌 상태 → 전체 듣기 탭 → 듣는 중
+// 오늘(맨 위, 전체)
 await page.goto(`${BASE}/today`, { waitUntil: "load" });
-await settle(page);
-const FOLD = /플레이어 접기|듣기 창 접기/;
-const fold = page.getByRole("button", { name: FOLD });
-if (await fold.count()) await fold.first().click().catch(() => {});
-await page.waitForTimeout(800);
-await shot(page, "today");
-const listenAll = page.getByRole("button", { name: /전체 듣기/ }).first();
-await box(page, listenAll, "today-listen-all");
-await listenAll.click();
-await page.waitForTimeout(2500);
-await shot(page, "today-listening-1");
-await page.waitForTimeout(3500);
-await shot(page, "today-listening-2");
-// 듣기 창을 펼친 상태가 따로 있으면
-const unfold = page.getByRole("button", { name: /플레이어 펼치기|플레이어 창 열기|듣기 창 펼치기/ });
-if (await unfold.count()) {
-  await box(page, unfold.first(), "today-unfold");
-  await unfold.first().click().catch(() => {});
-  await page.waitForTimeout(1500);
-  await shot(page, "today-listening-open");
+await settle(4000);
+await page.evaluate(() => window.scrollTo(0, 0));
+await shot("today");
+await shot("today-full", { fullPage: true });
+meta.todayHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+await rect(page.locator("header"), "header");
+await rect(page.locator('[data-tour="listen-all"]'), "listenAll");
+await rect(page.locator('[aria-label="오늘의 흐름 카드"]'), "flowCard");
+await rect(page.locator("li[data-cluster]"), "firstItem");
+await rect(page.getByText(/언론 \d+곳/), "outlets");
+await rect(page.locator("main h1, main h2").first(), "headline");
+
+// 오늘의 흐름 카드 2·3번째(옆으로 넘긴 상태)
+for (const k of [2, 3]) {
+  const dot = page.getByRole("button", { name: `${k}번째 흐름` });
+  if (await dot.count()) {
+    await dot.first().click();
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(400);
+    await shot(`today-flow${k}`);
+  }
+}
+const dot1 = page.getByRole("button", { name: "1번째 흐름" });
+if (await dot1.count()) { await dot1.first().click(); await page.waitForTimeout(1000); }
+
+// 오늘의 흐름 상세 시트
+const flowAll = page.locator("section", { has: page.getByText("오늘의 흐름", { exact: true }) }).getByText("전체 보기").first();
+if (await flowAll.count()) {
+  await flowAll.click();
+  await page.waitForTimeout(2500);
+  await shot("flow-sheet");
+  const dlg = page.getByRole("dialog").first();
+  if (await dlg.count()) {
+    await dlg.evaluate((el) => { const s = [el, ...el.querySelectorAll("*")].find((n) => n.scrollHeight > n.clientHeight + 40 && getComputedStyle(n).overflowY !== "visible"); if (s) s.scrollTop = 420; });
+    await page.waitForTimeout(800);
+    await shot("flow-sheet-2");
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(1000);
 }
 
-// 2) 플레이리스트: 목록 → 전체 듣기 탭
-await page.goto(`${BASE}/playlist`, { waitUntil: "load" });
-await settle(page);
-const fold2 = page.getByRole("button", { name: FOLD });
-if (await fold2.count()) await fold2.first().click().catch(() => {});
-await page.waitForTimeout(800);
-await shot(page, "playlist");
-const plAll = page.getByRole("button", { name: /전체 듣기/ }).first();
-await box(page, plAll, "playlist-listen-all");
-await plAll.click();
-await page.waitForTimeout(3000);
-await shot(page, "playlist-listening");
-
-// 3) 설정: 관심사 → 내 관심 링크에 주소 적기(저장하지 않음)
-await page.goto(`${BASE}/settings`, { waitUntil: "load" });
-await settle(page);
-const fold3 = page.getByRole("button", { name: FOLD });
-if (await fold3.count()) await fold3.first().click().catch(() => {});
-await page.waitForTimeout(800);
-await shot(page, "settings");
-const interests = page.getByText("관심사", { exact: true }).first();
-await interests.scrollIntoViewIfNeeded().catch(() => {});
-await page.evaluate(() => window.scrollBy(0, -80));
-await page.waitForTimeout(800);
-await shot(page, "settings-interests");
-const linkHead = page.getByText("내 관심 링크", { exact: true }).first();
-await linkHead.scrollIntoViewIfNeeded().catch(() => {});
-await page.evaluate(() => window.scrollBy(0, -120));
-await page.waitForTimeout(800);
-await shot(page, "settings-links");
-const input = page.getByPlaceholder(/블로그·사이트 주소/).first();
-if (await input.count()) {
-  await box(page, input, "settings-link-input");
-  await input.click();
-  await input.fill("https://toss.tech");
-  await page.waitForTimeout(800);
-  await shot(page, "settings-link-typed");
-  const addBtn = page.getByRole("button", { name: /추가|등록/ }).first();
-  if (await addBtn.count()) await box(page, addBtn, "settings-link-add");
-}
-
-// 4) 글 화면
+// 듣는 중: 인사이트 옆 재생 원
 await page.goto(`${BASE}/today`, { waitUntil: "load" });
-await settle(page);
-const href = await page.locator('a[href*="/article/"]').first().getAttribute("href");
-await page.goto(`http://localhost:3100${href}`, { waitUntil: "load" });
-await settle(page);
-await shot(page, "article");
+await settle(3000);
+await page.evaluate(() => window.scrollTo(0, 0));
+await page.locator('[data-tour="listen-all"]').first().click();
+for (let i = 0; i < 60; i++) {
+  if (await page.evaluate(() => [...document.querySelectorAll("audio")].some((a) => !a.paused && a.currentTime > 0.3))) break;
+  await page.waitForTimeout(500);
+}
+await page.waitForTimeout(1500);
+await page.evaluate(() => window.scrollTo(0, 0));
+await shot("today-playing");
+meta.audioSrc = await page.evaluate(() => [...document.querySelectorAll("audio")].map((a) => a.currentSrc || a.src).filter(Boolean));
+// 플레이어 펼친 모습
+const unfold = page.getByRole("button", { name: /플레이어 펼치기/ });
+if (await unfold.count()) { await unfold.first().click(); await page.waitForTimeout(1500); await shot("today-playing-bar"); }
+await page.evaluate(() => document.querySelectorAll("audio").forEach((a) => a.pause()));
 
-writeFileSync(`${outDir}/bbox.json`, JSON.stringify({ viewport: { W, H, SCALE }, bbox }, null, 2));
+// 글 화면(첫 소식)
+const href = await page.locator("li[data-cluster] a[href*='/article/']").first().getAttribute("href");
+await page.goto(`http://localhost:${PORT}${href}`, { waitUntil: "load" });
+await settle(3000);
+await shot("article");
+await shot("article-full", { fullPage: true });
+meta.articleHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+
+meta.audio = [...audio];
+writeFileSync(`${outDir}/meta.json`, JSON.stringify({ viewport: { W, H, SCALE }, ...meta }, null, 2));
 await browser.close();
