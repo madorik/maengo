@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { WAIT_DELAY_MS, waitFill, waitStageAt, waitStages } from '../labels';
-import { waitCues } from '../../voice-samples';
+import { waitCues, waitSpeechLeftMs } from '../../voice-samples';
 
 describe('기다림 단계(화면과 안내 음성이 같은 때 같은 말)', () => {
   it('Free: 처음 10초 정도 → 5초 Premium 목소리 알림 → 15초 듣는 분이 많음 → 30초 고마움', () => {
@@ -40,5 +40,16 @@ describe('기다림 단계(화면과 안내 음성이 같은 때 같은 말)', (
     assert.ok(waitFill(12_000, false) <= 0.9 + 1e-9);
     assert.ok(waitFill(120_000, false) < 0.97 + 1e-9);
     assert.ok(waitFill(6000, false) < waitFill(9000, false));
+  });
+  it('음성이 다 되어도 안내가 하던 말은 끝낸다: 말 구간 안이면 남은 시간, 말 사이·끝이면 0, 8초까지만', () => {
+    const spans = { 'wait-f.mp3': [[0, 4090], [4760, 10683]], 'gemini-wait-f.mp3': [[0, 20_000]] };
+    assert.equal(waitSpeechLeftMs('f', 'chirp', 1000, spans), 3090);
+    assert.equal(waitSpeechLeftMs('f', 'chirp', 4400, spans), 0); // 말 사이(띵)
+    assert.equal(waitSpeechLeftMs('f', 'chirp', 9683, spans), 1000);
+    assert.equal(waitSpeechLeftMs('f', 'chirp', 10_683, spans), 0);
+    assert.equal(waitSpeechLeftMs('m', 'chirp', 1000, spans), 0); // 구간을 모르면 붙잡지 않는다
+    assert.equal(waitSpeechLeftMs('f', 'gemini', 1000, spans), 8000);
+    // 실제 안내 파일의 구간 표가 있다(scripts/voice-samples.ts --wait가 적는다)
+    for (const v of ['f', 'm'] as const) for (const e of ['chirp', 'gemini'] as const) assert.ok(waitSpeechLeftMs(v, e, 1000) > 0, `${v}/${e}`);
   });
 });

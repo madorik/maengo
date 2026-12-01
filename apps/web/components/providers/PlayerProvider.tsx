@@ -17,7 +17,7 @@ import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { hideMedia, showMedia, type MediaAction } from "@/lib/native/media";
 import { PLAYLIST_MAX, playlistAudioUrl, playlistQuery } from "@/lib/playlist";
-import { engineOf, waitUrl } from "@/lib/voice-samples";
+import { engineOf, waitSpeechLeftMs, waitUrl } from "@/lib/voice-samples";
 import type { EpisodeData, ProfileView } from "@/lib/types";
 import { reinsert } from "@/lib/undo";
 import { useToast } from "@/components/ui/Toast";
@@ -299,12 +299,25 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   const resumeAfterWaitRef = useRef(false);
   const waitTimerRef = useRef<number | undefined>(undefined);
   /**
+   * 음성이 다 됐는데 안내가 말하는 중이라 소식을 멈춰 둔 동안 true. 그 말이 끝나면 endWait가 소식을 튼다
+   * (2026-12-01 사용자: 생성 중이라는 음성이 다 재생된 이후에 플레이되도록. 전엔 음성이 열리는 순간 안내를 말 중간에 끊었다)
+   */
+  const holdRef = useRef(false);
+  const holdTimerRef = useRef<number | undefined>(undefined);
+  const releaseHold = useCallback(() => {
+    window.clearTimeout(holdTimerRef.current);
+    const held = holdRef.current;
+    holdRef.current = false;
+    return held;
+  }, []);
+  /**
    * 탭 안에서 소리 없이 걸어 두고(iOS는 탭 밖에서 처음 트는 소리를 막는다), WAIT_DELAY_MS 뒤에도 음성을 기다리는 중이면 처음부터 소리를 켠다.
    * 이미 만든 음성이면 그 사이에 열려서 안내가 들리지 않는다(첫 소식 음성은 있고 나머지만 없을 때 '에이…'만 들리고 끊기지 않게)
    */
   const startWait = useCallback(() => {
     const w = waitRef.current;
     if (!w) return;
+    releaseHold();
     resumeAfterWaitRef.current = true;
     window.clearTimeout(waitTimerRef.current);
     w.muted = true;
@@ -315,13 +328,14 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
       w.currentTime = 0;
       w.muted = false;
     }, WAIT_DELAY_MS);
-  }, []);
+  }, [releaseHold]);
   const stopWait = useCallback(() => {
     resumeAfterWaitRef.current = false;
+    releaseHold();
     window.clearTimeout(waitTimerRef.current);
     const w = waitRef.current;
     if (w && !w.paused) w.pause();
-  }, []);
+  }, [releaseHold]);
   /** 안내를 끝낸다(다 들었거나 음성이 다 됨). 사용자가 멈추지 않았는데 본 소리가 멈춰 있으면 다시 건다 */
   const endWait = useCallback(() => {
     const again = resumeAfterWaitRef.current;
@@ -329,6 +343,24 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     const audio = audioRef.current;
     if (again && audio?.paused && audio.getAttribute("src")) audio.play().catch(() => {});
   }, [stopWait]);
+
+  /**
+   * 음성 파일이 열렸을 때(loadedmetadata) 안내가 말하는 중이면 그 말이 끝날 때까지 소식을 멈춰 두고, 끝나면 endWait가 다시 건다.
+   * 말 사이(띵 소리)거나 안내가 아직 소리 없이 걸려 있으면(WAIT_DELAY_MS 전) 붙잡지 않는다. 말 구간은 lib/wait-spans.json
+   */
+  const holdForWait = useCallback(
+    (audio: HTMLAudioElement) => {
+      const w = waitRef.current;
+      if (!w || !resumeAfterWaitRef.current || w.paused || w.muted) return;
+      const left = waitSpeechLeftMs(voice, engineOf(profile.audio), w.currentTime * 1000);
+      if (left <= 0) return;
+      releaseHold();
+      holdRef.current = true;
+      audio.pause();
+      holdTimerRef.current = window.setTimeout(endWait, left);
+    },
+    [voice, profile.audio, releaseHold, endWait],
+  );
 
   /** 파일을 걸고 재생을 건다. 음성이 아직 없으면 이 요청에서 서버가 만든다 */
   const openFile = useCallback(
@@ -501,9 +533,9 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     void load(prefsRef.current.persona, prefsRef.current.voice, { index: -1, resume: false });
   }, [enabled, listKey, load]);
 
-  // 음성이 다 되면(파일이 열리면) 안내를 끈다
+  // 음성이 다 되면(파일이 열리면) 안내를 끈다. 안내가 하던 말을 끝내는 중이면(holdForWait) 그 말이 끝날 때 끈다
   useEffect(() => {
-    if (!preparing) endWait();
+    if (!preparing && !holdRef.current) endWait();
   }, [preparing, endWait]);
 
   // 미뤄 둔 새 목록은 다 듣거나 쉬게 되면 받는다
@@ -518,6 +550,8 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   const fileOpen = () => !needsFile() && (audioRef.current?.readyState ?? 0) >= 1;
 
   const startPlayback = () => {
+    // 안내가 하던 말을 끝내는 중이면 끝난 뒤 endWait가 튼다
+    if (holdRef.current) return;
     audioRef.current?.play().catch(() => setError(PLAY_ERROR));
   };
 
@@ -698,11 +732,14 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   };
 
   const pause = () => {
+    // 안내가 하던 말을 끝내려고 소식을 멈춰 둔 사이면 소리는 이미 멈춰 있어 pause 이벤트가 오지 않는다. 상태를 직접 바꾼다
+    const held = holdRef.current;
     want(false);
     stopWait();
     // 음성을 만드는 중에 멈추면 다 만들어져도 저절로 시작하지 않는다(잠금 화면·알림 버튼도 여기로 온다)
     if (pendingRef.current) pendingRef.current.play = false;
     audioRef.current?.pause();
+    if (held) setStatus((s) => (s === "playing" ? "paused" : s));
   };
 
   const cancel = () => {
@@ -1282,6 +1319,8 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     const audio = e.currentTarget;
     audio.defaultPlaybackRate = rate;
     audio.playbackRate = rate;
+    // 안내가 말하는 중이면 그 말이 끝난 뒤에 튼다(setPreparing(false)보다 먼저: 안내를 끄는 효과가 붙잡은 걸 보게)
+    holdForWait(audio);
     setPreparing(false);
     const l = leadRef.current;
     if (l) {
@@ -1469,6 +1508,8 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
           window.dispatchEvent(new CustomEvent(ITEM_PLAY_EVENT, { detail: -1 }));
         }}
         onPause={(e) => {
+          // 안내가 하던 말을 끝내려고 멈춘 것(holdForWait)은 멈춤이 아니다. 곧 다시 튼다
+          if (holdRef.current) return;
           const audio = e.currentTarget;
           // 끝까지 들어 멈춘 거면 ended에서 정한다(다음 파일로 이어 가는 동안 '멈춤'이 되면 알림·포그라운드 서비스가 내려간다)
           if (audio.ended) return;

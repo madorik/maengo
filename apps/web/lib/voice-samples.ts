@@ -1,6 +1,7 @@
 import type { Persona, ScriptLine, Voice } from "@maengo/core/types";
 import { withBase } from "./base-path";
 import { WAIT_DELAY_MS, waitStages } from "./player/labels";
+import WAIT_SPANS from "./wait-spans.json";
 
 // 설정 > 듣기의 미리 듣기. 음성 엔진·목소리마다 짧은 인사를 한 번만 만들어 public/voice-samples에 두고(scripts/voice-samples.ts),
 // 들을 때는 정적 파일만 튼다(TTS를 다시 부르지 않는다). 문구를 바꾸면 스크립트를 --force로 다시 돌린다.
@@ -41,4 +42,18 @@ export function waitPath(voice: Voice, engine: VoiceEngine): string {
 
 export function waitUrl(voice: Voice, engine: VoiceEngine): string {
   return withBase(waitPath(voice, engine));
+}
+
+/** 하던 말을 끝내려고 소식을 붙잡아 두는 가장 긴 시간(구간 표가 잘못돼도 오래 막지 않게) */
+const HOLD_MAX_MS = 8000;
+
+/**
+ * 안내 파일의 지금 자리(ms)에서 하던 말이 끝나기까지 남은 시간. 말 사이(띵 소리)·말이 끝난 뒤면 0.
+ * 음성이 다 되어도 하던 말은 끝낸 뒤 소식을 튼다(2026-12-01 사용자: 생성 중이라는 음성이 다 재생된 이후에 플레이되도록).
+ * 구간은 안내 파일을 만들 때 함께 적는다(scripts/voice-samples.ts → lib/wait-spans.json)
+ */
+export function waitSpeechLeftMs(voice: Voice, engine: VoiceEngine, atMs: number, spans: Record<string, readonly (readonly number[])[]> = WAIT_SPANS): number {
+  const list = spans[waitPath(voice, engine).split("/").pop()!] ?? [];
+  const span = list.find(([a, b]) => atMs >= a! && atMs < b!);
+  return span ? Math.min(HOLD_MAX_MS, Math.max(0, span[1]! - atMs)) : 0;
 }

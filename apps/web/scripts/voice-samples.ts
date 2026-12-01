@@ -3,7 +3,7 @@
 // 실행(apps/web에서): node --conditions=react-server --env-file=.env.local --import tsx scripts/voice-samples.ts [--force | --wait]
 // --force는 모두 다시, --wait는 안내만 다시 만든다.
 // react-server 조건은 server-only 모듈(mp3·ai)을 스크립트에서 불러오려고 붙인다.
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { basicTts, premiumTts } from "../lib/server/ai";
 import { encodeMp3 } from "../lib/server/mp3";
@@ -16,6 +16,9 @@ const WAIT_TOTAL_MS = 45_000;
 const force = process.argv.includes("--force");
 const waitOnly = process.argv.includes("--wait");
 const pub = path.join(import.meta.dirname, "..", "public");
+/** 안내 파일마다 말이 차지한 구간(ms). 플레이어가 하던 말을 끝낸 뒤 소식을 틀 때 쓴다(lib/voice-samples.ts waitSpeechLeftMs) */
+const spansFile = path.join(import.meta.dirname, "..", "lib", "wait-spans.json");
+const spans: Record<string, [number, number][]> = existsSync(spansFile) ? JSON.parse(readFileSync(spansFile, "utf8")) : {};
 
 const jobs = [basicTts, premiumTts].flatMap((engine) =>
   SAMPLES.flatMap(({ persona, voice }) => [
@@ -40,8 +43,11 @@ for (const { engine, persona, voice, file: rel, lines, wait } of jobs) {
       rate = speech.sampleRate;
       cues.push({ atMs, pcm16: speech.pcm });
     }
-    const mp3 = encodeMp3(composeWait(cues, rate, WAIT_TOTAL_MS), rate);
+    const wait = composeWait(cues, rate, WAIT_TOTAL_MS);
+    const mp3 = encodeMp3(wait.pcm, rate);
     writeFileSync(file, mp3);
+    spans[path.basename(file)] = wait.spans;
+    writeFileSync(spansFile, `{\n${Object.entries(spans).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(",\n")}\n}\n`);
     console.log(`만듦 ${path.basename(file)} 말 ${cues.length}개 ${(WAIT_TOTAL_MS / 1000).toFixed(0)}초 ${(mp3.length / 1024).toFixed(0)}KB`);
     continue;
   }
