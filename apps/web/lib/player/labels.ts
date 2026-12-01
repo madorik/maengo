@@ -6,7 +6,7 @@
  */
 export const WAIT = {
   title: "조금 더 자연스러운 문장으로 다듬고 있어요",
-  premiumTitle: "Premium은 더 자연스럽게 들려 드려요",
+  premiumTitle: "지금 이 목소리가 Premium이에요",
   lateTitle: "오늘따라 듣는 분이 많네요",
   thanksTitle: "기다려 주셔서 고마워요",
 } as const;
@@ -31,7 +31,7 @@ export interface WaitStage {
  *
  * Free 안내 음성은 Premium(Gemini) 목소리로 만든다(2026-12-01 사용자: Free 음성 만드는 건 프리미엄 버전으로, '프리미엄으로 더 자연스러운 말투로 들어 보세요'처럼
  * 프리미엄이 프리보다 더 자연스럽다는 걸 알려 주자). 기다리는 동안 Premium 목소리를 직접 들려주고, 그다음 나오는 Free 음성과 견줘 보게 한다.
- * 안내는 Free 음성이 다 되는 순간(약 11초) 끊기므로 둘째 말까지 그 전에 끝나야 한다(Gemini로 잼: 처음 말 4.3초, 둘째 말 4.7초 → 9.7초쯤 끝).
+ * 안내는 Free 음성이 다 되는 순간(약 11초) 끊기므로 둘째 말까지 그 전에 끝나야 한다(Gemini로 잼: 처음 말 4.3초, 둘째 말 5.9초 → 안내 시작 뒤 10.6초쯤 끝, 음성이 빨리 되면 끝말이 잘릴 수 있다).
  * 그래서 Free의 처음 말은 '10초만 기다려 주세요'로 줄이고, 예전의 '거의 다 됐어요'(8.5초) 자리에 Premium 알림을 둔다. Premium 안내는 그대로
  */
 export function waitStages(premium: boolean): WaitStage[] {
@@ -45,16 +45,17 @@ export function waitStages(premium: boolean): WaitStage[] {
       short: `다듬는 중이에요, ${time}쯤`,
       say: premium ? `${WAIT.title}. ${time} 정도 걸릴 것 같아요. 조금만 기다려 주세요!` : `${WAIT.title}. ${time}만 기다려 주세요!`,
     },
-    // Free만: 지금 들리는 안내가 Premium 목소리라고 알린다. TTS가 영어로 읽지 않게 말은 '프리미엄'으로 쓴다
+    // Free만: 지금 들리는 안내가 Premium 목소리라고 알린다. TTS가 영어로 읽지 않게 말은 '프리미엄'으로 쓴다.
+    // '더 자연스러운 말투로 들어 보세요'는 Free인데도 이 목소리로 들려줄 것처럼 들려서 '원한다면 프리미엄으로 사용해 보세요'로(2026-12-01 사용자)
     ...(premium
       ? []
       : [
           {
             atMs: 5000,
             title: WAIT.premiumTitle,
-            note: "지금 들리는 안내가 Premium 목소리예요. 문장을 더 자연스러운 말투로 읽어 드려요",
+            note: "더 자연스러운 말투를 원한다면 Premium으로 사용해 보세요",
             short: "Premium 목소리예요",
-            say: "지금 이 목소리가 프리미엄이에요. 더 자연스러운 말투로 들어 보세요!",
+            say: "지금 이 목소리가 프리미엄이에요. 더 자연스러운 말투를 원한다면 프리미엄으로 사용해 보세요!",
           },
         ]),
     {
