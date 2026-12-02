@@ -86,3 +86,44 @@ export function parseWav(bytes: Uint8Array): { pcm: Uint8Array; sampleRate: numb
   }
   return null;
 }
+
+/**
+ * fromMs~toMs 사이 쉼의 가운데(ms). 10ms 창으로 가장 길게 조용한(amp 아래) 구간을 찾아 그 가운데를 준다. 조용한 곳이 없으면 null.
+ * 16비트 모노 PCM. 문단 사이 쉼을 늘릴 자리를 고를 때 쓴다(말소리 가운데를 자르지 않게)
+ */
+export function pauseCenterMs(pcm: Uint8Array, sampleRate: number, fromMs: number, toMs: number, amp = 500): number | null {
+  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  const samples = pcm.byteLength >> 1;
+  const win = Math.max(1, Math.round(sampleRate / 100));
+  const a = Math.max(0, Math.floor((fromMs * sampleRate) / 1000 / win));
+  const b = Math.min(Math.floor(samples / win), Math.ceil((toMs * sampleRate) / 1000 / win));
+  let best: [number, number] | null = null;
+  let start = -1;
+  for (let w = a; w <= b; w++) {
+    let quiet = w < b;
+    for (let i = w * win; quiet && i < (w + 1) * win && i < samples; i++) if (Math.abs(view.getInt16(i * 2, true)) >= amp) quiet = false;
+    if (quiet && start < 0) start = w;
+    if (!quiet && start >= 0) {
+      if (!best || w - start > best[1] - best[0]) best = [start, w];
+      start = -1;
+    }
+  }
+  return best ? Math.round((((best[0] + best[1]) / 2) * win * 1000) / sampleRate) : null;
+}
+
+/** 16비트 모노 PCM의 atMs 자리마다 ms만큼 무음을 끼운다(atMs는 원래 음성 기준, 어떤 차례든 된다) */
+export function insertSilence(pcm: Uint8Array, sampleRate: number, atMs: number[], ms: number): Uint8Array {
+  if (!atMs.length || ms <= 0) return pcm;
+  const gap = Math.round((sampleRate * ms) / 1000) * 2;
+  const cuts = [...atMs].map((t) => Math.min(pcm.byteLength, Math.max(0, Math.round((t * sampleRate) / 1000) * 2))).sort((x, y) => x - y);
+  const out = new Uint8Array(pcm.byteLength + gap * cuts.length);
+  let from = 0;
+  let to = 0;
+  for (const c of cuts) {
+    out.set(pcm.subarray(from, c), to);
+    to += c - from + gap;
+    from = c;
+  }
+  out.set(pcm.subarray(from), to);
+  return out;
+}

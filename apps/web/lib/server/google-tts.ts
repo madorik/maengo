@@ -1,6 +1,6 @@
 import 'server-only';
 import type { SpeakInput, SpeakOutput } from '@maengo/core/ai';
-import { alignLines, parseWav, trimSilence } from '@maengo/core/audio';
+import { alignLines, insertSilence, parseWav, pauseCenterMs, trimSilence } from '@maengo/core/audio';
 import type { Voice } from '@maengo/core/types';
 
 // Google Cloud Text-to-Speech, Chirp 3: HD 한국어 목소리. 2026-10-10 Gemini TTS(무료 등급 하루 10번)에서 바꿨다.
@@ -13,6 +13,10 @@ import type { Voice } from '@maengo/core/types';
 // 그래서 요청 한도 안에서 소식 하나를 한 번에 만든다(문단 사이는 줄바꿈, 문단 안 줄은 띄어쓰기). 소식 하나(약 650자, 1,550바이트)는 보통 한 요청이다.
 // 만드는 시간은 약 3.5초 → 11초로 늘지만 플레이어가 지금 소식을 듣는 동안 다음 소식을 미리 만들어서(브리핑 35초 → 첫 소식) 거의 들리지 않는다.
 // 줄 시각은 음성 전체의 쉼으로 찾는다(core/audio/align.ts). 한도를 넘는 긴 글만 나눠 보내고 사이에 문단 쉼을 넣는다. Premium(Gemini)은 그대로
+// 2026-12-02 사용자 'free 뉴스 듣는데 문장 시작 전에 으 이런 단음이 발생해': 문단 사이를 줄바꿈으로 보내면 Chirp가 줄바꿈 뒤 첫머리에
+// '으'·'어' 같은 군소리를 붙였다(운영 음성에서 문장만큼 큰 0.2초 모음 뒤 0.3초 쉬고 문장 시작). 같은 소식 18개로 비교하니 문단 첫머리 군소리가
+// 줄바꿈 86곳 중 11곳 → 띄어쓰기 86곳 중 4곳. 그래서 모두 띄어쓰기로 보내고, 띄어쓰기면 문단 쉼이 문장 쉼(약 0.6초)과 같아지므로
+// 문단이 바뀌는 쉼 가운데에 PARA_EXTRA_MS를 더 끼워 줄바꿈 때 문단 쉼(약 0.9초)을 맞춘다. 음성 캐시는 ai.ts chirp version 3으로 새로 만든다
 
 const ENDPOINT = 'https://texttospeech.googleapis.com/v1/text:synthesize';
 /** 목소리(ko-KR-Chirp3-HD-이름). Gemini 때와 같은 Kore(여)·Charon(남) */
@@ -25,6 +29,8 @@ export function chirpVoiceId(voice: Voice): string {
 const SAMPLE_RATE = 24000;
 /** 한도를 넘어 나눠 보낸 글 사이 쉼(앞뒤 무음을 잘라 낸 뒤 넣는다, 문단 사이만큼) */
 const PARA_GAP_MS = 380;
+/** 한 요청 안에서 문단(제목·마무리 포함)이 바뀌는 쉼에 더 끼우는 무음. 띄어쓰기 문단 쉼 약 0.6초 → 줄바꿈 때처럼 약 0.9초(2026-12-02 실측) */
+const PARA_EXTRA_MS = 320;
 /** 잘라 낼 때 음성 앞뒤에 남기는 무음(말끝이 잘리지 않게) */
 const EDGE_KEEP_MS = 60;
 /** 빠르기(1이 기본). 1.05였다가 1로(2026-10-26: 플레이어 속도 1.0x가 원래 빠르기가 되게, 빠르게 듣고 싶으면 플레이어에서 올린다) */
@@ -81,13 +87,13 @@ export function createGoogleTts(opts: { apiKey: string; onChars?: (chars: number
   return {
     provider: 'google',
     async speak(input) {
-      // 줄을 이어 한 글로: 같은 문단 줄은 띄어쓰기, 제목·문단·마무리 사이는 줄바꿈(Chirp가 문단처럼 쉬고 억양을 잇는다)
-      const sep = (i: number) => {
+      // 줄을 이어 한 글로, 모두 띄어쓰기(줄바꿈은 문단 첫머리에 '으' 군소리를 낳았다, 맨 위 설명). 문단 쉼은 합성 뒤에 늘린다
+      const newPara = (i: number) => {
         const prev = input.lines[i - 1];
         const line = input.lines[i]!;
-        return prev?.para !== undefined && prev.para === line.para ? ' ' : '\n';
+        return !(prev?.para !== undefined && prev.para === line.para);
       };
-      const textOf = (run: number[]) => run.map((i, j) => (j ? sep(i) : '') + input.lines[i]!.text).join('');
+      const textOf = (run: number[]) => run.map((i, j) => (j ? ' ' : '') + input.lines[i]!.text).join('');
       // 요청 한도 안에서 한 요청에 최대한 담는다(소식 하나는 보통 하나). 넘치면 그 줄부터 다음 요청으로
       const runs: number[][] = [];
       input.lines.forEach((line, i) => {
@@ -120,9 +126,22 @@ export function createGoogleTts(opts: { apiKey: string; onChars?: (chars: number
           parts.push(gap);
           at += gap.length;
         }
-        const pcm = pcms[r]!;
+        let pcm = pcms[r]!;
         const base = at / bytesPerMs;
-        const times = run.length > 1 ? alignLines(pcm, SAMPLE_RATE, run.map((i) => input.lines[i]!.text)) : [{ startMs: 0, endMs: pcm.length / bytesPerMs }];
+        let times = run.length > 1 ? alignLines(pcm, SAMPLE_RATE, run.map((i) => input.lines[i]!.text)) : [{ startMs: 0, endMs: pcm.length / bytesPerMs }];
+        // 문단이 바뀌는 쉼(앞 줄 끝~다음 줄 시작) 가장 조용한 가운데에 무음을 더 끼우고, 그 뒤 줄 시각을 민다
+        const cuts = run.flatMap((i, j) => {
+          if (j === 0 || !newPara(i)) return [];
+          const from = times[j - 1]!.endMs;
+          const to = times[j]!.startMs;
+          if (to - from < 100) return [];
+          return [pauseCenterMs(pcm, SAMPLE_RATE, from, to) ?? (from + to) / 2];
+        });
+        if (cuts.length) {
+          pcm = insertSilence(pcm, SAMPLE_RATE, cuts, PARA_EXTRA_MS);
+          const pushed = (t: number) => t + cuts.filter((c) => c <= t).length * PARA_EXTRA_MS;
+          times = times.map((t) => ({ startMs: pushed(t.startMs), endMs: pushed(t.endMs) }));
+        }
         run.forEach((i, j) => (lineTimesMs[i] = { startMs: Math.round(base + times[j]!.startMs), endMs: Math.round(base + times[j]!.endMs) }));
         parts.push(pcm);
         at += pcm.length;

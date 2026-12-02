@@ -51,7 +51,8 @@ export interface TtsEngine {
 
 const chirpTts: TtsEngine | null = googleTtsKey
   ? // version 2: 문단마다가 아니라 소식 하나를 한 번에 합성(2026-11-27, google-tts.ts). Premium(Gemini) 음성은 그대로 둔다
-    { id: 'chirp', model: 'chirp3-hd', voiceId: chirpVoiceId, version: 2, client: createGoogleTts({ apiKey: googleTtsKey, onChars: logTtsChars }) }
+    // version 3: 문단 사이 줄바꿈 대신 띄어쓰기 + 합성 뒤 문단 쉼 늘리기(2026-12-02 문단 첫머리 '으' 군소리, google-tts.ts)
+    { id: 'chirp', model: 'chirp3-hd', voiceId: chirpVoiceId, version: 3, client: createGoogleTts({ apiKey: googleTtsKey, onChars: logTtsChars }) }
   : null;
 /**
  * Gemini 음성의 캐시 키용 목소리: 말투가 붙은 목소리(여성 ko-kr-podcaster-6, 남성 ko-kr-podcaster-8)는 이름·말투를 넣어 바꾸면 새로 만들게 한다.
