@@ -4,8 +4,9 @@
 /** 질문 하나의 최대 글자 수 */
 export const ASK_TEXT_MAX = 200;
 
-/** 플랜별 하루(KST) 질문 수. 답을 받은 질문만 센다. 무엇이든 물을 수 있어서 이 횟수가 비용을 막는다 */
-export const ASK_DAILY: Record<"free" | "plus", number> = { free: 3, plus: 20 };
+/** 플랜별 하루(KST) 질문 수. 답을 받은 질문만 센다. 무엇이든 물을 수 있어서 이 횟수가 비용을 막는다.
+ * 2026-12-02 사용자: Free 3→10, Premium 20→100(분석력을 맹고 AI 질문으로 올리게 하면서) */
+export const ASK_DAILY: Record<"free" | "plus", number> = { free: 10, plus: 100 };
 
 /** 이어서 묻기 위해 서버에 다시 보내는 앞선 대화 수(질문·답 합쳐서) */
 export const ASK_HISTORY_TURNS = 6;
