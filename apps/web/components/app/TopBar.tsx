@@ -2,6 +2,7 @@
 
 import { AccountMenu } from "./AccountMenu";
 import { HomeLink } from "./HomeLink";
+import { NotificationBell } from "./NotificationBell";
 
 /**
  * 모바일 위쪽 막대: 로고 + 머리말 + 오른쪽 계정 메뉴(프로필 사진, Premium이면 왕관).
@@ -17,7 +18,9 @@ export function TopBar() {
           <span aria-hidden="true" className="h-3.5 w-px bg-line-dark" />
           <span className="text-[15px] font-medium tracking-[-0.02em] text-sub">오늘 경제 핵심 요약</span>
         </HomeLink>
-        <div className="ml-auto">
+        {/* 받은 알림 종(2026-12-02 사용자) + 계정 메뉴 */}
+        <div className="ml-auto flex items-center">
+          <NotificationBell />
           <AccountMenu placement="down" />
         </div>
       </div>

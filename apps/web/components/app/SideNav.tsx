@@ -10,15 +10,20 @@ import { hiddenRecently, hideFor7Days } from "@/lib/app-install";
 import { AccountMenu } from "./AccountMenu";
 import { HomeLink } from "./HomeLink";
 import { NavLinks } from "./NavLinks";
+import { NotificationBell } from "./NotificationBell";
 
 /** 데스크톱 왼쪽 메뉴(모바일은 아래 메뉴 BottomNav) */
 export function SideNav() {
   return (
     <div className="sticky top-0 hidden h-dvh flex-col border-r-2 border-line px-4 py-7 lg:flex">
-      <HomeLink className="flex items-center gap-2 px-3 no-underline">
-        <MangoIcon className="size-9" />
-        <span className="text-[28px] font-black tracking-[-0.04em] text-mango-deep">맹고</span>
-      </HomeLink>
+      <div className="flex items-center justify-between">
+        <HomeLink className="flex items-center gap-2 px-3 no-underline">
+          <MangoIcon className="size-9" />
+          <span className="text-[28px] font-black tracking-[-0.04em] text-mango-deep">맹고</span>
+        </HomeLink>
+        {/* 받은 알림 종(2026-12-02 사용자) */}
+        <NotificationBell />
+      </div>
       <div className="mt-8">
         <NavLinks />
       </div>
