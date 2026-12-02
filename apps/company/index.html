@@ -22,8 +22,7 @@
   <meta name="twitter:title" content="와타랩스" />
   <meta name="twitter:description" content="일상의 귀찮고 불편한 일을 AI로 편하게 만드는 앱을 만들어요." />
   <meta name="twitter:image" content="https://watalabs.com/og.png" />
-  <meta name="theme-color" content="#F6F7FA" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#151722" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#1F2340" />
   <!-- 검색엔진용 운영사·사이트 정보. 맹고 페이지(apps/web lib/site.ts organizationJsonLd)가 같은 @id로 운영사를 가리킨다 -->
   <script type="application/ld+json">
   {
@@ -37,7 +36,8 @@
         "url": "https://watalabs.com/",
         "logo": "https://watalabs.com/apple-touch-icon.png",
         "email": "watalabs.help@gmail.com",
-        "description": "일상에서 귀찮고 불편한 일을 찾아 AI로 편하게 만드는 앱을 만드는 회사. 오늘 경제 뉴스의 핵심만 AI가 골라 요약하고 출퇴근길에 읽어 주는 맹고, 문서 편집기 MDitor 라씨, 소중한 사람을 기억해 두는 기억해유, 웹 게임 눈꽃숲 캠핑장을 만든다."
+        "slogan": "Why Accept The Annoying? We Automate The Annoying.",
+        "description": "일상에서 귀찮고 불편한 일을 찾아 AI로 편하게 만드는 앱을 만드는 회사. 이름의 WATA는 'Why Accept The Annoying?(귀찮은 걸 왜 참아요?)'와 'We Automate The Annoying.(저희가 덜어 드릴게요)'의 머리글자. 오늘 경제 뉴스의 핵심만 AI가 골라 요약하고 출퇴근길에 읽어 주는 맹고, 보고서 쓰는 사람을 위한 마크다운 에디터 MDitor 라씨, 소중한 사람을 기억해 두는 기억해유, 웹 게임 눈꽃숲 캠핑장을 만든다."
       },
       {
         "@type": "WebSite",
@@ -94,218 +94,173 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&family=Inter+Tight:wght@900&family=Jua&display=swap" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <style>
-  /* 레이아웃: 큰 문장 + 만든 앱 네 개의 아이콘으로 여는 첫 화면 → 소개글 → 앱마다 실제 화면과 짜임을 달리한 장(맹고 폰 네 장, 라씨 창 하나, 기억해유 크림색 판, 캠핑장 꽉 찬 밤 풍경) → 문의 */
+  <!-- 줄 긋기는 화면에 보일 때 그린다. 동작 줄이기를 켰거나 스크립트가 없으면 처음부터 그어져 있다 -->
+  <script>if (window.matchMedia && !matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) document.documentElement.classList.add('js');</script>
+<style>
+  /* 2026-12-02 개편(시안 G, https://claude.ai/artifact/KacKjVwEk41YpWdiqGW2Fb):
+     남색 첫 화면(WATA 큰 글자 + 테이프 두 장) → 줄 그은 귀찮음(앱마다 하나) → 그래서 만든 앱(앱 화면을 스티커처럼, 좌우 번갈아) → 가이드와 노트 → 문의 → 사업자 정보.
+     이름의 뜻: Why Accept The Annoying? / We Automate The Annoying. 앱 소개에 회색 판 바탕은 쓰지 않는다(사용자).
+     글꼴: 큰 WATA·메일 주소 Inter Tight, 테이프 Archivo, 로고·앱 이름 Jua, 나머지 Pretendard. */
   :root {
-    /* 밤처럼 차분한 다크가 기본, 회사 포인트는 망고색 하나 */
-    --bg: #151722;
-    --panel: #1B1E2C;
-    --ink: #F1F2F8;
-    --sub: #A6ABC0;
-    --sub2: #7F85A0;
-    --line: #2A2E42;
-    --accent: #FFC23D;
-    --focus: #FFC23D;
+    --ink: #1F2340;
+    --sub: #5E6380;
+    --line: #E4E6EE;
+    --mango: #FFC23D;
+    --paper: #FFFFFF;
     --tile: #2A2E48;
-    --smile: #FFC23D;
-    --wash: rgba(255, 255, 255, 0.05);
-    --shadow: rgba(0, 0, 0, 0.5);
-    /* 앱마다 하나씩 */
-    --maengo: #FFC23D;
-    --lasee: #1387C9;
-    --ry: #E8607A;
-    --camp: #FF8A3D;
-    /* 기억해유의 크림색 판 */
-    --cream: #FBF6EA;
-    --cream-ink: #2D3048;
-    --cream-sub: #6B6872;
-    --cream-line: rgba(43, 42, 51, 0.14);
-    /* 눈꽃숲의 밤은 어느 테마에서나 어둡다 */
-    --night: #0B1130;
-    --night-ink: #F1F2F8;
-    --night-sub: #C3C9DD;
-    --night-line: rgba(236, 238, 245, 0.2);
+    --hero-sub: #B8BCD0;
+    --tape: #F1F2F8;
     --jua: "Jua", "Pretendard Variable", sans-serif;
+    --tape-font: "Archivo", "Pretendard Variable", sans-serif;
+    --display: "Inter Tight", "Pretendard Variable", sans-serif;
     --sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-    color-scheme: dark;
-  }
-  @media (prefers-color-scheme: light) {
-    :root:not([data-theme="dark"]) {
-      --bg: #F6F7FA; --panel: #ECEEF4; --ink: #1F2340; --sub: #5E6380; --sub2: #7C819B; --line: #DDE0EA;
-      --accent: #D68A00; --focus: #1F2340; --tile: #1F2340; --wash: rgba(31, 35, 64, 0.045); --shadow: rgba(31, 35, 64, 0.2);
-      color-scheme: light;
-    }
-  }
-  :root[data-theme="light"] {
-    --bg: #F6F7FA; --panel: #ECEEF4; --ink: #1F2340; --sub: #5E6380; --sub2: #7C819B; --line: #DDE0EA;
-    --accent: #D68A00; --focus: #1F2340; --tile: #1F2340; --wash: rgba(31, 35, 64, 0.045); --shadow: rgba(31, 35, 64, 0.2);
+    --pad: clamp(20px, 4vw, 48px);
     color-scheme: light;
   }
 
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 17px; line-height: 1.7; word-break: keep-all; -webkit-font-smoothing: antialiased; }
-  h1, h2, h3, p, ul, dl, dd { margin: 0; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 17px; line-height: 1.7; word-break: keep-all; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, p, ul { margin: 0; }
   ul { padding: 0; list-style: none; }
   a { color: inherit; }
-  a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 8px; }
-  .wrap { width: min(100%, 1120px); margin-inline: auto; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 10px; }
+  .hero a:focus-visible { outline-color: var(--mango); }
+  .wrap { width: min(100%, 1280px); margin-inline: auto; padding-left: max(var(--pad), env(safe-area-inset-left, 0px)); padding-right: max(var(--pad), env(safe-area-inset-right, 0px)); }
+  .sec-title { font-size: clamp(28px, 3vw, 40px); font-weight: 800; line-height: 1.3; letter-spacing: -0.035em; }
 
-  /* 첫 화면 */
-  .stage { position: relative; isolation: isolate; }
-  .stage::before { content: ""; position: absolute; inset: 0 0 auto; height: 600px; z-index: -1; pointer-events: none; background: radial-gradient(70% 100% at 50% 0, var(--wash), transparent); }
-  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding-block: calc(22px + env(safe-area-inset-top, 0px)) 22px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-family: var(--jua); font-weight: 400; font-size: 26px; line-height: 1; letter-spacing: -0.01em; }
-  .brand .mk { width: 34px; height: 34px; flex: none; }
-  .brand .mk rect { fill: var(--tile); }
-  .brand .mk path { stroke: var(--smile); stroke-dasharray: 88 200; }
-  .top nav { display: flex; gap: 4px 6px; }
-  .top nav a { padding: 6px 12px; border-radius: 10px; color: var(--sub); font-size: 15px; font-weight: 600; text-decoration: none; transition: color 160ms ease; }
-  .top nav a:hover { color: var(--ink); }
-  .hero { padding-block: clamp(56px, 10vw, 120px) clamp(56px, 8vw, 96px); }
-  .tagline { font-size: clamp(34px, 7.4vw, 82px); font-weight: 750; line-height: 1.25; letter-spacing: -0.045em; }
-  .tagline span { display: block; text-wrap: balance; }
-  .tagline .l1 { color: var(--sub2); }
-  .tagline .dot { display: inline-block; font-style: normal; color: var(--accent); }
-  .made { margin-top: clamp(40px, 6vw, 64px); padding-top: 20px; border-top: 1px solid var(--line); text-align: center; }
-  .made p { color: var(--sub); font-size: 14px; font-weight: 600; }
-  .made ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 30px; margin-top: 14px; }
-  .made a { display: flex; align-items: center; gap: 12px; text-decoration: none; font-family: var(--jua); font-size: 21px; line-height: 1; }
-  .made .icon { width: 42px; height: 42px; border-radius: 12px; transition: transform 160ms ease; }
-  .made a:hover .icon { transform: translateY(-3px); }
+  /* 첫 화면: 남색 바탕, 하얀 WATA 위에 테이프 두 장 */
+  .hero { background: var(--ink); color: #F1F2F8; overflow: hidden; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-block: 28px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: #FFFFFF; font-family: var(--jua); font-size: 26px; line-height: 1; text-decoration: none; }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  .brand rect { fill: var(--tile); }
+  .brand path { stroke: var(--mango); stroke-dasharray: 88 200; }
+  .top nav { display: flex; flex-wrap: wrap; gap: 4px; }
+  .top nav a { padding: 8px 14px; border-radius: 999px; color: #FFFFFF; font-size: 16px; font-weight: 600; text-decoration: none; transition: background-color 160ms ease; }
+  .top nav a:hover { background: rgba(255, 255, 255, 0.1); }
+  .hero-body { padding-block: clamp(24px, 4vw, 56px) clamp(64px, 8vw, 112px); }
+  /* 2026-12-02 글꼴 정리(첫 화면 시안 4 + 2): 큰 WATA는 Inter Tight 900, 테이프는 Archivo. 머리글자는 굵기 차이로만 보여 준다(망고 네모·찢어진 가장자리 없음) */
+  .wata { font-family: var(--display); font-size: clamp(72px, 26vw, 372px); font-weight: 900; line-height: 0.8; letter-spacing: -0.075em; color: #FFFFFF; white-space: nowrap; }
+  .tapes { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin-top: clamp(-48px, -3.1vw, -12px); margin-left: clamp(4px, 4vw, 64px); }
+  .tape { display: inline-block; max-width: 100%; transform: rotate(-2deg); }
+  .tape + .tape { margin-left: clamp(4px, 2.8vw, 40px); transform: rotate(1.5deg); }
+  .tape .t { display: inline-block; padding: 10px 22px 12px; font-family: var(--tape-font); font-size: clamp(17px, 2.2vw, 31px); font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; box-shadow: 4px 5px 0 rgba(8, 10, 24, 0.35); }
+  .tape b { font-weight: 800; }
+  .tape-q .t { background: var(--tape); color: var(--ink); }
+  .tape-a .t { background: var(--mango); color: var(--ink); }
+  .hero-foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px 56px; margin-top: clamp(40px, 5vw, 64px); }
+  .hero-foot h1 { flex: 1 1 520px; min-width: 0; font-size: clamp(30px, 4vw, 56px); font-weight: 800; line-height: 1.25; letter-spacing: -0.04em; color: #FFFFFF; }
+  .hero-side { flex: 0 1 400px; min-width: 0; }
+  .hero-side p { color: var(--hero-sub); }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 
-  /* 칸 */
-  section { padding-block: clamp(56px, 9vw, 104px); border-top: 1px solid var(--line); }
-  .sec { display: grid; gap: 22px 48px; }
-  h2 { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.7; color: var(--sub); }
-  #apps-title { text-align: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 999px; font-size: 16px; font-weight: 700; text-decoration: none; transition: background-color 160ms ease, transform 160ms ease; }
+  .btn-mango { background: var(--mango); color: var(--ink); }
+  .btn-mango:hover { background: #FFD36E; }
+  .btn-line { border: 2px solid rgba(255, 255, 255, 0.5); color: #FFFFFF; }
+  .btn-line:hover { background: rgba(255, 255, 255, 0.1); }
+  .btn-st { border: 2px solid var(--ink); background: #FFFFFF; color: var(--ink); box-shadow: 3px 4px 0 var(--ink); }
+  .btn-st:hover { background: var(--mango); transform: translate(-1px, -2px); }
 
-  /* 소개 */
-  .lead { max-width: 20em; font-size: clamp(25px, 3.7vw, 38px); font-weight: 800; line-height: 1.38; letter-spacing: -0.04em; text-wrap: balance; }
-  .story { display: grid; gap: 16px; margin-top: 28px; max-width: 35em; color: var(--sub); }
-  .story b { color: var(--ink); font-weight: 700; }
-  .rules-label { margin-top: clamp(40px, 6vw, 64px); font-size: 15px; font-weight: 700; color: var(--sub); }
-  .rules { margin-top: 10px; }
-  .rules div { display: grid; gap: 4px 40px; padding-block: 22px; border-top: 1px solid var(--line); }
-  .rules div:last-child { padding-bottom: 0; }
-  .rules dt { font-size: 19px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.5; }
-  .rules dd { color: var(--sub); }
+  /* 줄 그은 귀찮음: 직접 하던 일에 망고색 형광펜으로 줄을 긋는다.
+     글이 두 줄로 꺾여도 줄마다 따로 칠한다(손으로 그은 듯한 SVG를 배경으로, box-decoration-break: clone).
+     앱 이름은 넓은 화면에서 오른쪽 고정 폭 칸이라 네 줄의 세로선이 같다 */
+  .strikes-sec { padding-block: clamp(56px, 7vw, 96px) clamp(48px, 6vw, 80px); }
+  .strikes { margin-top: clamp(24px, 3vw, 40px); border-bottom: 2px solid var(--ink); }
+  .strikes li { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 12px; padding-block: 22px; border-top: 2px solid var(--ink); }
+  @media (min-width: 900px) { .strikes li { grid-template-columns: minmax(0, 1fr) 320px; gap: 0 40px; } }
+  .strike { text-decoration: none; font-size: clamp(20px, 2.6vw, 36px); font-weight: 800; line-height: 1.45; letter-spacing: -0.04em; }
+  .strike span { margin: 0 -0.1em; padding: 0 0.1em; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 20' preserveAspectRatio='none'%3E%3Cpath d='M5 11 C 60 6, 120 14, 180 9 S 270 7, 295 10' fill='none' stroke='%23FFC23D' stroke-width='12' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 0 55% / 100% 0.5em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .js .strikes .strike span { background-size: 0% 0.5em; }
+  .js .strikes.on .strike span { animation: draw 700ms cubic-bezier(0.65, 0, 0.35, 1) forwards; }
+  .js .strikes.on li:nth-child(2) .strike span { animation-delay: 350ms; }
+  .js .strikes.on li:nth-child(3) .strike span { animation-delay: 700ms; }
+  .js .strikes.on li:nth-child(4) .strike span { animation-delay: 1050ms; }
+  @keyframes draw { from { background-size: 0% 0.5em; } to { background-size: 100% 0.5em; } }
+  .tag { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+  .tag .ic { display: block; width: 44px; height: 44px; border-radius: 12px; flex: none; }
+  .tag .nm { display: grid; line-height: 1.3; }
+  .tag b { font-family: var(--jua); font-weight: 400; font-size: 26px; }
+  .tag small { font-size: 14px; color: var(--sub); }
+  .tag:hover b { text-decoration: underline; text-decoration-color: var(--mango); text-decoration-thickness: 4px; text-underline-offset: 5px; }
 
-  /* 만든 앱: 글은 짧게, 화면은 글 옆에. 좌우를 번갈아 놓는다 */
-  .chaps { --gap: clamp(56px, 8vw, 96px); display: grid; gap: var(--gap); }
-  .chap { --pad: clamp(20px, 4.5vw, 48px); }
-  .chap-grid { position: relative; display: grid; gap: 16px 56px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "lede" "visual" "list"; }
-  .chap-grid > * { min-width: 0; }
-  .copy { display: contents; }
-  .chap-head { grid-area: head; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-  .icon { width: 56px; height: 56px; border-radius: 14px; display: block; flex: none; }
-  .chap-name { font-family: var(--jua); font-weight: 400; font-size: clamp(34px, 5vw, 46px); line-height: 1.1; letter-spacing: -0.01em; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 44px; padding: 0 20px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 16px; font-weight: 800; text-decoration: none; transition: transform 120ms ease, background-color 160ms ease; }
-  .btn:hover { background: var(--tone); color: var(--on-tone, #1F2340); }
-  .btn:active { transform: scale(0.97); }
-  .lede { grid-area: lede; max-width: 17em; font-size: clamp(21px, 2.6vw, 28px); font-weight: 800; line-height: 1.38; letter-spacing: -0.035em; text-wrap: balance; }
-  .list { grid-area: list; max-width: 34em; color: var(--sub); }
-  .list li { position: relative; padding-left: 22px; }
-  .list li + li { margin-top: 6px; }
-  .list li::before { content: ""; position: absolute; left: 4px; top: 0.7em; width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
-  .list strong { color: var(--ink); font-weight: 800; }
-  /* Premium 기능 왕관(맹고 소개 페이지·앱과 같은 그림, apps/web components/icons Crown) */
+  /* 그래서 만든 앱: 앱 화면을 남색 테두리 스티커처럼 붙인다. 판(바탕색)은 두지 않는다 */
+  #apps { overflow: hidden; }
+  .apps-sec { padding-block: clamp(32px, 5vw, 64px) clamp(48px, 6vw, 80px); }
+  /* 글 칸과 그림 칸은 반반. 좌우를 바꿔도 가운데 경계선과 양 끝 선이 줄마다 같다 */
+  .app { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; padding-block: 56px; }
+  .app + .app { border-top: 1px solid var(--line); }
+  .app-copy { min-width: 0; }
+  @media (min-width: 900px) {
+    .app { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 0 64px; }
+    .app.rev .app-copy { order: 2; }
+  }
+  .app-head { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+  .app-head .ic { display: block; width: 64px; height: 64px; border-radius: 16px; flex: none; }
+  .app-head h3 { font-family: var(--jua); font-weight: 400; font-size: clamp(40px, 4.6vw, 64px); line-height: 1.05; }
+  .lede { margin-top: 20px; font-size: clamp(21px, 2vw, 26px); font-weight: 800; line-height: 1.4; letter-spacing: -0.03em; }
+  .points { margin-top: 18px; display: grid; gap: 8px; color: var(--sub); }
+  .points strong { color: var(--ink); }
+  .points a { color: var(--ink); text-underline-offset: 3px; }
   .crown { display: inline-block; width: 0.95em; height: 0.95em; margin: 0 1px 0 3px; vertical-align: -0.12em; }
-  .visual { grid-area: visual; position: relative; margin-block: 8px; }
-  .maengo { --tone: var(--maengo); }
-  .lasee { --tone: var(--lasee); --on-tone: #fff; }
-  .ry { --tone: var(--ry); }
-  .camp { --tone: var(--camp); }
-  .maengo .chap-name { font-size: clamp(40px, 6vw, 54px); }
-  .maengo .icon { width: 64px; height: 64px; border-radius: 16px; }
+  .app-copy .btn { margin-top: 26px; }
+  /* 스티커 판: 높이를 판 너비에 맞춰 잡아서 어느 화면 폭에서도 스티커가 판 밖으로 넘치지 않는다.
+     스티커 묶음은 판의 양 끝까지 채운다(기울인 모서리까지 쳐서 0~100%) — 글 칸·구분선과 끝 선을 맞추려고 */
+  .board { position: relative; min-width: 0; }
+  .board-maengo { aspect-ratio: 100 / 76; }
+  .board-ry { aspect-ratio: 100 / 66; }
+  .board-lasee { aspect-ratio: 100 / 93; }
+  .board-camp { aspect-ratio: 100 / 62; }
+  .st { position: absolute; padding: 7px; border: 2px solid var(--ink); border-radius: 26px; background: #FFFFFF; box-shadow: 6px 7px 0 var(--ink); transform: rotate(var(--r, 0deg)); transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .st img { display: block; width: 100%; height: auto; border-radius: 19px; }
+  .st:hover { z-index: 2; transform: rotate(0deg) scale(1.04); }
+  .st-wide { padding: 8px; border-radius: 18px; }
+  .st-wide img { border-radius: 11px; }
+  .tape-bit { position: absolute; height: 26px; background: rgba(255, 194, 61, 0.88); transform: rotate(var(--r, 0deg)); }
 
-  /* 폰 화면 줄: 아래에서 올라오는 모양으로 아래가 잘린다 */
-  .phones { display: flex; align-items: flex-end; gap: clamp(10px, 1.6vw, 16px); }
-  .phones img { display: block; flex: 1 1 0; min-width: 0; width: 100%; height: auto; border: 1px solid var(--line); border-bottom: 0; border-radius: clamp(14px, 2vw, 22px) clamp(14px, 2vw, 22px) 0 0; box-shadow: 0 16px 36px var(--shadow); }
-  .band { overflow: hidden; padding: clamp(22px, 3vw, 32px) clamp(18px, 3vw, 32px) 0; border: 1px solid var(--line); border-radius: 24px; background: color-mix(in srgb, var(--tone) 8%, var(--panel)); }
-
-  /* 라씨: 창 하나, 탭으로 문서·MD·미리보기·PDF를 바꿔 본다 */
-  .lasee { position: relative; }
-  .lasee::before { content: ""; position: absolute; left: 0; right: 0; top: calc(var(--gap) / -2); border-top: 1px solid var(--line); }
-  .frame { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: 0 24px 60px var(--shadow); }
-  .frame-bar { display: flex; gap: 4px; padding: 8px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
-  .frame-bar button { flex: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--sub); background: none; border: 0; border-radius: 8px; padding: 6px 14px; cursor: pointer; transition: color 160ms ease; }
-  .frame-bar button:hover { color: var(--ink); }
-  .frame-bar button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  .frame-view { aspect-ratio: 1200 / 860; background: #fff; }
-  .frame-view img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
-  .frame-view img[hidden] { display: none; }
-
-  /* 기억해유: 지금 앱의 크림색 바탕 판. 글 옆에 폰 세 장이 아래에서 올라온다 */
-  .ry .chap-grid { --ink: var(--cream-ink); --sub: var(--cream-sub); --bg: var(--cream); --line: var(--cream-line); --shadow: rgba(43, 42, 51, 0.2); grid-template-areas: "head" "lede" "list" "visual"; overflow: hidden; padding: var(--pad) var(--pad) 0; border-radius: 28px; background: var(--cream); color: var(--cream-ink); box-shadow: inset 0 0 0 1px rgba(43, 42, 51, 0.1); }
-  .ry .list { padding-bottom: var(--pad); }
-  .ry .visual { margin-block: 0; }
-  .ry .phones img + img { margin-left: -5%; }
-
-  /* 눈꽃숲 캠핑장: 어두운 밤 판. 글 옆에 실제 게임 장면, 그 위로 눈이 내린다 */
-  .camp .chap-grid { --ink: var(--night-ink); --sub: var(--night-sub); --bg: var(--night); --line: var(--night-line); grid-template-areas: "head" "lede" "list" "visual"; isolation: isolate; overflow: hidden; padding: var(--pad) var(--pad) 0; border-radius: 28px; background: var(--night); color: var(--night-ink); }
-  .camp .chap-head, .camp .lede, .camp .list { position: relative; z-index: 3; }
-  .camp .visual { margin: 8px calc(var(--pad) * -1) 0; }
-  .camp .visual img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; object-position: 62% 55%; }
-  .camp .visual::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, var(--night) 0%, transparent 38%); }
-  #snow { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
-
-  /* 가이드 · 노트 */
-  .notes-list { display: grid; gap: 12px; }
-  .notes-list a { display: block; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); text-decoration: none; transition: border-color 160ms ease; }
-  .notes-list a:hover { border-color: var(--sub2); }
-  .notes-list .t { display: block; font-size: 17px; font-weight: 700; line-height: 1.5; }
-  .notes-list .d { display: block; margin-top: 4px; color: var(--sub); font-size: 15px; line-height: 1.6; }
+  /* 가이드와 노트 */
+  .notes { border-top: 3px solid var(--ink); }
+  .notes .wrap { display: flex; flex-wrap: wrap; gap: 20px 64px; padding-block: clamp(56px, 7vw, 96px); }
+  .notes h2 { flex: 1 1 260px; }
+  .notes-body { flex: 999 1 560px; min-width: 0; }
+  .notes-list a { display: grid; gap: 2px; padding-block: 18px; border-top: 1px solid var(--line); text-decoration: none; }
+  .notes-list li:last-child a { border-bottom: 1px solid var(--line); }
+  .notes-list .t { font-size: 19px; font-weight: 700; line-height: 1.5; }
+  .notes-list .d { font-size: 15px; color: var(--sub); }
+  .notes-list a:hover .t { text-decoration: underline; text-decoration-color: var(--mango); text-decoration-thickness: 4px; text-underline-offset: 5px; }
   .notes-more { margin-top: 18px; font-size: 15px; font-weight: 700; }
-  footer .links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 12px; font-size: 14px; }
-  .contact p { font-size: clamp(22px, 3.4vw, 30px); font-weight: 800; letter-spacing: -0.03em; }
-  .contact a { text-decoration-thickness: 2px; text-underline-offset: 6px; transition: color 160ms ease; }
-  .contact a:hover { color: var(--accent); }
+  .notes-more a { text-underline-offset: 4px; }
 
-  footer { border-top: 1px solid var(--line); padding-block: 36px calc(48px + env(safe-area-inset-bottom, 0px)); color: var(--sub); }
-  footer .copy { font-size: 14px; }
-  .biz { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 14px; font-size: 13px; line-height: 1.8; }
+  /* 문의 */
+  .contact { border-top: 3px solid var(--ink); }
+  .contact .wrap { padding-block: clamp(56px, 7vw, 104px); }
+  .mail { display: inline-block; margin-top: 18px; font-family: var(--display); font-size: clamp(20px, 4vw, 56px); font-weight: 900; line-height: 1.2; letter-spacing: -0.03em; text-decoration: none; overflow-wrap: anywhere; background: linear-gradient(var(--mango), var(--mango)) no-repeat 0 100% / 100% 0.28em; transition: background-size 200ms ease; }
+  .mail:hover { background-size: 100% 100%; }
+
+  /* 사업자 정보 */
+  footer { background: var(--ink); color: #C9CCDA; font-size: 13px; line-height: 1.8; }
+  footer .wrap { display: grid; gap: 14px; padding-block: 40px calc(48px + env(safe-area-inset-bottom, 0px)); }
+  .foot-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .foot-brand { display: flex; align-items: center; gap: 8px; color: #FFFFFF; font-family: var(--jua); font-size: 20px; }
+  .foot-brand svg { width: 26px; height: 26px; }
+  .foot-links { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; }
+  .foot-links a, .biz a { color: #FFFFFF; text-underline-offset: 3px; }
+  .biz { display: flex; flex-wrap: wrap; gap: 2px 20px; }
   .biz li { min-width: 0; }
-  .biz span { margin-right: 6px; color: var(--sub2); }
-  .biz a { text-underline-offset: 3px; }
-
-  /* 좁은 화면: 글, 화면 순서로 쌓고 폰 줄은 옆으로 밀어서 본다 */
-  @media (max-width: 859px) {
-    .phones { overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
-    .phones img { flex: 0 0 min(56%, 220px); scroll-snap-align: start; }
-    .band { padding-inline: 0; }
-    .band .phones { padding-inline: clamp(18px, 3vw, 32px); }
-    .ry .visual { margin-inline: calc(var(--pad) * -1); }
-    .ry .phones { padding-inline: var(--pad); }
-    .ry .phones img + img { margin-left: 0; }
-  }
-  @media (min-width: 860px) {
-    .sec { grid-template-columns: 150px minmax(0, 1fr); }
-    .sec.stack { grid-template-columns: minmax(0, 1fr); }
-    .rules div { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); }
-    .chap-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); grid-template-areas: "copy visual"; align-items: center; }
-    .flip .chap-grid { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-areas: "visual copy"; }
-    .copy { grid-area: copy; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
-    .visual { margin-block: 0; }
-    .maengo .phones img:nth-child(even) { transform: translateY(8%); }
-    .ry .chap-grid { grid-template-areas: "copy visual"; }
-    .ry .visual { align-self: end; }
-    .camp .chap-grid { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-areas: "visual copy"; padding: var(--pad); }
-    .camp .visual { margin: calc(var(--pad) * -1) 0 calc(var(--pad) * -1) calc(var(--pad) * -1); align-self: stretch; }
-    .camp .visual img { height: 100%; min-height: 360px; aspect-ratio: auto; }
-    .camp .visual::after { background: linear-gradient(to right, transparent 55%, var(--night)); }
-  }
+  .biz span { margin-right: 6px; color: #9CA1BA; }
 
   /* 움직임은 은은하게. 동작 줄이기를 켠 기기에서는 처음부터 완성된 모습으로 멈춰 있다 */
   @keyframes smile { from { stroke-dashoffset: 110; } to { stroke-dashoffset: 0; } }
-  @keyframes settle { from { opacity: 0; transform: translateY(-0.18em); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: no-preference) {
-    .brand .mk path { animation: smile 640ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both; }
-    .tagline .dot { animation: settle 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.45s both; }
+    .brand path { animation: smile 640ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both; }
   }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .btn, .st, .mail, .top nav a { transition: none; }
+  }
 </style>
 </head>
 <body>
@@ -341,192 +296,183 @@
   </symbol>
 </svg>
 
-<div class="stage">
-  <header class="top wrap">
-    <h1 class="brand">
-      <svg class="mk" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="30"/><path d="M32 53 A14 14 0 0 0 60 53 A14 14 0 0 0 88 53" fill="none" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>와타랩스</span>
-    </h1>
-    <nav aria-label="바로가기"><a href="#about">소개</a><a href="#apps">만든 앱</a><a href="/guides.html">가이드</a><a href="#contact">문의</a></nav>
-  </header>
+<div class="hero">
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="/" aria-label="와타랩스 처음으로">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="30"/><path d="M32 53 A14 14 0 0 0 60 53 A14 14 0 0 0 88 53" fill="none" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>와타랩스</span>
+      </a>
+      <nav aria-label="바로가기"><a href="#apps">만든 앱</a><a href="/guides.html">가이드</a><a href="#contact">문의</a></nav>
+    </header>
 
-  <div class="hero wrap">
-    <p class="tagline"><span class="l1">일상에서 귀찮고 불편한 일을 찾아,</span><span class="l2">AI로 편하게 만드는 앱을 만들어요<i class="dot">.</i></span></p>
-    <div class="made">
-      <p>만든 앱</p>
-      <ul>
-        <li><a href="#maengo"><svg class="icon" aria-hidden="true"><use href="#i-maengo"/></svg>맹고</a></li>
-        <li><a href="#lasee"><svg class="icon" aria-hidden="true"><use href="#i-lasee"/></svg>MDitor 라씨</a></li>
-        <li><a href="#ry"><img class="icon" src="img/ry-icon.webp" alt="" width="42" height="42">기억해유</a></li>
-        <li><a href="#camp"><svg class="icon" aria-hidden="true"><use href="#i-camp"/></svg>눈꽃숲 캠핑장</a></li>
-      </ul>
-    </div>
+    <section class="hero-body">
+      <p class="wata" lang="en" aria-hidden="true">WATA</p>
+      <div class="tapes">
+        <span class="tape tape-q"><span class="t" lang="en"><b>W</b>hy <b>A</b>ccept <b>T</b>he <b>A</b>nnoying?</span></span>
+        <span class="tape tape-a"><span class="t" lang="en"><b>W</b>e <b>A</b>utomate <b>T</b>he <b>A</b>nnoying.</span></span>
+      </div>
+      <div class="hero-foot">
+        <h1>귀찮은 걸 왜 참아요?<br>저희가 덜어 드릴게요.</h1>
+        <div class="hero-side">
+          <p>와타랩스(WataLabs)의 WATA는 이 질문과 답의 머리글자예요. 일상에서 귀찮고 불편한 일을 찾아, AI로 편하게 만드는 앱을 만들어요.</p>
+          <div class="btns">
+            <a class="btn btn-mango" href="#apps">만든 앱 보기</a>
+            <a class="btn btn-line" href="#contact">문의하기</a>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 </div>
 
 <main>
-  <section id="about" aria-labelledby="about-title">
-    <div class="wrap sec">
-      <h2 id="about-title">소개</h2>
-      <div>
-        <p class="lead">정보를 찾고, 읽고, 챙기느라 드는 시간과 주의를 줄여요.</p>
-        <div class="story">
-          <p>와타랩스(WataLabs)는 사람들이 매일 겪지만 그냥 참고 넘기는 불편에서 시작해요. 뉴스를 고르고 읽는 일, 보고서의 쪽을 맞추는 일, 가까운 사람의 사이즈와 생일을 떠올리는 일처럼 작아 보여도 하루를 조금씩 가져가는 일들이에요.</p>
-          <p>지금은 네 가지를 만들어 운영해요. 오늘 경제 뉴스의 핵심을 요약해 읽어 주고 이번 주 경제 일정까지 미리 정리해 주는 <b>맹고</b>, 쪽 경계까지 PDF와 같은 문서 편집기 <b>MDitor 라씨</b>, 소중한 사람의 취향과 챙길 날을 기억해 두는 <b>기억해유</b>, 눈 오는 겨울밤에 같이 불멍하는 웹 게임 <b>눈꽃숲 캠핑장</b>이에요.</p>
-        </div>
-        <p class="rules-label">만드는 원칙</p>
-        <dl class="rules">
-          <div><dt>필요한 만큼만 드려요</dt><dd>앱에 오래 붙잡아 두는 대신, 할 일을 끝내면 닫을 수 있게 만들어요.</dd></div>
-          <div><dt>출처를 숨기지 않아요</dt><dd>AI가 만든 결과에는 근거가 되는 원문을 함께 보여 줘요.</dd></div>
-          <div><dt>손과 눈이 바쁠 때도 쓸 수 있게 만들어요</dt><dd>읽을 수 없는 순간엔 들을 수 있게요.</dd></div>
-        </dl>
-      </div>
+  <section class="strikes-sec" aria-labelledby="strikes-title">
+    <div class="wrap">
+      <h2 class="sec-title" id="strikes-title">줄 그은 귀찮음</h2>
+      <ul class="strikes">
+        <li>
+          <s class="strike"><span>경제 뉴스 핵심만 듣고, 이번 주 경제 일정 리서치하기</span></s>
+          <a class="tag" href="#maengo"><svg class="ic" aria-hidden="true"><use href="#i-maengo"/></svg><span class="nm"><b>맹고</b><small>요약해 읽어 주고 리서치해 줘요</small></span></a>
+        </li>
+        <li>
+          <s class="strike"><span>마크다운 편집하고 PDF로 뽑아서 페이지 나누기</span></s>
+          <a class="tag" href="#lasee"><svg class="ic" aria-hidden="true"><use href="#i-lasee"/></svg><span class="nm"><b>MDitor 라씨</b><small>마크다운 에디터, PDF 쪽 나눔 미리보기</small></span></a>
+        </li>
+        <li>
+          <s class="strike"><span>취향 기억해 뒀다가 생일 선물 뭐 살지 고민하기</span></s>
+          <a class="tag" href="#ry"><img class="ic" src="img/ry-icon.webp" alt="" width="44" height="44"><span class="nm"><b>기억해유</b><small>취향 맞춰 선물을 골라 줘요</small></span></a>
+        </li>
+        <li>
+          <s class="strike"><span>불멍하러 강원도까지 가기</span></s>
+          <a class="tag" href="#camp"><svg class="ic" aria-hidden="true"><use href="#i-camp"/></svg><span class="nm"><b>눈꽃숲 캠핑장</b><small>브라우저에서 같이 불멍해요</small></span></a>
+        </li>
+      </ul>
     </div>
   </section>
 
   <section id="apps" aria-labelledby="apps-title">
-    <div class="wrap sec stack">
-      <h2 id="apps-title">만든 앱</h2>
-      <div class="chaps">
+    <div class="wrap apps-sec">
+      <h2 class="sec-title" id="apps-title">그래서 만든 앱</h2>
 
-        <article class="chap maengo" id="maengo">
-          <div class="chap-grid">
-            <div class="copy">
-              <div class="chap-head">
-                <svg class="icon" role="img" aria-label="맹고 아이콘"><use href="#i-maengo"/></svg>
-                <h3 class="chap-name">맹고</h3>
-                <a class="btn" href="/maengo" aria-label="맹고 소개 페이지 열기">열기</a>
-              </div>
-              <p class="lede">오늘 경제 핵심 요약, 출퇴근길 듣기.</p>
-              <!-- 2026-12-01 사용자 '와타랩스 메인 페이지에 있는 맹고 소개글도 새로 작성해': 소개 페이지(watalabs.com/maengo) D안 흐름과 같게. 매일 브리핑 → 이번 주 리포트·딥리서치 → 결과 알림 -->
-              <ul class="list">
-                <li><strong>매일 두 번 브리핑.</strong> 아침 8시 10분, 오후 5시 10분에 경제 뉴스를 핵심만 요약해 보내고, 음성으로 끝까지 읽어 드려요.</li>
-                <li><strong>나에게 미칠 영향.</strong> 오늘 소식이 나에게 부담인지, 긍정인지, 지켜볼 변수인지 짚어요. 사라·팔라는 말은 하지 않아요.</li>
-                <li><strong>이번 주 일정과 딥리서치.</strong><svg class="crown" role="img" aria-label="Premium"><use href="#i-crown"/></svg> 매주 월요일, 이번 주 주요 경제 일정이 무엇을 다루는지, 결과에 따라 시장이 어떻게 움직일지 미리 정리해요.</li>
-                <li><strong>결과 알림.</strong><svg class="crown" role="img" aria-label="Premium"><use href="#i-crown"/></svg> 결과가 나오면 미리 본 시나리오 가운데 무엇이 됐는지 앱 알림으로 알려 드려요.</li>
-              </ul>
-            </div>
-            <div class="visual band">
-              <div class="phones">
-                <img loading="lazy" decoding="async" src="img/maengo-today.webp" alt="맹고 출근길 브리핑: 젠슨 황 청문회 소식이 미국 주식에 주는 의미를 짚은 오늘의 이슈 분석" width="600" height="1298">
-                <img loading="lazy" decoding="async" src="img/maengo-report.webp" alt="맹고 이번 주 리포트: 젠슨 황 상원 청문회 일정과 결과에 따른 시나리오" width="600" height="1301">
-                <img loading="lazy" decoding="async" src="img/maengo-deep.webp" alt="맹고 딥리서치: 젠슨 황 상원 청문회의 세 줄 요약과 듣기" width="600" height="1301">
-              </div>
-            </div>
+      <article class="app" id="maengo">
+        <div class="app-copy">
+          <div class="app-head">
+            <svg class="ic" role="img" aria-label="맹고 아이콘"><use href="#i-maengo"/></svg>
+            <h3>맹고</h3>
           </div>
-        </article>
+          <p class="lede">오늘 경제 핵심 요약, 출퇴근길 듣기.</p>
+          <!-- 2026-12-01 사용자 '와타랩스 메인 페이지에 있는 맹고 소개글도 새로 작성해': 소개 페이지(watalabs.com/maengo) D안 흐름과 같게. 매일 브리핑 → 이번 주 리포트·딥리서치 → 결과 알림 -->
+          <ul class="points">
+            <li><strong>매일 두 번 브리핑.</strong> 아침 8시 10분, 오후 5시 10분에 경제 뉴스를 핵심만 요약해 보내고, 음성으로 끝까지 읽어 드려요.</li>
+            <li><strong>나에게 미칠 영향.</strong> 오늘 소식이 나에게 부담인지, 긍정인지, 지켜볼 변수인지 짚어요. 사라·팔라는 말은 하지 않아요.</li>
+            <li><strong>이번 주 일정과 딥리서치.</strong><svg class="crown" role="img" aria-label="Premium"><use href="#i-crown"/></svg> 매주 월요일, 이번 주 주요 경제 일정이 무엇을 다루는지, 결과에 따라 시장이 어떻게 움직일지 미리 정리해요.</li>
+            <li><strong>결과 알림.</strong><svg class="crown" role="img" aria-label="Premium"><use href="#i-crown"/></svg> 결과가 나오면 미리 본 시나리오 가운데 무엇이 됐는지 앱 알림으로 알려 드려요.</li>
+          </ul>
+          <a class="btn btn-st" href="/maengo" aria-label="맹고 소개 페이지 열기">맹고 열기</a>
+        </div>
+        <div class="board board-maengo">
+          <div class="st" style="left: 3.5%; top: 5%; width: 31%; --r: -6deg;"><img loading="lazy" decoding="async" src="img/maengo-today.webp" alt="맹고 출근길 브리핑: 젠슨 황 청문회 소식이 미국 주식에 주는 의미를 짚은 오늘의 이슈 분석" width="600" height="1298"></div>
+          <div class="st" style="left: 34.5%; top: 1%; width: 31%; --r: 2deg;"><img loading="lazy" decoding="async" src="img/maengo-report.webp" alt="맹고 이번 주 리포트: 젠슨 황 상원 청문회 일정과 결과에 따른 시나리오" width="600" height="1301"></div>
+          <div class="st" style="left: 65.5%; top: 7%; width: 31%; --r: 6deg;"><img loading="lazy" decoding="async" src="img/maengo-deep.webp" alt="맹고 딥리서치: 젠슨 황 상원 청문회의 세 줄 요약과 듣기" width="600" height="1301"></div>
+        </div>
+      </article>
 
-        <article class="chap lasee flip" id="lasee">
-          <div class="chap-grid">
-            <div class="copy">
-              <div class="chap-head">
-                <svg class="icon" role="img" aria-label="MDitor 라씨 아이콘"><use href="#i-lasee"/></svg>
-                <h3 class="chap-name">MDitor 라씨</h3>
-                <a class="btn" href="https://lasee.watalabs.com/" aria-label="MDitor 라씨 열기">열기</a>
-              </div>
-              <p class="lede">보고서를 쓰는 문서 편집기, 쪽 경계까지 PDF와 같아요.</p>
-              <ul class="list">
-                <li><strong>워드처럼 써요.</strong> 서식을 입히고 표 칸을 합쳐요. 원본은 Markdown이에요.</li>
-                <li><strong>쪽은 짐작하지 않아요.</strong> 쪽이 넘어가는 자리를 점선으로 보여 줘요.</li>
-                <li><strong>가입 없이 바로.</strong> 문서는 내 브라우저에만 두고, PDF로 받아요.</li>
-                <li><strong>내 서비스에도 넣어요.</strong> 같은 편집기를 <a href="https://www.npmjs.com/package/@watalabs/lasee-mditor" target="_blank" rel="noopener">npm 패키지</a>로 내놓았어요(MIT). 소스는 <a href="https://github.com/madorik/mditor-lasee" target="_blank" rel="noopener">GitHub</a>에 있어요.</li>
-              </ul>
-            </div>
-            <div class="visual frame">
-              <div class="frame-bar" role="group" aria-label="보는 방식">
-                <button type="button" aria-pressed="false">문서</button>
-                <button type="button" aria-pressed="false">MD</button>
-                <button type="button" aria-pressed="true">미리보기</button>
-                <button type="button" aria-pressed="false">PDF</button>
-              </div>
-              <div class="frame-view">
-                <img loading="lazy" decoding="async" src="img/lasee-doc.webp" alt="MDitor 라씨 문서 화면: 표가 있는 보고서를 보이는 모양 그대로 고치는 모습" width="1200" height="1040" hidden>
-                <img loading="lazy" decoding="async" src="img/lasee-md.webp" alt="MDitor 라씨 MD 화면: 같은 문서의 Markdown 원본" width="1200" height="1040" hidden>
-                <img loading="lazy" decoding="async" src="img/lasee-preview.webp" alt="MDitor 라씨 미리보기: 쪽이 넘어가는 자리에 점선 경계" width="1200" height="1040">
-                <img loading="lazy" decoding="async" src="img/lasee-pdf.webp" alt="MDitor 라씨 PDF 화면: 내려받는 PDF의 쪽 모양" width="1200" height="1040" hidden>
-              </div>
-            </div>
+      <article class="app rev" id="lasee">
+        <div class="app-copy">
+          <div class="app-head">
+            <svg class="ic" role="img" aria-label="MDitor 라씨 아이콘"><use href="#i-lasee"/></svg>
+            <h3>MDitor 라씨</h3>
           </div>
-        </article>
+          <p class="lede">보고서 쓰는 사람에게 꼭 필요한 마크다운 에디터.</p>
+          <ul class="points">
+            <li><strong>마크다운을 워드처럼.</strong> 서식을 입히고 표 칸을 합쳐요. 원본은 Markdown으로 남아요.</li>
+            <li><strong>PDF 출력 미리보기.</strong> 미리보기가 내려받을 PDF와 쪽 경계까지 같아요.</li>
+            <li><strong>페이지 나눔이 보여요.</strong> 쪽이 넘어가는 자리를 점선으로 보여 줘서, 뽑기 전에 맞출 수 있어요.</li>
+            <li><strong>가입 없이 바로.</strong> 문서는 내 브라우저에만 두고, PDF로 받아요.</li>
+            <li><strong>내 서비스에도 넣어요.</strong> 같은 편집기를 <a href="https://www.npmjs.com/package/@watalabs/lasee-mditor" target="_blank" rel="noopener">npm 패키지</a>로 내놓았어요(MIT). 소스는 <a href="https://github.com/madorik/mditor-lasee" target="_blank" rel="noopener">GitHub</a>에 있어요.</li>
+          </ul>
+          <a class="btn btn-st" href="https://lasee.watalabs.com/" aria-label="MDitor 라씨 열기">라씨 열기</a>
+        </div>
+        <div class="board board-lasee">
+          <div class="st st-wide" style="left: 1.5%; top: 2.5%; width: 97%; --r: -2deg;"><img loading="lazy" decoding="async" src="img/lasee-preview.webp" alt="MDitor 라씨 미리보기: 쪽이 넘어가는 자리에 점선 경계" width="1200" height="1040"></div>
+          <span class="tape-bit" aria-hidden="true" style="left: 0; top: 1%; width: 18%; --r: -24deg;"></span>
+          <span class="tape-bit" aria-hidden="true" style="right: 0; top: 0; width: 18%; --r: 20deg;"></span>
+        </div>
+      </article>
 
-        <article class="chap ry" id="ry">
-          <div class="chap-grid">
-            <div class="copy">
-              <div class="chap-head">
-                <img class="icon" src="img/ry-icon.webp" alt="기억해유 아이콘" width="56" height="56">
-                <h3 class="chap-name">기억해유</h3>
-                <a class="btn" id="ry-open" href="https://remember-you.watalabs.com/get?from=share_company" aria-label="기억해유 앱 열기·받기">열기</a>
-              </div>
-              <p class="lede">사랑하는 사람들의 컨닝페이퍼.</p>
-              <ul class="list">
-                <li><strong>말이나 글로 적어요.</strong> 한 문장이면 사람과 항목을 알아서 나눠 넣어요.</li>
-                <li><strong>모르는 건 물어봐요.</strong> 링크로 물어보면 답이 내 기록에 들어와요.</li>
-                <li><strong>챙길 날에 선물까지.</strong> 음력 생일과 기념일을 알려 주고, 가격대별 선물을 골라 줘요.</li>
-                <li><strong>나만 보는 기록.</strong> 알레르기·사이즈·메모는 암호화해서 저장해요.</li>
-              </ul>
-            </div>
-            <div class="visual">
-              <div class="phones">
-                <img loading="lazy" decoding="async" src="img/ry-home.webp" alt="기억해유 홈: 다가오는 엄마 칠순과 이번 주 챙길 날" width="600" height="1067">
-                <img loading="lazy" decoding="async" src="img/ry-person.webp" alt="기억해유 사람 화면: 아내의 기록과 한 줄 적기" width="600" height="1067">
-                <img loading="lazy" decoding="async" src="img/ry-request.webp" alt="기억해유 물어보기: 누구에게 무엇을 물어볼지 고르는 화면" width="600" height="1067">
-              </div>
-            </div>
+      <article class="app" id="ry">
+        <div class="app-copy">
+          <div class="app-head">
+            <img class="ic" src="img/ry-icon.webp" alt="기억해유 아이콘" width="64" height="64">
+            <h3>기억해유</h3>
           </div>
-        </article>
+          <p class="lede">사랑하는 사람들의 컨닝페이퍼.</p>
+          <ul class="points">
+            <li><strong>챙길 날에 선물까지.</strong> 음력 생일과 기념일을 알려 주고, 가격대별 선물을 골라 줘요.</li>
+            <li><strong>모르는 건 물어봐요.</strong> 링크로 물어보면 답이 내 기록에 들어와요.</li>
+            <li><strong>나만 보는 기록.</strong> 알레르기·사이즈·메모는 암호화해서 저장해요.</li>
+          </ul>
+          <a class="btn btn-st" id="ry-open" href="https://remember-you.watalabs.com/get?from=share_company" aria-label="기억해유 앱 열기·받기">기억해유 열기</a>
+        </div>
+        <div class="board board-ry">
+          <div class="st" style="left: 3.5%; top: 5%; width: 31%; --r: -6deg;"><img loading="lazy" decoding="async" src="img/ry-home.webp" alt="기억해유 홈: 다가오는 엄마 칠순과 이번 주 챙길 날" width="600" height="1067"></div>
+          <div class="st" style="left: 34.5%; top: 1%; width: 31%; --r: 2deg;"><img loading="lazy" decoding="async" src="img/ry-person.webp" alt="기억해유 사람 화면: 아내의 기록과 한 줄 적기" width="600" height="1067"></div>
+          <div class="st" style="left: 65.5%; top: 7%; width: 31%; --r: 6deg;"><img loading="lazy" decoding="async" src="img/ry-request.webp" alt="기억해유 물어보기: 누구에게 무엇을 물어볼지 고르는 화면" width="600" height="1067"></div>
+        </div>
+      </article>
 
-        <article class="chap camp" id="camp">
-          <div class="chap-grid">
-            <div class="copy">
-              <div class="chap-head">
-                <svg class="icon" role="img" aria-label="눈꽃숲 캠핑장 아이콘"><use href="#i-camp"/></svg>
-                <h3 class="chap-name">눈꽃숲 캠핑장</h3>
-                <a class="btn" href="https://camping.watalabs.com/" aria-label="눈꽃숲 캠핑장 열기">열기</a>
-              </div>
-              <p class="lede">눈 오는 겨울밤, 같이 불멍해요.</p>
-              <ul class="list">
-                <li><strong>같이 모여요.</strong> 한 캠핑장에 모여 모닥불 앞에 앉아요.</li>
-                <li><strong>할 거리가 많아요.</strong> 마시멜로 굽기, 장작 패기, 눈사람 만들기, 별똥별에 소원 빌기.</li>
-                <li><strong>설치 없이 바로.</strong> 휴대폰이든 PC든 브라우저에서 열어요.</li>
-              </ul>
-            </div>
-            <div class="visual"><img loading="lazy" decoding="async" src="img/camp.webp" alt="눈꽃숲 캠핑장 게임 화면: 눈 덮인 숲속 모닥불 앞 캠핑장" width="1600" height="900"></div>
-            <canvas id="snow" aria-hidden="true"></canvas>
+      <article class="app rev" id="camp">
+        <div class="app-copy">
+          <div class="app-head">
+            <svg class="ic" role="img" aria-label="눈꽃숲 캠핑장 아이콘"><use href="#i-camp"/></svg>
+            <h3>눈꽃숲 캠핑장</h3>
           </div>
-        </article>
-
-      </div>
+          <p class="lede">눈 오는 겨울밤, 같이 불멍해요.</p>
+          <ul class="points">
+            <li><strong>같이 모여요.</strong> 한 캠핑장에 모여 모닥불 앞에 앉아요.</li>
+            <li><strong>할 거리가 많아요.</strong> 마시멜로 굽기, 장작 패기, 눈사람 만들기, 별똥별에 소원 빌기.</li>
+            <li><strong>설치 없이 바로.</strong> 휴대폰이든 PC든 브라우저에서 열어요.</li>
+          </ul>
+          <a class="btn btn-st" href="https://camping.watalabs.com/" aria-label="눈꽃숲 캠핑장 열기">캠핑장 열기</a>
+        </div>
+        <div class="board board-camp">
+          <div class="st st-wide" style="left: 1%; top: 2%; width: 98%; --r: 1.5deg;"><img loading="lazy" decoding="async" src="img/camp.webp" alt="눈꽃숲 캠핑장 게임 화면: 눈 덮인 숲속 모닥불 앞 캠핑장" width="1600" height="900"></div>
+        </div>
+      </article>
     </div>
   </section>
 
-  <section id="notes" aria-labelledby="notes-title">
-    <div class="wrap sec">
-      <h2 id="notes-title">가이드 · 노트</h2>
-      <div>
+  <section class="notes" id="notes" aria-labelledby="notes-title">
+    <div class="wrap">
+      <h2 class="sec-title" id="notes-title">가이드와 노트</h2>
+      <div class="notes-body">
         <ul class="notes-list">
           <li><a href="/guides/markdown-report.html"><span class="t">마크다운으로 보고서 쓰기: 제목·항목·표로 뼈대 잡는 법</span><span class="d">업무 보고서·계획서·회의록을 마크다운으로 쓰는 순서와 점검 목록.</span></a></li>
-          <li><a href="/guides/markdown-table-merge.html"><span class="t">마크다운 표에서 칸 합치는 방법</span><span class="d">표준 문법에는 없는 칸 합치기 — 세 가지 대안과 장단점.</span></a></li>
-          <li><a href="/guides/markdown-pdf-page-break.html"><span class="t">마크다운을 PDF 로 바꿀 때 쪽 나눔이 어긋나는 이유와 맞추는 법</span><span class="d">표가 쪽 중간에서 잘리고 제목만 쪽 끝에 남는 이유.</span></a></li>
+          <li><a href="/guides/markdown-table-merge.html"><span class="t">마크다운 표에서 칸 합치는 방법</span><span class="d">표준 문법에는 없는 칸 합치기, 세 가지 대안과 장단점.</span></a></li>
+          <li><a href="/guides/markdown-pdf-page-break.html"><span class="t">마크다운을 PDF로 바꿀 때 쪽 나눔이 어긋나는 이유와 맞추는 법</span><span class="d">표가 쪽 중간에서 잘리고 제목만 쪽 끝에 남는 이유.</span></a></li>
           <li><a href="/guides/gift-notes.html"><span class="t">선물 고를 때 헤매지 않으려면: 가까운 사람의 취향 기록하는 법</span><span class="d">사이즈, 못 먹는 음식, 갖고 싶다고 한 것, 음력 생일까지.</span></a></li>
-          <li><a href="/notes/lasee-performance.html"><span class="t">40만 자 문서 하나가 서버를 세우던 이유: 라씨 성능 개선 기록</span><span class="d">서버 CPU 3.5초 → 1.6초, 한 글자 입력 133ms → 50ms.</span></a></li>
+          <li><a href="/notes/lasee-performance.html"><span class="t">40만 자 문서 하나가 서버를 세우던 이유: 라씨 성능 개선 기록</span><span class="d">서버 CPU 3.5초에서 1.6초로, 한 글자 입력 133ms에서 50ms로.</span></a></li>
         </ul>
-        <p class="notes-more"><a href="/guides.html">가이드 · 노트 모두 보기 →</a></p>
+        <p class="notes-more"><a href="/guides.html">가이드와 노트 모두 보기</a></p>
       </div>
     </div>
   </section>
 
-  <section id="contact" class="contact" aria-labelledby="contact-title">
-    <div class="wrap sec">
-      <h2 id="contact-title">문의</h2>
-      <p><a href="mailto:watalabs.help@gmail.com">watalabs.help@gmail.com</a></p>
+  <section class="contact" id="contact" aria-labelledby="contact-title">
+    <div class="wrap">
+      <h2 class="sec-title" id="contact-title">귀찮은 게 있다면 알려 주세요.</h2>
+      <a class="mail" href="mailto:watalabs.help@gmail.com">watalabs.help@gmail.com</a>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <ul class="links"><li><a href="/guides.html">가이드 · 노트</a></li><li><a href="/privacy.html">개인정보처리방침</a></li></ul>
-    <p class="copy">© 2026 와타랩스</p>
+    <div class="foot-top">
+      <span class="foot-brand"><svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="30" fill="#2A2E48"/><path d="M32 53 A14 14 0 0 0 60 53 A14 14 0 0 0 88 53" fill="none" stroke="#FFC23D" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>와타랩스</span>
+      <ul class="foot-links"><li><a href="/guides.html">가이드와 노트</a></li><li><a href="/privacy.html">개인정보처리방침</a></li></ul>
+    </div>
     <ul class="biz">
       <li><span>상호</span>와타랩스</li>
       <li><span>대표</span>정민균</li>
@@ -537,95 +483,42 @@
       <li><span>이메일</span>watalabs.help@gmail.com</li>
       <li><a href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=4221702792" target="_blank" rel="noopener noreferrer">사업자정보 확인</a></li>
     </ul>
+    <p>© 2026 와타랩스</p>
   </div>
 </footer>
 
 <script>
-  /* 라씨: 문서 · MD · 미리보기 · PDF 바꿔 보기 */
-  (function () {
-    var btns = document.querySelectorAll('.frame-bar button');
-    var imgs = document.querySelectorAll('.frame-view img');
-    btns.forEach(function (b, i) {
-      b.addEventListener('click', function () {
-        btns.forEach(function (x, j) { x.setAttribute('aria-pressed', String(i === j)); imgs[j].hidden = i !== j; });
-      });
-    });
-  })();
-
-  /* 눈꽃숲 캠핑장: 장면 위로 가늘게 내리는 눈. 보일 때만 돌고, 동작 줄이기에서는 한 장면만 그린다 */
-  (function () {
-    var cv = document.getElementById('snow');
-    if (!cv || !cv.getContext) return;
-    var ctx = cv.getContext('2d');
-    var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var flakes = [], W = 0, H = 0, raf = 0, last = 0, onscreen = true;
-    function make(anywhere) {
-      return { x: Math.random() * W, y: anywhere ? Math.random() * H : -6, r: 0.7 + Math.random() * 1.5, v: 8 + Math.random() * 14, a: 0.3 + Math.random() * 0.5, p: Math.random() * 6.28, s: 0.4 + Math.random() * 0.8 };
-    }
-    function draw() {
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = '#F6F1E2';
-      for (var i = 0; i < flakes.length; i++) {
-        var f = flakes[i];
-        ctx.globalAlpha = f.a;
-        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.2832); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    }
-    function size() {
-      var box = cv.parentNode.getBoundingClientRect();
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      W = box.width; H = box.height;
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      var n = Math.max(24, Math.min(64, Math.round(W * H / 12000)));
-      flakes = [];
-      for (var i = 0; i < n; i++) flakes.push(make(true));
-      draw();
-    }
-    function step(t) {
-      if (!onscreen || document.hidden) { raf = 0; return; }
-      var dt = Math.min((t - last) / 1000, 0.05); last = t;
-      for (var i = 0; i < flakes.length; i++) {
-        var f = flakes[i];
-        f.y += f.v * dt; f.p += f.s * dt; f.x += Math.sin(f.p) * 8 * dt;
-        if (f.y > H + 4) flakes[i] = make(false);
-      }
-      draw();
-      raf = requestAnimationFrame(step);
-    }
-    function start() { if (reduce || raf) return; last = performance.now(); raf = requestAnimationFrame(step); }
-    size();
-    window.addEventListener('resize', size);
-    if (reduce) return;
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (es) { onscreen = es[0].isIntersecting; if (onscreen) start(); }).observe(cv.parentNode);
-    }
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) start(); });
-    start();
-  })();
+/* 줄 그은 귀찮음: 목록이 화면에 들어오면 위에서부터 차례로 긋는다 */
+(function () {
+  var list = document.querySelector('.strikes');
+  if (!list || !document.documentElement.classList.contains('js')) return;
+  var io = new IntersectionObserver(function (es) {
+    if (es[0].isIntersecting) { list.classList.add('on'); io.disconnect(); }
+  }, { threshold: 0.3 });
+  io.observe(list);
+})();
 </script>
 <script>
-  /* 기억해유 열기: 웹 화면(로그인)을 거치지 않고 앱을 받는 곳으로 보낸다.
-     아이폰·아이패드는 앱 받기 주소(/get)가 App Store로 보낸다(앱이 깔려 있으면 거기에 '열기'가 뜬다).
-     안드로이드는 앱의 홈을 먼저 열어 보고(kr.readme.app://home), 없거나 못 열면 /get(Play 스토어)으로 보낸다.
-     맥·윈도 PC는 /get이 Play로 보내는데 Play는 아직 비공개 테스트라 열리지 않으므로 App Store 화면으로 바로 보낸다 */
-  (function () {
-    var a = document.getElementById('ry-open');
-    if (!a) return;
-    var ua = navigator.userAgent || '';
-    var store = a.href;
-    if (/Android/i.test(ua)) {
-      a.addEventListener('click', function (e) {
-        e.preventDefault();
-        var t = setTimeout(function () { if (!document.hidden) location.href = store; }, 2000);
-        document.addEventListener('visibilitychange', function () { if (document.hidden) clearTimeout(t); });
-        location.href = 'intent://home#Intent;scheme=kr.readme.app;package=kr.readme.app;S.browser_fallback_url=' + encodeURIComponent(store) + ';end';
-      });
-    } else if (!/iPhone|iPad|iPod/.test(ua)) {
-      a.href = 'https://apps.apple.com/kr/app/id6834970170';
-    }
-  })();
+/* 기억해유 열기: 웹 화면(로그인)을 거치지 않고 앱을 받는 곳으로 보낸다.
+   아이폰·아이패드는 앱 받기 주소(/get)가 App Store로 보낸다(앱이 깔려 있으면 거기에 '열기'가 뜬다).
+   안드로이드는 앱의 홈을 먼저 열어 보고(kr.readme.app://home), 없거나 못 열면 /get(Play 스토어)으로 보낸다.
+   맥·윈도 PC는 /get이 Play로 보내는데 Play는 아직 비공개 테스트라 열리지 않으므로 App Store 화면으로 바로 보낸다 */
+(function () {
+  var a = document.getElementById('ry-open');
+  if (!a) return;
+  var ua = navigator.userAgent || '';
+  var store = a.href;
+  if (/Android/i.test(ua)) {
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      var t = setTimeout(function () { if (!document.hidden) location.href = store; }, 2000);
+      document.addEventListener('visibilitychange', function () { if (document.hidden) clearTimeout(t); });
+      location.href = 'intent://home#Intent;scheme=kr.readme.app;package=kr.readme.app;S.browser_fallback_url=' + encodeURIComponent(store) + ';end';
+    });
+  } else if (!/iPhone|iPad|iPod/.test(ua)) {
+    a.href = 'https://apps.apple.com/kr/app/id6834970170';
+  }
+})();
 </script>
 </body>
 </html>
