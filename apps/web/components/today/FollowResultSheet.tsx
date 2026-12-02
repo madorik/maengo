@@ -39,31 +39,41 @@ export function FollowResultSheet() {
     };
   }, []);
   return (
+    // 2026-12-02 사용자 '알림 받고 들어가면 밑에서 나오는 팝업, 가독성이 너무 안 좋아': 회색 글·회색 상자 안에 묻혀 있던 결과를 가장 크게,
+    // 오늘 화면 큰 제목과 같은 망고 형광펜(insight-mark)으로. 무엇을 확인하던 건지는 그 위에 진하게, 확인한 기사는 제목 두 줄까지
     <Sheet title="결과가 나왔어요" open={!!found} onClose={() => setFound(null)}>
       {found && (
-        <div className="pb-2">
-          <p className="flex items-start gap-2 text-[14px] font-semibold leading-[1.55] text-sub">
-            <IconFlag className="mt-[3px] size-[14px] shrink-0" />
-            <span className="min-w-0">{found.text}</span>
-          </p>
-          <section aria-label="결과" className="mt-3 rounded-[18px] bg-snow px-4 pb-3.5 pt-3">
-            <p className="text-[12.5px] font-bold text-sub">{`결과 · ${resultTimeLabel(found.result.at)}`}</p>
-            <p className="mt-1 text-[17px] font-extrabold leading-[1.5] tracking-[-0.03em] text-pretty">{found.result.headline}</p>
+        <div className="pb-3">
+          <section aria-label="확인하던 것">
+            <p className="flex items-center gap-1.5 text-[13px] font-bold text-sub">
+              <IconFlag className="size-[14px] shrink-0" />
+              확인하던 것
+            </p>
+            <p className="mt-1 text-[16px] font-semibold leading-[1.55] tracking-[-0.02em] text-ink/85 text-pretty">{found.text}</p>
+          </section>
+          <section aria-label="결과" className="mt-5 border-t border-line pt-5">
+            <p className="text-[13px] font-bold text-mango-deep">{resultTimeLabel(found.result.at)} 결과</p>
+            <p className="mt-2 text-[22px] font-extrabold leading-[1.5] tracking-[-0.035em] text-ink text-pretty">
+              <span className="insight-mark">{found.result.headline}</span>
+            </p>
           </section>
           {found.result.sources.length > 0 && (
-            <ul aria-label="확인한 기사" className="mt-4">
-              {found.result.sources.map((s) => (
-                <li key={s.url} className="border-t border-line first:border-t-0">
-                  <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-center gap-2 py-2.5 no-underline">
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] font-bold text-sub">{s.outlet}</span>
-                      <span className="mt-0.5 block truncate text-[15px] font-bold text-ink">{s.title}</span>
-                    </span>
-                    <IconExternal className="size-4 shrink-0 text-faint" />
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <section aria-label="확인한 기사" className="mt-7">
+              <p className="text-[13px] font-bold text-sub">확인한 기사</p>
+              <ul className="mt-1.5">
+                {found.result.sources.map((s) => (
+                  <li key={s.url} className="border-t border-line first:border-t-0">
+                    <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-h-12 items-start gap-3 py-3 no-underline">
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-2 text-[15.5px] font-semibold leading-[1.5] tracking-[-0.02em] text-ink">{s.title}</span>
+                        <span className="mt-1 block text-[13px] font-medium text-sub">{s.outlet}</span>
+                      </span>
+                      <IconExternal className="mt-1 size-4 shrink-0 text-sub" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </div>
       )}
