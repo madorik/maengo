@@ -141,21 +141,23 @@ export function AppPushOffer() {
     });
 
   if (!kind) return null;
-  const commute = data.slot === "pm" ? "퇴근길" : "출근길";
-  const title = kind === "again" ? "알림 켜서 출퇴근 시간에 브리핑 받으시겠어요?" : `${commute} 브리핑, 알림으로 받아 볼까요?`;
-  const when = kind === "again" ? `${notifyTimeLabel(BRIEFING_TIMES.am)}·${notifyTimeLabel(BRIEFING_TIMES.pm)}` : data.notifyLabel;
+  // 문구(2026-12-02 사용자): '알림 받기'처럼 시키는 말은 거부감이 들어 묻고 답하는 말로. 처음·다시 묻기 모두 같은 문구.
+  // 시각은 '5시 / 10분'처럼 중간에서 끊기지 않게 하나씩 묶는다
   return (
     <div role="status" className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+10px)] z-50 mx-auto max-w-[440px]">
       <div className="tile p-3 shadow-[0_8px_28px_rgb(31_35_64/0.18)]">
         <div className="flex items-center gap-3">
           <MangoIcon className="size-10 shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] font-bold leading-snug text-balance">{title}</p>
-            <p className="mt-0.5 text-[12px] font-medium text-sub">{when}에 알려 드려요</p>
+            <p className="text-[14px] font-bold leading-snug text-balance">핵심 요약 브리핑 나오면 알려 드릴까요?</p>
+            <p className="mt-0.5 text-[12px] font-medium text-sub">
+              <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.am)}</span>·<wbr />
+              <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.pm)}에 나와요</span>
+            </p>
           </div>
           <button type="button" disabled={busy} onClick={turnOn} className="btn btn-ink min-h-9 shrink-0 px-3.5 text-[14px]">
             {busy && <Spinner />}
-            알림 받기
+            네, 받을게요
           </button>
           <button type="button" aria-label="닫기" onClick={close} className="-ml-1 flex size-8 shrink-0 items-center justify-center rounded-full text-sub">
             <IconClose className="size-4" />
