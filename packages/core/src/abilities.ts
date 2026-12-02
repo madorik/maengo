@@ -159,10 +159,10 @@ export function nextTier(s: AbilityScores, stampDays = 0): NextTier | null {
   };
 }
 
-/** 다음 등급 조건 한 줄: '60점 넘은 능력 2개 / 5개', 라이트는 '내일도 브리핑을 들으면 돼요' */
+/** 다음 등급 조건 짧은 한 줄(2026-12-02 사용자 '설명이 너무 많아'): '내일도 들으면 돼요', '60점 넘은 능력 2/5' */
 export function nextTierLine(n: NextTier): string {
-  if (n.days) return n.stampDays >= n.days - 1 ? '내일도 브리핑을 들으면 돼요' : '이틀 동안 브리핑을 들으면 돼요';
-  const base = `${n.min}점 넘은 능력 ${Math.min(n.have, n.count)}개 / ${n.count}개`;
+  if (n.days) return n.stampDays >= n.days - 1 ? '내일도 들으면 돼요' : '이틀 들으면 돼요';
+  const base = `${n.min}점 넘은 능력 ${Math.min(n.have, n.count)}/${n.count}`;
   return n.foresee ? `${base}, 예지력 ${n.foresee}점` : base;
 }
 

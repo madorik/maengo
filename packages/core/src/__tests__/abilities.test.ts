@@ -57,7 +57,7 @@ test('등급: 몇 가지 능력이 몇 점을 넘었나로 정한다', () => {
   assert.equal(tierOf({ listen: 95, read: 90, analyze: 90, insight: 90, foresee: 78, endure: 95 }).label, '프라임 맹고');
   assert.equal(tierOf({ listen: 95, read: 90, analyze: 90, insight: 90, foresee: 82, endure: 95 }).label, '골드 맹고');
   assert.deepEqual(nextTier({ listen: 70, read: 46, analyze: 54, insight: 50, foresee: 54, endure: 70 }), { tier: TIERS[3], have: 2, count: 5, min: 60, stampDays: 0 });
-  assert.equal(nextTierLine(nextTier({ listen: 70, read: 46, analyze: 54, insight: 50, foresee: 54, endure: 70 })!), '60점 넘은 능력 2개 / 5개');
+  assert.equal(nextTierLine(nextTier({ listen: 70, read: 46, analyze: 54, insight: 50, foresee: 54, endure: 70 })!), '60점 넘은 능력 2/5');
   assert.equal(nextTier({ listen: 95, read: 90, analyze: 90, insight: 90, foresee: 82, endure: 95 }), null);
   assert.equal(tierUpLine(TIERS[0], TIERS[1]), '라이트 맹고로 익었어요!');
   assert.equal(tierUpLine(TIERS[3], TIERS[4]), '골드 맹고로 익었어요!');
@@ -78,8 +78,8 @@ test('시즌: 첫 시즌은 2027년 3월 31일까지, 그 뒤 분기마다', () 
 test('라이트 맹고는 이틀 들어도 된다', () => {
   assert.equal(tierOf(startScores(), 1).label, '그린 맹고');
   assert.equal(tierOf(startScores(), 2).label, '라이트 맹고');
-  assert.equal(nextTierLine(nextTier(startScores(), 1)!), '내일도 브리핑을 들으면 돼요');
-  assert.equal(nextTierLine(nextTier(startScores(), 0)!), '이틀 동안 브리핑을 들으면 돼요');
+  assert.equal(nextTierLine(nextTier(startScores(), 1)!), '내일도 들으면 돼요');
+  assert.equal(nextTierLine(nextTier(startScores(), 0)!), '이틀 들으면 돼요');
   assert.equal(nextTier(startScores(), 2)!.tier.label, '리치 맹고');
 });
 
