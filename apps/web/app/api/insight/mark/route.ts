@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/server/db";
+import { noteInsightOpen } from "@/lib/server/abilities";
 import { addWatchFollow, removeWatchFollow, type WatchPush } from "@/lib/server/result-follows";
 import { currentProfile } from "@/lib/server/session";
 
@@ -32,7 +33,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "failed" }, { status: 500 });
   }
   if (!data) return NextResponse.json({ error: "not_found" }, { status: 404 });
-  if (kind === "open") return NextResponse.json({ marks: data });
+  if (kind === "open") {
+    // 경제 능력치: Premium은 분석력, Free는 독해력(2026-12-02)
+    await noteInsightOpen(profile, { date, slot, flow });
+    return NextResponse.json({ marks: data });
+  }
   // 결과 알림 신청은 표시를 남긴 뒤에(실패해도 표시는 남는다: 다음 브리핑에서 먼저 찾는 것은 그대로)
   let push: WatchPush = "off";
   try {

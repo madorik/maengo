@@ -6,6 +6,8 @@ import { articleToken } from "@/lib/server/share-token";
 import { CalendarDate, dateParts, EventWhen, MarketBlock } from "./blocks";
 import { deepHref, Outcome, ResultNote } from "./Outcome";
 import { ReportAppHint } from "./ReportAppHint";
+import type { QuizView } from "@/lib/server/quiz";
+import { QuizPick } from "./QuizPick";
 import { ResultFollowButton } from "./ResultFollowButton";
 import { ReportSection, VerdictFrame } from "./parts";
 
@@ -37,7 +39,7 @@ function NewsLinks({ ids, items }: { ids: number[]; items: Outlook["items"] }) {
 }
 
 /** follows: 결과 알림을 걸 수 있는 일정마다 받는지(lib/server/result-follows.ts eventFollowState). 없는 일정은 버튼을 안 그린다 */
-export function ReportAhead({ start, data, outlook, follows = {} }: { start: string; data: AheadData; outlook: Outlook; follows?: Record<number, boolean> }) {
+export function ReportAhead({ start, data, outlook, follows = {}, quizzes = {} }: { start: string; data: AheadData; outlook: Outlook; follows?: Record<number, boolean>; quizzes?: Record<number, QuizView> }) {
   const { events, items } = outlook;
   const personal = data.personal ?? [];
   const today = kstDate();
@@ -79,6 +81,8 @@ export function ReportAhead({ start, data, outlook, follows = {} }: { start: str
                 <p className="mt-3 text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty">{e.teaser}</p>
                 {/* 결과가 나왔으면(결과 바로 알림, 2026-12-01) */}
                 {outlook.results?.[k] && <ResultNote result={outlook.results[k]!} className="mt-4" />}
+                {/* 결과 맞히기 O/X(2026-12-02) */}
+                {quizzes[k] && <QuizPick start={start} index={k} quiz={quizzes[k]!} className="mt-4" />}
                 {/* 주요 일정은 결과에 따라 옆에 딥리서치 링크(2026-12-01) */}
                 <Outcome paths={e.paths} watch={e.watch} detail={e.detail} deep={outlook.deep?.[k] ? deepHref(start, k) : undefined} />
                 <NewsLinks ids={e.ids} items={items} />

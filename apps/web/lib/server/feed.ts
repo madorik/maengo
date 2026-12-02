@@ -15,6 +15,7 @@ import type { FeedbackKind } from '@maengo/core/types';
 import type { FeedItem, LibraryData, LibraryEntry, LibraryReadFilter, ProfileView, TodayData } from '../types';
 import { ai } from './ai';
 import { isAdmin } from './admin';
+import { noteListenRead, type StampResult } from './abilities';
 import { noteBoosterSignal } from './booster';
 import { db, must } from './db';
 import { instantBuilding } from './instant-lock';
@@ -989,7 +990,8 @@ async function nudgeSection(profile: Profile, clusterId: number, delta: number):
   }
 }
 
-export async function markRead(profile: Profile, clusterId: number, { read, listened }: { read?: boolean; listened?: boolean }) {
+/** 처음 들은 소식이 그날 그 때(오전·오후) 첫 소식이면 출퇴근 도장을 돌려준다(lib/server/abilities.ts) */
+export async function markRead(profile: Profile, clusterId: number, { read, listened }: { read?: boolean; listened?: boolean }): Promise<StampResult | null> {
   const now = new Date().toISOString();
   const cur = must(
     await db.from('reads').select('read_at,listened_at').eq('user_id', profile.id).eq('cluster_id', clusterId).maybeSingle(),
@@ -1012,4 +1014,6 @@ export async function markRead(profile: Profile, clusterId: number, { read, list
   // 처음 연 것·처음 들은 것만 분야 비중을 올린다(같은 소식을 다시 열어도 한 번만)
   const delta = (read && !cur?.read_at ? NUDGE.read : 0) + (listened && !cur?.listened_at ? NUDGE.listen : 0);
   if (delta) await nudgeSection(profile, clusterId, delta);
+  // 경제 능력치(2026-12-02): 처음 들은 것·처음 연 것만
+  return noteListenRead(profile, clusterId, { listened: !!listened && !cur?.listened_at, read: !!read && !cur?.read_at });
 }

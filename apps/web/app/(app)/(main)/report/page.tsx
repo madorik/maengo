@@ -14,6 +14,7 @@ import { ReportTeaser } from "@/components/report/ReportTeaser";
 import { WeekStrip } from "@/components/report/WeekStrip";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { entitlements } from "@/lib/server/profile";
+import { quizViews } from "@/lib/server/quiz";
 import { eventFollowState } from "@/lib/server/result-follows";
 import { noteBoosterSignal } from "@/lib/server/booster";
 import { makeableStart, reportList, reportOf } from "@/lib/server/report";
@@ -61,6 +62,8 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
   const report = current ? await reportOf(profile, period, current.start) : null;
   // 결과 알림(2026-12-01): Premium의 이번 주 일정마다 받는지(lib/server/result-follows.ts)
   const follows = report?.kind === "ahead" && premium ? await eventFollowState(profile.id, report.start, report.outlook) : {};
+  // 결과 맞히기 O/X(2026-12-02): Free·Premium 같이, 일정마다 질문과 고른 것
+  const quizzes = report?.kind === "ahead" ? await quizViews(profile.id, report.start, report.outlook) : {};
   // 이번 주 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입, 지난 7일에 앱을 안 연 Free) 지금 만들 수 있다
   const canMake = !list.some((r) => r.start === makeable);
   // 이번 주 것이 없을 때 지난 리포트로 가는 길(가장 최근 것)
@@ -146,9 +149,9 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
           <div className="mt-[18px]">
             {report.kind === "ahead" ? (
               premium ? (
-                <ReportAhead start={report.start} data={report.data} outlook={report.outlook} follows={follows} />
+                <ReportAhead start={report.start} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} />
               ) : (
-                <ReportAheadFree preview={aheadPreview(report.outlook)} />
+                <ReportAheadFree preview={aheadPreview(report.outlook)} quizzes={quizzes} />
               )
             ) : premium ? (
               <ReportBody period={period} start={report.start} data={report.data} />

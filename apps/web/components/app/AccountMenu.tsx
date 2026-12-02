@@ -125,6 +125,18 @@ export function AccountMenu({ placement }: { placement: "up" | "down" }) {
             </div>
           )}
           <div className="border-t-2 border-line pt-2">
+            {/* 경제 능력치(2026-12-02 사용자) */}
+            <Link
+              href="/abilities"
+              onClick={() => setOpen(false)}
+              className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-[15px] font-extrabold text-ink no-underline hover:bg-snow"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 text-sub" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                <path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" />
+                <path d="M12 8l3.5 2v4L12 16l-3.5-2v-4z" fill="currentColor" fillOpacity="0.35" />
+              </svg>
+              내 경제 능력치
+            </Link>
             <Link
               href="/settings"
               onClick={() => setOpen(false)}

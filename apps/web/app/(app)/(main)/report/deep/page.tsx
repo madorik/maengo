@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { IconBack } from "@/components/icons";
+import { AbilityPing } from "@/components/abilities/AbilityPing";
 import { ReportDeep, ReportDeepFree } from "@/components/report/ReportDeep";
 import { entitlements } from "@/lib/server/profile";
 import { deepOf, outlookOf } from "@/lib/server/report";
@@ -33,6 +34,8 @@ export default async function ReportDeepPage({ searchParams }: { searchParams: P
         <IconBack className="size-4" />
         이번 주 리포트
       </Link>
+      {/* 경제 능력치: Premium이 딥리서치를 열면 분석력(하루 한 번, 2026-12-02) */}
+      {premium && <AbilityPing kind="deep" />}
       <div className="mt-2">{premium ? <ReportDeep start={view.start} index={view.index} event={view.event} deep={view.deep} result={view.result} follow={follow} /> : <ReportDeepFree start={view.start} event={view.event} preview={deepPreview(view.deep)} result={view.result} followOpen={followOpen} />}</div>
     </div>
   );

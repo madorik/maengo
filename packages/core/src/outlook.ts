@@ -2,6 +2,7 @@ import type { CategoryId } from './categories';
 import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, dueOf, plusDays } from './calendar';
 import { ADVICE_TO } from './context';
 import type { OutlookDeep } from './deep';
+import type { OutlookQuiz } from './quiz';
 import type { OutlookResult, ResultWatch } from './result';
 import type { Impact } from './feed/impact';
 import { isMarketKey, type MarketKey, type ReportMarket } from './markets';
@@ -125,6 +126,8 @@ export interface Outlook {
   results?: Record<string, OutlookResult>;
   /** 결과를 찾아본 기록(키는 events 차례 번호) */
   resultWatch?: Record<string, ResultWatch>;
+  /** 결과 맞히기 O/X 질문(키는 events 차례 번호, 2026-12-02~, core/quiz.ts). 딥리서치를 다시 만들어도 그대로 둔다 */
+  quiz?: Record<string, OutlookQuiz>;
 }
 
 /** Premium '관심사별로 보면' 한 칸 */
@@ -558,6 +561,8 @@ export function pickTeaser(events: readonly Pick<OutlookEvent, 'tags'>[], tags: 
  * '결과에 따라'는 갈래 수만(가린 줄을 그 수만큼 그린다)
  */
 export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'tags' | 'watch'> {
+  /** 이 일정의 차례 번호(Outlook.events, 결과 맞히기가 쓴다) */
+  index: number;
   /** 결과가 나왔으면 그 결과(모두에게 보인다, 알림만 Premium) */
   result?: Pick<OutlookResult, 'at' | 'headline' | 'meaning'>;
   /** 딥리서치가 있으면 그 일정의 차례 번호(Outlook.events, 딥리서치 화면 주소 ?e=) */
@@ -611,6 +616,7 @@ export function aheadPreview(o: Outlook): AheadPreview {
     const peek =
       k !== peekAt ? undefined : first ? { when: first.when, ...(first.signal ? { signal: first.signal } : {}), then: peekText(first.then) } : { then: peekText(e.detail) };
     return {
+      index: withIndex[k]!.k,
       date: e.date,
       title: e.title,
       teaser: peekText(e.teaser),

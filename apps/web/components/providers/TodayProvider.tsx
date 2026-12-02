@@ -5,6 +5,7 @@ import { kstDate } from "@maengo/core/kst";
 import type { FeedbackKind } from "@maengo/core/types";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { StampToast, type Stamp } from "@/components/abilities/StampToast";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { withBase } from "@/lib/base-path";
 import type { TodayData } from "@/lib/types";
@@ -96,11 +97,18 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
     post("/api/reads", { clusterId: id, read: true });
   }, []);
 
+  // 그날 오전·오후에 처음 들은 소식이면 서버가 출퇴근 도장을 돌려준다(2026-12-02 경제 능력치, components/abilities/StampToast.tsx)
+  const [stamp, setStamp] = useState<Stamp | null>(null);
   const markListened = useCallback((id: number) => {
     // 하루 몫에는 브리핑 밖의 소식(보관함)만 센다
     if (!listenedRef.current.has(id) && !briefingRef.current.has(id)) setListenedToday((prev) => new Set(prev).add(id));
     setListened((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
-    post("/api/reads", { clusterId: id, listened: true });
+    fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, listened: true }), keepalive: true })
+      .then((r) => (r.ok ? (r.json() as Promise<{ stamp?: Stamp }>) : null))
+      .then((j) => {
+        if (j?.stamp) setStamp(j.stamp);
+      })
+      .catch(() => {});
   }, []);
 
   const setFeedback = useCallback((id: number, kind: FeedbackKind | null) => {
@@ -166,7 +174,12 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
     };
   }, [initial, read, listened, listenedToday, briefing, feedback, bookmarkEdits, savedBookmarks, markRead, markListened, setFeedback, setBookmark, profile.audio, profile.dailyListens]);
 
-  return <TodayContext.Provider value={value}>{children}</TodayContext.Provider>;
+  return (
+    <TodayContext.Provider value={value}>
+      {children}
+      {stamp && <StampToast stamp={stamp} onDone={() => setStamp(null)} />}
+    </TodayContext.Provider>
+  );
 }
 
 export function useToday(): TodayApi {

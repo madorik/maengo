@@ -385,6 +385,45 @@
   }
 }
 
+/* 출퇴근 도장(components/abilities/StampToast.tsx, 2026-12-02): 위에서 쾅 찍히고 글이 뒤따른다. 움직임 줄이기면 찍힌 채로 보인다 */
+.stamp-in {
+  transform: rotate(-12deg);
+  animation: stamp-in 560ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 120ms both;
+}
+.stamp-msg {
+  animation: stamp-msg 320ms ease 620ms both;
+}
+@keyframes stamp-in {
+  0% {
+    opacity: 0;
+    transform: scale(1.9) rotate(-2deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.93) rotate(-12deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-12deg);
+  }
+}
+@keyframes stamp-msg {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stamp-in,
+  .stamp-msg {
+    animation: none;
+  }
+}
+
 @keyframes pop {
   0% {
     transform: scale(0.4);

@@ -5,6 +5,8 @@ import { followable } from "@maengo/core/result";
 import { CalendarDate, EventWhen } from "./blocks";
 import { deepHref, OutcomeLocked, OutcomePeek, ResultNote } from "./Outcome";
 import { ReportSection, VerdictFrame } from "./parts";
+import type { QuizView } from "@/lib/server/quiz";
+import { QuizPick } from "./QuizPick";
 import { ResultFollowButton } from "./ResultFollowButton";
 
 // Free가 보는 이번 주 리포트(2026-11-29 사용자: Free한테는 미리 보기 형식으로만, 비용 많이 들이지 않고. 딱 궁금해할 타이틀과 2~3줄을 보여 주고
@@ -14,7 +16,7 @@ import { ResultFollowButton } from "./ResultFollowButton";
 //   '결과에 따라'는 결과 글이 있는 첫 일정만 첫 갈래 두 줄쯤(OutcomePeek), 나머지는 왕관 달린 빈 줄(OutcomeLocked) → Premium에서 더 보는 칸과 버튼.
 // 가리는 건 화면이지만 내용은 애초에 서버가 보내지 않는다(aheadPreview: 다른 갈래·다른 일정의 결과 글, 이어 읽는 글은 없다). AI 없이 만든다
 
-export function ReportAheadFree({ preview }: { preview: AheadPreview }) {
+export function ReportAheadFree({ preview, quizzes = {} }: { preview: AheadPreview; quizzes?: Record<number, QuizView> }) {
   const { events, locked } = preview;
   const today = kstDate();
   // 결과 알림(2026-12-01): Free는 왕관 버튼, 누르면 Premium 안내(바로 알림은 Premium만)
@@ -50,6 +52,8 @@ export function ReportAheadFree({ preview }: { preview: AheadPreview }) {
                     {e.teaser}
                   </p>
                   {e.result && <ResultNote result={e.result} free className="mt-4" />}
+                  {/* 결과 맞히기 O/X(2026-12-02): Free도 같다 */}
+                  {quizzes[e.index] && <QuizPick start={preview.start} index={e.index} quiz={quizzes[e.index]!} className="mt-4" />}
                   {/* 딥리서치: Free도 세 줄 요약·숫자로 보기까지(2026-12-01 사용자). 결과에 따라 옆 글자 링크 */}
                   {e.peek ? (
                     <OutcomePeek peek={e.peek} count={e.outcomes} watch={e.watch} deep={e.deep !== undefined ? deepHref(preview.start, e.deep) : undefined} />

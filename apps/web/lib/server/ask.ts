@@ -9,6 +9,7 @@ import type { BriefingInsight, InsightTone } from './briefing-insight';
 import { db } from './db';
 import { findFeedItem } from './feed';
 import { openAiKey, openaiStream } from './openai';
+import { noteAsk } from './abilities';
 import { recordUse, usesToday } from './limits';
 import type { Profile } from './profile';
 
@@ -169,6 +170,8 @@ export async function startAsk(profile: Profile, ref: AskRef, question: string, 
         throw e;
       }
       await recordUse(profile.id, 'ask');
+      // 경제 능력치: 오늘 두 번째 질문까지 분석력 +2(2026-12-02)
+      await noteAsk(profile, used + 1);
     },
   };
 }

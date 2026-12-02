@@ -32,7 +32,9 @@
     "./outlook": "./src/outlook.ts",
     "./deep": "./src/deep.ts",
     "./result": "./src/result.ts",
-    "./money": "./src/money.ts"
+    "./money": "./src/money.ts",
+    "./abilities": "./src/abilities.ts",
+    "./quiz": "./src/quiz.ts"
   },
   "dependencies": {
     "@google/genai": "^2.28.0"
