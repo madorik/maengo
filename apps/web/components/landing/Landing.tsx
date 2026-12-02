@@ -8,7 +8,7 @@ import { MangoIcon } from "@/components/MangoIcon";
 import { JsonLd } from "@/components/public/PublicPage";
 import { SiteFooter } from "@/components/public/SiteFooter";
 import { ASK_DAILY } from "@/lib/ask";
-import { MORE_MAX, MORE_STEP } from "@/lib/more";
+import { MORE_STEP } from "@/lib/more";
 import {
   APP_OPERATING_SYSTEMS,
   APP_STORE_URL,
@@ -104,7 +104,7 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
   // 2026-12-01 알림 시각 고정(core/kst BRIEFING_TIMES). 그 전엔 '처음은 오전 7시·오후 6시, 설정에서 바꿔요'
   ["소식은 언제 와요?", `출근길·퇴근길 하루 두 번 와요. 매일 ${BRIEFING_AM_LABEL}(출근길)과 ${BRIEFING_PM_LABEL}(퇴근길)에 브리핑이 도착하고, 앱에서 알림을 켜 두면 그 시각에 알려 드려요.`],
   // 2026-11-12 '더 보기'(lib/more.ts): 맹고 '하나 더 받기'를 대신한다
-  ["소식을 더 보고 싶으면요?", `브리핑을 다 받은 뒤 '소식 ${MORE_STEP}개 더 보기'를 누르면 최근 이틀 동안 나온 관심 분야 소식을 더 보여 드려요. 브리핑마다 ${MORE_MAX}개까지, Free도 똑같이 돼요.`],
+  ["소식을 더 보고 싶으면요?", `브리핑을 다 받은 뒤 '소식 ${MORE_STEP}개 더 보기'를 누르면 그날 나온 소식을 더 보여 드려요. 이미 받은 소식과 같은 사건은 빼고, 더 볼 소식이 없을 때까지 받을 수 있어요. Free도 똑같이 돼요.`],
   [
     "음성으로 들을 수 있나요?",
     // 2026-11-10: 첫 화면이 '귀로 들어요'인데 답이 'Premium에서'로 시작해 Free는 못 듣는 것처럼 읽혔다 → Free가 듣는 몫부터

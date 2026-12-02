@@ -124,7 +124,21 @@ function popularityOf(rep: RepItem | undefined, now: Date): number {
  * 지난 7일 묶음 중 토픽이 붙은 것. 요약이 없는 것은 freshHours 안의 것만.
  * 중심 벡터(묶음당 수 KB)는 "이미 알아요"와 비슷한 소식을 뺄 때만 필요해서 centroids로 고른다.
  */
-export async function loadCandidates(ctx: Ctx, { freshHours = ctx.windowHours, centroids = true, sinceHours = 7 * 24 } = {}): Promise<Candidate[]> {
+export async function loadCandidates(
+  ctx: Ctx,
+  {
+    freshHours = ctx.windowHours,
+    centroids = true,
+    sinceHours = 7 * 24,
+    summarizedSince,
+  }: {
+    freshHours?: number;
+    centroids?: boolean;
+    sinceHours?: number;
+    /** 이 시각(ISO) 뒤에 만든 요약이 있는 묶음만(요약 없는 묶음도 뺀다). '더 보기'는 그날 만든 요약만 넘겨 본다(2026-12-02 사용자) */
+    summarizedSince?: string;
+  } = {},
+): Promise<Candidate[]> {
   // 묶음은 sinceHours(기본 7일) 안의 것, 요약이 아직 없는 묶음은 freshHours 안의 것만 후보로 둔다
   const since = new Date(ctx.now.getTime() - sinceHours * HOUR).toISOString();
   const cols = `id,first_seen_at,size,is_video,rep_item_id${centroids ? ',centroid' : ''}`;
@@ -134,15 +148,22 @@ export async function loadCandidates(ctx: Ctx, { freshHours = ctx.windowHours, c
   const ids = clusters.map((c) => c.id);
   const topics = new Map<number, { topicId: string; relevance: number }[]>();
   const summarized = new Set<number>();
+  /** summarizedSince 뒤에 만든 요약이 있는 묶음 */
+  const madeSince = new Set<number>();
   const impacts = new Map<number, Impact | null>();
   const repItems = new Map<number, RepItem>();
   await inChunks(ids, 200, async (chunk) => {
     const ct = check(await db.from('cluster_topics').select('cluster_id,topic_id,relevance').in('cluster_id', chunk), 'cluster_topics') as { cluster_id: number; topic_id: string; relevance: number }[];
     for (const r of ct) (topics.get(r.cluster_id) ?? topics.set(r.cluster_id, []).get(r.cluster_id)!).push({ topicId: r.topic_id, relevance: r.relevance });
-    const s = check(await db.from('summaries').select('cluster_id,impact').eq('tier', 'basic').in('cluster_id', chunk), 'summaries') as { cluster_id: number; impact: Impact | null }[];
+    const s = check(await db.from('summaries').select('cluster_id,impact,created_at').eq('tier', 'basic').in('cluster_id', chunk), 'summaries') as {
+      cluster_id: number;
+      impact: Impact | null;
+      created_at: string;
+    }[];
     for (const r of s) {
       summarized.add(r.cluster_id);
       impacts.set(r.cluster_id, r.impact);
+      if (summarizedSince && Date.parse(r.created_at) >= Date.parse(summarizedSince)) madeSince.add(r.cluster_id);
     }
   });
   const repIds = clusters.map((c) => c.rep_item_id).filter((x): x is number => x != null);
@@ -154,7 +175,7 @@ export async function loadCandidates(ctx: Ctx, { freshHours = ctx.windowHours, c
 
   const freshSince = ctx.now.getTime() - freshHours * HOUR;
   return clusters
-    .filter((c) => topics.has(c.id) && (summarized.has(c.id) || Date.parse(c.first_seen_at) >= freshSince))
+    .filter((c) => topics.has(c.id) && (summarizedSince ? madeSince.has(c.id) : summarized.has(c.id) || Date.parse(c.first_seen_at) >= freshSince))
     .map((c) => ({
       id: c.id,
       ageHours: (ctx.now.getTime() - Date.parse(c.first_seen_at)) / HOUR,

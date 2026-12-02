@@ -142,7 +142,7 @@ export function FillToday({
   onExpect?: (keyboard: boolean) => void;
   onSettle?: (ok: boolean) => void;
   mode?: Mode;
-  /** 더 보기를 다 썼는지(브리핑마다 30개) */
+  /** 더 볼 게 없는지(처음부터 '다 봤어요'로 보여 줄 때). 지금은 서버가 더 줄 게 없다고(empty) 알려 줄 때 바뀐다 */
   done?: boolean;
   /** 더 볼 게 없을 때 보여 줄 말('오전 주요 뉴스는 다 봤어요!') */
   doneLabel?: string;

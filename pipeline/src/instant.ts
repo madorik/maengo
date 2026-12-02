@@ -186,6 +186,11 @@ export async function fillTodayFeedNow(
   slot: 'am' | 'pm' = 'am',
   /** 후보를 찾는 기간(시간). '더 보기'는 최근 소식만(2026-11-12 사용자: 뉴스는 1주만 넘어도 안 본다) */
   windowHours: number = MORE_WINDOW_HOURS,
+  /**
+   * '더 보기'(2026-12-02 사용자 '그날 만들어진 거 있으면 중복된 거 빼고 계속 페이징으로'): 이 시각(ISO, 그날 0시) 뒤에 만든 요약만 고르고
+   * 새로 요약하지 않는다(AI 비용 없음). 이미 받은 소식과 같은 사건은 rankDistinct·withSimilarExcluded가 뺀다
+   */
+  madeSince?: string,
 ): Promise<number> {
   const log = (m: string) => console.log(`[fill] ${m}`);
   const ctx: Ctx = {
@@ -221,7 +226,7 @@ export async function fillTodayFeedNow(
       onProgress({ stage: 'empty' });
       return 0;
     }
-    const candidates = (await loadCandidates(ctx, { centroids: a.known.length > 0, sinceHours: windowHours })).filter(summarizable);
+    const candidates = (await loadCandidates(ctx, { centroids: a.known.length > 0, sinceHours: windowHours, summarizedSince: madeSince })).filter(summarizable);
     const exclude = await withSimilarExcluded(a, candidates);
     for (const r of rows) exclude.add(r.cluster_id);
     const byId = new Map(candidates.map((c) => [c.id, c]));
@@ -233,7 +238,7 @@ export async function fillTodayFeedNow(
     const picked = await rankDistinct(candidates, a.weights, exclude, opts, fillCentroids);
     aiBlocked = (await aiBlockedReason()) !== null;
     const got: RankedItem[] = picked.filter((r) => byId.get(r.clusterId)!.summarized).slice(0, need);
-    const toMake = aiBlocked ? [] : picked.filter((r) => !byId.get(r.clusterId)!.summarized);
+    const toMake = aiBlocked || madeSince ? [] : picked.filter((r) => !byId.get(r.clusterId)!.summarized);
     onProgress({ stage: 'found', ready: got.length, toMake: Math.min(toMake.length, need - got.length) });
     if (got.length < need && toMake.length) {
       const total = Math.min(toMake.length, need - got.length);

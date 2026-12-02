@@ -11,7 +11,6 @@ import { useMoreArrival } from "./arrival";
 import { InsightHead } from "./BriefingInsight";
 import { EmptyToday } from "./EmptyToday";
 import { FillToday } from "./FillToday";
-import { MORE_MAX } from "@/lib/more";
 import { SignupGift } from "./SignupGift";
 import { Thumb } from "./Thumb";
 import { startTour, useTourSeen } from "./FeatureTour";
@@ -86,12 +85,11 @@ export function TodayList({
         <div className="mt-4">{empty ?? <EmptyToday data={null} />}</div>
       )}
 
-      {/* 브리핑을 다 받은 뒤 '더 보기'(10개씩, 브리핑마다 30개까지, 2026-11-12 사용자). 맹고 '하나 더 받기'를 대신한다 */}
+      {/* 브리핑을 다 받은 뒤 '더 보기'(10개씩, 2026-11-12 사용자). 2026-12-02부터 상한 없이 그날 나온 소식을 다 볼 때까지(lib/more.ts) */}
       {game.total > 0 && remaining === 0 && (
         <FillToday
           mode="more"
           remaining={0}
-          done={data.items.length - data.dailyLimit >= MORE_MAX}
           doneLabel={`${data.slot === "pm" ? "오후" : "오전"} 주요 뉴스는 다 봤어요!`}
           onExpect={expect}
           onSettle={settle}

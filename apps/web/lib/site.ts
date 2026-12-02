@@ -155,7 +155,8 @@ export const SUPPORT_EMAIL = "watalabs.help@gmail.com";
  * 이 뒤로 내용을 바꾸면 날짜도 바꾸고 약관 페이지 부칙 아래에 개정 이력을 다시 단다. 앱 안 팝업 공지는 하지 않는다(2026-10-18 사용자 결정)
  */
 // 2026-12-01 약관 개정(경제·부동산만, 브리핑 시각 고정, 이번 주 리포트·딥리서치·결과 알림·이자 계산기). 유료 회원이 없어 바로 시행(사용자)
-export const LEGAL_EFFECTIVE_ON = "2026-12-01";
+// 2026-12-02 '더 보기' 30개 상한 없앰(제6조의2). 회원에게 유리해 바로 시행
+export const LEGAL_EFFECTIVE_ON = "2026-12-02";
 /** "2026-11-17" → "2026년 11월 17일" */
 export const koDate = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
