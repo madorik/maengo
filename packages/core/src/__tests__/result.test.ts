@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  cleanResult, cleanWatchResult, followable, keywordPattern, resultPrompt, resultPushBody, resultScore, resultTargets, resultTimeLabel, titleHits,
-  watchPushBody, watchResultPrompt, watchWindow, WATCH_DAYS, type ResultArticle,
+  cleanResult, cleanWatchResult, eventPushName, followable, keywordPattern, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, resultTimeLabel, titleHits,
+  watchResultPrompt, watchWindow, WATCH_DAYS, type ResultArticle,
 } from '../result';
 
 const articles: ResultArticle[] = [
@@ -64,9 +64,11 @@ test('확인거리 결과 다듬기와 알림 본문', () => {
   assert.equal(r.sources[0]!.outlet, '연합뉴스');
   // 기사에 없는 숫자는 버린다
   assert.equal(cleanWatchResult({ decided: true, headline: '국회가 900조 원 규모 예산안을 본회의에서 통과시켰어요', refs: ['N1'] }, input), null);
-  assert.equal(watchPushBody('국회 예산안 처리 여부', r), '국회 예산안 처리 여부 · 국회가 818조 2천억 원 규모 예산안을 본회의에서 통과시켰어요');
-  // 긴 확인거리는 26자 안쪽으로 줄여 결과 한 줄이 보이게
-  assert.match(watchPushBody('아주 긴 확인거리 글이 서른 글자를 훌쩍 넘어서 이어지는 경우에는 줄여요', r), /^.{25}… · 국회가/);
+  // 확인거리 알림: 제목은 그 확인거리, 본문은 결과 한 줄
+  assert.equal(resultPushTitle('국회 예산안 처리 여부'), '국회 예산안 처리 여부, 결과 나왔어요');
+  assert.equal(resultPushBody(r), '국회가 818조 2천억 원 규모 예산안을 본회의에서 통과시켰어요');
+  // 긴 확인거리는 24자 안쪽으로 줄인다
+  assert.match(resultPushTitle('아주 긴 확인거리 글이 서른 글자를 훌쩍 넘어서 이어지는 경우에는 줄여요.'), /^.{23}…, 결과 나왔어요$/);
 });
 
 test('결과를 알리는 제목을 먼저, 예정·앞두고는 뒤로', () => {
@@ -92,8 +94,13 @@ test('결과 다듬기: 결과가 아니면 null, 숫자는 기사에 있는 것
   assert.equal(r2.scenario, null); // 없는 시나리오 번호
 });
 
-test('알림 본문과 시각', () => {
-  assert.equal(resultPushBody({ title: '예산안 처리 시한, 162조 원 기금 신설 갈등의 결론' }, { headline: '국회가 예산안을 통과시켰어요' }), '예산안 처리 시한 · 국회가 예산안을 통과시켰어요');
+test('알림 제목·본문과 시각', () => {
+  // 제목에 무엇의 결과인지(일정 제목 쉼표 앞), 본문은 결과 한 줄(2026-12-02 '결과가 나왔어요'는 단조롭다)
+  assert.equal(resultPushTitle(eventPushName({ title: '예산안 처리 시한, 162조 원 기금 신설 갈등의 결론' })), '예산안 처리 시한, 결과 나왔어요');
+  assert.equal(resultPushBody({ headline: '국회가 예산안을 통과시켰어요' }), '국회가 예산안을 통과시켰어요');
+  // 이름 끝의 '결과'는 겹치지 않게 뗀다
+  assert.equal(resultPushTitle('FOMC 금리 결정 결과'), 'FOMC 금리 결정, 결과 나왔어요');
+  assert.equal(resultPushBody({ headline: '가'.repeat(100) }).length, 90);
   assert.equal(resultTimeLabel('2026-12-02T14:40:00Z'), '12월 2일 오후 11시 40분');
   assert.equal(resultTimeLabel('2026-12-02T03:00:00Z'), '12월 2일 낮 12시');
   const p = resultPrompt({ date: '2026-12-02', title: '예산안 처리 시한' }, { scenarios: [{ when: '합의되면', then: '줄어요.' }], checks: [{ what: '기금 규모', now: '162.3조 원', why: 'x' }] }, articles, '2026-12-02T14:50:00Z');

@@ -1,5 +1,5 @@
 import { archiveLabel, type PlanLimits } from "@maengo/core/plans";
-import { RESULT_PUSH_TITLE } from "@maengo/core/result";
+import { resultPushTitle } from "@maengo/core/result";
 import type { Metadata } from "next";
 import { Crown, IconCheck, IconClose, IconPlay } from "@/components/icons";
 import { MangoIcon } from "@/components/MangoIcon";
@@ -109,9 +109,9 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
                 <span className="font-bold text-ink">맹고</span>
                 <span className="ml-auto">지금</span>
               </div>
-              <p className="mt-1.5 text-[15.5px] font-extrabold">{RESULT_PUSH_TITLE}</p>
-              {/* 결과 알림 본문 꼴(core/result resultPushBody: 일정 제목 쉼표 앞 · 결과 한 줄) */}
-              <p className="mt-0.5 text-[14px] font-medium leading-[1.5] text-ink/82">엔비디아 실적 · 젠슨 황 없는 첫 실적에서 매출 1,158억 달러로 예상치를 넘었어요</p>
+              <p className="mt-1.5 text-[15.5px] font-extrabold">{resultPushTitle("엔비디아 실적")}</p>
+              {/* 결과 알림 꼴(core/result: 제목 resultPushTitle '{일정 이름}, 결과 나왔어요', 본문 resultPushBody 결과 한 줄) */}
+              <p className="mt-0.5 text-[14px] font-medium leading-[1.5] text-ink/82">젠슨 황 없는 첫 실적에서 매출 1,158억 달러로 예상치를 넘었어요</p>
             </figure>
           </div>
 

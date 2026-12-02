@@ -169,14 +169,25 @@ export function cleanResult(raw: unknown, input: { source: string; articles: rea
 
 // ---- 알림 ----
 
-export const RESULT_PUSH_TITLE = '결과가 나왔어요';
+// 2026-12-02 사용자 '결과가 나왔어요 알림도 메인 텍스트가 너무 단조롭다': 늘 같던 제목 '결과가 나왔어요' 대신
+// 제목에 무엇의 결과인지(일정은 제목 쉼표 앞까지, 확인거리는 그 글), 본문은 결과 한 줄 그대로.
+//   제목 '예산안 처리 시한, 결과 나왔어요' / 본문 '국회가 2027년도 예산안을 본회의에서 처리했어요'
+const PUSH_NAME_MAX = 24;
 const PUSH_BODY_MAX = 90;
+const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
-/** 알림 본문: '예산안 처리 시한 · 국회가 …'(일정 제목은 쉼표 앞까지) */
-export function resultPushBody(e: Pick<OutlookEvent, 'title'>, r: Pick<OutlookResult, 'headline'>): string {
-  const name = e.title.split(/[,，]/)[0]!.trim();
-  const body = `${name} · ${r.headline}`;
-  return body.length > PUSH_BODY_MAX ? `${body.slice(0, PUSH_BODY_MAX - 1)}…` : body;
+/** 일정 이름(알림 제목용): 제목의 쉼표 앞까지 */
+export const eventPushName = (e: Pick<OutlookEvent, 'title'>): string => e.title.split(/[,，]/)[0]!.trim();
+
+/** 알림 제목: '{무엇}, 결과 나왔어요'. 이름 끝의 '결과'·마침표는 떼고(겹치지 않게) 길면 줄인다 */
+export function resultPushTitle(name: string): string {
+  const n = oneLine(name).replace(/[.。]$/, '').replace(/\s*결과$/, '');
+  return `${clip(n, PUSH_NAME_MAX)}, 결과 나왔어요`;
+}
+
+/** 알림 본문: 결과 한 줄(길면 줄인다) */
+export function resultPushBody(r: Pick<OutlookResult, 'headline'>): string {
+  return clip(oneLine(r.headline), PUSH_BODY_MAX);
 }
 
 // ---- 확인거리(오늘의 이슈 분석 '다음에 확인할 것') 결과 알림 ----
@@ -242,10 +253,4 @@ export function cleanWatchResult(raw: unknown, input: { source: string; articles
   return r ? cleanResult({ ...r, scenario: '', meaning: '' }, { ...input, scenarios: 0 }) : null;
 }
 
-/** 확인거리 결과 알림 본문: '미 연준의 금리 결정 · 연준이 …' */
-export function watchPushBody(text: string, r: Pick<OutlookResult, 'headline'>): string {
-  const name = oneLine(text).replace(/[.。]$/, '');
-  const head = name.length > 26 ? `${name.slice(0, 25)}…` : name;
-  const body = `${head} · ${r.headline}`;
-  return body.length > PUSH_BODY_MAX ? `${body.slice(0, PUSH_BODY_MAX - 1)}…` : body;
-}
+// 확인거리 결과 알림도 일정과 같은 꼴: 제목 resultPushTitle(확인거리 글), 본문 resultPushBody(결과)

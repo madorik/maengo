@@ -2,7 +2,7 @@ import { archiveLabel, discountPct, type PlanLimits } from "@maengo/core/plans";
 import { FOCUS_SECTIONS, SECTIONS } from "@maengo/core/sections";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import { RESULT_PUSH_TITLE } from "@maengo/core/result";
+import { resultPushTitle } from "@maengo/core/result";
 import { Crown, IconCalendar, IconCheck, IconDoc, IconExternal, IconGlobe, IconList, IconTrendUp } from "@/components/icons";
 import { MangoIcon } from "@/components/MangoIcon";
 import { JsonLd } from "@/components/public/PublicPage";
@@ -342,7 +342,7 @@ export async function Landing() {
               <PhonePair a={{ src: reportShot, alt: "이번 주 리포트의 젠슨 황 상원 청문회 일정과 결과에 따른 시나리오" }} b={{ src: deepShot, alt: "젠슨 황 상원 청문회 딥리서치 화면" }} />
             </FlowStep>
             <FlowStep n={3} last premium when="결과가 나오면" title={<>앱 알림으로 <br className="max-md:hidden" />받아요</>} body={<>미리 본 시나리오 가운데 <br className="max-md:hidden" />무엇이 됐는지까지 짚어요.</>}>
-              {/* 결과 알림 본문 꼴(core/result resultPushBody: 일정 제목 쉼표 앞 · 결과 한 줄). 11-18 엔비디아 실적의 실제 결과 */}
+              {/* 결과 알림 꼴(core/result: 제목 resultPushTitle '{일정 이름}, 결과 나왔어요', 본문 resultPushBody 결과 한 줄). 11-18 엔비디아 실적의 실제 결과 */}
               <div className="keep-light flex flex-col gap-3 rounded-[24px] bg-[#1F2340] px-4 py-[22px] md:gap-4 md:rounded-[32px] md:px-14 md:py-12">
                 <figure aria-label="결과 알림 예시" className="m-0 rounded-[18px] bg-paper px-[15px] pb-[15px] pt-[13px] text-ink shadow-[0_12px_28px_rgba(0,0,0,0.3)] md:rounded-[22px] md:px-5 md:pb-[18px] md:pt-4">
                   <div className="flex items-center gap-[7px] text-[12.5px] font-semibold text-sub md:text-[13.5px]">
@@ -350,8 +350,8 @@ export async function Landing() {
                     <span className="font-bold text-ink">맹고</span>
                     <span className="ml-auto">지금</span>
                   </div>
-                  <p className="mt-[7px] text-[15.5px] font-extrabold md:text-[17px]">{RESULT_PUSH_TITLE}</p>
-                  <p className="mt-[3px] text-[14px] font-medium leading-[1.5] text-ink/82 md:text-[15.5px]">엔비디아 실적 · 젠슨 황 없는 첫 실적에서 매출 1,158억 달러로 예상치를 넘었어요</p>
+                  <p className="mt-[7px] text-[15.5px] font-extrabold md:text-[17px]">{resultPushTitle("엔비디아 실적")}</p>
+                  <p className="mt-[3px] text-[14px] font-medium leading-[1.5] text-ink/82 md:text-[15.5px]">젠슨 황 없는 첫 실적에서 매출 1,158억 달러로 예상치를 넘었어요</p>
                 </figure>
                 <figure aria-label="미리 본 시나리오와 결과" className="m-0 rounded-[18px] bg-white/8 px-[15px] pb-1 pt-[13px] md:rounded-[22px] md:px-5 md:pt-4">
                   <p className="text-[12.5px] font-bold text-white/66 md:text-[13.5px]">엔비디아 실적, 젠슨 황 없이 치르는 첫 시험대</p>

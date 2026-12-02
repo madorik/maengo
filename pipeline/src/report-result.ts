@@ -5,8 +5,8 @@ import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
 import type { Outlook } from '@maengo/core/outlook';
 import { weekStart } from '@maengo/core/report';
 import {
-  cleanResult, cleanWatchResult, keywordPattern, RESULT_PUSH_TITLE, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultScore, resultTargets, titleHits,
-  watchKeywordPrompt, watchPushBody, watchResultPrompt, WATCH_KEYWORD_SYSTEM, WATCH_RESULT_SCHEMA, WATCH_RESULT_SYSTEM,
+  cleanResult, cleanWatchResult, eventPushName, keywordPattern, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, titleHits,
+  watchKeywordPrompt, watchResultPrompt, WATCH_KEYWORD_SYSTEM, WATCH_RESULT_SCHEMA, WATCH_RESULT_SYSTEM,
   type OutlookResult, type ResultArticle, type ResultWatch,
 } from '@maengo/core/result';
 import { check, db, selectAll } from './lib/db';
@@ -224,7 +224,8 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
         await saveResult(start, k, { watch, ...(result ? { result } : {}) });
         if (!result) continue;
         stats.found++;
-        const body = resultPushBody(outlook.events[k]!, result);
+        const title = resultPushTitle(eventPushName(outlook.events[k]!));
+        const body = resultPushBody(result);
         // 딥리서치 일정은 Premium 모두(끈 사람 빼고), 아니면 신청한 Premium만
         const f = follows.get(k);
         const hasDeep = !!outlook.deep?.[String(k)];
@@ -232,7 +233,7 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
         const path = hasDeep ? `/report/deep?d=${start}&e=${k}&from=result` : `/report?d=${start}&from=result`;
         let sent = 0;
         await mapLimit(users, 5, async (id) => {
-          const r = await pushToUser(id, { title: RESULT_PUSH_TITLE, body, path }).catch(() => null);
+          const r = await pushToUser(id, { title, body, path }).catch(() => null);
           if (r?.status === 'sent') sent++;
         });
         stats.pushed += sent;
@@ -332,7 +333,7 @@ export async function runWatchFollows(now = new Date(), deadline = now.getTime()
       }
       stats.watchFound++;
       await save({ result });
-      const sent = await pushToUser(r.user_id, { title: RESULT_PUSH_TITLE, body: watchPushBody(r.text, result), path: `/today?follow=${r.id}&from=result` }).catch(() => null);
+      const sent = await pushToUser(r.user_id, { title: resultPushTitle(r.text), body: resultPushBody(result), path: `/today?follow=${r.id}&from=result` }).catch(() => null);
       if (sent?.status === 'sent') stats.watchPushed++;
       await db.from('result_follows').update({ pushed_at: new Date().toISOString() }).eq('id', r.id);
       console.log(`[report_result] 확인거리 #${r.id} 결과: ${result.headline} (알림 ${sent?.status ?? '실패'})`);
