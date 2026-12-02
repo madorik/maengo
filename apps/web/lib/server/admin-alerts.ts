@@ -1,11 +1,14 @@
 import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { type AdminAlert, opsAlerts, type TaskState } from '../admin-ops';
+import { paymentNotice, NOTICE_EVENT_TYPES } from '../billing/admin-notice';
+import type { RcEvent } from '../billing/revenuecat';
 import { db, must } from './db';
 import { openInquiries, unsentInquiries } from './inquiry';
 
 // 관리자 화면 알림(위 막대의 종, components/admin/AlertBell.tsx): Gemini가 막혔는지(크레딧 소진 표시, 하루 지출 상한. 파이프라인 lib/ai-guard.ts와 같은 기준),
-// 결제 웹훅을 처리하지 못했는지(app/api/billing/revenuecat), 배송·수집이 멈췄거나 실패가 몰렸는지(판단은 lib/admin-ops.ts).
+// 결제 웹훅을 처리하지 못했는지(app/api/billing/revenuecat), 배송·수집이 멈췄거나 실패가 몰렸는지(판단은 lib/admin-ops.ts),
+// 그리고 맨 아래에 최근 결제·무료 체험 시작(2026-12-02, 같은 소식을 관리자 앱으로도 푸시한다 lib/server/billing-notify.ts).
 
 export type { AdminAlert };
 
@@ -68,7 +71,31 @@ export async function adminAlerts(now = new Date()): Promise<AdminAlert[]> {
     });
   }
   out.push(...(await opsState(now)));
+  out.push(...(await billingNotices(now)));
   return out;
+}
+
+/** 결제·무료 체험 시작 소식은 최근 이만큼, 새것부터 이만큼까지 */
+const NOTICE_DAYS = 7;
+const NOTICE_MAX = 20;
+
+/** 최근 결제·무료 체험 시작(RevenueCat 웹훅 원본 billing_events). 제목·내용은 앱 푸시와 같고 끝에 받은 시각을 붙인다 */
+async function billingNotices(now: Date): Promise<AdminAlert[]> {
+  const since = new Date(now.getTime() - NOTICE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const rows = must(
+    await db
+      .from('billing_events')
+      .select('user_id,event_at,received_at,payload')
+      .in('type', [...NOTICE_EVENT_TYPES])
+      .gte('received_at', since)
+      .order('received_at', { ascending: false })
+      .limit(NOTICE_MAX),
+    'billing_events notices',
+  ) as { user_id: string | null; event_at: string | null; received_at: string; payload: RcEvent }[];
+  return rows.flatMap((r) => {
+    const n = paymentNotice(r.payload, r.user_id ?? null);
+    return n ? [{ title: n.title, detail: `${n.body} · ${kstTime(new Date(r.event_at ?? r.received_at))}`, href: '/admin?tab=revenue' }] : [];
+  });
 }
 
 /** 배송(1분)·수집(06:00) 작업 상태와 오늘·지난 7일 배송 결과 수 */

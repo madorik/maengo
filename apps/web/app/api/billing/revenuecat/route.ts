@@ -1,7 +1,8 @@
 import * as Sentry from "@sentry/nextjs";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { flagBillingWebhookFailure } from "@/lib/server/admin-alerts";
 import { billingConfigured, clawbackRefund, recordBillingEvent, syncBilling } from "@/lib/server/billing";
+import { notifyAdminsOfBilling } from "@/lib/server/billing-notify";
 import type { RcEvent } from "@/lib/billing/revenuecat";
 
 // RevenueCat 웹훅(구매·갱신·해지·만료·환불 등). 대시보드에 Authorization 값으로 `Bearer {REVENUECAT_WEBHOOK_AUTH}`를 넣는다.
@@ -10,6 +11,7 @@ import type { RcEvent } from "@/lib/billing/revenuecat";
 // 실패하면 500으로 답해 RevenueCat이 다시 보내게 하고, 관리자 화면 알림 종에 띄운다(lib/server/admin-alerts.ts).
 // 맹고 묶음 환불(CANCELLATION)은 넣었던 맹고를 한 번 회수한다(clawbackRefund). 구매는 회원 사이에 저절로 옮기지 않는다(BILLING.md 구매 복원):
 // 그래도 옮기기(TRANSFER)가 오면 내준 쪽·받은 쪽을 모두 다시 맞춘다(내준 쪽은 권한이 없어져 Free로).
+// 결제·무료 체험 시작은 관리자 앱으로 푸시하고(lib/server/billing-notify.ts) 관리자 화면 알림 종에도 띄운다(2026-12-02).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -35,7 +37,9 @@ export async function POST(request: NextRequest) {
     ),
   );
   const owner = event.app_user_id && UUID.test(event.app_user_id) ? event.app_user_id : ([...ids][0] ?? null);
-  await recordBillingEvent(event, owner);
+  const fresh = await recordBillingEvent(event, owner);
+  // 결제·무료 체험 시작이면 관리자 앱으로 푸시(처음 받았을 때만, 답한 뒤에 보낸다. 아래 맞추기가 실패해도 결제는 일어났으니 보낸다)
+  if (fresh) after(() => notifyAdminsOfBilling(event, owner));
   try {
     await clawbackRefund(event, owner);
     for (const id of ids) await syncBilling(id, `webhook:${event.type ?? "?"}`);

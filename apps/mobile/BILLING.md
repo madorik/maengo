@@ -11,6 +11,7 @@
   - 맹고 묶음(소모성)은 거래마다 한 번 지갑에 넣음(`wallet_credit`, ref `rc:거래ID`, 스토어 거래 `store_tx`). 같은 거래는 회원이 달라도 한 번만(2026-10-18)
   - 맹고 묶음 환불(웹훅 `CANCELLATION`, 구글 무효 구매 포함)은 넣었던 맹고를 한 번 회수(`wallet_chargeback`, 지갑에 남은 만큼, 0 밑으로 안 내림)
   - 옮기기(`TRANSFER`)가 오면 내준 쪽(`transferred_from`)·받은 쪽을 모두 다시 읽는다. RevenueCat에 Premium 권한이 없어진 스토어 구독 회원은 Free로(운영자가 준 Premium은 그대로)
+  - 결제·무료 체험 시작(`INITIAL_PURCHASE`·`RENEWAL`·`NON_RENEWING_PURCHASE`)은 처음 받은 웹훅만 관리자(`ADMIN_EMAILS`) 앱으로 푸시하고, 관리자 화면 알림 종에 최근 7일치를 띄운다(2026-12-02, `lib/billing/admin-notice.ts`·`lib/server/billing-notify.ts`). 샌드박스는 제목 앞에 '(테스트)'
 - 새벽 만료 처리(스케줄러 daily)도 기한이 지난 Premium을 내리기 전에 RevenueCat에서 다시 읽는다(`renewal_check`, 못 읽은 사람은 다음 날)
 - 웹 브라우저에서는 결제가 없다("맹고 앱에서 살 수 있어요").
 

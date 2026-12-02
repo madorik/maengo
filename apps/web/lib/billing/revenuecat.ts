@@ -210,6 +210,8 @@ export interface RcEvent {
   store?: string;
   environment?: string;
   period_type?: string | null;
+  /** RENEWAL: 무료 체험이 끝나 처음 결제된 것 */
+  is_trial_conversion?: boolean | null;
   transaction_id?: string | null;
   original_transaction_id?: string | null;
   purchased_at_ms?: number | null;

@@ -38,9 +38,10 @@ export async function recordPayments(rows: PaymentRow[]): Promise<void> {
 
 /**
  * RevenueCat 웹훅 원본(billing_events)과, 돈이 오간 이벤트면 그 거래(purchases)를 남긴다. 같은 이벤트가 다시 와도 한 줄.
- * userId가 우리 회원이 아니면(지운 회원 등) 회원 연결 없이 원본만 남긴다. 실패해도 웹훅 처리는 계속한다
+ * userId가 우리 회원이 아니면(지운 회원 등) 회원 연결 없이 원본만 남긴다. 실패해도 웹훅 처리는 계속한다.
+ * 처음 받은 이벤트면 true(관리자 결제 알림을 한 번만 보내려고). 이미 있던 이벤트면 false, 기록하지 못했으면 놓치지 않게 true
  */
-export async function recordBillingEvent(e: RcEvent & Record<string, unknown>, userId: string | null): Promise<void> {
+export async function recordBillingEvent(e: RcEvent & Record<string, unknown>, userId: string | null): Promise<boolean> {
   const row = {
     id: e.id ?? `${e.type ?? 'UNKNOWN'}:${e.event_timestamp_ms ?? Date.now()}:${e.transaction_id ?? ''}`,
     user_id: userId,
@@ -53,12 +54,15 @@ export async function recordBillingEvent(e: RcEvent & Record<string, unknown>, u
     event_at: typeof e.event_timestamp_ms === 'number' ? new Date(e.event_timestamp_ms).toISOString() : null,
     payload: e,
   };
-  let { error } = await db.from('billing_events').upsert(row, { onConflict: 'id', ignoreDuplicates: true });
-  if (error?.code === '23503') ({ error } = await db.from('billing_events').upsert({ ...row, user_id: null }, { onConflict: 'id', ignoreDuplicates: true }));
+  // 같은 id가 이미 있으면 넣지 않아 돌려받는 줄이 없다
+  const insert = (r: typeof row) => db.from('billing_events').upsert(r, { onConflict: 'id', ignoreDuplicates: true }).select('id');
+  let { data, error } = await insert(row);
+  if (error?.code === '23503') ({ data, error } = await insert({ ...row, user_id: null }));
   if (error) console.error('[billing] 웹훅 원본 기록 실패', e.type, error.message);
   // 돈이 오간 거래, 또는 환불된 거래(환불 시각)
   const pay = userId ? (paymentFromEvent(e, userId) ?? refundFromEvent(e, userId)) : null;
   if (pay) await recordPayments([pay]);
+  return !!error || (data?.length ?? 0) > 0;
 }
 
 /**

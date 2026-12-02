@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconBell } from "@/components/icons";
 import type { AdminAlert } from "@/lib/admin-ops";
 
-// 관리자 알림 종(위 막대 오른쪽). 운영 경고(lib/server/admin-alerts.ts)를 본문 위에 늘어놓지 않고, 종을 누르면 아래로 목록을 연다.
+// 관리자 알림 종(위 막대 오른쪽). 운영 경고와 최근 결제·무료 체험 시작(lib/server/admin-alerts.ts)을 본문 위에 늘어놓지 않고, 종을 누르면 아래로 목록을 연다.
 // 안 읽은 알림이 있으면 종에 빨간 점, 목록에서는 안 읽은 알림 앞에 빨간 점. 알림을 누르면 그 알림만, '모두 읽음'을 누르면 한 번에 읽은 것으로.
 // 읽음은 이 브라우저에만 남긴다(알림은 DB에 쌓이는 게 아니라 열 때마다 새로 계산된다). 제목·내용이 바뀌면(문의 건수가 늘어나는 등) 다시 안 읽음이 된다.
 
