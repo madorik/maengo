@@ -32,7 +32,8 @@ export type AnalyticsEvent =
   | "purchase_complete"
   | "report_open"
   | "report_make"
-  | "app_install_click";
+  | "app_install_click"
+  | "coupon_redeem";
 
 type Params = Record<string, string | number | boolean | null | undefined>;
 

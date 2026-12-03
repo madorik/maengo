@@ -11,6 +11,11 @@ import { PlanSync } from "@/components/app/PlanSync";
 import { hadSubscription, subscriptionView } from "@/lib/server/billing";
 import { requireProfile } from "@/lib/server/session";
 import { activeBooster, noteBoosterSignal } from "@/lib/server/booster";
+import { headers } from "next/headers";
+import { appInfoOf } from "@/lib/app-client";
+import { appleRedeemUrl, usableCoupon } from "@/lib/server/coupon";
+import type { CouponOffer } from "@/components/premium/StoreParts";
+import { PromoCodeForm } from "@/components/coupon/PromoCodeForm";
 
 export const metadata: Metadata = { title: "맹고 Premium" };
 
@@ -81,6 +86,16 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
   const [plans, hadSub, sub, boost] = await Promise.all([getPlans(), hadSubscription(profile.id), subscriptionView(profile.id), activeBooster(profile)]);
   const free = plans.get("free")!;
   const plus = plans.get("plus")!;
+  // 할인 코드(2026-12-03, lib/server/coupon.ts): 넣은 코드가 있으면 첫 달 할인 가격·쿠폰 결제 버튼. 핫부스터가 떠 있지 않을 때만(핫부스터는 계속 할인이라 더 좋다).
+  // 아이폰은 App Store 오퍼 코드 주소를 붙인다
+  let coupon: CouponOffer = null;
+  if (!boost) {
+    const c = await usableCoupon(profile, plus.priceKrw).catch(() => null);
+    if (c) {
+      const ios = appInfoOf((await headers()).get("user-agent"))?.platform === "ios";
+      coupon = { title: c.title, expiresAt: c.expiresAt, firstPriceKrw: c.firstPriceKrw, priceKrw: c.priceKrw, playOfferTag: c.playOfferTag, appleUrl: ios ? await appleRedeemUrl(c) : null };
+    }
+  }
 
   return (
     <div className="min-h-dvh bg-paper">
@@ -116,9 +131,11 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
           </div>
 
           {/* 앱은 결제 버튼과 같은 스토어 가격, 웹은 plans 표 가격 */}
-          <PremiumPrice uid={profile.id} priceKrw={plus.priceKrw} listPriceKrw={plus.listPriceKrw} boost={boost} />
+          <PremiumPrice uid={profile.id} priceKrw={plus.priceKrw} listPriceKrw={plus.listPriceKrw} boost={boost} coupon={coupon} />
           <div id="premium-buy" className="mt-5 scroll-mt-20">
-            <PremiumBuy uid={profile.id} plan={profile.plan} firstSub={!hadSub} sub={sub} autoTrial={sp.trial === "1"} boost={boost} dark />
+            <PremiumBuy uid={profile.id} plan={profile.plan} firstSub={!hadSub} sub={sub} autoTrial={sp.trial === "1"} boost={boost} coupon={coupon} dark />
+            {/* 할인 코드 입력: Free이고 핫부스터·적용한 코드가 없을 때(적용하면 위 가격과 버튼이 바뀐다) */}
+            {profile.plan === "free" && !boost && !coupon && <PromoCodeForm dark />}
           </div>
           <PlanSync plan={profile.plan} />
           <PurchaseDoneHost />
@@ -239,7 +256,7 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
 
         {/* 다 읽고 내려온 사람을 위해 한 번 더(살 수 있을 때만) */}
         <div className="mt-10">
-          <PremiumBuy uid={profile.id} plan={profile.plan} firstSub={!hadSub} sub={sub} boost={boost} repeat />
+          <PremiumBuy uid={profile.id} plan={profile.plan} firstSub={!hadSub} sub={sub} boost={boost} coupon={coupon} repeat />
         </div>
         <RestorePurchases uid={profile.id} />
       </main>

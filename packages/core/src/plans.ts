@@ -124,6 +124,24 @@ export const BOOST_REPORT_VISITS = 2;
 /** 2시간이 지나도록 결제하지 않았으면 이만큼 지난 뒤 다시 쓸 때 한 번 더 띄운다(2026-12-03 사용자 '가끔씩', 같은 날 '7일 뒤 말고 3일 뒤로') */
 export const BOOST_AGAIN_DAYS = 3;
 
+// ---- 쿠폰(2026-12-03 사용자: '프로모션 코드 발급 기능 추가하자 … 스레드에 맹고 게시하고 50%할인 쿠폰 받기') ----
+// 쿠폰 = 스토어 할인으로 Premium을 살 수 있는 자격(표 coupons, apps/web/lib/server/coupon.ts, apps/mobile/BILLING.md '쿠폰').
+// 결제 페이지에서 할인 코드를 넣으면 바로 적용되고 그 가격으로 결제한다(같은 날 사용자 '이벤트 페이지를 만드는건 아니야, 프로모션 할인코드만 입력하면 할인율 적용돼서 결제되면 돼').
+// 코드는 관리자 화면(쿠폰 탭)에서 만든다. 관리자가 회원에게 직접 줄 수도 있다
+/** 쿠폰 혜택(표 promos.benefit) */
+export type CouponBenefit = 'first_month_half';
+/**
+ * first_month_half: Premium 첫 달만 지금 가격(plans.price_krw)의 50%, 다음 달부터 지금 가격(사용자 '현재 원가의 할인율 적용해서 첫결제만').
+ * 스토어: Play는 maengo_premium_monthly 기본 요금제 monthly의 혜택(개발자가 대상을 정함, 태그로 찾는다), App Store는 같은 구독의 오퍼 코드(일회용 코드)
+ */
+export const COUPON_BENEFITS: Record<CouponBenefit, { label: string; pct: number; playOfferId: string; playOfferTag: string }> = {
+  first_month_half: { label: '첫 달 50% 할인', pct: 50, playOfferId: 'coupon-half-1m', playOfferTag: 'coupon50' },
+};
+/** 쿠폰으로 내는 첫 달 가격(원, 100원 단위). 스토어 가격도 이 값으로 만들었다(₩3,800 → ₩1,900) */
+export function couponFirstPriceKrw(benefit: CouponBenefit, priceKrw: number): number {
+  return Math.round((priceKrw * (100 - COUPON_BENEFITS[benefit].pct)) / 10000) * 100;
+}
+
 /** KST 날짜·오전/오후 묶음 열쇠('2026-12-03am'). 듣기·리포트 횟수를 셀 때 같은 출퇴근길은 한 번으로 */
 export function halfDayKey(t: number): string {
   const k = new Date(t + 9 * 3600_000);

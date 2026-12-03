@@ -15,6 +15,9 @@
 6. 빌드 올리기: `node release.mjs <aab> [트랙=internal] [출시 노트]`(Play), `node release.mjs --ios`(iOS 빌드 처리 상태. 올리기는 xcodebuild -exportArchive)
 7. 인앱 상품(App Store Connect): `node asc-products.mjs`, 심사용 스크린숏 `node asc-products.mjs --shot <구독 화면 png> <묶음 화면 png>`
 8. 인앱 상품(Play): `node play-products.mjs`(판매자 계정이 있어야 한다)
+9. 쿠폰 할인(2026-12-03, 첫 달만 50% = 한국 ₩1,900, 그다음 ₩3,800):
+   - Play: `node play-coupon.mjs` → `maengo_premium_monthly`/`monthly`에 개발자가 대상을 정하는 혜택 `coupon-half-1m`(태그 `coupon50`, `rc-ignore-offer`: RevenueCat이 일반 결제에 저절로 고르지 않게)
+   - App Store: `node asc-coupon.mjs` → 정가 구독에 오퍼 코드 '쿠폰 첫 달 50%'(새 고객·끝난 고객, 7일 체험 대신, 한국만) + 일회용 코드 500개(최대 6개월). 코드가 모자라면 `--more 500`, 값 꺼내기는 `--values > 저장소 밖 파일`(코드·만료일 탭 구분, 저장소에 넣지 않는다)
 
 키는 모두 저장소 밖 `~/.maengo/`에 있다: App Store Connect API 키(`AuthKey_<키 ID>_Connect.p8`)와 키 ID·Issuer ID·앱 ID(`store-api.json`), Play 서비스 계정 JSON(`play-service-account.json`). 공개 저장소라 값은 여기 적지 않는다.
 

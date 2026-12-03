@@ -59,6 +59,20 @@
 - **순서**: 운영 마이그레이션 `20261201200000_result_follows.sql` → `20261201210000_boosters.sql`(파일마다 `db query --yes`) → 배포 → `BOOSTER_ENABLED=internal`로 시험 결제(결제 뒤 Premium·`boosters.purchased_at`·구독 관리의 혜택 안내) → `BOOSTER_ENABLED=1` 배포 → `node asc-boost.mjs --submit`
 - 할인 표시: 정가 ₩5,900은 그 가격에 판 적이 없다. '정가 대비 67%' 표시는 공정위 가격 표시 기준(실제 판매한 종전 가격과 견주어야 함)에 걸릴 수 있다고 사용자에게 알렸고, 사용자가 정가 기준을 골랐다(2026-12-01)
 
+## 할인 코드(2026-12-03)
+
+사용자: '프로모션 코드 발급 기능 추가하자, 할인 쿠폰도 발행하고…'. 혜택은 '현재 원가의 할인율 적용해서 첫결제만'. 같은 날 '이벤트 페이지를 만드는건 아니야, 그냥 프로모션 할인코드만 입력하면 할인율 적용돼서 결제되면 되는거야'(SNS 공유 이벤트·쿠폰함은 만들다가 뺐다).
+
+- **흐름**: 결제 페이지(`/premium`)의 '할인 코드가 있어요' → 코드 입력 → `POST /api/coupons`(DB 함수 `redeem_promo_code`) → 그 회원에게 쿠폰이 붙고 화면을 새로 그려 가격이 '첫 달 ₩1,900 / ₩3,800 취소선 50% 할인, 다음 달부터 월 ₩3,800'으로, 주 버튼이 '첫 달 ₩1,900으로 시작'으로 바뀐다(`components/coupon/PromoCodeForm.tsx`, `components/premium/StoreParts.tsx`). Free만, 핫부스터가 떠 있으면(계속 ₩1,900이라 더 좋다) 핫부스터가 먼저.
+- **혜택**: Premium 정가 구독 `maengo_premium_monthly`의 첫 달만 지금 가격의 50%(core/plans `COUPON_BENEFITS.first_month_half`), 체험 없이 바로 결제. 둘째 달부터 ₩3,800.
+- **안드로이드**: Play 혜택 `coupon-half-1m`(개발자가 대상을 정함, 태그 `coupon50`). 앱이 쿠폰 있는 사람에게만 이 선택지로 `purchaseSubscriptionOption`(`lib/native/billing.ts buyWithCoupon`). 이 혜택은 모두에게 내려오므로 태그 `rc-ignore-offer`로 RevenueCat 기본 선택지에서 뺐다(체험 못 받는 예전 구독자 일반 결제에 저절로 붙지 않게. 태그 없이 켜져 있던 때 12-03 약 3분).
+- **아이폰**: 애플은 처음 구독하는 사람에게 앱이 직접 할인을 붙이지 못하게 한다(promotional offer는 기존·예전 구독자만). 그래서 App Store **오퍼 코드** '쿠폰 첫 달 50%'(새 고객·끝난 고객, 7일 체험 대신, 한국만 ₩1,900, 애플 수익 ₩1,641)의 일회용 코드 500개(만료 2027-06-03)를 DB `apple_offer_codes`에 넣어 두고, 쿠폰 있는 아이폰 회원이 결제 페이지를 열면 하나씩 붙여(`take_apple_offer_code`) 버튼이 코드가 채워진 App Store 화면(`https://apps.apple.com/redeem?ctx=offercodes&id={앱 ID}&code=…`)을 연다. 돌아오면 서버 동기화를 몇 번 보고, 끝까지 안 보이면 그때만 `syncPurchases`를 한 번(`waitCouponPurchase`, 앱을 열 때 저절로 부르지 않는다는 원칙은 그대로).
+- **쓴 것으로**: Premium 구독이 결제되면(체험 말고) 남은 쿠폰은 `used_at`(어느 가격으로 샀는지 RevenueCat이 알려 주지 않아서, `markCouponsUsed`).
+- **관리자 > 쿠폰 탭**: 프로모션 만들기(이름·코드를 넣은 뒤 쓸 수 있는 날·발급 마감·최대 수)·끄기, 할인 코드 만들기(같이 쓰는 코드 예: THREADS50은 한 사람 한 번 / 한 장짜리 묶음 최대 500개), 최근 붙은 쿠폰과 거두기(안 쓴 것만), 회원 번호로 직접 주기, App Store 오퍼 코드 남은 수.
+- **표**: `promos`·`promo_codes`·`coupons`·`apple_offer_codes`(마이그레이션 `20261203185500_coupons.sql`, 서버만 읽고 씀). 스토어 스크립트 `scripts/store/play-coupon.mjs`·`asc-coupon.mjs`(README 9번).
+- **운영에 낼 때 순서**: ① 마이그레이션 `20261203185500_coupons.sql`(`db query --yes`) ② 아이폰 코드 넣기: `node asc-coupon.mjs --values > 저장소 밖 파일` → apps/web에서 `node --conditions=react-server --env-file=<운영 키 파일> --import tsx scripts/apple-offer-codes.ts <파일>` ③ 배포 ④ 관리자 > 쿠폰에서 프로모션·코드 만들기.
+- **확인할 것**: RevenueCat에 **앱 내 구입 키(.p8)**가 올라가 있어야 오퍼 코드 결제가 잡힌다(위 '3. RevenueCat' 남은 것). TestFlight·샌드박스에서 시험하려면 샌드박스 오퍼 코드 묶음이 따로 있어야 한다(지금은 운영 코드뿐). 안드로이드는 라이선스 테스터로 바로 시험할 수 있다.
+
 ## 할 일
 
 ### 1. App Store Connect

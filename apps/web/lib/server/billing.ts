@@ -2,6 +2,7 @@ import 'server-only';
 import { packRefund, paymentFromEvent, paymentsFromSubscriber, readSubscriber, refundFromEvent, type BillingStore, type PaymentRow, type RcEvent, type RcSubscriber } from '../billing/revenuecat';
 import { BOOST_PRODUCT } from '@maengo/core/plans';
 import { markBoosterPurchased } from './booster';
+import { markCouponsUsed } from './coupon';
 import { db, must } from './db';
 import { chargebackMaengo, creditMaengo } from './wallet';
 
@@ -99,6 +100,8 @@ export async function syncBilling(userId: string, reason: string): Promise<Billi
       plan = 'plus';
       // 핫부스터 상품으로 결제했으면 기록(2026-12-01, lib/server/booster.ts)
       if (p.productId.split(':')[0] === BOOST_PRODUCT) await markBoosterPurchased(userId).catch(() => {});
+      // 구독이 결제됐으면(체험 말고) 남은 쿠폰은 쓴 것으로(2026-12-03, lib/server/coupon.ts)
+      if (!p.trial) await markCouponsUsed(userId).catch(() => {});
     } else {
       must(await db.rpc('set_plan', { p_user: userId, p_plan: 'free', p_until: null, p_reason: reason, p_only_if: 'plus' }), 'set_plan free');
       plan = 'free';

@@ -158,6 +158,57 @@ export async function buy(userId: string, item: StoreItem, { noTrial = false }: 
   return { synced: await syncServer() };
 }
 
+// ---- 쿠폰(2026-12-03, lib/server/coupon.ts) ----
+// 안드로이드: Premium 상품(기본 요금제 monthly)에 붙인 Play 혜택(개발자가 대상을 정함, 태그 coupon50)으로 결제한다.
+//   이 혜택은 모두에게 내려오므로 태그 rc-ignore-offer로 RevenueCat 기본 선택지에서 빼 두었고, 쿠폰이 있을 때만 여기서 고른다.
+// 아이폰: 애플은 처음 구독하는 사람에게 앱이 할인을 붙이지 못하게 해서 App Store 오퍼 코드로 받는다(서버가 코드가 채워진 주소를 준다, 화면이 링크로 연다).
+//   App Store에서 코드를 쓰고 돌아오면 waitCouponPurchase가 결제가 반영됐는지 본다.
+
+/** 안드로이드에서 쿠폰 혜택 선택지(태그). 없으면(아이폰·스토어에 없음) null */
+function couponOption(item: StoreItem, tag: string) {
+  if (Capacitor.getPlatform() !== "android") return null;
+  return item.pkg.product.subscriptionOptions?.find((o) => o.tags?.includes(tag)) ?? null;
+}
+
+/** 이 상품을 쿠폰 혜택으로 살 수 있는지(안드로이드) */
+export const canBuyWithCoupon = (item: StoreItem, tag: string) => !!couponOption(item, tag);
+
+/** 쿠폰 혜택으로 결제(안드로이드). 결제 실패·취소는 예외 */
+export async function buyWithCoupon(userId: string, item: StoreItem, tag: string): Promise<{ synced: boolean }> {
+  await ready(userId);
+  const option = couponOption(item, tag);
+  if (!option) throw new Error("no_coupon_option");
+  await Purchases.purchaseSubscriptionOption({ subscriptionOption: option });
+  return { synced: await syncServer() };
+}
+
+/**
+ * App Store에서 오퍼 코드를 쓰고 돌아왔을 때(아이폰): 서버가 RevenueCat을 다시 읽어 Premium이 됐는지 몇 번 본다.
+ * SDK가 새 거래를 RevenueCat에 올리기까지 조금 걸린다. 끝까지 안 보이면 그 기기의 구매를 RevenueCat에 한 번 올리고(syncPurchases) 다시 본다.
+ * syncPurchases는 앱을 열 때 저절로 부르지 않는다는 원칙(BILLING.md 구매 복원)대로 사용자가 쿠폰을 쓰러 갔다 온 이때만 부른다
+ */
+export async function waitCouponPurchase(userId: string): Promise<boolean> {
+  const premium = async () => {
+    try {
+      const res = await fetch(withBase("/api/billing/sync"), { method: "POST" });
+      return res.ok && ((await res.json()) as { plan?: string }).plan === "plus";
+    } catch {
+      return false;
+    }
+  };
+  for (let i = 0; i < 3; i++) {
+    await new Promise((r) => setTimeout(r, 2500));
+    if (await premium()) return true;
+  }
+  try {
+    await ready(userId);
+    await Purchases.syncPurchases();
+  } catch {
+    return false;
+  }
+  return premium();
+}
+
 /**
  * 구매 복원(애플 심사 필수, 누를 때만). 같은 맹고 계정으로 다른 기기·재설치 뒤 구독을 다시 잇는다.
  * 다른 맹고 계정에서 산 구매는 옮기지 않고 isReceiptInUse 오류가 난다(문의하기로 처리). 앱을 열거나 로그인할 때 저절로 부르지 않는다

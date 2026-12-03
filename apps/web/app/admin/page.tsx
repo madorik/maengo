@@ -6,6 +6,7 @@ import { kstDate } from "@maengo/core/kst";
 import { AlertBell } from "@/components/admin/AlertBell";
 import { GrowthTab } from "@/components/admin/GrowthTab";
 import { InquiriesCard } from "@/components/admin/InquiriesCard";
+import { CouponsTab } from "@/components/admin/CouponsTab";
 import { OpsTab } from "@/components/admin/OpsTab";
 import { RangeBar, Tabs } from "@/components/admin/parts";
 import { RevenueTab } from "@/components/admin/RevenueTab";
@@ -17,7 +18,7 @@ import { requireProfile } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "관리자", robots: { index: false, follow: false } };
 
-// 관리자 통계(TODO.md 1번). 탭 다섯(?tab=): 요약(처음, 2026-11-08), 가입·활동(growth), 매출·콘텐츠(revenue), 운영(ops), 문의(inquiries, 문의하기 답장).
+// 관리자 통계(TODO.md 1번). 탭 여섯(?tab=): 요약(처음, 2026-11-08), 가입·활동(growth), 매출·콘텐츠(revenue), 운영(ops), 문의(inquiries, 문의하기 답장), 쿠폰(coupons, 2026-12-03 기간 막대 없음).
 // 연 탭의 숫자만 DB 함수 하나로 센다(components/admin/*Tab.tsx, supabase/migrations/20261022100000_admin_tabs.sql·20261108120000_admin_summary.sql). 날짜는 한국 시간.
 // 기간(?from=&to=, 기본 오늘 하루)은 탭을 옮겨도 그대로. 운영 경고는 위 막대의 알림 종에 모은다(어느 탭에서나, 안 읽은 게 있으면 빨간 점).
 // 개인을 알아볼 수 있는 값(이메일·이름)은 보여 주지 않는다.
@@ -59,12 +60,13 @@ export default async function AdminPage({ searchParams }: Props) {
       </header>
 
       <main className="mx-auto flex max-w-[1100px] flex-col gap-6 px-5 pb-[calc(24px+env(safe-area-inset-bottom))] pt-6">
-        <RangeBar tab={tab} range={range} today={today} />
+        {tab !== "coupons" && <RangeBar tab={tab} range={range} today={today} />}
         {tab === "summary" && <SummaryTab range={range} today={today} />}
         {tab === "growth" && <GrowthTab range={range} today={today} />}
         {tab === "revenue" && <RevenueTab range={range} />}
         {tab === "ops" && <OpsTab range={range} />}
         {tab === "inquiries" && <InquiriesCard range={range} />}
+        {tab === "coupons" && <CouponsTab />}
       </main>
     </div>
   );
