@@ -20,7 +20,8 @@ import { personalOn } from "@/lib/context";
 import { getUserContext } from "@/lib/server/user-context";
 import { Section } from "@/components/settings/Section";
 import { demoRebuildFeed, demoReset } from "@/app/actions";
-import { dailyMaengoUsage, toProfileView } from "@/lib/server/feed";
+import { receivedTotal, toProfileView } from "@/lib/server/feed";
+import { BenefitTourRow } from "@/components/premium/BenefitTourRow";
 import { ShareApp } from "@/components/settings/ShareApp";
 import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS } from "@/lib/interest-ui";
 import { requireProfile } from "@/lib/server/session";
@@ -44,9 +45,9 @@ export default async function SettingsPage() {
   const profile = await requireProfile();
   const demoTools = demoToolsEnabled();
   // 2026-11-12 맹고(재화)를 걷어 내서 지갑 칸·지갑 내역은 뺐다(지갑 표와 결제 기록은 남겨 둔다)
-  const [webTokens, usage, sub, topics] = await Promise.all([
+  const [webTokens, received, sub, topics] = await Promise.all([
     webPushTokens(profile.id),
-    dailyMaengoUsage(profile),
+    receivedTotal(profile).catch(() => null),
     subscriptionView(profile.id),
     userTopics(profile).catch(() => []),
   ]);
@@ -98,16 +99,20 @@ export default async function SettingsPage() {
           {view.plan !== "free" && <TrialLine uid={profile.id} sub={sub} />}
           {/* 갱신 결제가 실패했으면 결제 수단 확인(오늘 화면 맨 위와 같은 띠). 체험이 곧 끝나는 건 위 줄과 구독 관리가 이미 보여 준다 */}
           <BillingBanner notice={pastDue} uid={profile.id} className="mt-3" />
-          <div className="mt-4">
-            <div className="tile p-4">
-              <p className="text-[13px] font-extrabold text-sub">오늘 받은 소식</p>
-              {/* 오늘 지급한 소식 / 오늘 받을 수 있는 수(출근길·퇴근길 브리핑 두 번) */}
-              <p className="font-round text-[26px] font-black leading-tight tabular-nums">
-                {usage.given}
-                <span className="text-[16px] text-sub">/{usage.daily}</span>
-              </p>
+          {/* 결제 직후의 Premium 혜택 보기를 다시(Premium만, 2026-12-03) */}
+          {view.plan !== "free" && <BenefitTourRow />}
+          {/* 지금까지 받은 소식(2026-12-03 사용자: 오늘 받은 소식 n/20은 빼고 한도 없이 누적으로, 혜택으로 인지하게) */}
+          {received !== null && (
+            <div className="mt-3">
+              <div className="tile p-4">
+                <p className="text-[13px] font-extrabold text-sub">지금까지 받은 소식</p>
+                <p className="font-round text-[26px] font-black leading-tight tabular-nums">
+                  {received.toLocaleString("ko-KR")}
+                  <span className="ml-0.5 text-[16px] text-sub">개</span>
+                </p>
+              </div>
             </div>
-          </div>
+          )}
         </Section>
 
         {/* 예전 서랍 메뉴에 있던 내 관심 키워드(2026-11-26 메뉴를 아래로 내림) */}

@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { showGains, type GainShow } from "@/lib/gains";
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { IconBell, IconCheck, IconChevronRight, IconFlag, IconPlay } from "@/components/icons";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Crown, IconBell, IconCheck, IconChevronRight, IconFlag, IconPlay } from "@/components/icons";
+import { BELL_OFF, BELL_ON } from "@/components/report/ResultFollowButton";
+import { CalendarDate } from "@/components/report/blocks";
+import { UnlockCrown } from "@/components/premium/UnlockCrown";
 import { BrandMango } from "@/components/abilities/MyTier";
 import { ToneIcon } from "@/components/ui/ToneIcon";
 import { AskChat, type AskTarget } from "@/components/article/AskChat";
@@ -13,6 +16,8 @@ import { useCallName, useProfile } from "@/components/providers/ProfileProvider"
 import { useToday } from "@/components/providers/TodayProvider";
 import { PhotoImg } from "@/components/ui/PhotoImg";
 import { Sheet } from "@/components/ui/Sheet";
+import { useToast } from "@/components/ui/Toast";
+import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
 import { MoneyPart } from "./MoneyPart";
 import { Thumb } from "./Thumb";
 import { SECTION_LABEL, isSection } from "@maengo/core/sections";
@@ -152,10 +157,11 @@ export function InsightFlows({
   /** 결과 알림을 눌렀을 때 서버가 알려 준 바로 알림 여부(on: 결과 기사가 나오면 바로 알림, limit: 한꺼번에 5개까지라 다음 브리핑에서만) */
   const [pushState, setPushState] = useState<"on" | "limit" | null>(null);
   const premium = useProfile().plan === "plus";
+  // 종만 있어 켜졌는지 글로 잠깐 알린다(리포트 일정의 결과 알림과 같은 말)
+  const toast = useToast();
   /** 이 화면에서 이미 '열었다'를 보낸 흐름 */
   const sentOpen = useRef(new Set<number>());
   const count = insight.flows.length;
-  if (!count) return null;
   const opened = open === null ? null : insight.flows[open];
   const mark = (body: { kind: "open" | "follow" | "unfollow"; flow: number; text?: string }) =>
     fetch(withBase("/api/insight/mark"), {
@@ -177,15 +183,53 @@ export function InsightFlows({
     sentOpen.current.add(k);
     void mark({ kind: "open", flow: k });
   };
-  // '결과 알림': 바로 바꿔 보이고, 서버가 남긴 값으로 맞춘다(못 남기면 되돌린다)
-  const follow = async (k: number, text: string, on: boolean) => {
+  // '결과 알림': 바로 바꿔 보이고, 서버가 남긴 값으로 맞춘다(못 남기면 되돌린다). quiet면 알림 글을 띄우지 않는다(한꺼번에 켤 때)
+  const follow = async (k: number, text: string, on: boolean, quiet = false) => {
     const before = marks;
     const rest = (marks.follow ?? []).filter((x) => !(x.flow === k && x.text === text));
     setMarks({ ...marks, follow: on ? [...rest, { flow: k, text }] : rest });
     const res = await mark({ kind: on ? "follow" : "unfollow", flow: k, text });
     setMarks(res?.marks ?? before);
     if (on && (res?.push === "on" || res?.push === "limit")) setPushState(res.push);
+    if (quiet) return !!res?.marks;
+    if (!res?.marks) toast.showError("결과 알림을 바꾸지 못했어요");
+    else toast.showError(!on ? "결과 알림을 껐어요" : res.push === "limit" ? "다음 브리핑에서 먼저 알려 드릴게요" : "결과 나오면 알려 드릴게요");
+    return !!res?.marks;
   };
+  // Premium 혜택 보기 2단계(lib/premium-tour.ts): 다음에 확인할 것이 있는 첫 이슈를 열고, 안내 카드의 '네, 받을게요'면 그 확인거리 결과 알림을 모두 켠다(이미 켠 건 그대로)
+  const followAllForTour = async () => {
+    // 시트를 닫아 버렸으면 다음에 확인할 것이 있는 첫 이슈를 다시 연다
+    const k = open ?? made.flows.findIndex((f) => !!f.watch?.length);
+    if (k < 0) return;
+    if (open === null) openFlow(k);
+    const already = new Set((marks.follow ?? []).filter((x) => x.flow === k).map((x) => x.text));
+    let ok = true;
+    for (const text of insight.flows[k]?.watch ?? []) if (!already.has(text)) ok = (await follow(k, text, true, true)) && ok;
+    toast.showError(ok ? "결과 나오면 알려 드릴게요" : "결과 알림을 다 켜지 못했어요");
+  };
+  useEffect(() => {
+    const openForTour = () => {
+      const t = tourState();
+      if (!t || t.step !== 2 || t.insightOpened) return;
+      const k = made.flows.findIndex((f) => !!f.watch?.length);
+      // 오늘 브리핑에 확인거리가 없으면 이 단계를 건너뛴다(브리핑 듣기로)
+      if (k < 0) return setTourState({ ...t, step: 3, played: [...t.played, 2] });
+      setTourState({ ...t, insightOpened: true });
+      openFlow(k);
+    };
+    const followAll = () => void followAllForTour();
+    const close = () => setOpen(null);
+    openForTour();
+    const off = subscribeTour(openForTour);
+    window.addEventListener(TOUR_FOLLOW_EVENT, followAll);
+    window.addEventListener(TOUR_CLOSE_INSIGHT_EVENT, close);
+    return () => {
+      off();
+      window.removeEventListener(TOUR_FOLLOW_EVENT, followAll);
+      window.removeEventListener(TOUR_CLOSE_INSIGHT_EVENT, close);
+    };
+  });
+  if (!count) return null;
   return (
     <section aria-labelledby="flows-title" className="mt-4">
       <div className="flex min-h-11 items-center justify-between gap-2 px-1.5">
@@ -560,6 +604,102 @@ function rowMeta(item: FeedItem): string {
   return [from, item.publishedLabel].filter(Boolean).join(", ");
 }
 
+/** 혜택 보기 2단계에서 종 왕관이 열리는 때(ms): 첫 줄, 그다음 줄은 이만큼씩 뒤에 */
+const WATCH_UNLOCK_AT = 700;
+const WATCH_UNLOCK_STEP = 900;
+
+/**
+ * 다음에 확인할 것(형식 20): 맹고 분석 바로 아래. 리포트 일정처럼 달력 날짜(날짜를 모르면 깃발) + 확인거리 + 남은 때('7일 뒤') + 결과 알림 종.
+ * 종: 켜짐 = 망고색, 꺼짐 = 흰 속 선(리포트 ResultFollowButton과 같은 모양, 글자 없이). Free는 종 위 왕관, 누르면 Premium 안내.
+ * Premium 혜택 보기 2단계(lib/premium-tour.ts)에선 종 위 왕관이 차례로 열린다(globals.css .pu-2)
+ */
+function WatchNext({
+  flow,
+  today,
+  dataDate,
+  followed,
+  onFollow,
+  premium,
+  pushLimit,
+}: {
+  flow: BriefingInsight["flows"][number];
+  today: string;
+  dataDate: string;
+  followed: string[];
+  onFollow: (text: string, on: boolean) => void;
+  premium: boolean;
+  pushLimit: boolean;
+}) {
+  if (!flow.watch?.length) return null;
+  return (
+    <section aria-labelledby="watch-next-title" className="mt-7">
+      <h3 id="watch-next-title" className="text-[17px] font-extrabold tracking-[-0.03em] text-ink">
+        다음에 확인할 것
+      </h3>
+      <p className="mt-1 text-[13.5px] font-semibold text-sub">{premium ? "종을 눌러 두면 결과가 나올 때 알려 드려요" : "결과가 나오는 그때 받는 알림은 Premium이에요"}</p>
+      <ul className="mt-2.5">
+        {flow.watch.map((w, j) => {
+          // 남은 때: 글 속 날짜, 없으면 서버가 찾은 날짜(미국 지표 발표일·금통위). 날짜는 달력이 보여 주니 글은 '7일 뒤'만
+          const own = dueOf(w, dataDate);
+          const due = own ?? (flow.watchDates?.[j] || null);
+          const when = due ? dueLabel(due, today) : null;
+          const soon = when === "오늘" || when === "내일" || when === "모레";
+          const on = followed.includes(w);
+          const at = WATCH_UNLOCK_AT + j * WATCH_UNLOCK_STEP;
+          return (
+            <li key={w} className="flex items-center gap-3.5 border-t border-line py-3.5 last:border-b">
+              {due ? (
+                <CalendarDate date={due} />
+              ) : (
+                <span className="flex w-[52px] shrink-0 justify-center">
+                  <RowMark icon={<IconFlag className="size-[15px]" />} />
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block break-keep text-[16.5px] font-bold leading-[1.45] tracking-[-0.025em] text-ink">{keepNumbers(w)}</span>
+                {when && <span className={`mt-0.5 block text-[13px] font-bold ${soon ? "text-mango-deep" : "text-sub"}`}>{when}</span>}
+              </span>
+              {premium ? (
+                <button
+                  type="button"
+                  aria-pressed={on}
+                  aria-label="결과 알림"
+                  title={on ? "결과 알림 켜짐" : "결과 알림 꺼짐"}
+                  onClick={() => onFollow(w, !on)}
+                  data-watch-bell=""
+                  className="relative -my-1.5 flex size-11 shrink-0 items-center justify-center"
+                  style={{ "--pu-d": `${at}ms` } as CSSProperties}
+                >
+                  <IconBell className={`${on ? BELL_ON : `${BELL_OFF} hover:text-ink`} pu-ring-2`} />
+                  <UnlockCrown step={2} at={at} className="right-[7px] top-[6px]" />
+                </button>
+              ) : (
+                <Link
+                  href="/premium?from=watch_follow"
+                  aria-label="결과 알림(Premium)"
+                  title="결과 알림은 Premium이에요"
+                  className="-my-1.5 flex size-11 shrink-0 items-center justify-center no-underline"
+                >
+                  <span className="relative">
+                    <IconBell className={BELL_OFF} />
+                    <Crown className="absolute -right-2 -top-1.5 size-3.5" />
+                  </span>
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {/* Premium은 결과 기사가 나오면 바로 알림(result_follows). 한꺼번에 5개를 넘으면 다음 브리핑에서 먼저 */}
+      {premium && followed.length > 0 && (
+        <p className="mt-3 text-[13px] font-medium leading-[1.6] text-sub">
+          {pushLimit ? "바로 알림은 한꺼번에 5개까지예요. 이건 결과가 나오면 다음 브리핑에서 먼저 알려 드려요." : "결과 기사가 나오면 바로 알림으로 알려 드려요."}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /**
  * 흐름 상세(시트, 2026-11-11 사용자: 누르면 상세를 볼 수 있어야 한다).
  * 2026-11-13 사용자 여러 번: '임팩트가 없다', '신뢰도 있는 말투로 핵심을', '어떻게 닿나요는 필요 없다',
@@ -687,6 +827,9 @@ function FlowDetail({
       {/* 핵심 요약 분석(형식 18, 2026-11-28 사용자: 핵심 요약 카드를 넣지 말고, 핵심 요약을 분석해서 작성돼야 한다):
           방금 누른 카드의 요약 줄을 체크 + 굵은 글로 다시 짚고, 바로 아래에 그 줄이 왜 그렇게 됐는지·무엇이 달라지는지를 본문 글로.
           분석이 없는 예전 형식은 확인된 사실 + 흐름 설명('무슨 일이 있었나요') */}
+      {/* 다음에 확인할 것: 맹고 분석 바로 아래(2026-12-03 사용자 '눈에 잘 안 띄어, 다음에 궁금해할 것들을 알림 눌러 놓고 소식을 듣고 싶은데'). 전엔 숫자·관련 소식 다음 맨 아래였다 */}
+      <WatchNext flow={flow} today={today} dataDate={data.date} followed={followed} onFollow={onFollow} premium={premium} pushLimit={pushLimit} />
+
       <div className={effect ? "mt-9" : head ? "mt-6" : ""}>
         {analyzed.length > 0 ? (
           <Part label="핵심 요약 분석">
@@ -728,58 +871,6 @@ function FlowDetail({
         </div>
       )}
 
-      {!!flow.watch?.length && (
-        <div className="mt-9">
-          <Part label="다음에 확인할 것">
-            <ul className="flex flex-col gap-3.5">
-              {flow.watch.map((w, j) => {
-                // 남은 때(형식 20): 글 속 날짜, 없으면 서버가 찾은 날짜(미국 지표 발표일·금통위)와 함께 '12월 4일, 6일 뒤'
-                const own = dueOf(w, data.date);
-                const due = own ?? (flow.watchDates?.[j] || null);
-                const when = due ? dueLabel(due, today, !own) : null;
-                const soon = when === "오늘" || when === "내일" || when === "모레";
-                const on = followed.includes(w);
-                return (
-                  <li key={w} className="flex items-start gap-3">
-                    <RowMark icon={<IconFlag className="size-[15px]" />} />
-                    <span className="min-w-0 flex-1 pt-[3px]">
-                      <span className="block break-keep text-[16px] font-medium leading-[1.55] tracking-[-0.015em] text-ink">{keepNumbers(w)}</span>
-                      {when && <span className={`mt-0.5 block text-[13px] font-bold ${soon ? "text-mango-deep" : "text-sub"}`}>{when}</span>}
-                    </span>
-                    {/* 결과 알림(형식 20): 누르면 다음 브리핑에서 이 확인거리의 결과를 먼저 찾는다. 누른 수는 briefing_insights.data.marks로 센다 */}
-                    <button type="button" aria-pressed={on} onClick={() => onFollow(w, !on)} className="-my-1.5 flex min-h-11 shrink-0 items-center">
-                      <span
-                        className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-[13px] font-bold ${on ? "bg-ink text-paper" : "border border-line bg-paper text-ink/80 hover:bg-snow"}`}
-                      >
-                        {on ? <IconCheck className="size-3.5 [stroke-width:3]" /> : <IconBell className="size-3.5" />}
-                        {on ? "알림 신청됨" : "결과 알림"}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            {/* 2026-12-01 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해': Premium은 결과 기사가 나오면 바로 알림(result_follows), Free는 다음 브리핑에서 먼저 */}
-            {followed.length > 0 && (
-              <p className="mt-3.5 text-[13px] font-medium leading-[1.6] text-sub">
-                {premium && !pushLimit ? (
-                  "결과 기사가 나오면 바로 알림으로 알려 드려요."
-                ) : premium ? (
-                  "바로 알림은 한꺼번에 5개까지예요. 이건 결과가 나오면 다음 브리핑에서 먼저 알려 드려요."
-                ) : (
-                  <>
-                    결과가 나오면 다음 브리핑에서 먼저 알려 드려요. 기사가 나오는 그때 바로 받는 알림은{" "}
-                    <Link href="/premium?from=watch_follow" className="font-bold text-ink underline underline-offset-2">
-                      Premium
-                    </Link>
-                    이에요.
-                  </>
-                )}
-              </p>
-            )}
-          </Part>
-        </div>
-      )}
       <button
         type="button"
         onClick={() => {

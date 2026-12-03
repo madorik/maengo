@@ -7,6 +7,7 @@ import { track } from "@/lib/analytics";
 import { flushSync } from "react-dom";
 import { IconChevronDown, IconClose, IconNext, IconPause, IconPlay, IconPrev } from "@/components/icons";
 import { MyMangoIcon } from "@/components/abilities/MyTier";
+import { PlayerMango } from "@/components/premium/PlayerMango";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { Spinner } from "@/components/ui/Spinner";
@@ -315,7 +316,8 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
         }}
         className="flex min-w-0 items-center gap-2.5 rounded-full py-0.5 pl-0.5 pr-2 text-left hover:bg-snow"
       >
-        <MyMangoIcon round className={`size-12 shrink-0 ${playing ? "bob" : ""}`} />
+        {/* Premium 혜택 보기 마지막 '들어 보기'면 한 번 금빛 맹고로 바뀌는 움직임(PlayerMango) */}
+        <PlayerMango round className={`size-12 shrink-0 ${playing ? "bob" : ""}`} />
         {/* 글 자리는 늘 같은 폭(2026-11-27 사용자: 출퇴근 브리핑 막대가 짧다, 길게 펼쳐져야 한다). 쉬는 중의 '출근길 브리핑'처럼 짧은 글에도 막대가 줄지 않게 */}
         <span className="w-[170px] min-w-0">
           <span className="block truncate text-[15px] font-bold tracking-[-0.02em]">{ch ? ch.title : source}</span>

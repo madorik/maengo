@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { Crown } from "@/components/icons";
 import { BrandMango } from "@/components/abilities/MyTier";
 import { Confetti } from "@/components/ui/Confetti";
+import { PremiumWelcome } from "./PremiumWelcome";
 
-// 결제를 마치면 띄우는 축하 팝업(가입 축하 팝업 SignupGift와 같은 모양).
+// 결제를 마치면 띄우는 축하. Premium(구독·체험·핫부스터)은 남색 전체 화면 고마워요(PremiumWelcome, 2026-12-03), 맹고 묶음은 축하 팝업(가입 축하 팝업 SignupGift와 같은 모양).
 // 결제가 끝나면 화면이 새로 그려지며 구매 버튼 자리가 바뀌므로(Premium → 구독 관리), 버튼이 아니라 /premium 화면에 둔 PurchaseDoneHost가 띄운다.
 // 띄울 내용은 컴포넌트 밖(이 모듈)에 둔다: 결제 직후 router.refresh로 화면이 다시 붙으면 컴포넌트 상태가 사라져 팝업이 바로 닫히는 일이 있었다.
 
@@ -34,15 +34,8 @@ function dismiss() {
   emit();
 }
 
-function copy(d: PurchaseDoneDetail): { title: [string, string]; body: string } {
-  if (d.kind === "premium") {
-    return d.trialDays
-      ? {
-          title: [`${d.trialDays}일 무료 체험을`, "시작했어요~!"],
-          body: d.chargeLabel && d.price ? `${d.chargeLabel}에 월 ${d.price}이 결제돼요. 그 전에 해지하면 결제되지 않아요.` : "체험이 끝나기 전에 해지하면 결제되지 않아요.",
-        }
-      : { title: ["맹고 Premium을", "시작했어요~!"], body: "음성 듣기 무제한, 브리핑마다 소식 10개, 이번 주 리포트를 바로 쓸 수 있어요." };
-  }
+/** 맹고 묶음 결제의 팝업 문구(Premium은 PremiumWelcome 전체 화면) */
+function copy(d: Extract<PurchaseDoneDetail, { kind: "maengo" }>): { title: [string, string]; body: string } {
   return d.late
     ? { title: ["결제가 끝났어요", `맹고 ${d.amount}개가 곧 들어와요`], body: "맹고가 지갑에 들어오는 데 조금 걸릴 수 있어요." }
     : { title: [`맹고 ${d.amount}개를`, "지갑에 넣었어요~"], body: "1맹고로 오늘 소식을 하나 더 받을 수 있어요." };
@@ -58,6 +51,8 @@ export function PurchaseDoneHost() {
   }, [detail]);
 
   if (!detail) return null;
+  // Premium(구독·체험·핫부스터)은 남색 전체 화면 고마워요 → 'Premium 혜택 보기'(2026-12-03 사용자). 체험이면 첫 결제일까지 무료라고 한 줄
+  if (detail.kind === "premium") return <PremiumWelcome trialEnds={detail.trialDays ? (detail.chargeLabel ?? null) : null} onDone={dismiss} />;
   const { title, body } = copy(detail);
 
   return (
@@ -84,14 +79,8 @@ export function PurchaseDoneHost() {
               className="pop absolute -bottom-1 -right-9 flex size-[62px] rotate-[-10deg] flex-col items-center justify-center rounded-full border-[3px] border-[#E09A12] bg-[#FFC23D] text-[#1F2340] shadow-[0_5px_0_#E09A12]"
               style={{ animationDelay: "220ms" }}
             >
-              {detail.kind === "premium" ? (
-                <Crown className="size-8" />
-              ) : (
-                <>
-                  <span className="font-round text-[21px] font-black leading-none tabular-nums">+{detail.amount}</span>
-                  <span className="mt-0.5 text-[11px] font-black leading-none">맹고</span>
-                </>
-              )}
+              <span className="font-round text-[21px] font-black leading-none tabular-nums">+{detail.amount}</span>
+              <span className="mt-0.5 text-[11px] font-black leading-none">맹고</span>
             </span>
           </div>
         </div>

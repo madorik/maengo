@@ -310,13 +310,18 @@ export async function rebuildFeed(profile: Profile) {
 }
 
 /**
- * 오늘 받은 소식(설정 > 플랜): 오늘 지급한 수 / 오늘 받을 수 있는 수. 맹고 = 소식(2026-10-14 사용자 정책).
- * 2026-11-10 하루 두 번 브리핑: 브리핑마다 플랜의 하루 소식만큼이라 하루에는 두 배(Free·Premium 10+10, 2026-11-12부터 Free도 10). 지갑으로 더 받은 건 세지 않는다. 오늘 피드가 아직 없으면 0/10
+ * 지금까지 받은 소식(설정 > 플랜, 2026-12-03 사용자 '오늘 받은 소식 개수는 빼고 제한 없이 누적으로, 여태까지 몇 개 받았는지 혜택으로 인지하게').
+ * 지난날 피드 줄 수 + 오늘 보여 준 수(오늘 피드는 채우는 중에 더 들어 있을 수 있어 보여 준 수만). 하루 한도(10+10)는 보이지 않는다.
+ * 피드는 받은 날부터 180일 보관이라(맹고-문서/데이터-보존-정책.md) 첫 피드가 지워지기 시작하는 2027-04 전에 회원별 누적 칸으로 옮겨야 줄지 않는다
  */
-export async function dailyMaengoUsage(profile: Profile): Promise<{ given: number; daily: number }> {
-  const daily = entitlements(profile).dailyItems * 2;
-  const day = await todayFeed(profile);
-  return { given: Math.min(day.visible, daily), daily };
+export async function receivedTotal(profile: Profile): Promise<number> {
+  const today = kstDate();
+  const [past, day] = await Promise.all([
+    db.from('feeds').select('cluster_id', { count: 'exact', head: true }).eq('user_id', profile.id).lt('date', today),
+    todayFeed(profile),
+  ]);
+  if (past.error) throw new Error(`feeds count: ${past.error.message}`);
+  return (past.count ?? 0) + day.visible;
 }
 
 /**

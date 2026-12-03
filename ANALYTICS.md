@@ -26,7 +26,7 @@
   - 이벤트 매개변수: `user_id`·`provider`·`mode`·`count`·`category`·`kind`·`today`·`topics`·`reason`·`action`·`group`·`picks`·`topic`·`on`·`voice`·`charged`·`product`·`items`·`heard`·`where`·`signed_in` ← 같은 이름의 변수(뒤의 넷은 둘러보기, 2026-11-07)
   - 사용자 속성: `plan` ← `{{dlv - plan}}`, `platform` ← `{{dlv - platform}}`
   - 트리거: 맞춤 이벤트, 이벤트 이름 정규식 일치
-    `^(identify|login_start|onboarding_complete|today_build|item_open|source_open|listen_start|listen_complete|script_tab_open|feedback|topic_edit|link_edit|notify_toggle|push_open|widget_open|review_ask|voice_change|more_receive|share|bookmark|ask|purchase_start|purchase_complete|try_start|try_complete|try_trial_click|try_ask|try_signup_prompt|report_open|report_make|app_install_click)$`
+    `^(identify|login_start|onboarding_complete|today_build|item_open|source_open|listen_start|listen_complete|script_tab_open|feedback|topic_edit|link_edit|notify_toggle|push_open|widget_open|review_ask|voice_change|more_receive|share|bookmark|ask|purchase_start|purchase_complete|premium_welcome|premium_tour|try_start|try_complete|try_trial_click|try_ask|try_signup_prompt|report_open|report_make|app_install_click)$`
 - 이벤트를 새로 넣으면 `lib/analytics.ts`의 `AnalyticsEvent`, 이 문서, `gtm-import.json`의 정규식을 같이 고치고 GTM에 다시 게시한다
 
 ## 이벤트
@@ -56,6 +56,8 @@
 | `ask` | 글 화면 맹고 AI(2026-11-03부터) | `category`, `action`(open: 맹고 AI 버튼을 눌러 창을 엶, voice: 마이크로 말하기 시작, answered: 답함, limit: 하루 횟수를 다 씀, error: 답을 못 받음) |
 | `purchase_start` | 구독·맹고 추가 구매 결제 시작(앱) | `product`(스토어 상품 ID) |
 | `purchase_complete` | 결제 끝남 | `product` |
+| `premium_welcome` | Premium 고마워요 화면이 뜸(결제·체험 직후) | `trial`(체험이면 1) |
+| `premium_tour` | Premium 혜택 보기 단계에 들어섬 | `step`(1 리포트·2 이슈 분석·3 브리핑 듣기·`done` 끝까지), `from`(`welcome`·`settings`) |
 | `try_start` | 로그인 없이 둘러보기(/try)에서 처음 듣기를 누름(2026-11-07부터) | `items`(둘러볼 소식 수), `mode`(all: 전체 듣기, item: 카드의 듣기), `where`(2026-11-10부터: hero 머리 카드의 큰 버튼, spot 처음 뜨는 안내, card 소식 카드) |
 | `try_complete` | 둘러보기 마지막 소식까지 들어 체험 팝업이 뜸 | `heard`(들어 본 소식 수), `items` |
 | `try_trial_click` | 둘러보기 'Premium 무료로 체험하기' | `where`(list: 목록 아래 카드, finish: 다 들은 뒤 팝업), `heard`, `items`, `signed_in` |

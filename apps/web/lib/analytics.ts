@@ -30,6 +30,8 @@ export type AnalyticsEvent =
   | "ask"
   | "purchase_start"
   | "purchase_complete"
+  | "premium_welcome"
+  | "premium_tour"
   | "report_open"
   | "report_make"
   | "app_install_click";

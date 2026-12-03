@@ -121,6 +121,11 @@ export interface PlayerApi {
   /** 오늘 소식 전체를 플레이어로 듣는다(오늘 카드의 '전체 듣기'). 플레이리스트를 듣는 중이었으면 오늘로 바꿔 바로 튼다 */
   playToday: () => void;
   /**
+   * 오늘 브리핑을 처음 들을 소식부터 count개 음성만 미리 만든다(재생하지 않는다, 몫도 쓰지 않는다: /api/episode/item/audio?warm=1).
+   * Premium 혜택 보기(lib/premium-tour.ts)가 마지막 '들어 보기' 전에 새 목소리(Gemini)를 준비해 두려고 부른다
+   */
+  warmToday: (count?: number) => void;
+  /**
    * 오늘 브리핑을 이 소식부터 듣는다(2026-11-11: 오늘 화면 '처음부터 다시 듣기', 노선에서 망고를 옮긴 자리). 탭 안에서 부른다(iOS).
    * 고른 자리부터 순서대로 다 들려준다(읽은 소식 건너뛰기를 이번 듣기에선 쓰지 않는다: 일부러 다시 듣는 것이라서)
    */
@@ -233,6 +238,11 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
    * (2026-11-08 내 관심 링크 소식 하루 3개 몫을 없애며 '건너뜀'도 없앴다)
    */
   const warmedItemsRef = useRef(new Map<string, "pending" | "done">());
+  // 플랜이 바뀌면(결제·체험·만료) 엔진이 바뀌어 같은 소식도 음성이 다르다: 미리 만든 기록을 비워 새 엔진으로 다시 만들게 한다
+  const plan = profile.plan;
+  useEffect(() => {
+    warmedItemsRef.current.clear();
+  }, [plan]);
   /** 이번에 '들음'으로 기록한 소식(같은 소식을 여러 번 보내지 않게) */
   const heardRef = useRef(new Set<number>());
   /** 마지막으로 저장한 듣던 자리 */
@@ -946,6 +956,11 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     void load(persona, voice, { index: -1, resume: false });
   };
 
+  const warmToday = (count = 2) => {
+    const ids = todayIdsRef.current.filter((id) => !skip || !read.has(id)).slice(0, count);
+    ids.forEach((id) => warmItem(id));
+  };
+
   const playToday = () => {
     // 오늘 소식을 이미 플레이어에 올려 둔 상태면 이어서(멈췄던 자리·처음부터)
     if (!playlistRef.current) return status === "playing" ? undefined : play();
@@ -1431,6 +1446,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     playPlaylist,
     exitPlaylist,
     playToday,
+    warmToday,
     playFrom,
     reorderPlaylist,
     removeFromPlayer,

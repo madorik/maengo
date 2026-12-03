@@ -1,8 +1,10 @@
 import type { OutlookEvent, OutlookPath, OutlookSignal } from "@maengo/core/outlook";
 import { resultTimeLabel, type OutlookResult } from "@maengo/core/result";
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { IconChevronRight } from "@/components/icons";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
+import { UnlockCrown, UnlockCrownInline } from "@/components/premium/UnlockCrown";
 
 // 이번 주 일정의 '결과에 따라' 칸(2026-11-29 사용자: '결과에 따라' 정보가 더 유의미하니 '오 이런 것도 알려 주네?' 느낌으로).
 // 같은 날 고친 차례: 오르내림 칩 → 빼고 '결과에 따라 어떻게 되는지'만(가능성으로 2~3문장) → 칩·머리 띠·아이콘은 촌스럽다 → 시안 T1(조건에 망고 형광펜 + 문장, 상자 없이)
@@ -17,9 +19,10 @@ export const deepHref = (start: string, index: number) => `/report/deep?d=${star
 
 /**
  * 머리 줄: '결과에 따라'와 볼 숫자. 딥리서치가 있는 일정은 오른쪽에 '자세히 보기 ›' 글자 링크(딥리서치 화면으로)(2026-12-01 사용자: 제목 옆 망고 칸은
- * '이미 딥서치 된 결과'처럼 보여서, 결과에 따라 옆에 텍스트 링크처럼). 그땐 한 줄에 다 안 들어가 볼 숫자를 아랫줄로 내린다
+ * '이미 딥서치 된 결과'처럼 보여서, 결과에 따라 옆에 텍스트 링크처럼). 그땐 한 줄에 다 안 들어가 볼 숫자를 아랫줄로 내린다.
+ * locked(Free): 딥리서치 전체는 Premium이라 '자세히 보기' 앞에 왕관(2026-12-03 사용자 '자세히 보기 왕관도 앱에 붙이고'). 링크는 그대로 딥리서치 화면(Free는 요약까지)
  */
-function Head({ watch, deep }: { watch?: OutlookEvent["watch"]; deep?: string }) {
+function Head({ watch, deep, locked = false }: { watch?: OutlookEvent["watch"]; deep?: string; locked?: boolean }) {
   const value = watch && (
     <>
       {watch.label} <span className="font-extrabold tabular-nums text-ink">{watch.value}</span>
@@ -33,9 +36,10 @@ function Head({ watch, deep }: { watch?: OutlookEvent["watch"]; deep?: string })
           {/* 2026-12-01 사용자: 글자는 '자세히 보기 ›'만. 화면 읽기에는 무엇을 자세히 보는지 '딥리서치'까지 */}
           <Link
             href={deep}
-            aria-label="딥리서치 자세히 보기"
+            aria-label={locked ? "딥리서치 자세히 보기(전체는 Premium)" : "딥리서치 자세히 보기"}
             className="relative inline-flex shrink-0 items-center gap-0.5 text-[13.5px] font-extrabold text-mango-deep no-underline before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:underline"
           >
+            {locked ? <PremiumBadge className="mr-1 [&_svg]:size-4" /> : <UnlockCrownInline step={1} at={3200} />}
             자세히 보기
             <IconChevronRight className="size-4" />
           </Link>
@@ -52,9 +56,9 @@ function Head({ watch, deep }: { watch?: OutlookEvent["watch"]; deep?: string })
 }
 
 /** 조건 줄: 형광펜 색이 신호(신호가 없는 예전 정리는 망고). 신호 이름은 화면 읽기 프로그램에만 */
-function When({ path }: { path: Pick<OutlookPath, "when" | "signal"> }) {
+function When({ path, className = "", style }: { path: Pick<OutlookPath, "when" | "signal">; className?: string; style?: CSSProperties }) {
   return (
-    <dt className="text-[16.5px] font-extrabold leading-snug tracking-[-0.035em]">
+    <dt className={`text-[16.5px] font-extrabold leading-snug tracking-[-0.035em] ${className}`} style={style}>
       <span className="outcome-mark" data-signal={path.signal}>
         {path.when}
       </span>
@@ -70,14 +74,30 @@ export function Outcome({ paths, watch, detail, deep }: { paths?: OutlookPath[];
     <section aria-label="결과에 따라" className="mt-5 border-t border-line pt-4">
       <Head watch={watch} deep={deep} />
       {paths?.length ? (
-        <dl>
-          {paths.map((p) => (
-            <div key={p.when} className="mt-4">
-              <When path={p} />
-              <dd className="mt-1.5 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty">{p.then}</dd>
-            </div>
-          ))}
-        </dl>
+        // Premium 혜택 보기(lib/premium-tour.ts): 결제 직후 처음 올 때만 Free 때처럼 왕관 달린 빈 줄이 덮었다가 녹고 갈래가 한 줄씩 나온다(globals.css .pu-reveal)
+        <div className="pu-reveal" style={{ "--pu-d": "1200ms" } as CSSProperties}>
+          <span aria-hidden="true" className="pu-ghost pu-1">
+            <UnlockCrown step={1} at={1200} size={18} className="left-0 top-[12px]" />
+            <span className="pu-bars">
+              {paths.slice(0, 2).map((p, g) => (
+                <span key={p.when}>
+                  <i style={{ "--i": g * 2 } as CSSProperties} />
+                  <i style={{ "--i": g * 2 + 1 } as CSSProperties} />
+                </span>
+              ))}
+            </span>
+          </span>
+          <dl>
+            {paths.map((p, i) => (
+              <div key={p.when} className="mt-4">
+                <When path={p} className="pu-line" style={{ "--i": i * 2 } as CSSProperties} />
+                <dd className="pu-line mt-1.5 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty" style={{ "--i": i * 2 + 1 } as CSSProperties}>
+                  {p.then}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       ) : (
         <p className="mt-2 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty">{detail}</p>
       )}
@@ -128,7 +148,7 @@ export function GhostLines({ groups = 1 }: { groups?: number }) {
 export function OutcomePeek({ peek, count, watch, deep }: { peek: { when?: string; signal?: OutlookSignal; then: string }; count: number; watch?: OutlookEvent["watch"]; deep?: string }) {
   return (
     <section aria-label="결과에 따라, 앞부분만 보여요. 전부는 Premium에서 볼 수 있어요" className="mt-5 border-t border-line pt-4">
-      <Head watch={watch} deep={deep} />
+      <Head watch={watch} deep={deep} locked />
       <dl>
         <div className="mt-4">
           {peek.when ? <When path={{ when: peek.when, signal: peek.signal }} /> : <dt className="sr-only">결과에 따라</dt>}
@@ -154,7 +174,7 @@ export function OutcomePeek({ peek, count, watch, deep }: { peek: { when?: strin
 export function OutcomeLocked({ count, watch, deep }: { count: number; watch?: OutlookEvent["watch"]; deep?: string }) {
   return (
     <section aria-label="결과에 따라, Premium에서 볼 수 있어요" className="mt-5 border-t border-line pt-4">
-      <Head watch={watch} deep={deep} />
+      <Head watch={watch} deep={deep} locked />
       {count > 0 && <GhostLines groups={count} />}
     </section>
   );

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
+import { UnlockCrown } from "@/components/premium/UnlockCrown";
 import { Crown, IconBell } from "@/components/icons";
 import { useToast } from "@/components/ui/Toast";
 import { withBase } from "@/lib/base-path";
@@ -13,9 +14,12 @@ import { withBase } from "@/lib/base-path";
 // 같은 날 '동그라미 영역은 제거해, 누르면 망고색, 취소하면 흰색': 둘레 원 없이 종만. 켜짐 = 망고색으로 칠한 종(테두리 진한 망고),
 // 꺼짐 = 흰 속 선 종. 누르는 자리는 44px 그대로. 누르면 무엇이 됐는지 아래에 잠깐 글로 알린다(Toast)
 
+/** 혜택 보기에서 이 종의 왕관이 열리기 시작하는 때(ms). 결과에 따라(1.2s) → 자세히 보기(3.2s) 다음 차례 */
+const UNLOCK_BELL_AT = 4300;
 const BELL = "size-6 transition-colors";
-const BELL_OFF = `${BELL} fill-paper text-ink/55`;
-const BELL_ON = `${BELL} fill-mango text-mango-deep`;
+/** 결과 알림 종(꺼짐·켜짐). 오늘의 이슈 분석 '다음에 확인할 것'(BriefingInsight)도 같은 모양을 쓴다 */
+export const BELL_OFF = `${BELL} fill-paper text-ink/55`;
+export const BELL_ON = `${BELL} fill-mango text-mango-deep`;
 
 export function ResultFollowButton({ start, index, initialOn = false, premium }: { start: string; index: number; initialOn?: boolean; premium: boolean }) {
   const [on, setOn] = useState(initialOn);
@@ -49,9 +53,29 @@ export function ResultFollowButton({ start, index, initialOn = false, premium }:
     } else toast.showError(next ? "결과 나오면 알려 드릴게요" : "결과 알림을 껐어요");
     setBusy(false);
   };
+  // Premium 혜택 보기(lib/premium-tour.ts): 처음 올 때만 종 위 왕관이 열리고, 켜져 있으면 흰 종이 걷히며 망고색 + '결과 알림 켜짐'(globals.css .pu-*)
   return (
-    <button type="button" aria-pressed={on} aria-label="결과 알림" title={on ? "결과 알림 켜짐" : "결과 알림 꺼짐"} onClick={toggle} className="-my-1 flex size-11 shrink-0 items-center justify-center">
-      <IconBell className={on ? BELL_ON : `${BELL_OFF} hover:text-ink`} />
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label="결과 알림"
+      title={on ? "결과 알림 켜짐" : "결과 알림 꺼짐"}
+      onClick={toggle}
+      className="relative -my-1 flex size-11 shrink-0 items-center justify-center"
+      style={{ "--pu-d": `${UNLOCK_BELL_AT}ms` } as CSSProperties}
+    >
+      <IconBell className={`${on ? BELL_ON : `${BELL_OFF} hover:text-ink`} pu-ring-1`} />
+      {initialOn && (
+        <span aria-hidden="true" className="pu-bell-off pu-1">
+          <IconBell className={BELL_OFF} />
+        </span>
+      )}
+      <UnlockCrown step={1} at={UNLOCK_BELL_AT} className="right-[7px] top-[6px]" />
+      {initialOn && (
+        <span aria-hidden="true" className="pu-tag pu-1">
+          결과 알림 켜짐
+        </span>
+      )}
     </button>
   );
 }

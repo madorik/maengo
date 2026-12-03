@@ -43,6 +43,9 @@ export function ReportAhead({ start, data, outlook, follows = {}, quizzes = {} }
   const { events, items } = outlook;
   const personal = data.personal ?? [];
   const today = kstDate();
+  // Premium 혜택 보기(lib/premium-tour.ts)로 오면 이 일정으로 내려 준다: 아직 지나지 않은 첫 일정(없으면 첫 일정)
+  const sorted = byDate(events);
+  const tourAt = (sorted.find(({ e }) => e.date >= today) ?? sorted[0])?.k;
   return (
     <div className="flex flex-col gap-11">
       <VerdictFrame label="이번 주 한 줄" headline={outlook.headline} lines={personal.length > 0}>
@@ -60,11 +63,16 @@ export function ReportAhead({ start, data, outlook, follows = {}, quizzes = {} }
 
       <ReportSection id="ahead-events" title="이번 주 일정">
         <ol className="mt-2">
-          {byDate(events).map(({ e, k }, n, all) => {
+          {sorted.map(({ e, k }, n, all) => {
             // 머리 한 주 달력에서 날짜를 누르면 그날 첫 일정으로 온다(WeekStrip)
             const first = n === 0 || all[n - 1]!.e.date !== e.date;
             return (
-              <li key={k} id={first ? `ev-${e.date}` : undefined} className="scroll-mt-20 border-t border-line py-5 first:border-t-0">
+              <li
+                key={k}
+                id={first ? `ev-${e.date}` : undefined}
+                data-unlock-event={k === tourAt ? "" : undefined}
+                className="scroll-mt-20 border-t border-line py-5 first:border-t-0"
+              >
                 <div className="flex gap-3.5">
                   <CalendarDate date={e.date} />
                   <div className="min-w-0 flex-1">
@@ -78,7 +86,8 @@ export function ReportAhead({ start, data, outlook, follows = {}, quizzes = {} }
                     </div>
                   )}
                 </div>
-                <p className="mt-3 text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty">{e.teaser}</p>
+                {/* 혜택 보기 때는 Free처럼 두 줄에서 전부로 펼쳐진다(globals.css .pu-teaser) */}
+                <p className="pu-teaser mt-3 text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty">{e.teaser}</p>
                 {/* 결과가 나왔으면(결과 바로 알림, 2026-12-01) */}
                 {outlook.results?.[k] && <ResultNote result={outlook.results[k]!} className="mt-4" />}
                 {/* 결과 맞히기 O/X(2026-12-02) */}

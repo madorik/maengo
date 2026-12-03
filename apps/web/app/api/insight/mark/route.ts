@@ -9,7 +9,7 @@ import { currentProfile } from "@/lib/server/session";
 // - follow·unfollow: 확인거리의 '결과 알림'을 눌렀다·껐다(다음 브리핑에서 결과를 먼저 찾는다, lib/server/briefing-insight.ts pendingChecks)
 // 그날 그 브리핑 인사이트 줄(briefing_insights.data.marks)에 DB 함수 insight_mark로 남긴다(줄을 잠그고 고쳐 동시에 눌러도 잃지 않는다)
 // 2026-12-01 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해': follow면 결과 알림 신청(result_follows)도 넣어 결과 기사가 나오면 바로 알린다(Premium만).
-// 응답 push: on(바로 알림) · premium(Free, 다음 브리핑에서 먼저만) · limit(한꺼번에 5개까지) · off
+// 응답 push: on(바로 알림) · limit(한꺼번에 5개까지) · off. 2026-12-03부터 follow는 Premium만(Free는 403 premium)
 
 const KINDS = ["open", "follow", "unfollow"] as const;
 type Kind = (typeof KINDS)[number];
@@ -27,6 +27,8 @@ export async function POST(request: NextRequest) {
   if (!date || !slot || !kind || !Number.isInteger(flow) || flow < 0 || flow > 2 || (kind !== "open" && !text)) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
+  // 결과 알림 켜기는 Premium만(2026-12-03 사용자 '프리미엄 마크 달아줘', 화면은 Free에게 왕관 버튼). 끄기는 누구나
+  if (kind === "follow" && profile.plan !== "plus") return NextResponse.json({ error: "premium" }, { status: 403 });
   const { data, error } = await db.rpc("insight_mark", { p_user: profile.id, p_date: date, p_slot: slot, p_kind: kind, p_flow: flow, p_text: kind === "open" ? null : text });
   if (error) {
     console.error("[insight] 표시 남기기 실패", error.message);

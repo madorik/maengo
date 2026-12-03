@@ -1,0 +1,137 @@
+/* 떠 있는 플레이어의 맹고가 금빛 맹고로(혜택 보기 마지막 '들어 보기', PlayerMango). 고마워요 화면과 같은 움직임을 작은 아이콘에:
+   살짝 커지고(.5s, 왼쪽 위로) → 떨림(.75s) → 번쩍·충격파·반짝이(1.05s) → 금빛으로 톡(막대 차례로·잎 셋·반짝) → 제자리(2.1s) */
+.wrap {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.flash {
+  position: absolute;
+  inset: -12%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, rgb(255 246 200 / 0.85) 35%, rgb(255 233 143 / 0) 70%);
+  opacity: 0;
+  animation: flash 0.55s 1.02s ease-out both;
+}
+.wave {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid #ffd94f;
+  opacity: 0;
+  animation: wave 0.75s 1.05s ease-out both;
+}
+.spark {
+  position: absolute;
+  left: calc(50% - 2.5px);
+  top: calc(50% - 2.5px);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffd94f;
+  box-shadow: 34px 0 #ffd94f, -34px 0 #ffd94f, 0 34px #ffe98f, 0 -34px #ffe98f, 24px 24px #ffe98f, -24px -24px #ffe98f, 24px -24px #ff9f2e, -24px 24px #ff9f2e;
+  opacity: 0;
+  animation: spark 0.7s 1.05s ease-out both;
+}
+.lift {
+  position: absolute;
+  inset: 0;
+  transform-origin: 72% 78%;
+  animation: lift 1.6s 0.5s cubic-bezier(0.3, 0.6, 0.3, 1) both;
+}
+.shake {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  animation: shake 0.3s 0.75s ease-in-out both;
+}
+.from,
+.gold {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+}
+.from {
+  animation: out 0.16s 1.05s ease-in both;
+}
+.gold {
+  overflow: visible;
+  opacity: 0;
+  animation: popIn 0.55s 1.05s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.bar {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: grow 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.leaf {
+  transform-box: fill-box;
+  animation: sprout 0.4s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.spk {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: twinkle 0.6s ease-out both;
+}
+
+@keyframes lift {
+  0% { transform: scale(1); }
+  18%, 82% { transform: scale(1.45); }
+  100% { transform: scale(1); }
+}
+@keyframes shake {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-7deg); }
+  40% { transform: rotate(7deg); }
+  60% { transform: rotate(-5deg); }
+  80% { transform: rotate(4deg); }
+}
+@keyframes out {
+  to { opacity: 0; transform: scale(0.7); }
+}
+@keyframes popIn {
+  0% { opacity: 0; transform: scale(0.6); }
+  55% { opacity: 1; transform: scale(1.16); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes grow {
+  0% { transform: scaleY(0.25); }
+  70% { transform: scaleY(1.1); }
+  100% { transform: scaleY(1); }
+}
+@keyframes sprout {
+  0% { opacity: 0; transform: scale(0); }
+  70% { opacity: 1; transform: scale(1.2); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes twinkle {
+  0% { opacity: 0; transform: scale(0) rotate(0); }
+  40% { opacity: 1; transform: scale(1.5) rotate(45deg); }
+  100% { opacity: 1; transform: scale(1) rotate(90deg); }
+}
+@keyframes flash {
+  0% { opacity: 0; transform: scale(0.3); }
+  20% { opacity: 0.95; }
+  100% { opacity: 0; transform: scale(2.4); }
+}
+@keyframes wave {
+  0% { opacity: 0; transform: scale(0.8); }
+  8% { opacity: 0.95; }
+  100% { opacity: 0; transform: scale(2.3); }
+}
+@keyframes spark {
+  0% { opacity: 0; transform: scale(0.3); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lift, .shake, .gold, .bar, .leaf, .spk {
+    animation: none;
+    opacity: 1;
+  }
+  .from, .flash, .wave, .spark {
+    animation: none;
+    opacity: 0;
+  }
+}

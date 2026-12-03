@@ -1,0 +1,313 @@
+/* Premium 고마워요(결제·체험 직후, PremiumWelcome). 한 번의 장면:
+   맹고가 나타나고(0s) → 떨림(.55s) → 번쩍·충격파와 함께 금빛 맹고로(.85s, 막대 차례로·잎 셋·반짝) → 햇살·폭죽·색종이 → 고마워요(1.2s) → 버튼(1.5s) */
+
+.dialog {
+  margin: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  padding: 0;
+  background: #1f2340;
+  color: #fff;
+}
+.dialog::backdrop {
+  background: #1f2340;
+}
+.scene {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  padding: calc(env(safe-area-inset-top) + 12px) 20px calc(env(safe-area-inset-bottom) + 24px);
+  box-sizing: border-box;
+}
+.center {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.hero {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  cursor: pointer;
+  animation: appear 0.35s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.glow {
+  position: absolute;
+  left: -66px;
+  top: -66px;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(255 200 40 / 0.42) 0%, rgb(255 200 40 / 0.12) 40%, rgb(255 200 40 / 0) 68%);
+  animation: glow 0.5s 0.4s ease-out both;
+}
+.rays {
+  position: absolute;
+  left: -146px;
+  top: -146px;
+  width: 460px;
+  height: 460px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgb(255 217 79 / 0.26) 0deg 6deg, rgb(255 217 79 / 0) 6deg 22.5deg);
+  -webkit-mask-image: radial-gradient(circle, #000 22%, transparent 66%);
+  mask-image: radial-gradient(circle, #000 22%, transparent 66%);
+  animation: rays 4.5s 0.8s cubic-bezier(0.2, 0.6, 0.3, 1) both;
+}
+.flash {
+  position: absolute;
+  left: 24px;
+  top: 24px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, rgb(255 246 200 / 0.85) 35%, rgb(255 233 143 / 0) 70%);
+  animation: flash 0.55s 0.82s ease-out both;
+}
+.wave {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid #ffd94f;
+  animation: wave 0.8s 0.85s ease-out both;
+}
+.shake {
+  position: relative;
+  display: grid;
+  width: 168px;
+  height: 168px;
+  animation: shake 0.3s 0.55s ease-in-out both;
+}
+.from,
+.gold {
+  grid-area: 1 / 1;
+}
+.from {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #1b1f3b;
+  animation: out 0.16s 0.85s ease-in both;
+}
+.gold {
+  overflow: visible;
+  opacity: 0;
+  animation: popIn 0.55s 0.85s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.bar {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: grow 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.leaf {
+  transform-box: fill-box;
+  animation: sprout 0.4s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.spk {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: twinkle 0.6s ease-out both;
+}
+.text {
+  margin-top: 36px;
+  animation: rise 0.45s 1.2s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.lead {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: rgb(255 255 255 / 0.72);
+}
+.big {
+  display: block;
+  margin-top: 6px;
+  font-size: 46px;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: -0.055em;
+}
+.mark {
+  padding: 0 2px;
+  background-image: linear-gradient(#ffc23d, #ffc23d);
+  background-repeat: no-repeat;
+  background-position: 0 92%;
+  background-size: 100% 0.3em;
+  animation: mark 0.5s 1.7s ease-out both;
+}
+.trial {
+  margin-top: 16px;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.6;
+  color: rgb(255 255 255 / 0.72);
+}
+.actions {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  animation: rise 0.45s 1.5s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+/* 폭죽: 아래에서 올라가는 꼬리 → 열두 갈래 빛줄기로 터진다(점 하나에 그림자 서른여섯을 달고 키운다) */
+.sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.launch {
+  position: absolute;
+  width: 2px;
+  height: 24px;
+  border-radius: 2px;
+  animation: launch 0.55s ease-out both;
+}
+.burstAt {
+  position: absolute;
+}
+.burst {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  animation: burst 1.3s cubic-bezier(0.12, 0.7, 0.3, 1) both;
+}
+.fwGold {
+  background: #ffd94f;
+  box-shadow: 90px 0 1px #ffd94f, 78px 45px 1px #ffd94f, 45px 78px 1px #ffd94f, 0 90px 1px #ffd94f, -45px 78px 1px #ffd94f, -78px 45px 1px #ffd94f, -90px 0 1px #ffd94f, -78px -45px 1px #ffd94f,
+    -45px -78px 1px #ffd94f, 0 -90px 1px #ffd94f, 45px -78px 1px #ffd94f, 78px -45px 1px #ffd94f, 66px 0 0 -1.5px #ffe98f, 57px 33px 0 -1.5px #ffe98f, 33px 57px 0 -1.5px #ffe98f, 0 66px 0 -1.5px #ffe98f,
+    -33px 57px 0 -1.5px #ffe98f, -57px 33px 0 -1.5px #ffe98f, -66px 0 0 -1.5px #ffe98f, -57px -33px 0 -1.5px #ffe98f, -33px -57px 0 -1.5px #ffe98f, 0 -66px 0 -1.5px #ffe98f, 33px -57px 0 -1.5px #ffe98f,
+    57px -33px 0 -1.5px #ffe98f, 44px 0 0 -2.5px #fff, 38px 22px 0 -2.5px #fff, 22px 38px 0 -2.5px #fff, 0 44px 0 -2.5px #fff, -22px 38px 0 -2.5px #fff, -38px 22px 0 -2.5px #fff, -44px 0 0 -2.5px #fff,
+    -38px -22px 0 -2.5px #fff, -22px -38px 0 -2.5px #fff, 0 -44px 0 -2.5px #fff, 22px -38px 0 -2.5px #fff, 38px -22px 0 -2.5px #fff;
+}
+.fwMango {
+  background: #ffc23d;
+  box-shadow: 90px 0 1px #ff9f2e, 78px 45px 1px #ff9f2e, 45px 78px 1px #ff9f2e, 0 90px 1px #ff9f2e, -45px 78px 1px #ff9f2e, -78px 45px 1px #ff9f2e, -90px 0 1px #ff9f2e, -78px -45px 1px #ff9f2e,
+    -45px -78px 1px #ff9f2e, 0 -90px 1px #ff9f2e, 45px -78px 1px #ff9f2e, 78px -45px 1px #ff9f2e, 66px 0 0 -1.5px #ffc23d, 57px 33px 0 -1.5px #ffc23d, 33px 57px 0 -1.5px #ffc23d, 0 66px 0 -1.5px #ffc23d,
+    -33px 57px 0 -1.5px #ffc23d, -57px 33px 0 -1.5px #ffc23d, -66px 0 0 -1.5px #ffc23d, -57px -33px 0 -1.5px #ffc23d, -33px -57px 0 -1.5px #ffc23d, 0 -66px 0 -1.5px #ffc23d, 33px -57px 0 -1.5px #ffc23d,
+    57px -33px 0 -1.5px #ffc23d, 44px 0 0 -2.5px #ffe98f, 38px 22px 0 -2.5px #ffe98f, 22px 38px 0 -2.5px #ffe98f, 0 44px 0 -2.5px #ffe98f, -22px 38px 0 -2.5px #ffe98f, -38px 22px 0 -2.5px #ffe98f,
+    -44px 0 0 -2.5px #ffe98f, -38px -22px 0 -2.5px #ffe98f, -22px -38px 0 -2.5px #ffe98f, 0 -44px 0 -2.5px #ffe98f, 22px -38px 0 -2.5px #ffe98f, 38px -22px 0 -2.5px #ffe98f;
+}
+.fwCoral {
+  background: #ff6f61;
+  box-shadow: 90px 0 1px #ff6f61, 78px 45px 1px #ff6f61, 45px 78px 1px #ff6f61, 0 90px 1px #ff6f61, -45px 78px 1px #ff6f61, -78px 45px 1px #ff6f61, -90px 0 1px #ff6f61, -78px -45px 1px #ff6f61,
+    -45px -78px 1px #ff6f61, 0 -90px 1px #ff6f61, 45px -78px 1px #ff6f61, 78px -45px 1px #ff6f61, 66px 0 0 -1.5px #ff9f2e, 57px 33px 0 -1.5px #ff9f2e, 33px 57px 0 -1.5px #ff9f2e, 0 66px 0 -1.5px #ff9f2e,
+    -33px 57px 0 -1.5px #ff9f2e, -57px 33px 0 -1.5px #ff9f2e, -66px 0 0 -1.5px #ff9f2e, -57px -33px 0 -1.5px #ff9f2e, -33px -57px 0 -1.5px #ff9f2e, 0 -66px 0 -1.5px #ff9f2e, 33px -57px 0 -1.5px #ff9f2e,
+    57px -33px 0 -1.5px #ff9f2e, 44px 0 0 -2.5px #fff, 38px 22px 0 -2.5px #fff, 22px 38px 0 -2.5px #fff, 0 44px 0 -2.5px #fff, -22px 38px 0 -2.5px #fff, -38px 22px 0 -2.5px #fff, -44px 0 0 -2.5px #fff,
+    -38px -22px 0 -2.5px #fff, -22px -38px 0 -2.5px #fff, 0 -44px 0 -2.5px #fff, 22px -38px 0 -2.5px #fff, 38px -22px 0 -2.5px #fff;
+}
+
+/* 색종이: 위에서 쏟아져 아래로 빠져나간다(끝나면 남지 않는다) */
+.confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.piece {
+  position: absolute;
+  top: 0;
+  display: block;
+  animation: fall 2.8s cubic-bezier(0.3, 0.1, 0.6, 1) both;
+}
+
+@keyframes appear {
+  from { opacity: 0; transform: scale(0.8); }
+}
+@keyframes shake {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-5deg) scale(1.03); }
+  40% { transform: rotate(5deg) scale(1.05); }
+  60% { transform: rotate(-4deg) scale(1.06); }
+  80% { transform: rotate(3deg) scale(1.08); }
+}
+@keyframes out {
+  to { opacity: 0; transform: scale(0.7); }
+}
+@keyframes popIn {
+  0% { opacity: 0; transform: scale(0.6); }
+  55% { opacity: 1; transform: scale(1.14); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes grow {
+  0% { transform: scaleY(0.25); }
+  70% { transform: scaleY(1.1); }
+  100% { transform: scaleY(1); }
+}
+@keyframes sprout {
+  0% { opacity: 0; transform: scale(0); }
+  70% { opacity: 1; transform: scale(1.2); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes twinkle {
+  0% { opacity: 0; transform: scale(0) rotate(0); }
+  40% { opacity: 1; transform: scale(1.4) rotate(45deg); }
+  100% { opacity: 1; transform: scale(1) rotate(90deg); }
+}
+@keyframes flash {
+  0% { opacity: 0; transform: scale(0.2); }
+  20% { opacity: 0.95; }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+@keyframes wave {
+  0% { opacity: 0; transform: scale(0.6); }
+  8% { opacity: 0.9; }
+  100% { opacity: 0; transform: scale(2.2); }
+}
+@keyframes rays {
+  0% { opacity: 0; transform: rotate(0) scale(0.7); }
+  25% { opacity: 1; }
+  100% { opacity: 0.55; transform: rotate(40deg) scale(1); }
+}
+@keyframes glow {
+  from { opacity: 0; transform: scale(0.6); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+}
+@keyframes mark {
+  from { background-size: 0% 0.3em; }
+}
+@keyframes launch {
+  0% { opacity: 0; transform: translateY(170px); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(0); }
+}
+@keyframes burst {
+  0% { opacity: 0; transform: scale(0.08); }
+  12% { opacity: 1; }
+  65% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.18) translateY(6px); }
+}
+@keyframes fall {
+  0% { opacity: 1; transform: translateY(-60px) rotate(0); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(110vh) rotate(540deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero, .shake, .gold, .bar, .leaf, .spk, .glow, .text, .mark, .actions {
+    animation: none;
+    opacity: 1;
+  }
+  .from, .flash, .wave, .launch, .burst, .piece {
+    animation: none;
+    opacity: 0;
+  }
+  .rays {
+    animation: none;
+    opacity: 0.55;
+  }
+}

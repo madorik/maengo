@@ -13,6 +13,7 @@ import { ContextToastHost } from "@/components/context/ContextAsk";
 import { ItemAudioHost } from "@/components/app/ItemAudioHost";
 import { ListenWidget } from "@/components/listen/ListenWidget";
 import { TourHost } from "@/components/today/FeatureTour";
+import { PremiumTour } from "@/components/premium/PremiumTour";
 import { PlayerProvider } from "@/components/providers/PlayerProvider";
 import { ProfileProvider } from "@/components/providers/ProfileProvider";
 import { BoosterPopup } from "@/components/premium/BoosterPopup";
@@ -68,6 +69,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {profile.plan === "free" && <BoosterPopup />}
             {/* 처음 온 회원의 기능 안내: 오늘 → 소식 → 설정으로 화면을 옮겨 가며 이어진다(오늘 화면이 시작한다) */}
             <TourHost />
+            {/* Premium 혜택 보기 안내 카드(결제 직후 고마워요 → 리포트 → 이슈 분석 → 브리핑 듣기, lib/premium-tour.ts) */}
+            <PremiumTour />
           </PlayerProvider>
         </ToastProvider>
         <AppPushSync enabled={profile.pushEnabled} />
