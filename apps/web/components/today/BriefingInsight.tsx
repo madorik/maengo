@@ -4,7 +4,7 @@ import Link from "next/link";
 import { showGains, type GainShow } from "@/lib/gains";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { IconBell, IconCheck, IconChevronRight, IconFlag, IconPlay } from "@/components/icons";
-import { MangoIcon } from "@/components/MangoIcon";
+import { BrandMango } from "@/components/abilities/MyTier";
 import { ToneIcon } from "@/components/ui/ToneIcon";
 import { AskChat, type AskTarget } from "@/components/article/AskChat";
 import { AiMark } from "@/components/ui/AiMark";
@@ -979,7 +979,7 @@ export function InsightFallback() {
         <div className="making-wait" style={{ "--making-wait": `${MAKING_WAIT_S}s` } as CSSProperties}>
         <div className="flex items-center gap-3" aria-hidden="true">
           {/* 서류를 뒤지던 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘). 스크립트 없이 CSS 움직임(bob)만 */}
-          <MangoIcon className="bob size-14 shrink-0" />
+          <BrandMango className="bob size-14 shrink-0" />
           {/* 다섯 문장을 한 자리에 겹쳐 두고 시간대마다 하나만 보인다 */}
           <div className="grid min-w-0 flex-1">
             {lines.map((l) => (

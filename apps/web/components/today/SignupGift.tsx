@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { MangoIcon } from "@/components/MangoIcon";
+import { BrandMango } from "@/components/abilities/MyTier";
 import { Confetti } from "@/components/ui/Confetti";
 
 /** 이 기기에서 본 가입 선물(받은 시각). 같은 선물은 한 번만 띄운다 */
@@ -59,7 +59,7 @@ export function SignupGift({ gift }: { gift: { amount: number; at: string } }) {
         <div aria-hidden="true" className="keep-light relative h-[168px] bg-snow">
           <Confetti />
           <div className="absolute left-1/2 top-6 -translate-x-1/2">
-            <MangoIcon className="size-[120px]" />
+            <BrandMango className="size-[120px]" />
           </div>
         </div>
 

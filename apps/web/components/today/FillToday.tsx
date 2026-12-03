@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IconPlus } from "@/components/icons";
-import { MangoIcon } from "@/components/MangoIcon";
+import { BrandMango } from "@/components/abilities/MyTier";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
@@ -99,7 +99,7 @@ function Filling({ p, name, mode }: { p: Progress; name: string | null; mode: Mo
         {stageLabel(p)}
       </p>
       <div className="flex items-center gap-3">
-        <MangoIcon className={`size-12 shrink-0 ${done ? "pop" : "bob"}`} />
+        <BrandMango className={`size-12 shrink-0 ${done ? "pop" : "bob"}`} />
         <div className="min-w-0 flex-1" aria-hidden>
           <p key={line} className="swap text-[16px] font-black leading-snug">
             {line}
@@ -229,7 +229,7 @@ export function FillToday({
     return (
       <div className="mt-5 flex items-center justify-center gap-2 rounded-2xl bg-snow px-4 py-4 text-ink">
         {/* 다 봤어요: 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */}
-        <MangoIcon className="size-9 shrink-0" />
+        <BrandMango className="size-9 shrink-0" />
         <p role="status" className="text-[15px] font-bold">
           {doneLabel ?? "주요 뉴스는 다 봤어요!"}
         </p>

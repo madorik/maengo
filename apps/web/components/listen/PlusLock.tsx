@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MangoIcon } from "@/components/MangoIcon";
+import { BrandMango } from "@/components/abilities/MyTier";
 
 /** Free 플랜에서 듣기 자리. 오디오는 Premium 전용이라 결제 페이지(/premium)로 보낸다 */
 export function PlusLock() {
@@ -11,7 +11,7 @@ export function PlusLock() {
           Premium에서는 아나운서가 오늘 소식을 끝까지 이어서 읽어 드려요.
         </p>
       </div>
-      <MangoIcon className="mt-4 size-36" />
+      <BrandMango className="mt-4 size-36" />
       <Link href="/premium" className="btn mt-8 min-w-[240px]">
         Premium 알아보기
       </Link>

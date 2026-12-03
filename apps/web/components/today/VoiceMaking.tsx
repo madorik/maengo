@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MangoIcon } from "@/components/MangoIcon";
+import { BrandMango } from "@/components/abilities/MyTier";
 import { useCreep, useTick } from "./making";
 
 // 오늘 소식 카드에서 듣기를 눌렀는데 음성을 새로 만들어야 할 때 그 카드 안에 보여 주는 진행 카드(2026-11-06 사용자 요청:
@@ -41,7 +41,7 @@ function Making() {
       </p>
       <div className="flex items-center gap-3" aria-hidden>
         {/* 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */}
-        <MangoIcon className="bob size-12 shrink-0" />
+        <BrandMango className="bob size-12 shrink-0" />
         <div className="min-w-0 flex-1">
           <p key={line} className="swap text-[16px] font-black leading-snug text-sky-dark">
             {line}

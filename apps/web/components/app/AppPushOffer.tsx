@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { BRIEFING_TIMES, notifyTimeLabel } from "@maengo/core/kst";
 import { setPushEnabled } from "@/app/actions";
-import { MangoIcon } from "@/components/MangoIcon";
+import { BrandMango } from "@/components/abilities/MyTier";
 import { IconClose } from "@/components/icons";
 import { useToday } from "@/components/providers/TodayProvider";
 import { useTourSeen } from "@/components/today/FeatureTour";
@@ -147,7 +147,7 @@ export function AppPushOffer() {
     <div role="status" className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+10px)] z-50 mx-auto max-w-[440px]">
       <div className="tile p-3 shadow-[0_8px_28px_rgb(31_35_64/0.18)]">
         <div className="flex items-center gap-3">
-          <MangoIcon className="size-10 shrink-0" />
+          <BrandMango className="size-10 shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-bold leading-snug text-balance">핵심 요약 브리핑 나오면 알려 드릴까요?</p>
             <p className="mt-0.5 text-[12px] font-medium text-sub">

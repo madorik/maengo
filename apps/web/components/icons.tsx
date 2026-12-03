@@ -1,4 +1,6 @@
 // 디자인 캔버스의 선 아이콘. 24 그리드, 선 굵기 1.8.
+import { PremiumCrown } from "@/components/app/PremiumCrown";
+
 type Props = { className?: string };
 
 function Line({ className = "size-5", children }: Props & { children: React.ReactNode }) {
@@ -52,6 +54,13 @@ export const IconGear = (p: Props) => (
   <Line {...p}>
     <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
     <path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.3 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2.5l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.4 2.6h4l.3-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.3z" />
+  </Line>
+);
+/** 능력치(아래 메뉴, 2026-12-03 사용자 '설정 메뉴를 하단에서 제거하고 능력치 메뉴를 그 위치로'): 육각형 안에 작은 능력치 모양 */
+export const IconAbility = (p: Props) => (
+  <Line {...p}>
+    <path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" />
+    <path d="M12 8.3l3.5 2.4-.7 4L12 16.2l-3-1.6-.4-3.9z" fill="currentColor" fillOpacity="0.28" />
   </Line>
 );
 export const IconLogout = (p: Props) => (
@@ -153,14 +162,8 @@ export const IconHash = (p: Props) => <Line {...p}><path d="M10 4L8 20" /><path 
 export const IconPencil = (p: Props) => <Line {...p}><path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></Line>;
 
 /** Premium 왕관(금색) */
-export function Crown({ className = "size-4" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={`shrink-0 ${className}`}>
-      <path d="M3.5 8l4.5 4 4-7 4 7 4.5-4-1.8 10.5H5.3z" fill="#FFC23D" stroke="#E09A12" strokeWidth="1.4" strokeLinejoin="round" />
-      <path d="M5.6 20h12.8" stroke="#E09A12" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
+/** Premium 왕관: 남색 동그라미 + 금빛 왕관 배지(2026-12-03, components/app/PremiumCrown.tsx) */
+export const Crown = PremiumCrown;
 /** 내 관심 링크(설정 > 관심사 라벨) */
 export const IconPhone = (p: Props) => <Line {...p}><path d="M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3z" /><path d="M11 18h2" /></Line>;
 export const IconSearch = (p: Props) => <Line {...p}><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z" /><path d="M20 20l-4-4" /></Line>;

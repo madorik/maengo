@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Crown } from "@/components/icons";
-import { MangoIcon } from "@/components/MangoIcon";
+import { BrandMango } from "@/components/abilities/MyTier";
 import { Confetti } from "@/components/ui/Confetti";
 
 // 결제를 마치면 띄우는 축하 팝업(가입 축하 팝업 SignupGift와 같은 모양).
@@ -79,7 +79,7 @@ export function PurchaseDoneHost() {
         <div aria-hidden="true" className="keep-light relative h-[168px] bg-snow">
           <Confetti />
           <div className="absolute left-1/2 top-6 -translate-x-1/2">
-            <MangoIcon className="size-[120px]" />
+            <BrandMango className="size-[120px]" />
             <span
               className="pop absolute -bottom-1 -right-9 flex size-[62px] rotate-[-10deg] flex-col items-center justify-center rounded-full border-[3px] border-[#E09A12] bg-[#FFC23D] text-[#1F2340] shadow-[0_5px_0_#E09A12]"
               style={{ animationDelay: "220ms" }}

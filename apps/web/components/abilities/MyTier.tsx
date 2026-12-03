@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { TierId } from "@maengo/core/abilities";
 import { MangoIcon } from "@/components/MangoIcon";
+import { useProfileMaybe } from "@/components/providers/ProfileProvider";
 import { TIER_EVENT } from "@/lib/gains";
 import { TierBadge } from "./TierBadge";
 
@@ -33,7 +34,24 @@ export const useMyTier = () => useContext(MyTierContext);
  */
 export function MyMangoIcon({ className = "size-8", round = false }: { className?: string; round?: boolean }) {
   const tier = useMyTier();
+  // Premium은 모든 맹고 아이콘이 골드 맹고(2026-12-03 사용자 '프리미엄은 모든 아이콘 영역에 골드맹고를')
+  const premium = useProfileMaybe()?.plan === "plus";
+  if (premium) return <TierMango tier="gold" className={className} round={round} />;
   if (!tier) return <MangoIcon className={className} round={round} />;
+  return <TierMango tier={tier} className={className} round={round} />;
+}
+
+/**
+ * 앱 안의 브랜드 맹고 자리(오늘 화면 준비 중, 데스크톱 로고, 알림 목록 등): Free는 원래 앱 아이콘, Premium은 골드 맹고(2026-12-03 사용자).
+ * 앱 받기 안내·소개·로그인처럼 밖으로 보이는 자리는 MangoIcon 그대로 쓴다
+ */
+export function BrandMango({ className = "size-8", round = false }: { className?: string; round?: boolean }) {
+  const premium = useProfileMaybe()?.plan === "plus";
+  return premium ? <TierMango tier="gold" className={className} round={round} /> : <MangoIcon className={className} round={round} />;
+}
+
+/** 앱 아이콘과 같은 남색 바탕 위 소리 막대 맹고 */
+function TierMango({ tier, className, round }: { tier: TierId; className: string; round: boolean }) {
   return (
     <span aria-hidden="true" className={`relative inline-grid shrink-0 place-items-center overflow-hidden bg-[#1B1F3B] ${round ? "rounded-full" : "rounded-[22.5%]"} ${className}`}>
       <TierBadge tier={tier} className="size-[86%]" />

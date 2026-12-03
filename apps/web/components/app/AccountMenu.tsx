@@ -7,26 +7,32 @@ import { isAppUserAgent } from "@/lib/app-client";
 import { unregisterThisBrowser } from "@/lib/web-push";
 import { Crown, IconChevronDown, IconGear, IconLogout, IconTrendUp } from "@/components/icons";
 import { useProfile } from "@/components/providers/ProfileProvider";
+import { PremiumCrown } from "./PremiumCrown";
 
-/** 프로필 사진(구글 사진, 없으면 이름 첫 글자). Premium이면 동그라미 위에 왕관을 씌운다 */
+/**
+ * 프로필 사진(구글 사진, 없으면 이름 첫 글자). Premium이면 금테를 두르고 오른쪽 아래에 남색 왕관 배지를 단다
+ * (2026-12-03 사용자 시안 ③, 전엔 동그라미 위에 왕관을 씌웠다)
+ */
 function Avatar({ size, crown }: { size: "sm" | "md" | "lg"; crown: boolean }) {
   const p = useProfile();
   const initial = (p.displayName ?? p.email ?? "맹").trim().charAt(0).toUpperCase();
   const circle = { sm: "size-8", md: "size-9", lg: "size-10" }[size];
-  // 동그라미 폭의 60%쯤, 윗부분에 살짝 걸치게(머리에 쓴 것처럼)
-  const crownCls = { sm: "size-5 -top-3", md: "size-[22px] -top-3.5", lg: "size-6 -top-4" }[size];
+  const badge = { sm: "size-[15px]", md: "size-4", lg: "size-[17px]" }[size];
+  const face = (border: string) =>
+    p.avatarUrl ? (
+      // 구글 프로필 사진. 리퍼러를 보내면 가끔 막혀서 보내지 않는다
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={p.avatarUrl} alt="" referrerPolicy="no-referrer" className={`size-full rounded-full object-cover ${border}`} />
+    ) : (
+      <span aria-hidden className="keep-light flex size-full items-center justify-center rounded-full bg-mango text-[15px] font-black text-ink">
+        {initial}
+      </span>
+    );
+  if (!crown) return <span className={`${circle} inline-flex shrink-0`}>{face("border-2 border-line")}</span>;
   return (
-    <span className="relative inline-flex shrink-0">
-      {p.avatarUrl ? (
-        // 구글 프로필 사진. 리퍼러를 보내면 가끔 막혀서 보내지 않는다
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={p.avatarUrl} alt="" referrerPolicy="no-referrer" className={`${circle} rounded-full border-2 ${crown ? "border-mango" : "border-line"} object-cover`} />
-      ) : (
-        <span aria-hidden className={`${circle} flex items-center justify-center keep-light rounded-full bg-mango text-[15px] font-black text-ink ${crown ? "ring-2 ring-mango-deep/40" : ""}`}>
-          {initial}
-        </span>
-      )}
-      {crown && <Crown className={`absolute left-1/2 -translate-x-1/2 -rotate-[10deg] drop-shadow-[0_1px_0_rgb(255_255_255)] ${crownCls}`} />}
+    <span className={`${circle} relative inline-flex shrink-0`}>
+      <span className="premium-ring flex size-full rounded-full p-[2px]">{face("")}</span>
+      <PremiumCrown className={`absolute -bottom-0.5 -right-1 rounded-full ring-2 ring-paper ${badge}`} />
     </span>
   );
 }

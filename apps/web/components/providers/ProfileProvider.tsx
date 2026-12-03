@@ -21,6 +21,11 @@ export function useProfile(): ProfileView {
   return ctx;
 }
 
+/** 로그인 밖(공유 글 등)에서도 쓰는 곳: 없으면 null(던지지 않는다) */
+export function useProfileMaybe(): ProfileView | null {
+  return useContext(ProfileContext);
+}
+
 /** 화면에서 부르는 이름: 프로필 이름(구글·애플이 준 이름). 없으면 null — 이름 없이 쓴다('회원님'으로 부르지 않는다, 2026-11-11 사용자) */
 export function useCallName(): string | null {
   return useProfile().displayName?.trim() || null;
