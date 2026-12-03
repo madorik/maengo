@@ -6,8 +6,8 @@
 
 와타랩스의 WATA는 질문 하나와 그 답의 머리글자예요.
 
-- **W**hy **A**ccept **T**he **A**nnoying? — 귀찮은 걸 왜 참아요?
-- **W**e **A**utomate **T**he **A**nnoying. — 저희가 덜어 드릴게요.
+- **W**hy **A**ccept **T**he **A**nnoying? — 왜 귀찮은 일을 참아야 할까요?
+- **W**e **A**utomate **T**he **A**nnoying. — 우리는 귀찮은 일을 자동화합니다.
 
 ## 와타랩스가 하는 일
 
