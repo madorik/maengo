@@ -46,8 +46,10 @@ export async function unreadNotifications(userId: string): Promise<number> {
   return count ?? 0;
 }
 
-/** 모두 읽은 것으로(목록 화면을 열면) */
-export async function markNotificationsRead(userId: string): Promise<void> {
-  const { error } = await db.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', userId).is('read_at', null);
+/** 읽은 것으로: ids가 있으면 그것만(알림 하나를 눌렀을 때), 없으면 모두('모두 읽기') */
+export async function markNotificationsRead(userId: string, ids?: number[]): Promise<void> {
+  let q = db.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', userId).is('read_at', null);
+  if (ids?.length) q = q.in('id', ids);
+  const { error } = await q;
   if (error) console.warn('[notifications] 읽음 실패', error.message);
 }

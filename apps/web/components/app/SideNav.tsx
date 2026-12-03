@@ -22,7 +22,7 @@ export function SideNav() {
           <span className="text-[28px] font-black tracking-[-0.04em] text-mango-deep">맹고</span>
         </HomeLink>
         {/* 받은 알림 종(2026-12-02 사용자) */}
-        <NotificationBell />
+        <NotificationBell side="side" />
       </div>
       <div className="mt-8">
         <NavLinks />
