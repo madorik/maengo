@@ -161,7 +161,7 @@ export async function settleAbilities(userId: string): Promise<void> {
   }
 }
 
-/** 최근 STAMP_DAYS_WINDOW(14)일에 도장을 찍은 날(라이트 맹고는 이틀이면 된다) */
+/** 최근 STAMP_DAYS_WINDOW(14)일에 도장을 찍은 날(라이트 맹고는 3일이면 된다) */
 async function stampDaysOf(userId: string, today: string): Promise<Set<string>> {
   const since = new Date(`${addDays(today, 1 - STAMP_DAYS_WINDOW)}T00:00:00+09:00`).toISOString();
   const { data, error } = await db.from('ability_log').select('key').eq('user_id', userId).like('key', 'stamp:%').gte('created_at', since);
@@ -261,7 +261,7 @@ export type AbilitiesView = {
   changes: Record<AbilityId, AbilityChange>;
   /** 골드 맹고로 지켜지고 있는지(core tierOf의 wasGold) */
   gold: boolean;
-  /** 최근 14일에 도장을 찍은 날 수(라이트 맹고는 이틀이면 된다) */
+  /** 최근 14일에 도장을 찍은 날 수(라이트 맹고는 3일이면 된다) */
   stampDays: number;
 };
 

@@ -46,7 +46,7 @@ export const HALF_FROM = 80;
 export const WEEK_CAP = 10;
 /** 월요일 유지비: 30점(START) 위로 올라간 부분의 이만큼이 빠진다(90점이면 −4.8, 50점이면 −1.6). 첫 주·새싹은 빼지 않는다 */
 export const KEEP_RATE = 0.08;
-/** 라이트 맹고 '이틀 들으면'을 세는 기간(최근 며칠 안에 도장 찍은 날, 12-03 시즌을 없애며 '이번 시즌'에서 바꿈) */
+/** 라이트 맹고 '3일 들으면'을 세는 기간(최근 며칠 안에 도장 찍은 날, 12-03 시즌을 없애며 '이번 시즌'에서 바꿈) */
 export const STAMP_DAYS_WINDOW = 14;
 
 /** 그 점수의 월요일 유지비(양수, 빠지는 만큼) */
@@ -151,7 +151,8 @@ export function weeklyRaw(c: WeekCounts, firstWeek = false): Partial<Record<Abil
  */
 export const TIERS = [
   { id: 'green', label: '그린 맹고', line: '이제 막 경제 듣기를 시작했어요', need: { count: 0, min: 0 } },
-  { id: 'light', label: '라이트 맹고', line: '금리, 환율 같은 핵심어가 익었어요', need: { count: 1, min: 40, days: 2 } },
+  // 라이트는 3일 들으면(12-03 사용자 '라이트 맹고는 3일에 맞춰 줘', 전엔 이틀). 점수 길은 45점: 한 주에 한 능력이 +10까지라 첫 주엔 못 닿아 3일보다 빨라지지 않는다
+  { id: 'light', label: '라이트 맹고', line: '금리, 환율 같은 핵심어가 익었어요', need: { count: 1, min: 45, days: 3 } },
   { id: 'rich', label: '리치 맹고', line: '어제와 오늘 뉴스가 이어져 보여요', need: { count: 3, min: 50 } },
   { id: 'prime', label: '프라임 맹고', line: '이번 주 일정과 시장의 갈래를 미리 읽어요', need: { count: 5, min: 65 } },
   { id: 'gold', label: '골드 맹고', line: '경제·부동산 판이 한눈에 읽혀요', need: { count: 6, min: 75, foresee: 80 } },
@@ -167,8 +168,8 @@ export const countAtLeast = (s: AbilityScores, min: number) => ABILITY_IDS.filte
 type Need = { count: number; min: number; foresee?: number; days?: number };
 
 /**
- * stampDays: 최근 STAMP_DAYS_WINDOW(14)일에 도장을 찍은 날 수. 라이트 맹고는 '이틀 들으면'으로도 된다(2026-12-02, 가입 다음 날 다시 오게:
- * 첫날 도장에 '내일도 들으면 라이트 맹고로 익어요')
+ * stampDays: 최근 STAMP_DAYS_WINDOW(14)일에 도장을 찍은 날 수. 라이트 맹고는 '3일 들으면'으로도 된다(2026-12-02 이틀로 시작, 12-03 3일.
+ * 다음 날 다시 오게 도장에 '2일 더 들으면 라이트 맹고로 익어요', '내일도 들으면 …')
  */
 const meets = (s: AbilityScores, t: Tier, stampDays: number) => {
   const need: Need = t.need;
@@ -213,7 +214,7 @@ export function nextTier(s: AbilityScores, stampDays = 0, wasGold = false): Next
 /**
  * 다음 등급까지 얼마나 왔나(0~1, 2026-12-03 사용자 '라이트 맹고까지 가는 단계를 프로그레스바로, 경험치 퍼센트처럼').
  * 조건의 능력 수만큼 높은 능력부터 골라 각각 처음 점수→기준 점수 사이 어디인지의 평균. 예지력 조건이 있으면 그것도 한 칸.
- * 라이트처럼 '이틀 들으면'도 되는 등급은 둘 중 더 많이 온 쪽
+ * 라이트처럼 '3일 들으면'도 되는 등급은 둘 중 더 많이 온 쪽
  */
 function tierProgress(s: AbilityScores, need: Need, stampDays: number): number {
   const part = (v: number, min: number) => Math.max(0, Math.min(1, (shownScore(v) - START) / Math.max(1, min - START)));
@@ -224,9 +225,16 @@ function tierProgress(s: AbilityScores, need: Need, stampDays: number): number {
   return Math.max(byScore, byDays);
 }
 
-/** 다음 등급 조건 짧은 한 줄(2026-12-02 사용자 '설명이 너무 많아'): '내일도 들으면 돼요', '60점 넘은 능력 2/5' */
+/** 며칠 더 들으면 되는지 앞말: '3일 들으면', '2일 더 들으면', '내일도 들으면'(도장 화면·다음 등급 줄이 같이 쓴다) */
+export function daysLeftLine(days: number, stampDays: number): string {
+  const left = days - stampDays;
+  if (left <= 1) return '내일도 들으면';
+  return stampDays > 0 ? `${left}일 더 들으면` : `${days}일 들으면`;
+}
+
+/** 다음 등급 조건 짧은 한 줄(2026-12-02 사용자 '설명이 너무 많아'): '내일도 들으면 돼요', '65점 넘은 능력 2/5' */
 export function nextTierLine(n: NextTier): string {
-  if (n.days) return n.stampDays >= n.days - 1 ? '내일도 들으면 돼요' : '이틀 들으면 돼요';
+  if (n.days) return `${daysLeftLine(n.days, n.stampDays)} 돼요`;
   const base = `${n.min}점 넘은 능력 ${Math.min(n.have, n.count)}/${n.count}`;
   return n.foresee ? `${base}, 예지력 ${n.foresee}점` : base;
 }
