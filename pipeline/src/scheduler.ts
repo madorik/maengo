@@ -1,5 +1,5 @@
 import { createGeminiAi, GEMINI_MIN_REQUEST_MS, GeminiTimeoutError } from '@maengo/core/gemini';
-import { kstDate } from '@maengo/core/kst';
+import { addDays, kstDate } from '@maengo/core/kst';
 import { cluster } from './jobs/cluster';
 import { collect } from './jobs/collect';
 import { dedupe } from './jobs/dedupe';
@@ -103,6 +103,21 @@ async function expirePremium(now: Date, deadline: number, hooks: SchedulerHooks)
   return { expired: (data as number | null) ?? 0, rechecked, skipped: skip.length };
 }
 
+/** 어제(KST) 숫자를 daily_stats에 남긴다. 같은 날을 다시 찍어도 덮어쓴다(daily가 다 못 해 다음 실행이 이어도 괜찮다). 실패하면 이유를 돌려준다 */
+async function snapshotYesterday(now: Date): Promise<{ date: string; ok: boolean; error?: string }> {
+  const date = addDays(kstDate(now), -1);
+  try {
+    const { error } = await db.rpc('snapshot_daily_stats', { p_date: date });
+    if (!error) return { date, ok: true };
+    console.error('[daily] snapshot_daily_stats 실패', error.message);
+    return { date, ok: false, error: error.message.slice(0, 160) };
+  } catch (e) {
+    const message = String((e as Error).message ?? e).slice(0, 160);
+    console.error('[daily] snapshot_daily_stats 실패', message);
+    return { date, ok: false, error: message };
+  }
+}
+
 /** prune_storage 한 번에 단계마다 지우는 수. API는 문장 하나를 8초에 끊는다(마이그레이션 20261125070000. 500개에 3.9초라 200으로) */
 const PRUNE_BATCH = 200;
 /** prune_storage를 한 번 더 부르려면 이만큼은 남아 있어야 한다(한 번은 8초 안에 끝난다) */
@@ -129,6 +144,9 @@ type TaskOutcome = { stats: Record<string, unknown>; unfinished?: boolean };
 async function runTask(task: Task, now: Date, deadline: number, hooks: SchedulerHooks): Promise<TaskOutcome> {
   if (task.name === 'daily') {
     const premium = await expirePremium(now, deadline, hooks);
+    // 어제(KST) 숫자 한 줄(관리자 통계, 마이그레이션 20261203170000_daily_stats.sql). 읽음·들음을 지우기(prune_archive) 전에,
+    // Premium 기한 정리 뒤에 찍는다(어제 끝난 Premium을 빼고 센다). 실패해도 아래 정리는 그대로 하고 결과만 stats에 남긴다
+    const snapshot = await snapshotYesterday(now);
     // 보관 기간(가장 긴 플랜, Premium 6개월)이 지난 피드·읽음·플레이리스트 정리(마이그레이션 20261026170000). 피드가 빠진 뒤에 벡터·행을 정리한다
     const archive = check(await db.rpc('prune_archive'), 'prune_archive');
     // 오래된 벡터·행 정리(무료 DB 500MB 안에 머물게, 마이그레이션 20261017150000·20261125070000)
@@ -137,7 +155,7 @@ async function runTask(task: Task, now: Date, deadline: number, hooks: Scheduler
     const insightCut = new Date(now.getTime() + 9 * 3600_000 - 30 * 86_400_000).toISOString().slice(0, 10);
     const { count: insights, error: insightError } = await db.from('briefing_insights').delete({ count: 'exact' }).lt('date', insightCut);
     if (insightError) console.error('[daily] briefing_insights 정리 실패', insightError.message);
-    return { stats: { ...premium, archive, pruned, insights: insights ?? 0 }, unfinished };
+    return { stats: { ...premium, snapshot, archive, pruned, insights: insights ?? 0 }, unfinished };
   }
   if (task.name === 'trial_reminder') return remindTrialEnding(now, deadline);
   if (task.name === 'reports') return runReports(now, deadline);
