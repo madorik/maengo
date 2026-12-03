@@ -5,6 +5,7 @@ import type { AbilitiesView } from "@/lib/server/abilities";
 import { AbilityHexagon } from "./AbilityHexagon";
 import { ListenNowButton } from "./ListenNowButton";
 import { TierBadge } from "./TierBadge";
+import { TierTile } from "./TierTile";
 
 /** 가장 낮은 능력을 올리는 법: 한 줄과 버튼 하나. 듣기는 그 자리에서 바로 튼다 */
 const TIP: Record<AbilityId, { text: (premium: boolean) => string; action: "listen" | { href: string; label: string } }> = {
@@ -28,8 +29,9 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
   const next = nextTier(v.scores, v.stampDays);
   const low = lowest(v.scores);
   const tip = TIP[low];
+  const deltas = Object.fromEntries(ranked(v.scores).map((id) => [id, shownDelta(v.changes[id].delta)])) as Record<AbilityId, number>;
   const hexLabel = `능력치: ${ranked(v.scores)
-    .map((id) => `${ABILITY[id].label} ${shownScore(v.scores[id])}`)
+    .map((id) => `${ABILITY[id].label} ${shownScore(v.scores[id])}${deltas[id] > 0 ? `(이번 주 +${deltas[id]})` : deltas[id] < 0 ? `(이번 주 −${-deltas[id]})` : ""}`)
     .join(", ")}`;
 
   return (
@@ -37,23 +39,44 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
       <div className="flex items-baseline justify-between gap-3">
         <h1 className="text-[28px] font-black tracking-[-0.03em]">내 경제 능력치</h1>
         <p className="shrink-0 text-[13.5px] font-bold text-sub">
-          {v.season.label}, {v.season.daysLeft}일 남음
+          {/* 2026-12-03 사용자 '시즌 며칠 남았는지는 제거해' */}
+          {v.season.label}
         </p>
       </div>
 
-      <section aria-label="등급과 유형" className="mt-5 flex items-center gap-3">
-        <TierBadge tier={tier.id} className="size-14" />
+      <section aria-label="등급과 유형" className="mt-5 flex items-center gap-3.5">
+        {/* 2026-12-03 사용자 '등급 아이콘이 좀 작은 것 같아', 같은 날 테두리 시안 ② 흰 둥근 네모(카드) */}
+        <TierTile tier={tier.id} />
+        {/* 등급이 위, 유형 이름이 아래(2026-12-03 사용자: 한 번 바꿨다가 '등급 텍스트는 다시 위로') */}
         <div className="min-w-0">
           <p className="text-[14px] font-extrabold">{tier.label}</p>
-          <p className="text-[26px] font-black leading-[1.25] tracking-[-0.045em]">
+          <p className="mt-0.5 text-[26px] font-black leading-[1.25] tracking-[-0.045em]">
             <span className="outcome-mark">{abilityType(v.scores, v.started)}</span>
           </p>
         </div>
       </section>
+      {/* 다음 등급까지 경험치 막대(2026-12-03 사용자 '라이트 맹고까지 가는 단계를 프로그레스바로, 경험치 퍼센트처럼') */}
       {next && (
-        <p className="mt-2.5 text-[14px] font-bold text-sub">
-          {next.tier.label}까지 {nextTierLine(next)}
-        </p>
+        <div className="mt-4">
+          <div className="flex items-center justify-between gap-3 text-[13.5px] font-bold">
+            <span className="flex items-center gap-1.5 text-sub">
+              <TierBadge tier={next.tier.id} className="size-6" />
+              {next.tier.label}까지
+            </span>
+            <span className="tabular-nums text-ink">{Math.floor(next.progress * 100)}%</span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label={`${next.tier.label}까지`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.floor(next.progress * 100)}
+            className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-snow"
+          >
+            <div className="h-full rounded-full bg-mango transition-[width] duration-700" style={{ width: `${Math.max(2, Math.floor(next.progress * 100))}%` }} />
+          </div>
+          <p className="mt-1.5 text-[12.5px] font-semibold text-sub">{nextTierLine(next)}</p>
+        </div>
       )}
       {v.lastSeason && (
         <p className="mt-1 flex items-center gap-1.5 text-[13px] font-semibold text-sub">
@@ -63,16 +86,16 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
       )}
 
       <section aria-label="능력치 그래프" className="mt-4 flex flex-col items-center">
-        <AbilityHexagon scores={v.scores} last={v.last} label={hexLabel} goal={next && !next.days ? next.min : undefined} />
+        <AbilityHexagon scores={v.scores} last={v.last} label={hexLabel} goal={next && !next.days ? next.min : undefined} deltas={v.started ? deltas : undefined} />
         {(v.last || (next && !next.days)) && (
           <div className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12.5px] font-bold text-sub">
             <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-2.5 w-3.5 rounded-[3px] border-2 border-mango-dark bg-mango/40" />
+              <span aria-hidden="true" className="h-2.5 w-3.5 rounded-[3px] border-2 border-mango-dark bg-mango/30" />
               이번 주
             </span>
             {v.last && (
               <span className="flex items-center gap-1.5">
-                <span aria-hidden="true" className="w-4 border-t-2 border-dashed border-ink/55" />
+                <span aria-hidden="true" className="w-4 border-t-2 border-dashed border-faint" />
                 지난주
               </span>
             )}
@@ -88,26 +111,9 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
 
       {v.started ? (
         <>
-          <ul aria-label="능력별 점수와 이번 주 바뀐 점수" className="mt-5 border-t border-line">
-            {ranked(v.scores).map((id) => {
-              const d = shownDelta(v.changes[id].delta);
-              return (
-                <li key={id} className="flex items-center gap-3 border-b border-line py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[16px] font-extrabold">{ABILITY[id].label}</p>
-                    {/* 깎였을 때만 까닭 한 줄 */}
-                    {d < 0 && <p className="mt-0.5 text-[12.5px] font-semibold text-sub">{v.changes[id].why}</p>}
-                  </div>
-                  <p className="text-[18px] font-black tabular-nums">{shownScore(v.scores[id])}</p>
-                  <p className={`w-10 text-right text-[13.5px] font-extrabold tabular-nums ${d > 0 ? "text-mango-deep" : d < 0 ? "text-ink" : "text-faint"}`}>
-                    {d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "–"}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
+          {/* 능력별 점수 표는 육각형과 겹쳐서 뺐다(2026-12-03 사용자 '능력치 테이블은 없어도 돼, 너무 중복'). 이번 주 바뀐 점수는 육각형 이름 옆에 */}
 
-          <section aria-label="올리는 법" className="mt-5 flex items-center justify-between gap-3">
+          <section aria-label="올리는 법" className="mt-6 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[15px] font-bold">{tip.text(v.premium)}</p>
               {low === "analyze" && !v.premium && (

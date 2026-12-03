@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { IconPause, IconPlay, IconSpeaker } from "@/components/icons";
-import { MangoIcon } from "@/components/MangoIcon";
+import { MyMangoIcon } from "@/components/abilities/MyTier";
 import { SeekBar, SKIP_MS, SkipButton } from "@/components/listen/SeekBar";
 import { WaitProgress } from "@/components/listen/WaitProgress";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
@@ -125,7 +125,7 @@ export function ListenBar({ ctl, free = false }: { ctl: ListenBarCtl; free?: boo
     body = (
       <div className="flex items-center gap-3">
         {/* 다 들음: 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */}
-        <MangoIcon className="size-12 shrink-0" />
+        <MyMangoIcon className="size-12 shrink-0" />
         {ctl.next ? (
           <button type="button" onClick={ctl.next} className="btn min-h-12 flex-1 px-4 text-[15px]">
             다음 글 듣기

@@ -16,6 +16,7 @@ import type { FeedItem, LibraryData, LibraryEntry, LibraryReadFilter, ProfileVie
 import { ai } from './ai';
 import { isAdmin } from './admin';
 import { noteListenRead, type StampResult } from './abilities';
+import type { Gain } from '@maengo/core/abilities';
 import { noteBoosterSignal } from './booster';
 import { db, must } from './db';
 import { instantBuilding } from './instant-lock';
@@ -991,7 +992,7 @@ async function nudgeSection(profile: Profile, clusterId: number, delta: number):
 }
 
 /** 처음 들은 소식이 그날 그 때(오전·오후) 첫 소식이면 출퇴근 도장을 돌려준다(lib/server/abilities.ts) */
-export async function markRead(profile: Profile, clusterId: number, { read, listened }: { read?: boolean; listened?: boolean }): Promise<StampResult | null> {
+export async function markRead(profile: Profile, clusterId: number, { read, listened }: { read?: boolean; listened?: boolean }): Promise<{ stamp: StampResult | null; gains: Gain[] }> {
   const now = new Date().toISOString();
   const cur = must(
     await db.from('reads').select('read_at,listened_at').eq('user_id', profile.id).eq('cluster_id', clusterId).maybeSingle(),

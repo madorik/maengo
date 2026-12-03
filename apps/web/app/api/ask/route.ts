@@ -20,13 +20,15 @@ export async function POST(request: NextRequest) {
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: STATUS[res.error] });
 
   const answer = res.stream;
+  const gainsOf = res.gains;
   // 화면이 떠나면(연결 끊김) Gemini 호출도 끊는다
   const abort = new AbortController();
   const encoder = new TextEncoder();
   async function* frames() {
     try {
       for await (const text of answer(abort.signal)) yield askFrame({ event: "delta", text });
-      yield askFrame({ event: "done" });
+      const gains = gainsOf();
+      yield askFrame(gains.length ? { event: "done", gains } : { event: "done" });
     } catch {
       if (!abort.signal.aborted) yield askFrame({ event: "error", error: "busy" });
     }

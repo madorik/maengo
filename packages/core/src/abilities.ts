@@ -1,6 +1,6 @@
 // 경제 능력치 6가지(2026-12-02 사용자 '습관처럼 들을 때마다 성취감·보상심리', 시안 캔버스 '맹고 성취·보상 시안').
 // - 레벨·경험치는 쓰지 않는다(사용자 '능력치만 두자'). 오르고 깎인 숫자(+2, −3)만 보여 준다.
-// - 100점 만점, 처음 30, 최저 10, 70 넘으면 오르는 점수 절반, 한 능력이 한 주에 오르는 건 +10까지(예지력·주간 정산 빼고).
+// - 100점 만점, 처음 30(12-03에 10으로 낮췄다가 '그럼 30점으로 해'로 되돌림, 등급이 너무 늦게 올라서), 최저 10, 70 넘으면 오르는 점수 절반, 한 능력이 한 주에 오르는 건 +10까지(예지력·주간 정산 빼고).
 // - 오르는 건 그 자리에서(출퇴근 도장에 '지구력 +2'), 깎이는 건 정산 때(빠진 평일은 다음 날, 나머지는 월요일).
 // - 가입하고 아직 아무것도 안 한 사람은 '자라나는 새싹': 모두 30점이고 깎이지 않는다.
 // 같은 계산을 DB 함수 ability_apply(supabase/migrations/20261202150000_abilities.sql)도 한다. 숫자를 바꾸면 둘 다 고친다.
@@ -88,6 +88,25 @@ export function shownDelta(n: number): number {
   return r === 0 ? Math.sign(n) : r;
 }
 
+/** 화면에 띄울 오른 점수(2026-12-03 사용자 '점수 오를 때마다 밑에서 위로 올라오는 애니메이션') */
+export type Gain = { ability: AbilityId; delta: number };
+
+/** 보이는 점수(반올림)가 오른 능력만. 0.2씩 쌓이는 청취력은 정수가 바뀔 때만 보인다 */
+export function gainsBetween(before: AbilityScores, after: AbilityScores): Gain[] {
+  return ABILITY_IDS.flatMap((ability) => {
+    const delta = shownScore(after[ability]) - shownScore(before[ability]);
+    return delta > 0 ? [{ ability, delta }] : [];
+  });
+}
+
+/** 여러 개가 함께 오를 때 옆으로 나눈 자리(px): 같은 세로줄에 겹치지 않게(사용자 같은 날) */
+export function riseOffsets(n: number): number[] {
+  if (n <= 1) return [0];
+  if (n === 2) return [-58, 58];
+  const gap = n === 3 ? 100 : 86;
+  return Array.from({ length: n }, (_, i) => Math.round((i - (n - 1) / 2) * gap));
+}
+
 /** 월요일 정산: 지난주 기록으로 매기는 점수(raw). 첫 주는 깎지 않는다(firstWeek) */
 export type WeekCounts = { listen: number; read: number; analyze: number; topics: number; picks: number; quizzes: number };
 export function weeklyRaw(c: WeekCounts, firstWeek = false): Partial<Record<AbilityId, number>> {
@@ -141,7 +160,7 @@ export function tierOf(s: AbilityScores, stampDays = 0): Tier {
   return [...TIERS].reverse().find((t) => meets(s, t, stampDays))!;
 }
 
-export type NextTier = { tier: Tier; have: number; count: number; min: number; foresee?: number; days?: number; stampDays: number };
+export type NextTier = { tier: Tier; have: number; count: number; min: number; foresee?: number; days?: number; stampDays: number; /** 다음 등급까지 얼마나 왔나(0~1, 경험치 막대) */ progress: number };
 
 /** 다음 등급과 그 조건을 얼마나 채웠는지(맨 위면 null) */
 export function nextTier(s: AbilityScores, stampDays = 0): NextTier | null {
@@ -154,9 +173,24 @@ export function nextTier(s: AbilityScores, stampDays = 0): NextTier | null {
     count: need.count,
     min: need.min,
     stampDays,
+    progress: tierProgress(s, need, stampDays),
     ...(need.foresee ? { foresee: need.foresee } : {}),
     ...(need.days ? { days: need.days } : {}),
   };
+}
+
+/**
+ * 다음 등급까지 얼마나 왔나(0~1, 2026-12-03 사용자 '라이트 맹고까지 가는 단계를 프로그레스바로, 경험치 퍼센트처럼').
+ * 조건의 능력 수만큼 높은 능력부터 골라 각각 처음 점수→기준 점수 사이 어디인지의 평균. 예지력 조건이 있으면 그것도 한 칸.
+ * 라이트처럼 '이틀 들으면'도 되는 등급은 둘 중 더 많이 온 쪽
+ */
+function tierProgress(s: AbilityScores, need: Need, stampDays: number): number {
+  const part = (v: number, min: number) => Math.max(0, Math.min(1, (shownScore(v) - START) / Math.max(1, min - START)));
+  const top = ranked(s).slice(0, need.count).map((id) => part(s[id], need.min));
+  if (need.foresee !== undefined) top.push(part(s.foresee, need.foresee));
+  const byScore = top.length ? top.reduce((a, b) => a + b, 0) / top.length : 0;
+  const byDays = need.days ? Math.min(1, stampDays / need.days) : 0;
+  return Math.max(byScore, byDays);
 }
 
 /** 다음 등급 조건 짧은 한 줄(2026-12-02 사용자 '설명이 너무 많아'): '내일도 들으면 돼요', '60점 넘은 능력 2/5' */
@@ -245,6 +279,44 @@ export function seasonByKey(key: string): Season | null {
 export function seasonDaysLeft(date: string): number {
   const end = seasonOf(date).end;
   return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000) + 1;
+}
+
+/**
+ * 출퇴근 도장 아래 한 줄: 오늘을 응원하는 말을 날마다 돌아가며(2026-12-03 사용자 '출근하셨군요! 이런 말 말고 오늘을 응원하는 멘트로 여러 개 랜덤, 퇴근도').
+ * 같은 날은 같은 말(도장을 다시 봐도 바뀌지 않게), 날마다 다음 말로 넘어가 바로 겹치지 않는다
+ */
+export const STAMP_LINES = {
+  am: [
+    '오늘도 좋은 하루 보내요!',
+    '오늘 하루도 힘내요!',
+    '오늘도 잘될 거예요',
+    '든든하게 시작했어요!',
+    '오늘의 나를 응원해요',
+    '한발 앞서 시작했어요!',
+    '가볍게 시작해 볼까요?',
+    '오늘도 멋지게 해낼 거예요',
+    '좋은 소식만 가득하길!',
+    '오늘 하루도 파이팅!',
+  ],
+  pm: [
+    '오늘도 수고 많았어요!',
+    '오늘 하루 정말 고생했어요',
+    '이제 푹 쉬어요',
+    '오늘도 잘 해냈어요!',
+    '맛있는 저녁 드세요',
+    '수고한 나에게 박수를!',
+    '내일은 더 가볍게 가요',
+    '집에 가는 길, 편히 들어요',
+    '오늘 하루 멋졌어요',
+    '오늘 할 일 끝! 푹 쉬어요',
+  ],
+} as const;
+
+export function stampLine(slot: 'am' | 'pm', date: string): string {
+  const lines = STAMP_LINES[slot];
+  const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
+  // 7은 10과 서로소라 열흘 동안 모든 말이 한 번씩 나온다(차례가 덜 뻔하게)
+  return lines[(day * 7) % lines.length]!;
 }
 
 /** 양력 공휴일(해마다 같은 날). 음력 공휴일·대체 공휴일은 아직 안 넣었다(설날 전에 넣는다) */

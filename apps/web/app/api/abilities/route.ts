@@ -11,6 +11,6 @@ export async function POST(request: NextRequest) {
   if (!profile) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const body = (await request.json().catch(() => null)) as { kind?: unknown } | null;
   if (body?.kind !== "deep") return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  await noteDeepView(profile);
-  return NextResponse.json({ ok: true });
+  const gains = await noteDeepView(profile);
+  return NextResponse.json({ ok: true, ...(gains.length ? { gains } : {}) });
 }

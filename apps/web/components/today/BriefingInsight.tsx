@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { showGains, type GainShow } from "@/lib/gains";
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { IconBell, IconCheck, IconChevronRight, IconFlag, IconPlay } from "@/components/icons";
 import { MangoIcon } from "@/components/MangoIcon";
@@ -162,7 +163,12 @@ export function InsightFlows({
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ date: data.date, slot: data.slot ?? "am", ...body }),
     })
-      .then((r) => (r.ok ? (r.json() as Promise<{ marks?: BriefingInsight["marks"]; push?: "on" | "premium" | "limit" | "off" }>) : null))
+      .then((r) => (r.ok ? (r.json() as Promise<{ marks?: BriefingInsight["marks"]; push?: "on" | "premium" | "limit" | "off"; gains?: GainShow["gains"] }>) : null))
+      .then((j) => {
+        // 상세를 처음 열면 경제 능력치가 올라 아래에서 올라온다(2026-12-03)
+        showGains(j?.gains);
+        return j;
+      })
       .catch(() => null);
   // 흐름 상세를 연 것을 남긴다(2026-11-28: 상세를 여는지 몰랐다). 흐름마다 한 번
   const openFlow = (k: number) => {

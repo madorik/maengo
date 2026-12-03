@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { showGains } from "@/lib/gains";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { IconMic } from "@/components/icons";
@@ -99,7 +100,11 @@ async function readAnswer(res: Response, onText: (raw: string) => void): Promise
       if (e.event === "delta") {
         raw += e.text;
         onText(raw);
-      } else if (e.event === "done") return raw;
+      } else if (e.event === "done") {
+        // 이 질문으로 분석력이 오르면 아래에서 올라온다(2026-12-03)
+        showGains(e.gains);
+        return raw;
+      }
       else throw new Error(e.error);
     }
   }

@@ -16,6 +16,8 @@ import { TourHost } from "@/components/today/FeatureTour";
 import { PlayerProvider } from "@/components/providers/PlayerProvider";
 import { ProfileProvider } from "@/components/providers/ProfileProvider";
 import { BoosterPopup } from "@/components/premium/BoosterPopup";
+import { MyTierProvider } from "@/components/abilities/MyTier";
+import { myTier } from "@/lib/server/abilities";
 import { TodayProvider } from "@/components/providers/TodayProvider";
 import { ToastProvider } from "@/components/ui/Toast";
 import { appInfoOf, isAppUserAgent } from "@/lib/app-client";
@@ -37,12 +39,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!profile.demo) after(() => recordVisit(profile.id, platform));
   const inApp = isAppUserAgent(ua);
   // 앱을 연 적 있는 회원은 웹에서 앱 받기 안내를 보지 않는다(lib/app-install.ts). 오늘 데이터와 같이 읽는다
-  const [today, usesApp] = await Promise.all([getTodayData(profile), inApp ? true : usedApp(profile.id)]);
+  const [today, usesApp, tier] = await Promise.all([getTodayData(profile), inApp ? true : usedApp(profile.id), myTier(profile.id)]);
   const view = { ...toProfileView(profile), usesApp };
   const listenCollapsed = (await cookies()).get(LISTEN_COLLAPSED_COOKIE)?.value === "1";
   // 앱(User-Agent에 MaengoApp/)은 플레이어를 열면 화면을 꽉 채운다(2026-10-19 사용자 결정, inApp). 서버에서 정해야 첫 그림이 서버 HTML과 같다
   return (
     <ProfileProvider profile={view}>
+      {/* 내 등급: 듣기 화면의 맹고 아이콘이 내 등급 맹고로(2026-12-03) */}
+      <MyTierProvider initial={tier}>
       {/* key를 주지 않는다: 피드가 바뀌어도 플레이어를 새로 만들지 않게(TodayProvider가 안에서 합친다) */}
       <TodayProvider initial={today}>
         {/* 되돌리기 알림(빼기·비우기 뒤)은 화면 하나에 하나만 뜬다 */}
@@ -73,6 +77,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {/* 분석용 사용자 ID는 회원 id의 해시만 보낸다(이메일·이름은 보내지 않는다) */}
         <AnalyticsSession uid={createHash("sha256").update(`maengo:${profile.id}`).digest("hex").slice(0, 24)} plan={profile.plan} internal={isInternalAccount(profile)} />
       </TodayProvider>
+      </MyTierProvider>
     </ProfileProvider>
   );
 }

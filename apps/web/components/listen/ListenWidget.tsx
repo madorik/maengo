@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { track } from "@/lib/analytics";
 import { flushSync } from "react-dom";
 import { IconChevronDown, IconClose, IconNext, IconPause, IconPlay, IconPrev } from "@/components/icons";
-import { MangoIcon } from "@/components/MangoIcon";
+import { MyMangoIcon } from "@/components/abilities/MyTier";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { Spinner } from "@/components/ui/Spinner";
@@ -134,7 +134,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
           className={`pop tile pointer-events-auto flex rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)] hover:bg-snow ${playing ? "border-mango" : ""}`}
         >
           {/* 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */}
-          <MangoIcon round className={`size-12 ${playing ? "bob" : ""}`} />
+          <MyMangoIcon round className={`size-12 ${playing ? "bob" : ""}`} />
         </button>
       </div>
     );
@@ -315,7 +315,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
         }}
         className="flex min-w-0 items-center gap-2.5 rounded-full py-0.5 pl-0.5 pr-2 text-left hover:bg-snow"
       >
-        <MangoIcon round className={`size-12 shrink-0 ${playing ? "bob" : ""}`} />
+        <MyMangoIcon round className={`size-12 shrink-0 ${playing ? "bob" : ""}`} />
         {/* 글 자리는 늘 같은 폭(2026-11-27 사용자: 출퇴근 브리핑 막대가 짧다, 길게 펼쳐져야 한다). 쉬는 중의 '출근길 브리핑'처럼 짧은 글에도 막대가 줄지 않게 */}
         <span className="w-[170px] min-w-0">
           <span className="block truncate text-[15px] font-bold tracking-[-0.02em]">{ch ? ch.title : source}</span>
@@ -345,7 +345,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
       <>
         <Sheet title={heading} full open={open} onClose={close}>
           <div className="flex items-center gap-3 px-5 pb-1">
-            <MangoIcon round className={`size-12 shrink-0 ${playing ? "bob" : ""}`} />
+            <MyMangoIcon round className={`size-12 shrink-0 ${playing ? "bob" : ""}`} />
             <p className="min-w-0 flex-1 truncate text-[13px] font-bold text-sub">{summary}</p>
             {rateButton}
           </div>
@@ -371,7 +371,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
           className="rise tile pointer-events-auto flex max-h-[min(660px,calc(100dvh-160px-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] w-[min(380px,calc(100vw-24px))] flex-col overflow-hidden shadow-[0_16px_48px_rgb(31_35_64/0.2)] outline-none"
         >
           <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-            <MangoIcon round className={`size-10 shrink-0 ${playing ? "bob" : ""}`} />
+            <MyMangoIcon round className={`size-10 shrink-0 ${playing ? "bob" : ""}`} />
             <div className="min-w-0 flex-1">
               <h2 id="listen-widget-title" className="text-[16px] font-bold">
                 {heading}

@@ -1,5 +1,5 @@
 import 'server-only';
-import { ASK_PER_DAY, GAIN, isWorkday, mondayOf, seasonByKey, seasonDaysLeft, seasonOf, startScores, TIERS, tierOf, weeklyRaw, type AbilityId, type AbilityScores, type TierId } from '@maengo/core/abilities';
+import { ASK_PER_DAY, GAIN, gainsBetween, isWorkday, mondayOf, seasonByKey, seasonDaysLeft, seasonOf, startScores, TIERS, tierOf, weeklyRaw, type AbilityId, type AbilityScores, type Gain, type TierId } from '@maengo/core/abilities';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { quizAnswer, type QuizPick } from '@maengo/core/quiz';
 import { briefingSlot, type BriefingSlot } from '@maengo/core/sections';
@@ -155,6 +155,19 @@ async function quizItems(userId: string, today: string): Promise<{ items: Item[]
   return { items, done };
 }
 
+/** 내 등급(듣기 화면의 맹고 아이콘, (app) 레이아웃). 정산·쓰기는 하지 않고 지금 줄만 읽는다. 시즌이 바뀌었거나 못 읽으면 그린 */
+export async function myTier(userId: string): Promise<TierId> {
+  try {
+    const today = kstDate();
+    const row = await rowOf(userId);
+    if (!row?.started_on || (row.season && row.season !== seasonOf(today).key)) return 'green';
+    return tierOf(row.scores, (await stampDaysOf(userId, today)).size).id;
+  } catch (e) {
+    console.error('[abilities] 내 등급', (e as Error).message);
+    return 'green';
+  }
+}
+
 /** 정산만 한다(이번 주 리포트가 결과 맞히기 점수를 보이기 전에, lib/server/quiz.ts) */
 export async function settleAbilities(userId: string): Promise<void> {
   try {
@@ -191,8 +204,8 @@ export type StampResult = { slot: BriefingSlot; gain: number; before: AbilitySco
  * 소식을 처음 들었거나 처음 열었을 때(lib/server/feed.ts markRead). 그날 그 때(오전·오후) 처음 들은 소식이면 도장을 찍어 돌려준다.
  * 화면은 도장과 '지구력 +2'를 잠깐 보인다(components/abilities/StampToast.tsx)
  */
-export async function noteListenRead(profile: Profile, clusterId: number, { listened, read }: { listened: boolean; read: boolean }): Promise<StampResult | null> {
-  if (!listened && !read) return null;
+export async function noteListenRead(profile: Profile, clusterId: number, { listened, read }: { listened: boolean; read: boolean }): Promise<{ stamp: StampResult | null; gains: Gain[] }> {
+  if (!listened && !read) return { stamp: null, gains: [] };
   try {
     const now = new Date();
     const today = kstDate(now);
@@ -210,24 +223,25 @@ export async function noteListenRead(profile: Profile, clusterId: number, { list
     if (read) items.push({ key: `read:${clusterId}`, ability: 'read', raw: GAIN.read, week, topic });
     const res = await apply(profile.id, items, today);
     const gain = res.applied.get(stampKey);
-    if (!listened || gain === null || gain === undefined) return null;
+    const gains = gainsBetween(before, res.scores);
+    if (!listened || gain === null || gain === undefined) return { stamp: null, gains };
     days.add(today);
-    return { slot, gain, before, after: res.scores, stampDays: days.size, tierBefore: tierOf(before, daysBefore).id, tierAfter: tierOf(res.scores, days.size).id };
+    return { stamp: { slot, gain, before, after: res.scores, stampDays: days.size, tierBefore: tierOf(before, daysBefore).id, tierAfter: tierOf(res.scores, days.size).id }, gains };
   } catch (e) {
     console.error('[abilities] 듣기·읽기', (e as Error).message);
-    return null;
+    return { stamp: null, gains: [] };
   }
 }
 
 /** 맹고 AI 답을 다 받았을 때(lib/server/ask.ts). n: 오늘 몇 번째 질문인지. 하루 2개까지만 센다 */
-export async function noteAsk(profile: Profile, n: number): Promise<void> {
-  if (n < 1 || n > ASK_PER_DAY) return;
-  await note(profile.id, (today) => [{ key: `ask:${today}:${n}`, ability: 'analyze', raw: GAIN.ask, week: mondayOf(today) }], '질문');
+export async function noteAsk(profile: Profile, n: number): Promise<Gain[]> {
+  if (n < 1 || n > ASK_PER_DAY) return [];
+  return note(profile.id, (today) => [{ key: `ask:${today}:${n}`, ability: 'analyze', raw: GAIN.ask, week: mondayOf(today) }], '질문');
 }
 
 /** 오늘의 이슈 분석 흐름 상세를 열었을 때. Premium은 분석력(하루 한 번), Free는 읽은 것으로 독해력 */
-export async function noteInsightOpen(profile: Profile, ref: { date: string; slot: string; flow: number }): Promise<void> {
-  await note(
+export async function noteInsightOpen(profile: Profile, ref: { date: string; slot: string; flow: number }): Promise<Gain[]> {
+  return note(
     profile.id,
     (today) =>
       profile.plan === 'plus'
@@ -238,23 +252,26 @@ export async function noteInsightOpen(profile: Profile, ref: { date: string; slo
 }
 
 /** 딥리서치를 열었을 때. Premium만 분석력(하루 한 번) */
-export async function noteDeepView(profile: Profile): Promise<void> {
-  if (profile.plan !== 'plus') return;
-  await note(profile.id, (today) => [{ key: `deep:${today}`, ability: 'analyze', raw: GAIN.premiumAnalyze, week: mondayOf(today) }], '딥리서치');
+export async function noteDeepView(profile: Profile): Promise<Gain[]> {
+  if (profile.plan !== 'plus') return [];
+  return note(profile.id, (today) => [{ key: `deep:${today}`, ability: 'analyze', raw: GAIN.premiumAnalyze, week: mondayOf(today) }], '딥리서치');
 }
 
 /** 결과 맞히기를 골랐을 때: 점수는 결과가 나온 뒤에, 여기서는 고른 기록만(월요일 정산의 '하나도 안 골랐으면 −3'이 센다) */
-export async function notePick(profile: Profile, start: string, k: number): Promise<void> {
-  await note(profile.id, (today) => [{ key: `pick:${start}:${k}`, ability: 'foresee', raw: 0, week: mondayOf(today) }], '결과 맞히기');
+export async function notePick(profile: Profile, start: string, k: number): Promise<Gain[]> {
+  return note(profile.id, (today) => [{ key: `pick:${start}:${k}`, ability: 'foresee', raw: 0, week: mondayOf(today) }], '결과 맞히기');
 }
 
-async function note(userId: string, make: (today: string) => Item[], what: string): Promise<void> {
+/** 점수를 넣고 화면에 띄울 오른 점수를 돌려준다(실패해도 원래 일은 막지 않는다) */
+async function note(userId: string, make: (today: string) => Item[], what: string): Promise<Gain[]> {
   try {
     const today = kstDate();
-    await settle(userId, today);
-    await apply(userId, make(today), today);
+    const row = await settle(userId, today);
+    const res = await apply(userId, make(today), today);
+    return gainsBetween(row?.scores ?? startScores(), res.scores);
   } catch (e) {
     console.error(`[abilities] ${what}`, (e as Error).message);
+    return [];
   }
 }
 

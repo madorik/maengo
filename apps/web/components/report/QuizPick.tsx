@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { shownDelta } from "@maengo/core/abilities";
 import type { QuizPick as Pick } from "@maengo/core/quiz";
 import { useToast } from "@/components/ui/Toast";
 import { withBase } from "@/lib/base-path";
+import { showGains } from "@/lib/gains";
 import type { QuizView } from "@/lib/server/quiz";
 
 /**
@@ -15,6 +16,21 @@ export function QuizPick({ start, index, quiz, className = "" }: { start: string
   const toast = useToast();
   const [pick, setPick] = useState<Pick | null>(quiz.pick);
   const [busy, setBusy] = useState(false);
+
+  // 맞혔으면 결과를 처음 볼 때 한 번만 박수가 날아오르고 '+6 예지력'이 올라온다(2026-12-03 사용자). 틀렸을 때는 조용히
+  const won = quiz.answer !== null && quiz.answer !== "none" && quiz.pick === quiz.answer && (quiz.delta ?? 0) > 0;
+  useEffect(() => {
+    if (!won) return;
+    const key = `maengo_quiz_cheer:${start}:${index}`;
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, "1");
+    } catch {
+      return;
+    }
+    const t = setTimeout(() => showGains([{ ability: "foresee", delta: shownDelta(quiz.delta!) }], { clap: true }), 400);
+    return () => clearTimeout(t);
+  }, [won, start, index, quiz.delta]);
 
   const choose = async (p: Pick) => {
     if (busy || !quiz.open || p === pick) return;

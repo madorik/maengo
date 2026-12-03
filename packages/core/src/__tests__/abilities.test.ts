@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { abilityType, abilityTypeLine, applyRaw, isWorkday, mondayOf, nextTier, nextTierLine, shownDelta, startScores, TIERS, seasonByKey, seasonDaysLeft, seasonOf, tierOf, tierUpLine, weeklyRaw, type AbilityScores } from '../abilities';
+import { gainsBetween, riseOffsets, abilityType, abilityTypeLine, applyRaw, isWorkday, mondayOf, nextTier, nextTierLine, shownDelta, startScores, TIERS, seasonByKey, seasonDaysLeft, seasonOf, STAMP_LINES, stampLine, tierOf, tierUpLine, weeklyRaw, type AbilityScores } from '../abilities';
 
 test('오를 때: 70까지는 그대로, 넘는 부분은 절반, 100에서 멈춘다', () => {
   assert.equal(applyRaw(30, 2), 2);
@@ -56,7 +56,7 @@ test('등급: 몇 가지 능력이 몇 점을 넘었나로 정한다', () => {
   // 맨 위는 예지력까지
   assert.equal(tierOf({ listen: 95, read: 90, analyze: 90, insight: 90, foresee: 78, endure: 95 }).label, '프라임 맹고');
   assert.equal(tierOf({ listen: 95, read: 90, analyze: 90, insight: 90, foresee: 82, endure: 95 }).label, '골드 맹고');
-  assert.deepEqual(nextTier({ listen: 70, read: 46, analyze: 54, insight: 50, foresee: 54, endure: 70 }), { tier: TIERS[3], have: 2, count: 5, min: 60, stampDays: 0 });
+  assert.deepEqual({ ...nextTier({ listen: 70, read: 46, analyze: 54, insight: 50, foresee: 54, endure: 70 })!, progress: 0 }, { tier: TIERS[3], have: 2, count: 5, min: 60, stampDays: 0, progress: 0 });
   assert.equal(nextTierLine(nextTier({ listen: 70, read: 46, analyze: 54, insight: 50, foresee: 54, endure: 70 })!), '60점 넘은 능력 2/5');
   assert.equal(nextTier({ listen: 95, read: 90, analyze: 90, insight: 90, foresee: 82, endure: 95 }), null);
   assert.equal(tierUpLine(TIERS[0], TIERS[1]), '라이트 맹고로 익었어요!');
@@ -81,6 +81,33 @@ test('라이트 맹고는 이틀 들어도 된다', () => {
   assert.equal(nextTierLine(nextTier(startScores(), 1)!), '내일도 들으면 돼요');
   assert.equal(nextTierLine(nextTier(startScores(), 0)!), '이틀 들으면 돼요');
   assert.equal(nextTier(startScores(), 2)!.tier.label, '리치 맹고');
+});
+
+test('도장 응원 말: 같은 날은 같고 열흘이면 모두 한 번씩', () => {
+  assert.equal(stampLine('am', '2026-12-03'), stampLine('am', '2026-12-03'));
+  const seen = new Set(Array.from({ length: 10 }, (_, i) => stampLine('pm', `2026-12-${String(i + 1).padStart(2, '0')}`)));
+  assert.equal(seen.size, STAMP_LINES.pm.length);
+  assert.notEqual(stampLine('am', '2026-12-03'), stampLine('am', '2026-12-04'));
+});
+
+test('오른 점수: 보이는 점수가 바뀐 것만, 옆으로 나눈 자리', () => {
+  const s = startScores();
+  assert.deepEqual(gainsBetween(s, { ...s, endure: s.endure + 2, listen: s.listen + 0.2 }), [{ ability: 'endure', delta: 2 }]);
+  assert.deepEqual(gainsBetween({ ...s, listen: 30.4 }, { ...s, listen: 30.6, read: s.read + 1 }), [{ ability: 'listen', delta: 1 }, { ability: 'read', delta: 1 }]);
+  assert.deepEqual(gainsBetween({ ...s, foresee: 30 }, { ...s, foresee: 24 }), []);
+  assert.deepEqual(riseOffsets(1), [0]);
+  assert.deepEqual(riseOffsets(2), [-58, 58]);
+  assert.deepEqual(riseOffsets(3), [-100, 0, 100]);
+});
+
+test('다음 등급까지 진행률(경험치 막대)', () => {
+  const s = startScores();
+  assert.equal(nextTier(s, 0)!.progress, 0);
+  assert.equal(nextTier(s, 1)!.progress, 0.5);
+  assert.equal(nextTier({ ...s, listen: 35 }, 0)!.progress, 0.5);
+  assert.equal(nextTier({ ...s, listen: 40 }, 0)!.tier.label, '리치 맹고');
+  // 리치(세 능력 50): 45·40·30 → (0.75 + 0.5 + 0) / 3
+  assert.equal(Math.round(nextTier({ ...s, listen: 40, endure: 45 }, 0)!.progress * 100), 42);
 });
 
 test('주와 평일', () => {

@@ -54,7 +54,8 @@ export const plainAnswer = (s: string) =>
  * /api/ask 응답(SSE). 시작 전 오류(횟수·빈 질문 등)는 JSON {error}와 상태 코드로, 시작한 뒤엔 이벤트로 온다:
  * delta {text}(답 조각) → done {} 또는 error {error}
  */
-export type AskEvent = { event: "delta"; text: string } | { event: "done" } | { event: "error"; error: string };
+/** done.gains: 이 질문으로 오른 경제 능력치(화면이 아래에서 올려 보인다) */
+export type AskEvent = { event: "delta"; text: string } | { event: "done"; gains?: { ability: string; delta: number }[] } | { event: "error"; error: string };
 
 export function askFrame(e: AskEvent): string {
   const { event, ...data } = e;

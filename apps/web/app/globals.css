@@ -385,6 +385,102 @@
   }
 }
 
+/* 능력치 육각형에서 고른 능력의 점수(components/abilities/AbilityHexagon.tsx): 고르면 짧게 나타난다 */
+.hex-readout {
+  animation: hex-readout 160ms ease-out both;
+}
+@keyframes hex-readout {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hex-readout {
+    animation: none;
+  }
+}
+
+/* 오른 점수(components/abilities/ScoreRise.tsx, 2026-12-03): 아래(메뉴 뒤)에서 가운데까지 올라와 살짝 커졌다가 사라진다.
+   --x로 옆줄을 나누고, 도장 밑(score-rise-stamp)은 덜 올라간다. 움직임 줄이기면 제자리에서 잠깐 보였다 사라진다 */
+.score-rise {
+  --to: calc(-50vh + 113px);
+  position: absolute;
+  left: 50%;
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  opacity: 0;
+  animation: score-rise 1.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.score-rise-stamp {
+  --to: calc(-50vh + 262px);
+}
+@keyframes score-rise {
+  0% {
+    transform: translate(calc(-50% + var(--x, 0px)), 0) scale(0.85);
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  62% {
+    transform: translate(calc(-50% + var(--x, 0px)), var(--to)) scale(1.08);
+    opacity: 1;
+  }
+  74% {
+    transform: translate(calc(-50% + var(--x, 0px)), var(--to)) scale(1);
+  }
+  100% {
+    transform: translate(calc(-50% + var(--x, 0px)), calc(var(--to) - 26px)) scale(1);
+    opacity: 0;
+  }
+}
+/* 결과를 맞혔을 때 박수: 아래에서 위로 흔들리며 날아오른다 */
+.clap-fly {
+  position: absolute;
+  bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  opacity: 0;
+  animation: clap-fly 2.1s cubic-bezier(0.25, 0.7, 0.3, 1) both;
+}
+@keyframes clap-fly {
+  0% {
+    transform: translate(0, 0) scale(0.6) rotate(0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  45% {
+    transform: translate(var(--sx), -42vh) scale(1.05) rotate(var(--r));
+  }
+  100% {
+    transform: translate(calc(var(--sx) * -0.6), -90vh) scale(0.9) rotate(calc(var(--r) * -1));
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .score-rise {
+    bottom: 50%;
+    animation: score-still 1.6s ease both;
+  }
+  .clap-fly {
+    display: none;
+  }
+}
+@keyframes score-still {
+  0%,
+  100% {
+    transform: translate(calc(-50% + var(--x, 0px)), 0);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    transform: translate(calc(-50% + var(--x, 0px)), 0);
+    opacity: 1;
+  }
+}
+
 /* 출퇴근 도장(components/abilities/StampToast.tsx, 2026-12-02): 위에서 쾅 찍히고 글이 뒤따른다. 움직임 줄이기면 찍힌 채로 보인다 */
 .stamp-in {
   transform: rotate(-12deg);

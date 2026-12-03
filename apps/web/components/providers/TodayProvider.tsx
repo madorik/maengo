@@ -5,7 +5,9 @@ import { kstDate } from "@maengo/core/kst";
 import type { FeedbackKind } from "@maengo/core/types";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ScoreRiseHost } from "@/components/abilities/ScoreRise";
 import { StampToast, type Stamp } from "@/components/abilities/StampToast";
+import { showGains, type GainShow } from "@/lib/gains";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { withBase } from "@/lib/base-path";
 import type { TodayData } from "@/lib/types";
@@ -94,19 +96,37 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
 
   const markRead = useCallback((id: number) => {
     setRead((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
-    post("/api/reads", { clusterId: id, read: true });
+    // 처음 연 소식이면 독해력이 올라 아래에서 '+1 독해력'이 올라온다(2026-12-03)
+    fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, read: true }), keepalive: true })
+      .then((r) => (r.ok ? (r.json() as Promise<{ gains?: GainShow["gains"] }>) : null))
+      .then((j) => showGains(j?.gains))
+      .catch(() => {});
   }, []);
 
   // 그날 오전·오후에 처음 들은 소식이면 서버가 출퇴근 도장을 돌려준다(2026-12-02 경제 능력치, components/abilities/StampToast.tsx)
   const [stamp, setStamp] = useState<Stamp | null>(null);
+  const pendingStamp = useRef<Stamp | null>(null);
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState !== "visible" || !pendingStamp.current) return;
+      setStamp(pendingStamp.current);
+      pendingStamp.current = null;
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, []);
   const markListened = useCallback((id: number) => {
     // 하루 몫에는 브리핑 밖의 소식(보관함)만 센다
     if (!listenedRef.current.has(id) && !briefingRef.current.has(id)) setListenedToday((prev) => new Set(prev).add(id));
     setListened((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
     fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, listened: true }), keepalive: true })
-      .then((r) => (r.ok ? (r.json() as Promise<{ stamp?: Stamp }>) : null))
+      .then((r) => (r.ok ? (r.json() as Promise<{ stamp?: Stamp; gains?: GainShow["gains"] }>) : null))
       .then((j) => {
-        if (j?.stamp) setStamp(j.stamp);
+        // 도장이 아니어도 점수가 오르면(청취력은 소식 5개마다) 아래에서 올라온다
+        if (!j?.stamp) return showGains(j?.gains);
+        // 화면이 꺼져 있거나 앱이 뒤에 있으면 다시 볼 때 보인다(1.7초 만에 사라져서 못 보는 일이 없게)
+        if (document.visibilityState === "visible") setStamp(j.stamp);
+        else pendingStamp.current = j.stamp;
       })
       .catch(() => {});
   }, []);
@@ -178,6 +198,7 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
     <TodayContext.Provider value={value}>
       {children}
       {stamp && <StampToast stamp={stamp} onDone={() => setStamp(null)} />}
+      <ScoreRiseHost />
     </TodayContext.Provider>
   );
 }
