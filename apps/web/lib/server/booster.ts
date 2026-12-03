@@ -1,11 +1,12 @@
 import 'server-only';
-import { BOOST_HOURS, BOOST_LISTEN_TIMES, BOOST_PREMIUM_VISITS, BOOST_PRICE_KRW, type BoostReason, listenTimes } from '@maengo/core/plans';
+import { BOOST_HOURS, BOOST_LISTEN_TIMES, BOOST_PREMIUM_VISITS, BOOST_PRICE_KRW, BOOST_REPORT_VISITS, type BoostReason, boostAgainDue, halfDayKey, listenTimes } from '@maengo/core/plans';
 import { isInternalAccount } from './admin';
 import { db } from './db';
 import type { Profile } from './profile';
 
 // 핫부스터(2026-12-01 사용자: '원가에 50% 할인 핫부스터 기능 넣자 … 타이머도 보여 줘', 뒤에 2시간·67%로).
-// 구독한 적 없는 Free에게 한 번. 띄우는 때: 브리핑을 3번 넘게 들었을 때(markRead), 결제 페이지에 두 번 왔을 때(/premium), 리포트에 들어왔을 때(/report).
+// 구독한 적 없는 Free에게. 띄우는 때: 브리핑을 3번 들었을 때(markRead), 결제 페이지에 두 번 왔을 때(/premium), 리포트에 두 번 들어왔을 때(/report, 2026-12-03 사용자 '처음 들어온 순간 뜨면 어리둥절').
+// 2시간 안에 결제하지 않고 계속 쓰면 3일(core/plans BOOST_AGAIN_DAYS, 처음 7일에서 같은 날 사용자가 3일로) 뒤 다시 쓸 때(위 셋 중 하나) 한 번 더 띄운다(2026-12-03 사용자 '결제 안 하고 계속 쓸 때도 가끔씩'). 몇 번째인지는 boosters.offers.
 // 처음 보여 줄 때 2시간 타이머(core/plans BOOST_HOURS)가 시작되고, 그 안에 핫부스터 상품(체험 없음, 계속 월 ₩1,900 = 정가 대비 67%)으로 결제할 수 있다. 표 boosters·booster_signals(마이그레이션 20261201210000).
 // 팝업(components/premium/BoosterPopup.tsx)은 앱 안에서, 스토어가 핫부스터 상품을 팔 때만 뜬다(iOS는 애플 승인 전엔 상품을 안 준다, 심사 환경은 준다).
 // 그래서 타이머는 읽을 때(GET) 걸지 않고, 팝업이 뜰 수 있다고 확인한 뒤 따로 건다(startBooster).
@@ -43,14 +44,35 @@ async function neverSubscribed(profile: Profile): Promise<boolean> {
 }
 
 /**
- * 핫부스터를 띄울 까닭이 생겼는지 본다(실패해도 화면을 막지 않는다). 이미 줄이 있으면(띄웠거나 지났거나) 아무것도 안 한다
+ * 핫부스터를 띄울 까닭이 생겼는지 본다(실패해도 화면을 막지 않는다).
+ * 이미 줄이 있으면: 아직 안 보여 줬거나 2시간이 남았거나 산 사람은 그대로, 2시간이 끝나고 3일이 지났으면 지금 까닭으로 다시 띄운다
  */
 export async function noteBoosterSignal(profile: Profile, kind: BoostReason): Promise<void> {
   if (!boosterOn(profile) || profile.plan !== 'free') return;
   try {
-    const { data: have } = await db.from('boosters').select('user_id').eq('user_id', profile.id).maybeSingle();
-    if (have || !(await neverSubscribed(profile))) return;
-    let due = kind === 'report';
+    const { data } = await db.from('boosters').select('expires_at,purchased_at,offers').eq('user_id', profile.id).maybeSingle();
+    const have = data as { expires_at: string | null; purchased_at: string | null; offers: number | null } | null;
+    if (have) {
+      if (have.purchased_at || !boostAgainDue(have.expires_at, Date.now()) || !(await neverSubscribed(profile))) return;
+      // 지난번 끝난 때(expires_at)가 그대로일 때만 바꾼다(두 화면이 동시에 불러도 한 번만)
+      await db
+        .from('boosters')
+        .update({ reason: kind, created_at: new Date().toISOString(), expires_at: null, offers: (have.offers ?? 1) + 1 })
+        .eq('user_id', profile.id)
+        .eq('expires_at', have.expires_at!);
+      return;
+    }
+    if (!(await neverSubscribed(profile))) return;
+    let due = false;
+    if (kind === 'report') {
+      const { data } = await db.from('booster_signals').select('report_visits,report_slot').eq('user_id', profile.id).maybeSingle();
+      const row = data as { report_visits: number; report_slot: string | null } | null;
+      const slot = halfDayKey(Date.now());
+      if (row?.report_slot === slot) return; // 같은 오전/오후에 또 들어온 건 세지 않는다
+      const visits = (row?.report_visits ?? 0) + 1;
+      await db.from('booster_signals').upsert({ user_id: profile.id, report_visits: visits, report_slot: slot, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+      due = visits >= BOOST_REPORT_VISITS;
+    }
     if (kind === 'premium_visit') {
       const { data } = await db.from('booster_signals').select('premium_visits').eq('user_id', profile.id).maybeSingle();
       const visits = ((data as { premium_visits: number } | null)?.premium_visits ?? 0) + 1;

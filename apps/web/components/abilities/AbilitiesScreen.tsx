@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ABILITY, abilityType, lowest, nextTier, nextTierLine, ranked, shownDelta, shownScore, TIERS, tierOf, type AbilityId } from "@maengo/core/abilities";
+import { ABILITY, abilityType, lowest, nextTier, nextTierLine, ranked, shownDelta, shownScore, tierOf, type AbilityId } from "@maengo/core/abilities";
 import { Crown } from "@/components/icons";
 import type { AbilitiesView } from "@/lib/server/abilities";
 import { AbilityHexagon } from "./AbilityHexagon";
@@ -21,12 +21,12 @@ const ACTION = "btn inline-flex h-11 shrink-0 items-center justify-center px-4 t
 
 /**
  * 내 경제 능력치 화면 몸통(2026-12-02 사용자, 같은 날 '설명이 너무 많아'로 글을 줄였다). 데이터는 app/(app)/(main)/abilities/page.tsx가 읽어 준다.
- * 시즌 → 등급과 유형 → 다음 등급까지 → 육각형 → 능력별 점수(깎였을 때만 까닭 한 줄) → 올리는 법 한 줄과 버튼 → 접어 둔 점수 매기는 법.
+ * 제목 → 등급과 유형 → 다음 등급까지 → 육각형 → 능력별 점수(깎였을 때만 까닭 한 줄) → 올리는 법 한 줄과 버튼 → 접어 둔 점수 매기는 법.
  * 아무것도 안 한 사람은 '자라나는 새싹'
  */
 export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
-  const tier = tierOf(v.scores, v.stampDays);
-  const next = nextTier(v.scores, v.stampDays);
+  const tier = tierOf(v.scores, v.stampDays, v.gold);
+  const next = nextTier(v.scores, v.stampDays, v.gold);
   const low = lowest(v.scores);
   const tip = TIP[low];
   const deltas = Object.fromEntries(ranked(v.scores).map((id) => [id, shownDelta(v.changes[id].delta)])) as Record<AbilityId, number>;
@@ -36,13 +36,8 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
 
   return (
     <div className="mx-auto max-w-[640px] px-5 py-8 lg:py-12">
-      <div className="flex items-baseline justify-between gap-3">
-        <h1 className="text-[28px] font-black tracking-[-0.03em]">내 경제 능력치</h1>
-        <p className="shrink-0 text-[13.5px] font-bold text-sub">
-          {/* 2026-12-03 사용자 '시즌 며칠 남았는지는 제거해' */}
-          {v.season.label}
-        </p>
-      </div>
+      {/* 시즌(분기 초기화)은 없앴다(2026-12-03 사용자 '시즌제로 하지 말자') */}
+      <h1 className="text-[28px] font-black tracking-[-0.03em]">내 경제 능력치</h1>
 
       <section aria-label="등급과 유형" className="mt-5 flex items-center gap-3.5">
         {/* 2026-12-03 사용자 '등급 아이콘이 좀 작은 것 같아', 같은 날 테두리 시안 ② 흰 둥근 네모(카드) */}
@@ -77,12 +72,6 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
           </div>
           <p className="mt-1.5 text-[12.5px] font-semibold text-sub">{nextTierLine(next)}</p>
         </div>
-      )}
-      {v.lastSeason && (
-        <p className="mt-1 flex items-center gap-1.5 text-[13px] font-semibold text-sub">
-          <TierBadge tier={v.lastSeason.tier} className="size-5" />
-          {v.lastSeason.label} {TIERS.find((t) => t.id === v.lastSeason!.tier)!.label}
-        </p>
       )}
 
       <section aria-label="능력치 그래프" className="mt-4 flex flex-col items-center">
@@ -142,16 +131,17 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
       <details className="mt-6 rounded-2xl border border-line px-4 py-2">
         <summary className="min-h-11 cursor-pointer content-center text-[14.5px] font-extrabold">점수 매기는 법</summary>
         <ul className="list-disc space-y-1 pb-3 pl-5 text-[13.5px] font-medium leading-[1.6] text-ink/85">
-          <li>30점에서 시작, 100점 만점. 70점부터는 절반만 올라요</li>
-          <li>지구력: 도장 +2, 도장 없는 평일 −3</li>
+          <li>30점에서 시작, 100점 만점. 80점부터는 절반만 올라요</li>
+          <li>지구력: 도장 +2, 도장 없는 평일 −2</li>
           <li>청취력: 소식 5개마다 +1</li>
           <li>독해력: 연 소식 +1</li>
           <li>분석력: 맹고 AI 질문 +2{v.premium ? ", 이슈 분석·딥리서치 +3" : ""}</li>
-          <li>통찰력: 한 주에 주제 5가지면 +5</li>
+          <li>통찰력: 한 주에 주제 3가지면 +2, 5가지면 +6</li>
           <li>예지력: 맞히면 +6, 틀리면 −6</li>
-          <li>한 주 동안 하지 않은 능력은 월요일에 깎여요</li>
-          <li>등급: 라이트(이틀 듣기) · 리치(세 능력 50) · 프라임(다섯 능력 60) · 골드(모두 75, 예지력 80)</li>
-          <li>{v.season.label}은 {v.season.endLabel}까지, 시즌마다 30점에서 새로 시작해요</li>
+          <li>한 주 동안 아예 하지 않은 능력은 월요일에 깎여요</li>
+          <li>점수가 높을수록 월요일마다 조금씩 줄어요(90점이면 −5). 꾸준히 하면 지켜요</li>
+          <li>등급: 라이트(이틀 듣기) · 리치(세 능력 50) · 프라임(다섯 능력 65) · 골드(모두 75, 예지력 80)</li>
+          <li>골드는 한 번 오르면 모두 70, 예지력 75 밑으로 내려갈 때까지 지켜요</li>
         </ul>
       </details>
     </div>

@@ -8,21 +8,27 @@ import { currentProfile } from "@/lib/server/session";
 
 const noStore = { headers: { "cache-control": "no-store" } };
 
-/** 정가(취소선)는 plans 표 Premium의 list_price_krw */
-const listPrice = async () => (await getPlans()).get("plus")?.listPriceKrw ?? null;
+/**
+ * 가격 계단(2026-12-03 사용자 '5,800원 → 3,800원 → 1,900원까지 할인되고 있다는 느낌'): 정가(plans 표 Premium의 list_price_krw)
+ * → 지금 Premium 가격(price_krw) → 핫부스터 가격. 둘 다 실제 가격이다
+ */
+const prices = async () => {
+  const plus = (await getPlans()).get("plus");
+  return { listPriceKrw: plus?.listPriceKrw ?? null, nowPriceKrw: plus?.priceKrw ?? null };
+};
 
-/** GET → { booster: { expiresAt(아직 안 걸었으면 null), priceKrw, reason, listPriceKrw } | null }. 타이머를 걸지 않는다 */
+/** GET → { booster: { expiresAt(아직 안 걸었으면 null), priceKrw, reason, listPriceKrw, nowPriceKrw } | null }. 타이머를 걸지 않는다 */
 export async function GET() {
   const profile = await currentProfile();
   if (!profile) return NextResponse.json({ booster: null }, noStore);
   const booster = await boosterOffer(profile).catch(() => null);
-  return NextResponse.json({ booster: booster && { ...booster, listPriceKrw: await listPrice() } }, noStore);
+  return NextResponse.json({ booster: booster && { ...booster, ...(await prices()) } }, noStore);
 }
 
-/** POST → 타이머를 건다(이미 걸려 있으면 그대로). { booster: { expiresAt, priceKrw, reason, listPriceKrw } | null } */
+/** POST → 타이머를 건다(이미 걸려 있으면 그대로). { booster: { expiresAt, priceKrw, reason, listPriceKrw, nowPriceKrw } | null } */
 export async function POST() {
   const profile = await currentProfile();
   if (!profile) return NextResponse.json({ booster: null }, noStore);
   const booster = await startBooster(profile).catch(() => null);
-  return NextResponse.json({ booster: booster && { ...booster, listPriceKrw: await listPrice() } }, noStore);
+  return NextResponse.json({ booster: booster && { ...booster, ...(await prices()) } }, noStore);
 }

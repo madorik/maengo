@@ -17,7 +17,8 @@ import { loadOnce, useInApp } from "./useStore";
 // ✕·바깥 누르기·Esc·뒤로 가기·아래로 밀기로 닫는다. 한 번 닫으면 이 앱 실행 동안은 다시 안 띄운다(시간 안에 앱을 다시 열면 한 번 더).
 // 결제 페이지는 그 자리에 가격·타이머가 있어 띄우지 않는다. 모두에게 뜨는 게 아니라서 '오픈 기념'이라 하지 않고, 뜬 까닭에 맞춘 문장을 쓴다.
 
-type Booster = { expiresAt: string; priceKrw: number; listPriceKrw: number | null; reason: BoostReason };
+/** nowPriceKrw: 지금 Premium 가격(정가 → 지금 → 핫부스터 계단의 가운데) */
+type Booster = { expiresAt: string; priceKrw: number; listPriceKrw: number | null; nowPriceKrw?: number | null; reason: BoostReason };
 /** GET은 아직 타이머를 걸지 않았으면 expiresAt이 null */
 type Offer = Omit<Booster, "expiresAt"> & { expiresAt: string | null };
 
@@ -137,6 +138,7 @@ export function BoosterPopup() {
   // 할인율은 정가 대비(₩5,900 → ₩1,900이면 67%, core/plans BOOST_PRICE_KRW)
   const pct = discountPct({ priceKrw: booster.priceKrw, listPriceKrw: booster.listPriceKrw });
   const perDay = Math.round(booster.priceKrw / 30);
+  const now = booster.nowPriceKrw && booster.nowPriceKrw > booster.priceKrw && booster.nowPriceKrw < booster.listPriceKrw ? booster.nowPriceKrw : null;
   const cta = `월 ${won(booster.priceKrw)}으로 지금 시작`;
   const ctaClass =
     "mt-4 flex min-h-[58px] w-full items-center justify-center rounded-2xl bg-[#FFC23D] text-[17.5px] font-extrabold tracking-[-0.03em] text-[#1F2340] no-underline active:scale-[0.98] focus-visible:outline-white";
@@ -223,12 +225,32 @@ export function BoosterPopup() {
           <span className="sr-only">{pct}% 할인</span>
         </div>
 
-        <p className="mt-[18px] flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-          <span className="text-[16px] font-bold text-white/45">
-            정가 <del>월 {won(booster.listPriceKrw)}</del>
-          </span>
-          <span className="text-[28px] font-extrabold tracking-[-0.04em]">월 {won(booster.priceKrw)}</span>
+        {/*
+          가격 계단(2026-12-03 사용자 '5,800원 → 3,800원 → 1,900원까지 할인되고 있다는 느낌'): 정가 → 지금 Premium → 2시간 할인가.
+          카드가 올라온 뒤 정가에 줄이 그어지고, 지금 가격이 나와 줄이 그어지고, 마지막에 할인가가 떨어진다(globals.css .price-step).
+          지금 가격이 정가와 같거나 없으면 두 칸(정가 → 할인가)
+        */}
+        <p className="sr-only">
+          정가 월 {won(booster.listPriceKrw)}
+          {now ? `, 지금 월 ${won(now)}` : ""}에서 {BOOST_HOURS}시간 동안 월 {won(booster.priceKrw)}
         </p>
+        <div aria-hidden className="mt-[18px] flex flex-wrap items-start gap-x-2 gap-y-1">
+          <PriceStep label="정가" delay={450}>
+            <del className="price-strike text-[15px] font-bold text-white/42">{won(booster.listPriceKrw)}</del>
+          </PriceStep>
+          <StepArrow delay={700} />
+          {now && (
+            <>
+              <PriceStep label="지금" delay={800}>
+                <del className="price-strike text-[19px] font-extrabold text-white/62">{won(now)}</del>
+              </PriceStep>
+              <StepArrow delay={1050} />
+            </>
+          )}
+          <PriceStep label={`${BOOST_HOURS}시간만`} delay={now ? 1150 : 800} last>
+            <span className="text-[min(30px,7.8vw)] font-extrabold leading-none tracking-[-0.04em]">월 {won(booster.priceKrw)}</span>
+          </PriceStep>
+        </div>
         <p className="mt-1 text-[14px] font-semibold text-white/66">하루 약 {perDay}원꼴, 해지할 때까지 계속</p>
 
         <p role="timer" className="mt-5 flex items-baseline justify-between gap-2.5 border-t border-white/12 pt-3.5">
@@ -245,6 +267,25 @@ export function BoosterPopup() {
         <p className="mt-3 text-center text-[13px] font-medium text-white/50">체험 기간 없이 바로 결제돼요</p>
       </section>
     </dialog>
+  );
+}
+
+/** 가격 계단 한 칸: 위에 작은 이름, 아래 가격. delay(ms) 뒤에 나타난다 */
+function PriceStep({ label, delay, last = false, children }: { label: string; delay: number; last?: boolean; children: React.ReactNode }) {
+  return (
+    <span className={`price-step flex flex-col ${last ? "price-step-last" : ""}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
+      <span className={`mb-1 text-[11.5px] font-bold ${last ? "text-[#FFC23D]" : "text-white/40"}`}>{label}</span>
+      {/* 이름은 위에 한 줄로 맞추고, 가격은 가장 큰 할인가 높이 안에서 아래로 맞춘다 */}
+      <span className="flex h-[min(30px,7.8vw)] items-end">{children}</span>
+    </span>
+  );
+}
+
+function StepArrow({ delay }: { delay: number }) {
+  return (
+    <svg viewBox="0 0 12 12" className="price-step mt-[calc(11.5px*1.5+4px+min(30px,7.8vw)-17px)] size-3 shrink-0 text-white/35" style={{ "--d": `${delay}ms` } as React.CSSProperties} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 2.5L7.5 6 4 9.5" />
+    </svg>
   );
 }
 

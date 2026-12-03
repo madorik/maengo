@@ -1,7 +1,11 @@
 // 경제 능력치 6가지(2026-12-02 사용자 '습관처럼 들을 때마다 성취감·보상심리', 시안 캔버스 '맹고 성취·보상 시안').
 // - 레벨·경험치는 쓰지 않는다(사용자 '능력치만 두자'). 오르고 깎인 숫자(+2, −3)만 보여 준다.
-// - 100점 만점, 처음 30(12-03에 10으로 낮췄다가 '그럼 30점으로 해'로 되돌림, 등급이 너무 늦게 올라서), 최저 10, 70 넘으면 오르는 점수 절반, 한 능력이 한 주에 오르는 건 +10까지(예지력·주간 정산 빼고).
+// - 100점 만점, 처음 30(12-03에 10으로 낮췄다가 '그럼 30점으로 해'로 되돌림, 등급이 너무 늦게 올라서), 최저 10, 80 넘으면 오르는 점수 절반, 한 능력이 한 주에 오르는 건 +10까지(예지력·주간 정산 빼고).
 // - 오르는 건 그 자리에서(출퇴근 도장에 '지구력 +2'), 깎이는 건 정산 때(빠진 평일은 다음 날, 나머지는 월요일).
+// - 시즌(분기마다 초기화)은 없앴다(2026-12-03 사용자 '시즌제로 하지 말자, 내 능력치가 왜 초기화되는지 이해가 안 갈 듯, 오르고 깎이는 걸 잘 섞어 계속 유지되게').
+//   대신 매주 월요일 '유지비'(KEEP_RATE): 30점 위로 올라간 부분의 8%가 빠진다. 그래서 꾸준히 해야 높은 점수를 지키고, 쉬면 서서히 내려오고, 돌아오면 다시 오른다.
+//   모의 실험(scratchpad balance2.py, 26주): 매일 출퇴근 다 듣고 AI·맞히기까지 → 8주 80, 26주 85 안팎(골드는 예지력에 달림) / 평일 출근길만 → 청취·독해 75, 지구력 85(리치)
+//   / 주 3일 조금 → 45~50(라이트~리치 문턱) / 주 1번 → 청취·독해 40(라이트) / 8주 열심히 하다 끊으면 4주 뒤 50, 8주 뒤 30, 그 뒤 바닥 / 다시 돌아오면 4주 만에 65~70.
 // - 가입하고 아직 아무것도 안 한 사람은 '자라나는 새싹': 모두 30점이고 깎이지 않는다.
 // 같은 계산을 DB 함수 ability_apply(supabase/migrations/20261202150000_abilities.sql)도 한다. 숫자를 바꾸면 둘 다 고친다.
 
@@ -37,8 +41,18 @@ export const HEX_ORDER: readonly AbilityId[] = ['foresee', 'read', 'listen', 'an
 export const START = 30;
 export const FLOOR = 10;
 export const TOP = 100;
-export const HALF_FROM = 70;
+/** 이 점수부터 오르는 점수 절반(12-03 70→80: 유지비가 위쪽을 붙잡으니 골드에 닿을 수 있게) */
+export const HALF_FROM = 80;
 export const WEEK_CAP = 10;
+/** 월요일 유지비: 30점(START) 위로 올라간 부분의 이만큼이 빠진다(90점이면 −4.8, 50점이면 −1.6). 첫 주·새싹은 빼지 않는다 */
+export const KEEP_RATE = 0.08;
+/** 라이트 맹고 '이틀 들으면'을 세는 기간(최근 며칠 안에 도장 찍은 날, 12-03 시즌을 없애며 '이번 시즌'에서 바꿈) */
+export const STAMP_DAYS_WINDOW = 14;
+
+/** 그 점수의 월요일 유지비(양수, 빠지는 만큼) */
+export function keepCost(score: number): number {
+  return score > START ? round2((score - START) * KEEP_RATE) : 0;
+}
 
 /** 한 번 할 때마다 오르는 점수(raw). 실제로 오르는 건 applyRaw를 거친다 */
 export const GAIN = {
@@ -55,8 +69,8 @@ export const GAIN = {
   /** 결과 맞히기 */
   right: 6,
   wrong: -6,
-  /** 평일에 도장이 하나도 없는 날(다음 날 정산) */
-  miss: -3,
+  /** 평일에 도장이 하나도 없는 날(다음 날 정산, 12-03 −3→−2: 유지비가 생겨서) */
+  miss: -2,
 } as const;
 export const ASK_PER_DAY = 2;
 
@@ -107,15 +121,18 @@ export function riseOffsets(n: number): number[] {
   return Array.from({ length: n }, (_, i) => Math.round((i - (n - 1) / 2) * gap));
 }
 
-/** 월요일 정산: 지난주 기록으로 매기는 점수(raw). 첫 주는 깎지 않는다(firstWeek) */
+/**
+ * 월요일 정산: 지난주 기록으로 매기는 점수(raw). 첫 주는 깎지 않는다(firstWeek).
+ * 12-03부터 '아예 하지 않은' 능력만 깎는다(조금이라도 했으면 그대로, 높은 점수는 유지비가 맡는다). 통찰력은 고르게 볼수록 오른다
+ */
 export type WeekCounts = { listen: number; read: number; analyze: number; topics: number; picks: number; quizzes: number };
 export function weeklyRaw(c: WeekCounts, firstWeek = false): Partial<Record<AbilityId, number>> {
   const out: Partial<Record<AbilityId, number>> = {
-    listen: c.listen === 0 ? -6 : c.listen < 15 ? -3 : 0,
-    read: c.read === 0 ? -5 : c.read < 3 ? -2 : 0,
-    analyze: c.analyze === 0 ? -4 : 0,
-    insight: c.topics >= 5 ? 5 : c.topics >= 3 ? 0 : c.topics >= 1 ? -2 : -5,
-    foresee: c.quizzes > 0 && c.picks === 0 ? -3 : 0,
+    listen: c.listen === 0 ? -5 : 0,
+    read: c.read === 0 ? -4 : 0,
+    analyze: c.analyze === 0 ? -3 : 0,
+    insight: c.topics >= 5 ? 6 : c.topics >= 3 ? 2 : c.topics >= 1 ? 0 : -4,
+    foresee: c.quizzes > 0 && c.picks === 0 ? -2 : 0,
   };
   for (const k of Object.keys(out) as AbilityId[]) {
     if (out[k] === 0 || (firstWeek && out[k]! < 0)) delete out[k];
@@ -127,13 +144,16 @@ export function weeklyRaw(c: WeekCounts, firstWeek = false): Partial<Record<Abil
  * 등급: 능력치에 따라 정한다(2026-12-02 사용자 '능력치에 따라 등급을 정하는 걸 만들어 봐'). 이름은 맹고가 익어 가는 차례(같은 날 사용자 '그린 맹고~골드 맹고 이거로 하자').
  * 합계가 아니라 '몇 가지 능력이 몇 점을 넘었나'(육각형을 얼마나 채웠나)로 본다. 한 능력만 몰아 올려서는 위로 못 가고,
  * 맨 위(골드 맹고)는 예지력(결과 맞히기)까지 높아야 한다. 점수가 내려가면 등급도 조용히 내려간다(알리지 않는다).
- * 모의 실험(매일 출퇴근 다 들음): 1주 라이트 → 4주 리치 → 8주 프라임. 주 3일 소식 서너 개는 그린에 머문다.
+ * 단계마다 점점 어렵게(2026-12-03 사용자 '프라임이랑 골드는 도달하기까지 난이도가 꽤 있어야, 점점 어려워지는 구조'): 프라임은 다섯 능력 60→65점.
+ * 골드는 한 번 오르면 GOLD_HOLD(모두 70, 예지력 75) 밑으로 내려갈 때까지 지킨다(예지력 ±6에 골드가 깜빡이지 않게, abilities.gold).
+ * 모의 실험(scratchpad tiers.py, 유지비 8%): 매일 출퇴근 다 + AI + 맞히기 → 라이트 2일, 리치 12일, 프라임 6~10주, 골드 16~22주.
+ * AI·맞히기를 안 하면 리치에서 멈추고, 평일 출근길만은 4주에 리치, 주 3일 조금은 라이트.
  */
 export const TIERS = [
   { id: 'green', label: '그린 맹고', line: '이제 막 경제 듣기를 시작했어요', need: { count: 0, min: 0 } },
   { id: 'light', label: '라이트 맹고', line: '금리, 환율 같은 핵심어가 익었어요', need: { count: 1, min: 40, days: 2 } },
   { id: 'rich', label: '리치 맹고', line: '어제와 오늘 뉴스가 이어져 보여요', need: { count: 3, min: 50 } },
-  { id: 'prime', label: '프라임 맹고', line: '이번 주 일정과 시장의 갈래를 미리 읽어요', need: { count: 5, min: 60 } },
+  { id: 'prime', label: '프라임 맹고', line: '이번 주 일정과 시장의 갈래를 미리 읽어요', need: { count: 5, min: 65 } },
   { id: 'gold', label: '골드 맹고', line: '경제·부동산 판이 한눈에 읽혀요', need: { count: 6, min: 75, foresee: 80 } },
 ] as const;
 export type Tier = (typeof TIERS)[number];
@@ -147,7 +167,7 @@ export const countAtLeast = (s: AbilityScores, min: number) => ABILITY_IDS.filte
 type Need = { count: number; min: number; foresee?: number; days?: number };
 
 /**
- * stampDays: 이번 시즌에 도장을 찍은 날 수. 라이트 맹고는 '이틀 들으면'으로도 된다(2026-12-02, 가입 다음 날 다시 오게:
+ * stampDays: 최근 STAMP_DAYS_WINDOW(14)일에 도장을 찍은 날 수. 라이트 맹고는 '이틀 들으면'으로도 된다(2026-12-02, 가입 다음 날 다시 오게:
  * 첫날 도장에 '내일도 들으면 라이트 맹고로 익어요')
  */
 const meets = (s: AbilityScores, t: Tier, stampDays: number) => {
@@ -156,15 +176,26 @@ const meets = (s: AbilityScores, t: Tier, stampDays: number) => {
   return countAtLeast(s, need.min) >= need.count && (need.foresee === undefined || shownScore(s.foresee) >= need.foresee);
 };
 
-export function tierOf(s: AbilityScores, stampDays = 0): Tier {
+/** 골드를 지키는 문턱: 한 번 골드가 되면 여섯 능력 모두 70, 예지력 75 밑으로 내려갈 때까지 골드 */
+export const GOLD_HOLD = { min: 70, foresee: 75 } as const;
+
+/** 골드인지: 오르는 문턱(모두 75·예지력 80)을 넘었거나, 이미 골드(wasGold)이고 지키는 문턱 위에 있으면 */
+export function goldHeld(s: AbilityScores, wasGold: boolean): boolean {
+  if (meets(s, TIERS[TIERS.length - 1]!, 0)) return true;
+  return wasGold && countAtLeast(s, GOLD_HOLD.min) === ABILITY_IDS.length && shownScore(s.foresee) >= GOLD_HOLD.foresee;
+}
+
+/** wasGold: 지금 골드로 지켜지고 있는지(abilities.gold). 골드만 내려가는 문턱이 따로 있다 */
+export function tierOf(s: AbilityScores, stampDays = 0, wasGold = false): Tier {
+  if (goldHeld(s, wasGold)) return TIERS[TIERS.length - 1]!;
   return [...TIERS].reverse().find((t) => meets(s, t, stampDays))!;
 }
 
 export type NextTier = { tier: Tier; have: number; count: number; min: number; foresee?: number; days?: number; stampDays: number; /** 다음 등급까지 얼마나 왔나(0~1, 경험치 막대) */ progress: number };
 
 /** 다음 등급과 그 조건을 얼마나 채웠는지(맨 위면 null) */
-export function nextTier(s: AbilityScores, stampDays = 0): NextTier | null {
-  const next = TIERS[TIERS.indexOf(tierOf(s, stampDays)) + 1];
+export function nextTier(s: AbilityScores, stampDays = 0, wasGold = false): NextTier | null {
+  const next = TIERS[TIERS.indexOf(tierOf(s, stampDays, wasGold)) + 1];
   if (!next) return null;
   const need: Need = next.need;
   return {
@@ -244,41 +275,6 @@ export function mondayOf(date: string): string {
   const back = (d.getUTCDay() + 6) % 7;
   d.setUTCDate(d.getUTCDate() - back);
   return d.toISOString().slice(0, 10);
-}
-
-/**
- * 시즌: 분기마다 새로 시작한다(2026-12-02 사용자 '시즌제로 운영하자, 1분기 2분기 3분기 4분기 시작일마다 초기화, 랭킹은 나중에').
- * 1·4·7·10월 1일(한국 시간)에 여섯 능력치가 모두 30점, 등급은 그린 맹고, 유형은 '자라나는 새싹'으로 돌아간다. 지난 시즌 기록은 ability_seasons에 남긴다.
- * 이름은 시즌 1, 시즌 2…(2027년 2분기가 시즌 2)
- */
-export type Season = { key: string; number: number; start: string; end: string; label: string; endLabel: string };
-
-/** 첫 시즌(시즌 1)은 출시 때부터 2027년 3월 31일까지(사용자 2026-12-02 '추천하는 걸로': 12월에 내보내도 바로 초기화되지 않게) */
-const FIRST_SEASON = { key: '2027-Q1', number: 1, start: '2026-12-01', end: '2027-03-31', label: '시즌 1', endLabel: '3월 31일' } as const;
-
-export function seasonOf(date: string): Season {
-  if (date <= FIRST_SEASON.end) return { ...FIRST_SEASON };
-  const y = Number(date.slice(0, 4));
-  const q = Math.floor((Number(date.slice(5, 7)) - 1) / 3) + 1;
-  const startMonth = (q - 1) * 3 + 1;
-  const endMonth = startMonth + 2;
-  const lastDay = new Date(Date.UTC(y, endMonth, 0)).getUTCDate();
-  const mm = (m: number) => String(m).padStart(2, '0');
-  const number = (y - 2027) * 4 + q;
-  return { key: `${y}-Q${q}`, number, start: `${y}-${mm(startMonth)}-01`, end: `${y}-${mm(endMonth)}-${mm(lastDay)}`, label: `시즌 ${number}`, endLabel: `${endMonth}월 ${lastDay}일` };
-}
-
-/** 시즌 키('2027-Q2')로 그 시즌 */
-export function seasonByKey(key: string): Season | null {
-  const m = /^(\d{4})-Q([1-4])$/.exec(key);
-  if (!m) return null;
-  return seasonOf(`${m[1]}-${String((Number(m[2]) - 1) * 3 + 1).padStart(2, '0')}-15`);
-}
-
-/** 시즌 끝까지 남은 날(오늘 포함) */
-export function seasonDaysLeft(date: string): number {
-  const end = seasonOf(date).end;
-  return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000) + 1;
 }
 
 /**

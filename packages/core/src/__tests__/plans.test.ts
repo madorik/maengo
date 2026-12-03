@@ -48,3 +48,13 @@ test('핫부스터: Premium 상품 가르기와 브리핑을 들은 횟수', asy
   assert.equal(listenTimes(['2026-12-01T23:20:00Z', '2026-12-02T08:20:00Z', '2026-12-02T23:10:00Z']), 3);
   assert.equal(listenTimes(['x']), 0);
 });
+
+test('핫부스터: 리포트·듣기는 오전/오후마다 한 번, 결제 안 하면 3일 뒤 다시', async () => {
+  const { BOOST_AGAIN_DAYS, boostAgainDue, halfDayKey } = await import('../plans');
+  assert.equal(halfDayKey(Date.parse('2026-12-02T23:10:00Z')), '2026-12-03am');
+  assert.equal(halfDayKey(Date.parse('2026-12-03T03:00:00Z')), '2026-12-03pm');
+  const end = '2026-12-01T10:00:00Z';
+  assert.equal(boostAgainDue(null, Date.parse('2027-01-01T00:00:00Z')), false);
+  assert.equal(boostAgainDue(end, Date.parse(end) + (BOOST_AGAIN_DAYS - 1) * 86_400_000), false);
+  assert.equal(boostAgainDue(end, Date.parse(end) + BOOST_AGAIN_DAYS * 86_400_000), true);
+});

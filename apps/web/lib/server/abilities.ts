@@ -1,5 +1,5 @@
 import 'server-only';
-import { ASK_PER_DAY, GAIN, gainsBetween, isWorkday, mondayOf, seasonByKey, seasonDaysLeft, seasonOf, startScores, TIERS, tierOf, weeklyRaw, type AbilityId, type AbilityScores, type Gain, type TierId } from '@maengo/core/abilities';
+import { ABILITY_IDS, ASK_PER_DAY, GAIN, gainsBetween, goldHeld, isWorkday, KEEP_RATE, mondayOf, STAMP_DAYS_WINDOW, startScores, tierOf, weeklyRaw, type AbilityId, type AbilityScores, type Gain, type TierId } from '@maengo/core/abilities';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { quizAnswer, type QuizPick } from '@maengo/core/quiz';
 import { briefingSlot, type BriefingSlot } from '@maengo/core/sections';
@@ -10,57 +10,41 @@ import { outlookOf } from './report';
 // 경제 능력치와 출퇴근 도장(2026-12-02 사용자). 규칙은 packages/core/src/abilities.ts, 표·점수 계산은 마이그레이션 20261202150000_abilities.sql.
 // - 오르는 일: 소식을 처음 들음(청취력, 그날 오전·오후 첫 소식이면 출근·퇴근 도장 = 지구력), 소식을 처음 엶(독해력),
 //   맹고 AI 질문(분석력, 하루 2개까지), Premium은 이슈 분석 자세히·딥리서치(분석력, 하루 한 번씩). Free가 연 이슈 분석은 독해력.
-// - 깎이는 일은 정산 때(settle): 도장 없는 평일은 다음 날, 나머지는 월요일에 지난주 기록으로. 따로 도는 일 없이 그 사람이 무언가 할 때·능력치 화면을 열 때 한다.
+// - 깎이는 일은 정산 때(settle): 도장 없는 평일은 다음 날, 나머지는 월요일에 지난주 기록으로(아예 안 한 능력만 깎고, 모든 능력에서 유지비 KEEP_RATE를 뺀다).
+//   따로 도는 일 없이 그 사람이 무언가 할 때·능력치 화면을 열 때 한다. 시즌(분기 초기화)은 12-03 없앴다(사용자 '시즌제로 하지 말자').
 // - 처음 기록한 날(started_on)이 없으면 '자라나는 새싹': 깎지 않는다. 능력치 일로 원래 일(읽음·들음 기록, 질문)이 실패하지 않게 모두 잡아서 남기기만 한다.
 
-type Item = { key: string; ability: AbilityId; raw: number; week: string; cap?: boolean; topic?: string | null };
-type Row = { scores: AbilityScores; last_week: AbilityScores | null; started_on: string | null; settled_day: string | null; settled_week: string | null; season: string | null };
+/** keep: 월요일 유지비 비율(DB 함수가 그때 점수로 뺄 만큼을 계산한다, 마이그레이션 20261203130000) */
+type Item = { key: string; ability: AbilityId; raw: number; week: string; cap?: boolean; topic?: string | null; keep?: number };
+/** gold: 골드 맹고로 지켜지고 있는지(한 번 오르면 모두 70·예지력 75 밑으로 갈 때까지, core goldHeld) */
+type Row = { scores: AbilityScores; last_week: AbilityScores | null; started_on: string | null; settled_day: string | null; settled_week: string | null; gold: boolean };
 type LogRow = { key: string; ability: AbilityId; raw: number; applied: number; topic: string | null; week: string; created_at: string };
 
 /** 이 정도 지난 기록은 지운다(월요일 정산이 끝난 주만, 8주) */
 const KEEP_WEEKS = 8;
 
 async function rowOf(userId: string): Promise<Row | null> {
-  const { data, error } = await db.from('abilities').select('scores,last_week,started_on,settled_day,settled_week,season').eq('user_id', userId).maybeSingle();
+  const { data, error } = await db.from('abilities').select('scores,last_week,started_on,settled_day,settled_week,gold').eq('user_id', userId).maybeSingle();
   if (error) throw new Error(`abilities: ${error.message}`);
   return data as Row | null;
 }
 
-/**
- * 시즌이 바뀌었으면(분기 시작일) 지난 시즌을 남기고 처음으로 돌린다: 모두 30점, 처음 기록한 날·정산·지난주 없음('자라나는 새싹').
- * 지난 시즌에 남은 정산(빠진 평일·월요일)은 하지 않고 버린다. 동시에 들어와도 한 번만 돌리게 season이 그대로일 때만 고친다
- */
-async function rollSeason(userId: string, row: Row | null, today: string): Promise<Row | null> {
-  const season = seasonOf(today).key;
-  if (!row) return null;
-  if (row.season === season) return row;
-  if (row.season === null) {
-    // 시즌을 처음 적는 줄(표를 만든 뒤 처음): 지금 시즌으로만 적는다
-    await db.from('abilities').update({ season }).eq('user_id', userId).is('season', null);
-    return { ...row, season };
-  }
-  if (row.started_on) {
-    const { error } = await db
-      .from('ability_seasons')
-      .upsert({ user_id: userId, season: row.season, scores: row.scores, tier: tierOf(row.scores, await pastStampDays(userId, row.season)).id, started_on: row.started_on }, { onConflict: 'user_id,season', ignoreDuplicates: true });
-    if (error) throw new Error(`ability_seasons: ${error.message}`);
-  }
-  const reset = { scores: startScores(), last_week: null, started_on: null, settled_day: null, settled_week: null, season };
-  const { error } = await db.from('abilities').update(reset).eq('user_id', userId).eq('season', row.season);
-  if (error) throw new Error(`abilities season: ${error.message}`);
-  return reset;
-}
-
-async function apply(userId: string, items: Item[], today: string): Promise<{ scores: AbilityScores; applied: Map<string, number | null> }> {
+/** 점수를 넣고, 골드를 지키는지(abilities.gold)도 새 점수로 맞춘다. wasGold: 넣기 전 골드였는지 */
+async function apply(userId: string, items: Item[], today: string, wasGold: boolean): Promise<{ scores: AbilityScores; applied: Map<string, number | null>; gold: boolean }> {
   const { data, error } = await db.rpc('ability_apply', { p_user: userId, p_items: items, p_today: today });
   if (error) throw new Error(`ability_apply: ${error.message}`);
   const out = data as { scores: AbilityScores; items: { key: string; applied: number | null }[] };
-  return { scores: out.scores, applied: new Map(out.items.map((i) => [i.key, i.applied === null ? null : Number(i.applied)])) };
+  const gold = goldHeld(out.scores, wasGold);
+  if (gold !== wasGold) {
+    const { error: e2 } = await db.from('abilities').update({ gold }).eq('user_id', userId);
+    if (e2) console.error('[abilities] 골드', e2.message);
+  }
+  return { scores: out.scores, applied: new Map(out.items.map((i) => [i.key, i.applied === null ? null : Number(i.applied)])), gold };
 }
 
 /** 지난 정산부터 어제까지(빠진 평일), 지난주까지(월요일 정산)를 맞춘다 */
 async function settle(userId: string, today: string): Promise<Row | null> {
-  const row = await rollSeason(userId, await rowOf(userId), today);
+  const row = await rowOf(userId);
   if (!row?.started_on) return row;
   const items: Item[] = [];
   const yesterday = addDays(today, -1);
@@ -100,6 +84,10 @@ async function settle(userId: string, today: string): Promise<Row | null> {
         w === mondayOf(row.started_on),
       );
       for (const [ability, v] of Object.entries(raw) as [AbilityId, number][]) items.push({ key: `week:${w}:${ability}`, ability, raw: v, week: w, cap: false });
+      // 유지비: 30점 위 부분의 KEEP_RATE(첫 주는 빼지 않는다). 키가 week:로 시작해 한 주 기록 세기에서 빠진다
+      if (w !== mondayOf(row.started_on)) {
+        for (const ability of ABILITY_IDS) items.push({ key: `week:${w}:keep:${ability}`, ability, raw: 0, week: w, cap: false, keep: KEEP_RATE });
+      }
     }
     patch.settled_week = lastDone;
     // 지난주 점수(능력치 화면의 점선)는 월요일 정산 바로 전 점수
@@ -110,7 +98,8 @@ async function settle(userId: string, today: string): Promise<Row | null> {
   items.push(...scored.items);
 
   let scores = row.scores;
-  if (items.length) scores = (await apply(userId, items, today)).scores;
+  let gold = row.gold;
+  if (items.length) ({ scores, gold } = await apply(userId, items, today, row.gold));
   // 점수를 넣은 뒤에 매긴 것으로 적는다(먼저 적고 실패하면 점수를 잃는다. 다시 넣어도 key가 같아 한 번만 센다)
   for (const p of scored.done) {
     await db.from('quiz_picks').update({ scored_at: new Date().toISOString(), correct: p.correct }).eq('user_id', userId).eq('start_date', p.start).eq('event_idx', p.k);
@@ -120,7 +109,7 @@ async function settle(userId: string, today: string): Promise<Row | null> {
     if (error) throw new Error(`abilities settle: ${error.message}`);
     if (patch.settled_week) await db.from('ability_log').delete().eq('user_id', userId).lt('week', addDays(mondayOf(today), -7 * KEEP_WEEKS));
   }
-  return { ...row, ...patch, scores };
+  return { ...row, ...patch, scores, gold };
 }
 
 /** 결과 맞히기 질문이 있었던 주와 질문 수(없는 주는 예지력을 깎지 않는다) */
@@ -143,11 +132,6 @@ async function quizItems(userId: string, today: string): Promise<{ items: Item[]
       const r = o?.results?.[String(p.event_idx)];
       if (!r) continue;
       const answer = quizAnswer(r);
-      // 지난 시즌 주의 맞히기는 점수 없이 매긴 것으로만(새 시즌을 지난 시즌 기록으로 시작하지 않게)
-      if (p.start_date < seasonOf(today).start && mondayOf(seasonOf(today).start) !== p.start_date) {
-        done.push({ start, k: p.event_idx, correct: answer ? answer === p.pick : null });
-        continue;
-      }
       done.push({ start, k: p.event_idx, correct: answer ? answer === p.pick : null });
       if (answer) items.push({ key: `quiz:${start}:${p.event_idx}`, ability: 'foresee', raw: answer === p.pick ? GAIN.right : GAIN.wrong, week: mondayOf(today), cap: false });
     }
@@ -155,13 +139,13 @@ async function quizItems(userId: string, today: string): Promise<{ items: Item[]
   return { items, done };
 }
 
-/** 내 등급(듣기 화면의 맹고 아이콘, (app) 레이아웃). 정산·쓰기는 하지 않고 지금 줄만 읽는다. 시즌이 바뀌었거나 못 읽으면 그린 */
+/** 내 등급(듣기 화면의 맹고 아이콘, (app) 레이아웃). 정산·쓰기는 하지 않고 지금 줄만 읽는다. 못 읽으면 그린 */
 export async function myTier(userId: string): Promise<TierId> {
   try {
     const today = kstDate();
     const row = await rowOf(userId);
-    if (!row?.started_on || (row.season && row.season !== seasonOf(today).key)) return 'green';
-    return tierOf(row.scores, (await stampDaysOf(userId, today)).size).id;
+    if (!row?.started_on) return 'green';
+    return tierOf(row.scores, (await stampDaysOf(userId, today)).size, row.gold).id;
   } catch (e) {
     console.error('[abilities] 내 등급', (e as Error).message);
     return 'green';
@@ -177,17 +161,9 @@ export async function settleAbilities(userId: string): Promise<void> {
   }
 }
 
-/** 지난 시즌(키)에 도장을 찍은 날 수: 시즌을 닫을 때 등급을 매기려고 */
-async function pastStampDays(userId: string, key: string): Promise<number> {
-  const s = seasonByKey(key);
-  if (!s) return 0;
-  const { data } = await db.from('ability_log').select('key').eq('user_id', userId).like('key', 'stamp:%').gte('created_at', new Date(`${s.start}T00:00:00+09:00`).toISOString()).lte('created_at', new Date(`${s.end}T23:59:59+09:00`).toISOString());
-  return new Set(((data ?? []) as { key: string }[]).map((r) => r.key.split(':')[1])).size;
-}
-
-/** 이번 시즌에 도장을 찍은 날(라이트 맹고는 이틀이면 된다) */
+/** 최근 STAMP_DAYS_WINDOW(14)일에 도장을 찍은 날(라이트 맹고는 이틀이면 된다) */
 async function stampDaysOf(userId: string, today: string): Promise<Set<string>> {
-  const since = new Date(`${seasonOf(today).start}T00:00:00+09:00`).toISOString();
+  const since = new Date(`${addDays(today, 1 - STAMP_DAYS_WINDOW)}T00:00:00+09:00`).toISOString();
   const { data, error } = await db.from('ability_log').select('key').eq('user_id', userId).like('key', 'stamp:%').gte('created_at', since);
   if (error) throw new Error(`ability_log stamp days: ${error.message}`);
   return new Set((data as { key: string }[]).map((r) => r.key.split(':')[1]!));
@@ -221,12 +197,12 @@ export async function noteListenRead(profile: Profile, clusterId: number, { list
       items.push({ key: `listen:${clusterId}`, ability: 'listen', raw: GAIN.listen, week, topic });
     }
     if (read) items.push({ key: `read:${clusterId}`, ability: 'read', raw: GAIN.read, week, topic });
-    const res = await apply(profile.id, items, today);
+    const res = await apply(profile.id, items, today, !!row?.gold);
     const gain = res.applied.get(stampKey);
     const gains = gainsBetween(before, res.scores);
     if (!listened || gain === null || gain === undefined) return { stamp: null, gains };
     days.add(today);
-    return { stamp: { slot, gain, before, after: res.scores, stampDays: days.size, tierBefore: tierOf(before, daysBefore).id, tierAfter: tierOf(res.scores, days.size).id }, gains };
+    return { stamp: { slot, gain, before, after: res.scores, stampDays: days.size, tierBefore: tierOf(before, daysBefore, !!row?.gold).id, tierAfter: tierOf(res.scores, days.size, res.gold).id }, gains };
   } catch (e) {
     console.error('[abilities] 듣기·읽기', (e as Error).message);
     return { stamp: null, gains: [] };
@@ -257,7 +233,7 @@ export async function noteDeepView(profile: Profile): Promise<Gain[]> {
   return note(profile.id, (today) => [{ key: `deep:${today}`, ability: 'analyze', raw: GAIN.premiumAnalyze, week: mondayOf(today) }], '딥리서치');
 }
 
-/** 결과 맞히기를 골랐을 때: 점수는 결과가 나온 뒤에, 여기서는 고른 기록만(월요일 정산의 '하나도 안 골랐으면 −3'이 센다) */
+/** 결과 맞히기를 골랐을 때: 점수는 결과가 나온 뒤에, 여기서는 고른 기록만(월요일 정산의 '하나도 안 골랐으면 −2'가 센다) */
 export async function notePick(profile: Profile, start: string, k: number): Promise<Gain[]> {
   return note(profile.id, (today) => [{ key: `pick:${start}:${k}`, ability: 'foresee', raw: 0, week: mondayOf(today) }], '결과 맞히기');
 }
@@ -267,7 +243,7 @@ async function note(userId: string, make: (today: string) => Item[], what: strin
   try {
     const today = kstDate();
     const row = await settle(userId, today);
-    const res = await apply(userId, make(today), today);
+    const res = await apply(userId, make(today), today, !!row?.gold);
     return gainsBetween(row?.scores ?? startScores(), res.scores);
   } catch (e) {
     console.error(`[abilities] ${what}`, (e as Error).message);
@@ -283,11 +259,9 @@ export type AbilitiesView = {
   premium: boolean;
   /** 이번 주(월요일부터) 바뀐 점수와 그 까닭 한 줄 */
   changes: Record<AbilityId, AbilityChange>;
-  /** 지금 시즌(분기)과 끝까지 남은 날 */
-  season: { label: string; endLabel: string; daysLeft: number };
-  /** 바로 지난 시즌에 오른 등급(기록이 있을 때) */
-  lastSeason: { label: string; tier: TierId } | null;
-  /** 이번 시즌에 도장을 찍은 날 수(라이트 맹고는 이틀이면 된다) */
+  /** 골드 맹고로 지켜지고 있는지(core tierOf의 wasGold) */
+  gold: boolean;
+  /** 최근 14일에 도장을 찍은 날 수(라이트 맹고는 이틀이면 된다) */
   stampDays: number;
 };
 
@@ -305,7 +279,8 @@ export async function abilitiesView(profile: Profile): Promise<AbilitiesView> {
   if (error) throw new Error(`ability_log view: ${error.message}`);
   const logs = (data as LogRow[]).map((r) => ({ ...r, raw: Number(r.raw), applied: Number(r.applied) }));
   const done = logs.filter((r) => r.week === monday && !r.key.startsWith('week:') && !r.key.startsWith('miss:'));
-  const settled = (ab: AbilityId) => logs.find((r) => r.key.startsWith('week:') && r.ability === ab);
+  const settled = (ab: AbilityId) => logs.find((r) => r.key.startsWith('week:') && !r.key.includes(':keep:') && r.ability === ab && r.applied !== 0);
+  const kept = (ab: AbilityId) => logs.find((r) => r.key.includes(':keep:') && r.ability === ab && r.applied !== 0);
   const count = (pre: string) => done.filter((r) => r.key.startsWith(pre)).length;
   const sum = (ab: AbilityId) => logs.filter((r) => r.ability === ab).reduce((n, r) => n + r.applied, 0);
 
@@ -320,36 +295,35 @@ export async function abilitiesView(profile: Profile): Promise<AbilitiesView> {
     endure: endureLine(done, logs),
   };
   const settledWhy: Record<AbilityId, (raw: number) => string> = {
-    listen: (raw) => (raw <= -6 ? '지난주 들은 소식이 없어서 깎였어요' : '지난주 들은 소식이 15개보다 적어서 깎였어요'),
-    read: (raw) => (raw <= -5 ? '지난주 읽은 소식이 없어서 깎였어요' : '지난주 읽은 소식이 3개보다 적어서 깎였어요'),
+    listen: () => '지난주 들은 소식이 없어서 깎였어요',
+    read: () => '지난주 읽은 소식이 없어서 깎였어요',
     analyze: () => (premium ? '지난주 분석을 한 번도 안 봐서 깎였어요' : '지난주 맹고 AI 질문 0번이라 깎였어요'),
-    insight: (raw) => (raw > 0 ? '지난주 여러 주제를 고르게 봐서 올랐어요' : '지난주 본 주제가 적어서 깎였어요'),
+    insight: (raw) => (raw > 0 ? '지난주 여러 주제를 고르게 봐서 올랐어요' : '지난주 본 주제가 없어서 깎였어요'),
     foresee: () => '지난주 결과 맞히기를 안 해서 깎였어요',
     endure: () => '',
   };
   const changes = {} as Record<AbilityId, AbilityChange>;
   for (const ab of Object.keys(why) as AbilityId[]) {
+    // 이번 주에 아직 그 능력을 안 했으면 월요일 정산 까닭을 보인다(깎였거나 오른 것, 아니면 유지비)
+    const idle = done.every((r) => r.ability !== ab);
     const s = settled(ab);
-    changes[ab] = { delta: sum(ab), why: s && s.applied !== 0 && done.every((r) => r.ability !== ab) ? settledWhy[ab](s.raw) : why[ab] };
+    const k = kept(ab);
+    const line = idle && s && settledWhy[ab](s.raw) ? settledWhy[ab](s.raw) : idle && k ? '점수가 높을수록 매주 조금씩 줄어요' : why[ab];
+    changes[ab] = { delta: sum(ab), why: line };
   }
-  const now = seasonOf(today);
-  const prev = seasonOf(addDays(now.start, -1));
-  const { data: past } = await db.from('ability_seasons').select('tier').eq('user_id', profile.id).eq('season', prev.key).maybeSingle();
-  const pastTier = (past as { tier: string } | null)?.tier;
   return {
     scores: row?.scores ?? startScores(),
     last: row?.last_week ?? null,
     started: !!row?.started_on,
     premium,
     changes,
-    season: { label: now.label, endLabel: now.endLabel, daysLeft: seasonDaysLeft(today) },
-    lastSeason: pastTier && TIERS.some((t) => t.id === pastTier) && prev.key !== now.key ? { label: prev.label, tier: pastTier as TierId } : null,
+    gold: !!row?.gold,
     stampDays: (await stampDaysOf(profile.id, today)).size,
   };
 }
 
 function insightLine(topics: number): string {
-  return topics >= 5 ? `이번 주 주제 ${topics}가지, 월요일에 5점 올라요` : `이번 주 주제 ${topics}가지, 5가지부터 올라요`;
+  return topics >= 3 ? `이번 주 주제 ${topics}가지, 월요일에 ${topics >= 5 ? 6 : 2}점 올라요` : `이번 주 주제 ${topics}가지, 3가지부터 올라요`;
 }
 
 function foreseeLine(done: LogRow[], logs: LogRow[]): string {

@@ -49,7 +49,8 @@ export function AccountMenu({ placement }: { placement: "up" | "down" }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const name = p.displayName ?? (p.demo ? "데모 계정" : "맹고 사용자");
   const premium = p.plan === "plus";
-  const account = p.demo ? "공용 데모 계정(로컬 개발용)" : `${p.provider === "apple" ? "Apple" : "Google"} 계정${p.email ? ` · ${p.email}` : ""}`;
+  // 로그인 수단(Google·Apple)은 보이지 않고 이메일만(2026-12-03 사용자)
+  const account = p.demo ? "공용 데모 계정(로컬 개발용)" : p.email;
   // 로그아웃 전에 이 기기(앱)·이 브라우저(웹 푸시)의 알림 토큰을 지운다(다음 사람이 여기서 로그인해도 앞사람 알림이 오지 않게)
   const logout = async () => {
     if (isAppUserAgent(navigator.userAgent)) {
@@ -113,15 +114,11 @@ export function AccountMenu({ placement }: { placement: "up" | "down" }) {
             <Avatar size="lg" crown={premium} />
             <div className="min-w-0">
               <p className="truncate text-[15px] font-black">{name}</p>
-              <p className="truncate text-[12px] font-semibold text-sub">{account}</p>
+              {account && <p className="truncate text-[12px] font-semibold text-sub">{account}</p>}
             </div>
           </div>
-          {premium ? (
-            <p className="mx-2 mb-2 inline-flex items-center gap-1 rounded-lg bg-snow px-2 py-0.5 text-[12px] font-extrabold text-ink">
-              <Crown className="size-3.5" />
-              Premium
-            </p>
-          ) : (
+          {/* Premium은 프로필의 금테·왕관 배지로 충분해 아래 'Premium' 글자는 뺐다(2026-12-03 사용자) */}
+          {!premium && (
             <div className="mx-2 mb-2 flex items-center justify-between gap-2">
               <span className="rounded-lg bg-snow px-2 py-0.5 text-[12px] font-extrabold text-sub">Free</span>
               <Link href="/premium" onClick={() => setOpen(false)} className="inline-flex items-center gap-1 text-[13px] font-extrabold text-mango-deep no-underline hover:underline">
@@ -131,18 +128,7 @@ export function AccountMenu({ placement }: { placement: "up" | "down" }) {
             </div>
           )}
           <div className="border-t-2 border-line pt-2">
-            {/* 경제 능력치(2026-12-02 사용자) */}
-            <Link
-              href="/abilities"
-              onClick={() => setOpen(false)}
-              className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-[15px] font-extrabold text-ink no-underline hover:bg-snow"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 text-sub" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-                <path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" />
-                <path d="M12 8l3.5 2v4L12 16l-3.5-2v-4z" fill="currentColor" fillOpacity="0.35" />
-              </svg>
-              내 경제 능력치
-            </Link>
+            {/* 경제 능력치는 아래 메뉴에 있어 여기선 뺐다(2026-12-03 사용자) */}
             <Link
               href="/settings"
               onClick={() => setOpen(false)}

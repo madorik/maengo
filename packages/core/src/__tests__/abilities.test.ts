@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { gainsBetween, riseOffsets, abilityType, abilityTypeLine, applyRaw, isWorkday, mondayOf, nextTier, nextTierLine, shownDelta, startScores, TIERS, seasonByKey, seasonDaysLeft, seasonOf, STAMP_LINES, stampLine, tierOf, tierUpLine, weeklyRaw, type AbilityScores } from '../abilities';
+import { goldHeld, gainsBetween, riseOffsets, abilityType, abilityTypeLine, applyRaw, isWorkday, mondayOf, nextTier, nextTierLine, shownDelta, startScores, TIERS, keepCost, STAMP_LINES, stampLine, tierOf, tierUpLine, weeklyRaw, type AbilityScores } from '../abilities';
 
-test('오를 때: 70까지는 그대로, 넘는 부분은 절반, 100에서 멈춘다', () => {
+test('오를 때: 80까지는 그대로, 넘는 부분은 절반, 100에서 멈춘다', () => {
   assert.equal(applyRaw(30, 2), 2);
-  assert.equal(applyRaw(69, 2), 1.5);
-  assert.equal(applyRaw(80, 2), 1);
+  assert.equal(applyRaw(79, 2), 1.5);
+  assert.equal(applyRaw(85, 2), 1);
   assert.equal(applyRaw(99.5, 2), 0.5);
+});
+
+test('월요일 유지비: 30점 위 부분의 8%', () => {
+  assert.equal(keepCost(30), 0);
+  assert.equal(keepCost(20), 0);
+  assert.equal(keepCost(50), 1.6);
+  assert.equal(keepCost(90), 4.8);
 });
 
 test('한 주 상한: 남은 만큼만 오른다', () => {
@@ -27,11 +34,13 @@ test('보이는 바뀐 점수는 0이 아니면 적어도 1', () => {
   assert.equal(shownDelta(4.6), 5);
 });
 
-test('월요일 정산: 기준에 못 미치면 깎고, 첫 주는 깎지 않는다', () => {
+test('월요일 정산: 아예 하지 않은 능력만 깎고, 첫 주는 깎지 않는다', () => {
   const none = { listen: 0, read: 0, analyze: 0, topics: 0, picks: 0, quizzes: 2 };
-  assert.deepEqual(weeklyRaw(none), { listen: -6, read: -5, analyze: -4, insight: -5, foresee: -3 });
-  assert.deepEqual(weeklyRaw({ listen: 20, read: 3, analyze: 1, topics: 5, picks: 1, quizzes: 2 }), { insight: 5 });
-  assert.deepEqual(weeklyRaw({ listen: 10, read: 1, analyze: 0, topics: 3, picks: 0, quizzes: 0 }), { listen: -3, read: -2, analyze: -4 });
+  assert.deepEqual(weeklyRaw(none), { listen: -5, read: -4, analyze: -3, insight: -4, foresee: -2 });
+  assert.deepEqual(weeklyRaw({ listen: 20, read: 3, analyze: 1, topics: 5, picks: 1, quizzes: 2 }), { insight: 6 });
+  // 조금이라도 했으면 깎지 않는다
+  assert.deepEqual(weeklyRaw({ listen: 3, read: 1, analyze: 0, topics: 3, picks: 0, quizzes: 0 }), { analyze: -3, insight: 2 });
+  assert.deepEqual(weeklyRaw({ listen: 3, read: 1, analyze: 1, topics: 1, picks: 0, quizzes: 0 }), {});
   assert.deepEqual(weeklyRaw(none, true), {});
 });
 
@@ -50,29 +59,19 @@ test('등급: 몇 가지 능력이 몇 점을 넘었나로 정한다', () => {
   assert.equal(tierOf(startScores()).label, '그린 맹고');
   assert.equal(tierOf({ listen: 40, read: 36, analyze: 34, insight: 35, foresee: 36, endure: 40 }).label, '라이트 맹고');
   assert.equal(tierOf({ listen: 70, read: 46, analyze: 54, insight: 50, foresee: 54, endure: 70 }).label, '리치 맹고');
-  assert.equal(tierOf({ listen: 90, read: 62, analyze: 74, insight: 70, foresee: 63, endure: 90 }).label, '프라임 맹고');
+  assert.equal(tierOf({ listen: 90, read: 66, analyze: 74, insight: 70, foresee: 65, endure: 90 }).label, '프라임 맹고');
+  // 프라임은 다섯 능력 65점(12-03 60→65)
+  assert.equal(tierOf({ listen: 90, read: 62, analyze: 74, insight: 70, foresee: 63, endure: 90 }).label, '리치 맹고');
   // 한 능력만 높아서는 못 오른다
   assert.equal(tierOf({ ...startScores(), listen: 100, endure: 100 }).label, '라이트 맹고');
   // 맨 위는 예지력까지
   assert.equal(tierOf({ listen: 95, read: 90, analyze: 90, insight: 90, foresee: 78, endure: 95 }).label, '프라임 맹고');
   assert.equal(tierOf({ listen: 95, read: 90, analyze: 90, insight: 90, foresee: 82, endure: 95 }).label, '골드 맹고');
-  assert.deepEqual({ ...nextTier({ listen: 70, read: 46, analyze: 54, insight: 50, foresee: 54, endure: 70 })!, progress: 0 }, { tier: TIERS[3], have: 2, count: 5, min: 60, stampDays: 0, progress: 0 });
-  assert.equal(nextTierLine(nextTier({ listen: 70, read: 46, analyze: 54, insight: 50, foresee: 54, endure: 70 })!), '60점 넘은 능력 2/5');
+  assert.deepEqual({ ...nextTier({ listen: 70, read: 46, analyze: 54, insight: 50, foresee: 54, endure: 70 })!, progress: 0 }, { tier: TIERS[3], have: 2, count: 5, min: 65, stampDays: 0, progress: 0 });
+  assert.equal(nextTierLine(nextTier({ listen: 70, read: 46, analyze: 54, insight: 50, foresee: 54, endure: 70 })!), '65점 넘은 능력 2/5');
   assert.equal(nextTier({ listen: 95, read: 90, analyze: 90, insight: 90, foresee: 82, endure: 95 }), null);
   assert.equal(tierUpLine(TIERS[0], TIERS[1]), '라이트 맹고로 익었어요!');
   assert.equal(tierUpLine(TIERS[3], TIERS[4]), '골드 맹고로 익었어요!');
-});
-
-test('시즌: 첫 시즌은 2027년 3월 31일까지, 그 뒤 분기마다', () => {
-  assert.deepEqual(seasonOf('2026-12-02'), { key: '2027-Q1', number: 1, start: '2026-12-01', end: '2027-03-31', label: '시즌 1', endLabel: '3월 31일' });
-  assert.equal(seasonOf('2027-03-31').key, '2027-Q1');
-  assert.deepEqual(seasonOf('2027-04-01'), { key: '2027-Q2', number: 2, start: '2027-04-01', end: '2027-06-30', label: '시즌 2', endLabel: '6월 30일' });
-  assert.equal(seasonOf('2028-02-10').label, '시즌 5');
-  assert.equal(seasonDaysLeft('2027-03-31'), 1);
-  assert.equal(seasonByKey('2027-Q1')!.start, '2026-12-01');
-  assert.equal(seasonByKey('2027-Q3')!.end, '2027-09-30');
-  assert.equal(seasonByKey('x'), null);
-  assert.equal(seasonDaysLeft('2026-12-31'), 91);
 });
 
 test('라이트 맹고는 이틀 들어도 된다', () => {
@@ -117,4 +116,20 @@ test('주와 평일', () => {
   assert.equal(isWorkday('2026-12-02'), true);
   assert.equal(isWorkday('2026-12-05'), false);
   assert.equal(isWorkday('2026-12-25'), false);
+});
+
+test('골드는 한 번 오르면 모두 70·예지력 75 밑으로 갈 때까지 지킨다', () => {
+  const up = { listen: 95, read: 90, analyze: 90, insight: 90, foresee: 82, endure: 95 };
+  const dip = { ...up, foresee: 76, read: 72 };
+  assert.equal(goldHeld(up, false), true);
+  // 처음 오를 때는 문턱(75·80) 그대로
+  assert.equal(goldHeld(dip, false), false);
+  assert.equal(tierOf(dip).label, '프라임 맹고');
+  // 이미 골드면 예지력 76·독해력 72여도 골드
+  assert.equal(goldHeld(dip, true), true);
+  assert.equal(tierOf(dip, 0, true).label, '골드 맹고');
+  assert.equal(nextTier(dip, 0, true), null);
+  // 지키는 문턱 밑이면 내려간다
+  assert.equal(goldHeld({ ...dip, foresee: 74 }, true), false);
+  assert.equal(goldHeld({ ...dip, read: 69 }, true), false);
 });
