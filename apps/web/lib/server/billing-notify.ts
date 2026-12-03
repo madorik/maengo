@@ -46,7 +46,7 @@ export async function notifyAdminsOfBilling(e: RcEvent, userId: string | null): 
       return;
     }
     const { pushToUser } = await import('@maengo/pipeline/push');
-    const msg = { title: notice.title, body: notice.body, path: '/admin?tab=revenue' };
+    const msg = { title: notice.title, body: notice.body, path: '/admin?tab=sales' };
     for (const id of ids) {
       let r = await pushToUser(id, msg);
       if (r.status === 'retry') {

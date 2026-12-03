@@ -94,7 +94,7 @@ async function billingNotices(now: Date): Promise<AdminAlert[]> {
   ) as { user_id: string | null; event_at: string | null; received_at: string; payload: RcEvent }[];
   return rows.flatMap((r) => {
     const n = paymentNotice(r.payload, r.user_id ?? null);
-    return n ? [{ title: n.title, detail: `${n.body} · ${kstTime(new Date(r.event_at ?? r.received_at))}`, href: '/admin?tab=revenue' }] : [];
+    return n ? [{ title: n.title, detail: `${n.body} · ${kstTime(new Date(r.event_at ?? r.received_at))}`, href: '/admin?tab=sales' }] : [];
   });
 }
 

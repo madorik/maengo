@@ -4,7 +4,7 @@ import { addDays } from '@maengo/core/kst';
 
 /** 기간을 안 주면 오늘 하루(2026-11-08 사용자 결정, 예전엔 14일) */
 export const DEFAULT_DAYS = 1;
-/** 요약 탭 추이 그래프는 기간이 이보다 짧아도 끝날까지 이만큼(일) 그린다 */
+/** 추이 그래프(한눈에·회원·매출)는 기간이 이보다 짧아도 끝날까지 이만큼(일) 그린다 */
 export const TREND_MIN_DAYS = 30;
 /** 한 번에 볼 수 있는 가장 긴 기간(일) */
 export const MAX_DAYS = 366;
@@ -37,39 +37,48 @@ export function parseAdminRange(sp: { from?: string | string[]; to?: string | st
   return { from, to };
 }
 
-/** 요약 탭 추이 기간: 고른 기간이 TREND_MIN_DAYS보다 짧으면 끝날(to)까지 TREND_MIN_DAYS일 */
+/** 추이 그래프 기간: 고른 기간이 TREND_MIN_DAYS보다 짧으면 끝날(to)까지 TREND_MIN_DAYS일 */
 export function trendRange(range: AdminRange): AdminRange {
   const from = addDays(range.to, -(TREND_MIN_DAYS - 1));
   return { from: range.from < from ? range.from : from, to: range.to };
 }
 
-/** 관리자 탭(?tab=). 처음 여는 탭은 요약이라 주소에 넣지 않는다 */
+/**
+ * 관리자 탭(?tab=). 처음 여는 탭은 한눈에라 주소에 넣지 않는다.
+ * 2026-12-03 개편(사용자 '통계 싹 갈아엎자'): 요약·가입·활동·매출·콘텐츠 → 한눈에·회원·기능·매출. 이름은 사용자('돈 말고 매출', '사람은 회원')
+ */
 export const ADMIN_TABS = [
-  { id: 'summary', label: '요약' },
-  { id: 'growth', label: '가입·활동' },
-  { id: 'revenue', label: '매출·콘텐츠' },
+  { id: 'overview', label: '한눈에' },
+  { id: 'members', label: '회원' },
+  { id: 'features', label: '기능' },
+  { id: 'sales', label: '매출' },
   { id: 'ops', label: '운영' },
   { id: 'inquiries', label: '문의' },
 ] as const;
 
 export type AdminTab = (typeof ADMIN_TABS)[number]['id'];
 
+/** 개편 전 주소(즐겨찾기)는 새 탭으로 */
+const OLD_TABS: Record<string, AdminTab> = { summary: 'overview', growth: 'members', revenue: 'sales' };
+
 export function parseAdminTab(sp: { tab?: string | string[] }): AdminTab {
-  return ADMIN_TABS.find((t) => t.id === sp.tab)?.id ?? 'summary';
+  if (typeof sp.tab === 'string' && OLD_TABS[sp.tab]) return OLD_TABS[sp.tab]!;
+  return ADMIN_TABS.find((t) => t.id === sp.tab)?.id ?? 'overview';
 }
 
-/** 탭·기간을 담은 /admin 주소. 요약 탭은 tab을 빼고 */
+/** 탭·기간을 담은 /admin 주소. 한눈에 탭은 tab을 빼고 */
 export function adminHref(tab: AdminTab, { from, to }: AdminRange): string {
-  return `/admin?${tab === 'summary' ? '' : `tab=${tab}&`}from=${from}&to=${to}`;
+  return `/admin?${tab === 'overview' ? '' : `tab=${tab}&`}from=${from}&to=${to}`;
 }
 
+/** 빠른 기간(2026-12-03 시안: 오늘·어제·7일·30일·90일) */
 export function adminPresets(today: string): AdminPreset[] {
+  const yesterday = addDays(today, -1);
   return [
     { label: '오늘', from: today, to: today },
+    { label: '어제', from: yesterday, to: yesterday },
     { label: '7일', from: addDays(today, -6), to: today },
-    { label: '14일', from: addDays(today, -13), to: today },
     { label: '30일', from: addDays(today, -29), to: today },
     { label: '90일', from: addDays(today, -89), to: today },
-    { label: '이번 달', from: `${today.slice(0, 8)}01`, to: today },
   ];
 }

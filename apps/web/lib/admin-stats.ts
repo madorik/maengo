@@ -1,163 +1,148 @@
-// 관리자 통계(/admin)가 탭마다 DB 함수(supabase/migrations/20261022100000_admin_tabs.sql)에서 받는 숫자와 화면 계산.
-// DB를 읽지 않는 계산만(테스트: __tests__/admin-stats.test.ts).
+// 관리자 통계(/admin)가 탭마다 DB 함수에서 받는 숫자(타입)와 화면 계산. DB를 읽지 않는 계산만(테스트: __tests__/admin-stats.test.ts).
+// 2026-12-03 개편(사용자: '관리자 통계 싹 갈아엎자, 무의미해'): 한눈에·회원·기능·매출 네 탭이 DB 함수 하나씩
+// (admin_overview·admin_members·admin_features·admin_sales)을 부른다. 모든 회원 숫자는 운영자·시험 계정(public.internal_users)을 뺀 값.
+// 시안: 캔버스 '맹고 관리자 개편 시안'(한눈에·회원·기능·매출·휴대폰).
+// 보기 컴포넌트(components/admin/*View.tsx)가 테스트에서 이 파일을 상대 경로로 읽으므로 '@/' 경로를 쓰지 않는다.
+
+import { ABILITY, ABILITY_IDS, type AbilityScores, TIERS, type TierId, tierOf } from '@maengo/core/abilities';
+import { addDays } from '@maengo/core/kst';
 
 /** 달러를 원으로 셀 때 환율(운영비와-가격.md 전제와 같다) */
 export const KRW_PER_USD = 1400;
+/** 스토어 수수료(애플·구글 소규모 사업자 15%로 본다) */
+export const STORE_FEE = 0.15;
+/** Google TTS Chirp 3 HD 매월 무료 글자 수, 넘으면 100만 자당 $30 */
+export const TTS_FREE_CHARS = 1_000_000;
+export const TTS_USD_PER_MILLION = 30;
 
-/** 요약 탭(admin_stats_summary, supabase/migrations/20261108120000_admin_summary.sql). 추이 기간의 날마다 값과 그 전까지의 누적 */
-export interface SummaryStats {
-  /** 로그인 안 한 방문자를 세기 시작한 날(guest_visits 첫 날). 아직 없으면 null */
-  firstVisit: string | null;
-  /** 추이 첫날 전까지: 가입한 회원, 매출(원화·그 밖 통화 달러), API 비용(달러) */
-  base: { users: number; krw: number; usd: number; costUsd: number };
-  /** subs = 그날 끝(오늘은 지금)에 유료 구독 기간 안인 사람. 나머지는 그날 생긴 수 */
-  daily: { date: string; visitors: number; signups: number; newSubs: number; trials: number; subs: number; krw: number; usd: number; costUsd: number }[];
-}
-
-/** 요약 탭 하루. 돈은 원(달러는 환율로) */
-export interface SummaryDay {
-  date: string;
-  visitors: number;
-  signups: number;
-  /** 그날 끝 전체 회원 */
-  users: number;
-  newSubs: number;
-  trials: number;
-  subs: number;
-  revenue: number;
-  revenueTotal: number;
-  cost: number;
-  costTotal: number;
-}
-
-/** 날마다 값에 누적(전체 회원·전체 매출·누적 지출)을 붙인다. 돈은 원으로 반올림(누적은 반올림 전 값을 더해서) */
-export function summarySeries(s: SummaryStats, krwPerUsd = KRW_PER_USD): SummaryDay[] {
-  let users = s.base.users;
-  let revenue = s.base.krw + s.base.usd * krwPerUsd;
-  let cost = s.base.costUsd * krwPerUsd;
-  return s.daily.map((d) => {
-    const dayRevenue = d.krw + d.usd * krwPerUsd;
-    const dayCost = d.costUsd * krwPerUsd;
-    users += d.signups;
-    revenue += dayRevenue;
-    cost += dayCost;
-    return {
-      date: d.date,
-      visitors: d.visitors,
-      signups: d.signups,
-      users,
-      newSubs: d.newSubs,
-      trials: d.trials,
-      subs: d.subs,
-      revenue: Math.round(dayRevenue),
-      revenueTotal: Math.round(revenue),
-      cost: Math.round(dayCost),
-      costTotal: Math.round(cost),
-    };
-  });
-}
-
-/** 고른 기간의 요약 숫자. 전환율은 방문자를 센 날(firstVisit부터)의 가입 ÷ 방문자. 전체 값은 기간 마지막 날 */
-export function summaryTotals(days: SummaryDay[], range: { from: string; to: string }, firstVisit: string | null) {
-  const inRange = days.filter((d) => d.date >= range.from && d.date <= range.to);
-  const tracked = firstVisit ? inRange.filter((d) => d.date >= firstVisit) : [];
-  const sum = (list: SummaryDay[], k: 'visitors' | 'signups' | 'newSubs' | 'trials') => list.reduce((n, d) => n + d[k], 0);
-  const last = inRange.at(-1);
-  const visitors = sum(tracked, 'visitors');
-  const trackedSignups = sum(tracked, 'signups');
-  return {
-    visitors,
-    trackedSignups,
-    conversion: tracked.length ? ratio(trackedSignups, visitors) : null,
-    signups: sum(inRange, 'signups'),
-    users: last?.users ?? 0,
-    newSubs: sum(inRange, 'newSubs'),
-    trials: sum(inRange, 'trials'),
-    subs: last?.subs ?? 0,
-    revenue: inRange.reduce((n, d) => n + d.revenue, 0),
-    revenueTotal: last?.revenueTotal ?? 0,
-    cost: inRange.reduce((n, d) => n + d.cost, 0),
-    costTotal: last?.costTotal ?? 0,
-  };
-}
-
-/** 가입·활동 탭(admin_stats_growth) */
-export interface GrowthStats {
-  today: string;
-  users: {
-    total: number;
-    /** 지금까지 온보딩을 마친 사람 전체 */
-    onboarded: number;
-    /** 기간에 가입한 사람 */
-    signups: number;
-    /** 기간에 온보딩을 마친 사람(가입은 더 전이어도) */
-    onboardedInRange: number;
-    /** 기간에 가입한 사람 중 온보딩을 마친 사람 */
-    cohortOnboarded: number;
-    /** 기간 가입자가 온보딩까지 걸린 시간(분) 중앙값 */
-    onboardMedianMin: number | null;
-    /** 지금 온보딩을 안 한 사람 */
-    pending: number;
-    pushOn: number;
-  };
-  activity: {
-    active: number;
-    /** 마지막 날(to) 활동한 사람 */
-    dau: number;
-    /** 마지막 날까지 30일 동안 활동한 사람 */
-    mau: number;
-    reads: number;
-    listens: number;
-    fed: number;
-    /** 기간에 보낸 알림 */
-    pushSent: number;
-  };
-  /** active = 그날 DAU, mau = 그날까지 30일, web·ios·android = 그날 그 플랫폼으로 앱을 연 사람 */
-  daily: ({ date: string; signups: number; onboarded: number; active: number; mau: number; reads: number; listens: number } & Record<Platform, number>)[];
-  /** 기간 가입자. 앞 단계를 지난 사람만 다음 단계로 센다. paid(결제)는 단계와 상관없이 */
-  funnel: { signups: number; onboarded: number; fed: number; engaged: number; returned: number; paid: number };
-  /** 가입 주(월요일)마다, 최근 주가 먼저. dN = 가입 N일 뒤 활동한 사람, dNBase = 그날이 다 지난 사람 */
-  retention: RetentionRow[];
-  features: { readers: number; listeners: number; playlist: number; links: number };
-}
+/** 가장 먼저 보는 숫자(가입 다음 날 다시 들은 사람)의 4주 관찰(맹고-문서/타겟.md, 2026-11-26 ~ 12-24) */
+export const WATCH_FROM = '2026-11-26';
+export const WATCH_UNTIL = '2026-12-24';
+/** 기준선: 30% 넘으면 유료 검증, 20% 밑이면 다시 보기 */
+export const WATCH_LOW = 0.2;
+export const WATCH_HIGH = 0.3;
 
 export type Platform = 'web' | 'ios' | 'android';
 
-/** 매출·콘텐츠 탭(admin_stats_revenue) */
-export interface RevenueStats {
-  revenue: {
-    /** 원화 결제 합(환불 뺌) */
-    krw: number;
-    /** 원화가 아닌 결제의 달러 합(환불 뺌) */
-    usd: number;
-    /** 금액을 아직 모르는 결제 수(웹훅 전) */
-    unpriced: number;
-    payers: number;
-    /** 구독 결제(체험 빼고, 갱신 포함) */
-    subscriptions: number;
-    packs: number;
-    packMaengo: number;
-    refunds: number;
-    trials: number;
-    trialsEnded: number;
-    trialsConverted: number;
-    /** 지금 Premium */
-    premium: number;
-    /** 지금 Premium 중 스토어 구독 상태별(trial·active·past_due) */
-    subs: Record<string, number>;
-    cancelAtEnd: number;
-    /** 기간 가입자와 그중 결제한 사람 */
-    cohortSignups: number;
-    cohortPaid: number;
+// ── DB 함수가 돌려주는 모양(계약: 2026-12-03 관리자 개편) ──────────────────────────────
+
+/** public.admin_overview(p_from, p_to, p_trend_from, p_watch_from) — 한눈에 탭 */
+export interface AdminOverview {
+  today: string;
+  /** prev = cur 바로 앞 같은 길이 기간 */
+  range: { from: string; to: string; prevFrom: string; prevTo: string };
+  /** 가입 다음 날 다시 들은 사람. 가입일이 p_watch_from ~ p_to인 회원 */
+  watch: {
+    /** 다음 날(KST)이 다 지난 가입자 */
+    n: number;
+    listened: number;
+    returned: number;
+    /** 다음 날이 아직 안 지난 가입자 */
+    pending: number;
+    /** 가입한 날별(가입자가 있고 다음 날이 지난 날만), 최근 날 먼저 최대 7개 */
+    days: { date: string; n: number; listened: number }[];
   };
-  wallet: { used: number; users: number; bought: number; gifted: number; clawback: number; balance: number };
-  feedback: Record<string, number>;
-  feedbackAll: Record<string, number>;
-  content: { items: number; summaries: number; summariesTotal: number; topics: { id: string; name: string; custom: boolean; users: number }[] };
-  cost: { geminiUsd: number; geminiMonthUsd: number; openaiUsd?: number; openaiMonthUsd?: number; ttsMonthChars: number; voices: number };
+  cur: Period;
+  prev: Period;
+  now: { paying: number; trialing: number; cancelPending: number };
+  /** 기간(cur) 가입자 기준 단계 */
+  flow: { guests: number | null; signups: number; judged: number; returned: number; listened: number };
+  /** 최근 시작한 체험 5개, 최근 먼저 */
+  trials: Trial[];
+  /** p_trend_from ~ p_to 날마다. guests는 세기 전이면 null */
+  daily: { date: string; guests: number | null; signups: number; active: number }[];
 }
 
-/** 운영 탭(admin_stats_ops) */
+export interface Period {
+  /** 로그인 전 방문자: 날마다 센 순방문자의 합. 기간이 모두 세기 전이면 null */
+  guests: number | null;
+  /** 기간에 앱을 연 회원(한 사람 한 번) */
+  members: number;
+  signups: number;
+  /** 기간에 활동한 회원(앱을 열거나 읽거나 들음, 한 사람 한 번) */
+  active: number;
+  /** 날마다 활동 회원 수의 평균 */
+  dauAvg: number;
+  /** 이 기간과 바로 앞 같은 길이 기간에 모두 활동한 회원 */
+  returning: number;
+  trials: number;
+  cancels: number;
+  krw: number;
+  usd: number;
+  costUsd: number;
+}
+
+export interface Trial {
+  start: string;
+  store: string;
+  cancelAt: string | null;
+  cancelReason: string | null;
+  uncanceled: boolean;
+  endsAt: string | null;
+  expiredAt: string | null;
+  converted: boolean;
+}
+
+/** public.admin_members(p_from, p_to, p_trend_from) — 회원 탭 */
+export interface AdminMembers {
+  daily: { date: string; guests: number | null; members: number }[];
+  guestPlatforms: Record<Platform, number>;
+  memberPlatforms: Record<Platform, number>;
+  signups: number;
+  prevSignups: number;
+  total: number;
+  pushOn: number;
+  providers: { google: number; apple: number; other: number };
+  /** 가입 주(월요일)별 최근 8주, 최근 먼저. d1Listen은 기록이 지워져 셀 수 없으면 null */
+  cohorts: {
+    week: string;
+    n: number;
+    d1Base: number;
+    d1: number;
+    d1Listen: number | null;
+    d7Base: number;
+    d7: number;
+    d30Base: number;
+    d30: number;
+  }[];
+  states: { new: number; continuing: number; back: number; resting: number; gone: number };
+  /** 길이 15. [i] = p_to까지 14일 중 i일 활동한 회원 수 */
+  activeDays: number[];
+  /**
+   * 지금 등급별 회원 수를 세는 재료(2026-12-03 사용자 '등급도 볼 수 있게, 현재 등급별 인원 수'). 기간과 상관없이 지금 값.
+   * 회원마다 [listen, read, analyze, insight, foresee, endure, stampDays(최근 14일 도장 찍은 날 수), gold(0|1), started(0|1)].
+   * 등급은 DB에 없고 앱이 core tierOf로 그때그때 세므로 화면도 같은 함수로 센다(tierCounts)
+   */
+  abilities: number[][];
+  /** abilities 줄이 없는 회원(아무것도 안 한 새싹, 등급은 그린 맹고) */
+  abilityNone: number;
+}
+
+export type FeatureKey = 'listen' | 'read' | 'report' | 'stamp_pm' | 'stamp_am' | 'insight' | 'bookmark' | 'ask' | 'quiz' | 'follow' | 'notif';
+
+/** public.admin_features(p_from, p_to) — 기능 탭 */
+export interface AdminFeatures {
+  active: number;
+  /** users·count가 null이면 그 기간 기록이 지워져 셀 수 없음. extra: report 만든 리포트, insight 만든 이슈 분석, notif 보낸 알림함 */
+  features: { key: FeatureKey; users: number | null; count: number | null; extra: number | null; since: string | null }[];
+  push: { slot: 'am' | 'pm'; sent: number; opened: number | null; muted: number; had: number; failed: number; noDevice: number; prevSent: number }[];
+  pushOther: number | null;
+  pushOpensSince: string | null;
+  devices: { platform: string; version: string | null; n: number }[];
+}
+
+/** public.admin_sales(p_from, p_to, p_trend_from) — 매출 탭 */
+export interface AdminSales {
+  cur: { krw: number; usd: number; unpriced: number; payers: number; subscriptions: number; refunds: number; costUsd: number };
+  prev: { krw: number; usd: number; costUsd: number };
+  now: { paying: number; trialing: number; cancelPending: number; mrr: { krw: number; usd: number } };
+  trials: Trial[];
+  cancelReasons: Record<string, number>;
+  boosters: { made: number; shown: number; paid: number; byReason: Record<string, number> };
+  cost: { daily: { date: string; usd: number }[]; monthByKind: Record<string, number>; ttsMonthChars: number };
+}
+
+/** 운영 탭(admin_stats_ops, 그대로) */
 export interface OpsStats {
   tasks: {
     name: string;
@@ -173,58 +158,393 @@ export interface OpsStats {
   devices: Record<string, number>;
 }
 
-export interface RetentionRow {
-  week: string;
-  users: number;
-  d1: number;
-  d1Base: number;
-  d7: number;
-  d7Base: number;
-  d30: number;
-  d30Base: number;
+// ── 숫자 표현 ──────────────────────────────────────────────────────────
+
+export const num = (n: number) => n.toLocaleString('ko-KR');
+/** 비율(0~1) → '27%'. 모수가 없으면 — */
+export const pct = (r: number | null) => (r === null ? '—' : `${Math.round(r * 100)}%`);
+export const won = (krw: number) => `${Math.round(krw).toLocaleString('ko-KR')}원`;
+/** 'YYYY-MM-DD' → 'MM/DD' */
+export const md = (date: string) => date.slice(5).replace('-', '/');
+/** 'YYYY-MM-DD' → '12월 3일' */
+export const dayKo = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
+
+const spanOf = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+
+/** 고른 기간 이름('오늘'·'어제'·'최근 7일'·'11월 1일 ~ 11월 30일')과 견주는 기간 이름('전날'·'앞 7일') */
+export function periodLabels({ from, to }: { from: string; to: string }, today: string): { cur: string; prev: string; days: number } {
+  const days = spanOf(from, to);
+  const prev = days === 1 ? '전날' : `앞 ${days}일`;
+  if (days === 1) return { cur: to === today ? '오늘' : to === addDays(today, -1) ? '어제' : dayKo(to), prev, days };
+  return { cur: to === today ? `최근 ${days}일` : `${dayKo(from)} ~ ${dayKo(to)}`, prev, days };
 }
+
+/** 하루 평균(10 밑은 소수 한 자리) */
+export const avgLabel = (v: number) => (v < 10 ? (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '') : num(Math.round(v)));
 
 /** 비율(0~1). 모수가 0이면 null */
 export function ratio(n: number, base: number): number | null {
   return base > 0 ? n / base : null;
 }
 
-export interface FunnelStep {
+/** 원화 + 달러 × 환율 */
+export function toKrw({ krw, usd }: { krw: number; usd: number }, krwPerUsd = KRW_PER_USD): number {
+  return Math.round(krw + usd * krwPerUsd);
+}
+
+/** Google TTS 무료 한도를 넘은 만큼의 비용(달러) */
+export function ttsOverUsd(chars: number): number {
+  return (Math.max(0, chars - TTS_FREE_CHARS) * TTS_USD_PER_MILLION) / 1_000_000;
+}
+
+/** 앞 기간과 견준 차이. 사람 수로('+12명'), 같으면 '그대로'. up = 늘었음 */
+export function deltaLabel(cur: number, prev: number, unit = '명'): { text: string; dir: 'up' | 'down' | 'same' } {
+  const d = Math.round((cur - prev) * 10) / 10;
+  if (d === 0) return { text: '그대로', dir: 'same' };
+  return { text: `${d > 0 ? '+' : '−'}${num(Math.abs(d))}${unit}`, dir: d > 0 ? 'up' : 'down' };
+}
+
+// ── 막대 그래프 ─────────────────────────────────────────────────────────
+
+const NICE = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+
+/** 눈금 꼭대기: 가장 큰 값보다 크거나 같은 보기 좋은 수(1, 1.2, 1.5, 2 … × 10ⁿ). 정수 칸이면 정수로 */
+export function niceMax(peak: number): number {
+  if (!(peak > 0)) return 1;
+  const mag = 10 ** Math.floor(Math.log10(peak));
+  for (const m of NICE) {
+    const v = m * mag;
+    if (v >= peak - 1e-9) return mag >= 1 ? Math.ceil(v) : v;
+  }
+  return 10 * mag;
+}
+
+const median = (vs: number[]) => {
+  const s = [...vs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+};
+
+/**
+ * 튄 날을 잘라 그릴 눈금. 0이 아닌 값의 가운데 값보다 3배 넘게 큰 날(로그인 전 방문자 11-13·22·26처럼 사람이 아닌 날)은 빼고
+ * 나머지의 꼭대기를 잡는다. 사람이 늘어 평소 값이 커져도 따라 커진다(고정 60이 아니라)
+ */
+export function clipMax(values: (number | null)[]): { max: number; clipped: boolean } {
+  const vs = values.filter((v): v is number => v !== null && v > 0);
+  if (!vs.length) return { max: 1, clipped: false };
+  const limit = median(vs) * 3;
+  const kept = vs.filter((v) => v <= limit);
+  const max = niceMax(Math.max(...(kept.length ? kept : vs)));
+  return { max, clipped: vs.some((v) => v > max) };
+}
+
+export interface Bar {
+  date: string;
+  /** 막대 높이(0~1). 세기 전이면 null */
+  h: number | null;
+  value: number | null;
+  /** 눈금을 넘어 잘라 그렸는지(값을 막대 위에 적는다) */
+  over: boolean;
+  /** 고른 기간 안인지(진하게) */
+  on: boolean;
+}
+
+/** 날마다 값 → 막대. max를 넘으면 꼭대기에서 자른다 */
+export function bars(data: { date: string; v: number | null }[], max: number, range: { from: string; to: string }): Bar[] {
+  return data.map(({ date, v }) => ({
+    date,
+    value: v,
+    h: v === null ? null : Math.min(v, max) / max,
+    over: v !== null && v > max,
+    on: date >= range.from && date <= range.to,
+  }));
+}
+
+// ── 한눈에 ───────────────────────────────────────────────────────────
+
+/** 남색 판 이름표와 셀 가입일 시작: 4주 관찰 동안은 그 기간, 지나면 최근 28일 */
+export function watchConfig(today: string): { label: string; from: string } {
+  if (today <= WATCH_UNTIL) return { label: `${dayKo(WATCH_UNTIL)}까지 보는 숫자`, from: WATCH_FROM };
+  return { label: '가장 먼저 보는 숫자', from: addDays(today, -27) };
+}
+
+export interface FlowStep {
   label: string;
-  n: number;
-  /** 가입 대비 */
-  ofFirst: number | null;
-  /** 앞 단계 대비(첫 단계는 null) */
-  ofPrev: number | null;
+  note: string;
+  n: number | null;
+  /** 앞 단계에서 남은 비율(0~1). 첫 단계는 1, 모르면 null */
+  share: number | null;
 }
 
-export function funnelSteps(f: GrowthStats['funnel']): FunnelStep[] {
-  const steps: [string, number][] = [
-    ['가입', f.signups],
-    ['온보딩', f.onboarded],
-    ['첫 소식', f.fed],
-    ['읽거나 들음', f.engaged],
-    ['다시 옴', f.returned],
+/** 방문 → 가입 → 다음 날 다시 옴 → 다음 날 들음. 막대는 앞 단계에서 남은 비율(어디서 가장 많이 빠지는지) */
+export function flowSteps(f: AdminOverview['flow']): FlowStep[] {
+  const join = ratio(f.signups, f.guests ?? 0);
+  const back = ratio(f.returned, f.judged);
+  const listen = ratio(f.listened, f.returned);
+  return [
+    { label: '로그인 전 방문', note: f.guests === null ? '이 기간은 세기 전' : '날마다 센 순방문자의 합', n: f.guests, share: f.guests === null ? null : 1 },
+    { label: '가입', note: join === null ? '방문 대비 모름' : `방문의 ${pct(join)}`, n: f.signups, share: join === null ? null : Math.min(1, join) },
+    { label: '다음 날 다시 옴', note: f.judged ? `다음 날이 지난 ${num(f.judged)}명 중 ${pct(back)}` : '다음 날이 지난 가입자 없음', n: f.returned, share: back },
+    { label: '다음 날 들음', note: f.returned ? `다시 온 ${num(f.returned)}명 중 ${pct(listen)}` : '다시 온 사람 없음', n: f.listened, share: listen },
   ];
-  return steps.map(([label, n], i) => ({ label, n, ofFirst: ratio(n, f.signups), ofPrev: i ? ratio(n, steps[i - 1]![1]) : null }));
 }
 
-/** 가입 주 줄을 모두 더한 합계 줄 */
-export function retentionTotal(rows: RetentionRow[]): Omit<RetentionRow, 'week'> {
-  const sum = (k: keyof Omit<RetentionRow, 'week'>) => rows.reduce((n, r) => n + r[k], 0);
-  return { users: sum('users'), d1: sum('d1'), d1Base: sum('d1Base'), d7: sum('d7'), d7Base: sum('d7Base'), d30: sum('d30'), d30Base: sum('d30Base') };
+// ── 체험·취소 예약 ─────────────────────────────────────────────────────
+
+const CANCEL_REASON: Record<string, string> = {
+  UNSUBSCRIBE: '직접 취소',
+  PRICE_INCREASE: '가격 인상에 동의 안 함',
+  BILLING_ERROR: '결제 실패',
+  CUSTOMER_SUPPORT: '고객센터',
+  DEVELOPER_INITIATED: '운영자 처리',
+  UNKNOWN: '이유 모름',
+};
+
+export const cancelReasonLabel = (reason: string | null) => (reason ? (CANCEL_REASON[reason] ?? reason) : '이유 모름');
+
+export function storeLabel(store: string): string {
+  if (store === 'app_store' || store === 'mac_app_store') return 'App Store';
+  if (store === 'play_store' || store === 'play') return 'Google Play';
+  return store;
 }
 
-/** 매출(원): 원화 결제 + 그 밖 통화의 달러 × 환율 */
-export function revenueKrw(r: Pick<RevenueStats['revenue'], 'krw' | 'usd'>, krwPerUsd: number): number {
-  return Math.round(r.krw + r.usd * krwPerUsd);
+/** 두 시각 사이 → '12분 만에'·'23시간 만에'·'7일 만에'(1분 안이면 '1분 안에') */
+export function gapLabel(fromIso: string, toIso: string): string {
+  const min = (Date.parse(toIso) - Date.parse(fromIso)) / 60_000;
+  if (!(min >= 1)) return '1분 안에';
+  if (min < 60) return `${Math.round(min)}분 만에`;
+  if (min < 48 * 60) return `${Math.round(min / 60)}시간 만에`;
+  return `${Math.round(min / 1440)}일 만에`;
 }
 
-/** 걸린 시간(분): 1분 안 · N분 · N시간 · N일 */
+const kstDayOf = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
+
+export interface TrialRow {
+  /** 시작한 날(한국 날짜) '12월 3일' */
+  day: string;
+  store: string;
+  /** 형광펜 부분('12분 만에'), 없으면 null */
+  gap: string | null;
+  what: string;
+  after: string;
+  /** 취소 예약이 걸려 있거나 결제 없이 끝남(빨간 형광펜) */
+  bad: boolean;
+}
+
+/** 체험 한 건 → 한 줄. 상태는 유료로 이어짐 > 끝남 > 취소 되돌림 > 취소 예약 > 체험 중 순으로 본다 */
+export function trialRow(t: Trial, nowIso: string): TrialRow {
+  const day = dayKo(kstDayOf(t.start));
+  const store = storeLabel(t.store);
+  const ends = t.endsAt ? dayKo(kstDayOf(t.endsAt)) : null;
+  if (t.converted) return { day, store, gap: null, what: '유료 결제로 이어짐', after: '체험 뒤 첫 결제가 들어왔어요', bad: false };
+  const ended = t.expiredAt !== null || (t.endsAt !== null && t.endsAt <= nowIso);
+  if (ended) {
+    const at = t.cancelAt ?? t.expiredAt ?? t.endsAt!;
+    return { day, store, gap: gapLabel(t.start, at), what: '끝남', after: t.cancelReason ? `${cancelReasonLabel(t.cancelReason)}, 결제 안 됨` : '결제 안 됨', bad: true };
+  }
+  if (t.cancelAt && t.uncanceled) return { day, store, gap: null, what: '취소했다가 되돌림', after: ends ? `${ends}에 결제 예정` : '결제 예정', bad: false };
+  if (t.cancelAt) {
+    return { day, store, gap: gapLabel(t.start, t.cancelAt), what: '취소 예약', after: `${cancelReasonLabel(t.cancelReason)}${ends ? `, ${ends}까지 체험` : ''}`, bad: true };
+  }
+  return { day, store, gap: null, what: '체험 중', after: ends ? `${ends}에 결제 예정` : '결제 예정', bad: false };
+}
+
+export interface TimelineRow {
+  row: TrialRow;
+  /** 시작~끝(체험 기간) 위치(%, 축 왼쪽부터) */
+  left: number;
+  width: number;
+  /** 시작~취소 예약(취소가 없으면 끝 또는 지금까지): 구독을 유지한 시간 */
+  kept: number;
+  /** 취소 예약 점 위치(%), 없으면 null */
+  cancel: number | null;
+}
+
+/**
+ * 체험 타임라인(매출 탭 '체험이 취소 예약되기까지'). 축은 가장 이른 시작 이틀 전 ~ 가장 늦은 끝(또는 오늘) 이틀 뒤, 눈금은 7일마다.
+ * 끝을 모르면 시작 + 7일(맹고 체험 기간)로 본다
+ */
+export function trialTimeline(trials: Trial[], nowIso: string): { ticks: { date: string; left: number }[]; today: number; rows: TimelineRow[] } {
+  if (!trials.length) return { ticks: [], today: 0, rows: [] };
+  const endOf = (t: Trial) => t.endsAt ?? t.expiredAt ?? new Date(Date.parse(t.start) + 7 * 86_400_000).toISOString();
+  const startDay = trials.map((t) => kstDayOf(t.start)).sort()[0]!;
+  const endDay = [...trials.map((t) => kstDayOf(endOf(t))), kstDayOf(nowIso)].sort().at(-1)!;
+  const from = addDays(startDay, -2);
+  const to = addDays(endDay, 2);
+  const t0 = Date.parse(`${from}T00:00:00+09:00`);
+  const t1 = Date.parse(`${addDays(to, 1)}T00:00:00+09:00`);
+  const pos = (iso: string) => Math.max(0, Math.min(100, ((Date.parse(iso) - t0) / (t1 - t0)) * 100));
+  const ticks: { date: string; left: number }[] = [];
+  for (let d = from; d <= to; d = addDays(d, 7)) ticks.push({ date: d, left: pos(`${d}T00:00:00+09:00`) });
+  const rows = trials.map((t): TimelineRow => {
+    const end = endOf(t);
+    const keptUntil = t.cancelAt && !t.uncanceled ? t.cancelAt : end < nowIso ? end : nowIso;
+    return {
+      row: trialRow(t, nowIso),
+      left: pos(t.start),
+      width: pos(end) - pos(t.start),
+      kept: pos(keptUntil) - pos(t.start),
+      cancel: t.cancelAt && !t.uncanceled ? pos(t.cancelAt) : null,
+    };
+  });
+  return { ticks, today: pos(nowIso), rows };
+}
+
+/** 체험 시작에서 취소 예약까지 걸린 시간의 가운데 값(분). 취소 예약이 없으면 null */
+export function medianCancelMinutes(trials: Trial[]): number | null {
+  const mins = trials.filter((t) => t.cancelAt).map((t) => (Date.parse(t.cancelAt!) - Date.parse(t.start)) / 60_000);
+  return mins.length ? median(mins) : null;
+}
+
+/** 걸린 시간(분) → '12분'·'23시간'·'7일' */
 export function durationLabel(min: number | null): string {
   if (min === null) return '—';
   if (min < 1) return '1분 안';
   if (min < 60) return `${Math.round(min)}분`;
   if (min < 48 * 60) return `${Math.round(min / 60)}시간`;
   return `${Math.round(min / 1440)}일`;
+}
+
+// ── 기능 ─────────────────────────────────────────────────────────────
+
+const FEATURE: Record<FeatureKey, { name: string; note: string }> = {
+  listen: { name: '브리핑 듣기', note: '들은 소식' },
+  read: { name: '글 읽기', note: '글 화면을 연 것' },
+  report: { name: '이번 주 리포트 열기', note: '받은 리포트를 연 사람' },
+  stamp_pm: { name: '퇴근 도장', note: '퇴근길 첫 브리핑을 들음' },
+  stamp_am: { name: '출근 도장', note: '출근길 첫 브리핑을 들음' },
+  insight: { name: '이슈 분석 자세히 보기', note: '상세를 연 것' },
+  bookmark: { name: '북마크', note: '지금 걸려 있는 것' },
+  ask: { name: '맹고 AI 질문', note: '물어본 것' },
+  quiz: { name: '예측하기', note: '고른 것' },
+  follow: { name: '결과 알림 받기', note: '누른 것' },
+  notif: { name: '알림함 읽기', note: '읽은 것' },
+};
+
+export interface FeatureRow {
+  key: FeatureKey;
+  name: string;
+  note: string;
+  users: number | null;
+  /** 횟수 칸 문구('158번', '22개 받음' …) */
+  count: string;
+  /** 활동 회원 대비(0~1), 모르면 null */
+  share: number | null;
+  since: string;
+}
+
+/** 기능 줄. used = 쓴 사람이 있는 것(많은 순), unused = 0명, unknown = 기록이 지워져 셀 수 없는 것 */
+export function featureRows(f: AdminFeatures): { used: FeatureRow[]; unused: FeatureRow[]; unknown: FeatureRow[] } {
+  const rows = f.features.map((x): FeatureRow => {
+    const meta = FEATURE[x.key] ?? { name: x.key, note: '' };
+    let note = meta.note;
+    let count = x.count === null ? '—' : x.key === 'bookmark' ? `${num(x.count)}개` : `${num(x.count)}번`;
+    if (x.key === 'report' && x.extra !== null) count = `${num(x.extra)}개 받음`;
+    if (x.key === 'insight' && x.extra !== null) note = `${num(x.extra)}개 만들어 ${num(x.count ?? 0)}번 열림`;
+    if (x.key === 'notif' && x.extra !== null) note = `${num(x.extra)}개 받음`;
+    if (x.key === 'listen' && x.users && x.count !== null) note = `한 사람 평균 ${num(Math.round(x.count / x.users))}번`;
+    return {
+      key: x.key,
+      name: meta.name,
+      note,
+      users: x.users,
+      count,
+      share: x.users === null ? null : ratio(x.users, f.active),
+      since: x.since ? dayKo(x.since) : '—',
+    };
+  });
+  return {
+    used: rows.filter((r) => (r.users ?? 0) > 0).sort((a, b) => (b.users ?? 0) - (a.users ?? 0)),
+    unused: rows.filter((r) => r.users === 0),
+    unknown: rows.filter((r) => r.users === null),
+  };
+}
+
+// ── 회원 ─────────────────────────────────────────────────────────────
+
+/**
+ * 회원 상태(기간 끝날 기준). 이름은 모두 'ㅇㅇ 회원'으로(2026-12-03 사용자 '신규 회원'. '탈퇴 회원'이라 했다가 계정을 지운 사람으로 읽혀
+ * '이탈 회원'으로, 사용자 '권장하는 방식으로'). 이탈 회원 = 30일 넘게 안 온 회원(계정은 남아 있다). 계정을 지운 사람은 profiles에 없어 세지 않는다
+ */
+export const MEMBER_STATES: { key: keyof AdminMembers['states']; label: string; rule: string }[] = [
+  { key: 'new', label: '신규 회원', rule: '7일 안에 가입' },
+  { key: 'continuing', label: '계속 오는 회원', rule: '최근 7일과 그 앞 7일 모두' },
+  { key: 'back', label: '돌아온 회원', rule: '앞 7일엔 없다가 최근 7일에' },
+  { key: 'resting', label: '쉬는 회원', rule: '7~30일째 안 옴' },
+  { key: 'gone', label: '이탈 회원', rule: '30일 넘게 안 옴' },
+];
+
+/**
+ * 지금 등급별 회원 수(TIERS 순서, 0명인 등급도 줄로). 앱과 같은 core tierOf로 센다.
+ * sprouts = 아직 아무것도 안 한 새싹(abilities 줄이 없거나 started 0), 모두 그린 맹고에 든다
+ */
+const COUNT_KO = ['', '한', '두', '세', '네', '다섯', '여섯'];
+
+/** 등급 조건 한 줄(core TIERS need에서): '처음'·'3일 듣기, 또는 한 능력 45점'·'여섯 능력 75점, 예지력 80점' */
+export function tierRule(id: TierId): string {
+  const need: { count: number; min: number; days?: number; foresee?: number } = TIERS.find((t) => t.id === id)!.need;
+  if (!need.count) return '처음';
+  const score = `${COUNT_KO[need.count] ?? need.count} 능력 ${need.min}점`;
+  if (need.days) return `${need.days}일 듣기, 또는 ${score}`;
+  return need.foresee ? `${score}, ${ABILITY.foresee.label} ${need.foresee}점` : score;
+}
+
+export function tierCounts(rows: number[][], none: number): { tiers: { id: TierId; label: string; n: number }[]; sprouts: number; total: number } {
+  const n = Object.fromEntries(TIERS.map((t) => [t.id, 0])) as Record<TierId, number>;
+  n.green += none;
+  let sprouts = none;
+  for (const r of rows) {
+    const scores = Object.fromEntries(ABILITY_IDS.map((id, i) => [id, Number(r[i]) || 0])) as AbilityScores;
+    const stampDays = Number(r[ABILITY_IDS.length]) || 0;
+    const gold = r[ABILITY_IDS.length + 1] === 1;
+    if (!r[ABILITY_IDS.length + 2]) sprouts += 1;
+    n[tierOf(scores, stampDays, gold).id] += 1;
+  }
+  return { tiers: TIERS.map((t) => ({ id: t.id, label: t.label, n: n[t.id] })), sprouts, total: rows.length + none };
+}
+
+/** 플랫폼별 나눔(웹·iOS·Android 순서 고정, 색은 플랫폼을 따른다) */
+export function platformSplit(p: Record<Platform, number>): { id: Platform; label: string; n: number; share: number | null }[] {
+  const total = p.web + p.ios + p.android;
+  return (
+    [
+      ['web', '웹'],
+      ['ios', 'iOS'],
+      ['android', 'Android'],
+    ] as const
+  ).map(([id, label]) => ({ id, label, n: p[id], share: ratio(p[id], total) }));
+}
+
+/** 매출 탭 비용(원): 기록 비용(google:tts 뺌) + Google TTS 무료 한도를 넘은 만큼 */
+export function costKrw(costUsd: number, ttsMonthChars = 0): number {
+  return Math.round((costUsd + ttsOverUsd(ttsMonthChars)) * KRW_PER_USD);
+}
+
+/** 이번 달 항목 이름(usage_log provider:kind) */
+const COST_KIND: Record<string, string> = {
+  'gemini:tts': 'Gemini 음성',
+  'gemini:summary': 'Gemini 요약',
+  'gemini:embed': 'Gemini 임베딩',
+  'gemini:ask': 'Gemini 맹고 AI',
+  'gemini:insight': 'Gemini 이슈 분석',
+  'gemini:report': 'Gemini 리포트',
+  'gemini:support': 'Gemini 문의 답장',
+  'gemini:screen': 'Gemini 화면 확인',
+  'gemini:video': 'Gemini 영상',
+  'openai:insight': 'OpenAI 이슈 분석',
+  'openai:report': 'OpenAI 리포트',
+  'openai:ask': 'OpenAI 맹고 AI',
+  'google:tts': 'Google 음성(Chirp)',
+};
+
+/** 이번 달 항목별 비용(원), 큰 것부터. Google TTS는 무료 한도를 넘은 만큼만 */
+export function costKinds(monthByKind: Record<string, number>, ttsMonthChars: number): { name: string; krw: number; note: string | null }[] {
+  return Object.entries(monthByKind)
+    .map(([k, usd]) => {
+      if (k === 'google:tts') {
+        return { name: COST_KIND[k]!, krw: Math.round(ttsOverUsd(ttsMonthChars) * KRW_PER_USD), note: `기록상 ${won(usd * KRW_PER_USD)}, 무료 한도 안은 0원` };
+      }
+      return { name: COST_KIND[k] ?? k, krw: Math.round(usd * KRW_PER_USD), note: null };
+    })
+    .sort((a, b) => b.krw - a.krw);
 }
