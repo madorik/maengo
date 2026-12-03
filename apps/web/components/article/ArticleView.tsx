@@ -49,7 +49,7 @@ export function ArticleView({
   question?: PickedQuestion | null;
   day?: string;
 }) {
-  const { data, feedback, markRead, setFeedback, listenAccess, listened } = useToday();
+  const { data, feedback, markRead, markReadEnd, setFeedback, listenAccess, listened } = useToday();
   const index = isToday ? data.items.findIndex((i) => i.clusterId === fromServer.clusterId) : -1;
   // 오늘 글은 플랜 전환 등으로 바뀐 최신 내용을 쓴다
   const item = data.items[index] ?? fromServer;
@@ -91,6 +91,45 @@ export function ArticleView({
   useEffect(() => {
     markRead(id);
   }, [id, markRead]);
+
+  // 본문 마지막 줄까지 보면 독해력(2026-12-03 사용자 '스크롤 끝까지 내려야 점수', 같은 날 '맨 밑이 아니어도 기사 내용 끝까지 다 봤다는 지점까지').
+  // 본문 끝 표시가 아래 '이 글 듣기' 막대(--listen-bar-h) 위로 올라와야 친다(막대 밑에 가려진 채로는 안 본 것). 열자마자 끝이 보이는 짧은 글은 8초 머물면
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = endRef.current;
+    if (!el) return;
+    let scrolled = false;
+    let done = false;
+    let dwell: ReturnType<typeof setTimeout> | undefined;
+    const give = () => {
+      if (done) return;
+      done = true;
+      markReadEnd(id);
+    };
+    const seen = () => {
+      const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--listen-bar-h")) || 104;
+      return el.getBoundingClientRect().top <= window.innerHeight - bar - 12;
+    };
+    const check = () => {
+      if (done || !seen()) return;
+      if (scrolled) give();
+      else if (!dwell && document.documentElement.scrollHeight <= window.innerHeight + 40) dwell = setTimeout(give, 8000);
+    };
+    const onScroll = () => {
+      if (window.scrollY > 40) scrolled = true;
+      check();
+    };
+    // 막대 높이가 정해진 뒤에 한 번 본다(짧은 글)
+    const first = setTimeout(check, 600);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", check);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", check);
+      clearTimeout(first);
+      clearTimeout(dwell);
+    };
+  }, [id, markReadEnd]);
 
   const paraRefs = useRef<(HTMLParagraphElement | null)[]>([]);
   useEffect(() => {
@@ -172,6 +211,8 @@ export function ArticleView({
             </p>
           ))}
         </article>
+        {/* 본문 끝(이 자리가 '이 글 듣기' 막대 위로 올라오면 독해력) */}
+        <div ref={endRef} aria-hidden="true" className="h-px" />
 
         {/* 끝까지 읽은 자리에서 귀찮지 않게 한 번(하루에 하나): 내 맞춤 정보 질문 */}
         <ContextAskInline question={question} day={day} />

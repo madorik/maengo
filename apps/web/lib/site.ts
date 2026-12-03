@@ -96,6 +96,15 @@ export function storeReviewUrl(platform: "ios" | "android" | null): string | nul
   if (platform === "ios") return `itms-apps://apps.apple.com/app/id${APP_STORE_ID}?action=write-review`;
   return `https://apps.apple.com/app/id${APP_STORE_ID}?action=write-review`;
 }
+/**
+ * 안드로이드 최신 버전(설정 > 앱 정보 '최신으로 업데이트하기', 2026-12-03). Play는 공개 조회 주소가 없어서 운영 트랙 출시가 끝나면 손으로 올린다
+ * (apps/mobile/scripts/store/README.md 출시 순서). iOS는 App Store 조회(app/api/app-version)로 바로 안다
+ */
+export const ANDROID_LATEST_VERSION = "1.4.0";
+/** 스토어 앱의 맹고 페이지(업데이트 버튼). 웹뷰가 market:·itms-apps:를 시스템으로 넘긴다 */
+export function storeAppUrl(platform: "ios" | "android"): string {
+  return platform === "android" ? "market://details?id=kr.maengo.app" : `itms-apps://apps.apple.com/app/id${APP_STORE_ID}`;
+}
 /** 구조화 데이터 sameAs·운영체제 */
 export const STORE_URLS = [APP_STORE_URL, PLAY_STORE_URL].filter((u): u is string => !!u);
 export const APP_OPERATING_SYSTEMS = ["Web", "iOS", ...(PLAY_STORE_URL ? ["Android"] : [])].join(", ");

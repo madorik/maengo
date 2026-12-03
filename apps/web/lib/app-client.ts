@@ -14,6 +14,18 @@ export function appInfoOf(ua: string | null | undefined): { version: string; pla
   return m ? { version: m[1]!, platform: m[2] as "ios" | "android" } : null;
 }
 
+/** a가 b보다 새 버전인지("1.4.1" > "1.4.0", "1.10.0" > "1.9.9"). 숫자가 아니면 false */
+export function isNewerVersion(a: string | null | undefined, b: string | null | undefined): boolean {
+  const pa = a?.split(".").map(Number);
+  const pb = b?.split(".").map(Number);
+  if (!pa || !pb || pa.some(Number.isNaN) || pb.some(Number.isNaN)) return false;
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d > 0;
+  }
+  return false;
+}
+
 /** 문의 메일에 적을 기기(예: "Android 16 · Pixel 8", "iPhone · iOS 26.3"). 모르면 "알 수 없음" */
 export function deviceOf(ua: string | null | undefined): string {
   if (!ua) return "알 수 없음";

@@ -29,6 +29,8 @@ interface TodayApi {
   consumed: (clusterId: number) => boolean;
   game: Game;
   markRead: (clusterId: number) => void;
+  /** 글을 끝까지 내렸다: 독해력(소식마다 한 번) */
+  markReadEnd: (clusterId: number) => void;
   markListened: (clusterId: number) => void;
   setFeedback: (clusterId: number, kind: FeedbackKind | null) => void;
   /** 북마크했는지(서버 값에 이 화면에서 바꾼 것을 덮는다) */
@@ -96,8 +98,15 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
 
   const markRead = useCallback((id: number) => {
     setRead((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
-    // 처음 연 소식이면 독해력이 올라 아래에서 '+1 독해력'이 올라온다(2026-12-03)
-    fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, read: true }), keepalive: true })
+    // 열면 읽음으로만 친다. 독해력은 끝까지 내렸을 때(markReadEnd, 2026-12-03 사용자 '클릭하자마자 나오는 게 아니라 스크롤 끝까지')
+    fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, read: true }), keepalive: true }).catch(() => {});
+  }, []);
+  // 이번 실행에서 이미 끝까지 내린 소식(서버도 한 번만 세지만 다시 묻지 않게)
+  const readEnds = useRef(new Set<number>());
+  const markReadEnd = useCallback((id: number) => {
+    if (readEnds.current.has(id)) return;
+    readEnds.current.add(id);
+    fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, readEnd: true }), keepalive: true })
       .then((r) => (r.ok ? (r.json() as Promise<{ gains?: GainShow["gains"] }>) : null))
       .then((j) => showGains(j?.gains))
       .catch(() => {});
@@ -186,13 +195,14 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
       consumed,
       game: { done, total: ids.length, allDone },
       markRead,
+      markReadEnd,
       markListened,
       setFeedback,
       isBookmarked,
       setBookmark,
       listenAccess,
     };
-  }, [initial, read, listened, listenedToday, briefing, feedback, bookmarkEdits, savedBookmarks, markRead, markListened, setFeedback, setBookmark, profile.audio, profile.dailyListens]);
+  }, [initial, read, listened, listenedToday, briefing, feedback, bookmarkEdits, savedBookmarks, markRead, markReadEnd, markListened, setFeedback, setBookmark, profile.audio, profile.dailyListens]);
 
   return (
     <TodayContext.Provider value={value}>

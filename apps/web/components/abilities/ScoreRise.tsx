@@ -36,7 +36,7 @@ const CLAPS: { left: string; size: number; sx: number; r: number; delay: number 
 ];
 
 /**
- * 화면 어디서든 오른 점수를 아래에서 가운데까지 올렸다가 지운다. 여러 개면 옆줄로 나눠 0.12초씩 거의 같이.
+ * 화면 어디서든 오른 점수를 아래에서 화면 아래쪽 1/3 지점까지 올렸다가 지운다(2026-12-03, 전엔 가운데까지). 여러 개면 옆줄로 나눠 0.12초씩 거의 같이.
  * clap이면(결과를 맞혔을 때) 박수 이모지 다섯 개가 아래에서 위로 흔들리며 날아오른다(Microsoft Fluent Emoji, MIT, public/emoji).
  * 큰 플레이어(<dialog>)가 열려 있어도 보이게 팝오버(맨 위 층)로 띄운다. 누를 수 없고(pointer-events 없음) 화면을 막지 않는다
  */

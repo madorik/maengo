@@ -29,6 +29,7 @@ import { webPushTokens } from "@/lib/server/profile";
 import { userTopics } from "@/lib/server/topics";
 import { appInfoOf } from "@/lib/app-client";
 import { appUrl, storeReviewUrl } from "@/lib/site";
+import { AppUpdateRow } from "@/components/settings/AppUpdateRow";
 import { WEB_VERSION } from "@/lib/server/web-version";
 import { IconChevronRight } from "@/components/icons";
 import { BusinessInfo } from "@/components/public/BusinessInfo";
@@ -55,7 +56,6 @@ export default async function SettingsPage() {
   const pastDue = notice?.kind === "past_due" ? notice : null;
   const ua = (await headers()).get("user-agent");
   const app = appInfoOf(ua);
-  const version = app ? `앱 ${app.version} · 웹 ${WEB_VERSION}` : `웹 ${WEB_VERSION}`;
   const rateUrl = storeReviewUrl(app?.platform ?? null);
   // 내 관심 키워드 줄의 한 줄 설명: 고른 관심 분야, 내 키워드, 내 관심 링크 개수(없는 것은 뺀다)
   const mine = topics.filter((t) => !t.link);
@@ -200,10 +200,8 @@ export default async function SettingsPage() {
                 <IconChevronRight className="size-4 text-sub" />
               </a>
             )}
-            <p className="flex min-h-12 items-center justify-between gap-3 font-bold">
-              버전
-              <span className="font-round text-[15px] text-sub tabular-nums">{version}</span>
-            </p>
+            {/* 버전과 최신으로 업데이트하기(2026-12-03 사용자). 앱이면 진짜 앱 버전을 앱에 묻고 스토어 최신 버전과 견준다 */}
+            <AppUpdateRow platform={app?.platform ?? null} uaVersion={app?.version ?? null} webVersion={WEB_VERSION} />
             {/* 사업자 정보(전자상거래법 표시). 평소엔 접어 둔다 */}
             <details className="group">
               <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-bold text-ink [&::-webkit-details-marker]:hidden">

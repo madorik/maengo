@@ -1,6 +1,6 @@
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { track } from "@/lib/analytics";
 import { appLinkPath } from "@/lib/app-client";
@@ -10,6 +10,9 @@ import { startAppPush } from "./push";
 
 // 앱다운 마감(APP_PLAN.md 1단계). components/NativeShell.tsx가 앱 안에서만 불러온다.
 // 플러그인의 네이티브 쪽은 apps/mobile에 같은 버전으로 설치돼 있어야 한다.
+
+/** 앱이 그리는 로딩 화면(로딩 화면 F, 2026-12-03, apps/mobile LaunchCoverView.java·LaunchCover.swift). 1.4.1 전 앱엔 없어서 부르면 거절된다 */
+const LaunchCover = registerPlugin<{ hide(): Promise<void> }>("LaunchCover");
 
 // 뒤로 가기로 앱을 내리는 첫 화면. 웹 기록이 남아 있어도 뒤로 가지 않는다.
 // 로그인 뒤 기록에 /login이 남는데, 거기로 돌아가면 proxy가 다시 /today로 보내서 뒤로 가기가 먹지 않는 것처럼 보인다
@@ -25,8 +28,10 @@ type ShellRouter = { push: (href: string) => void; refresh: () => void };
 export function startNativeShell(router: ShellRouter): () => void {
   if (!Capacitor.isNativePlatform()) return () => {};
 
-  // 웹이 화면에 붙었으니 스플래시를 걷는다(웹을 못 불러오면 capacitor.config.ts 설정대로 3초 뒤 저절로 걷힌다)
+  // 웹이 화면에 붙었으니 로딩 화면을 걷는다. 1.4.1부터는 앱이 그리는 로딩 화면(LaunchCover, 웹을 못 불러오면 앱이 알아서 걷는다),
+  // 그 전 앱은 시스템 스플래시(capacitor.config.ts 설정대로 3초 뒤 저절로 걷힌다)
   void SplashScreen.hide();
+  void LaunchCover.hide().catch(() => {});
 
   // 바깥 링크(원문·유튜브)는 앱을 떠나지 않게 인앱 브라우저로 연다. 그냥 두면 Capacitor가 시스템 브라우저로 내보낸다
   const onClick = (e: MouseEvent) => {
