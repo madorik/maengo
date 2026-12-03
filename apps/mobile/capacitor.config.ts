@@ -36,7 +36,9 @@ const config: CapacitorConfig = {
     // 상태 표시줄 글자색은 처음엔 기기 테마를 따르고, 웹이 붙으면 고른 테마로 맞춘다(apps/web/components/ThemeSync.tsx)
     SystemBars: { insetsHandling: "native", initialViewportFitValueHint: "cover", style: "DEFAULT" },
     // 웹이 화면에 붙으면 바로 숨긴다(apps/web/lib/native/shell.ts). 웹을 못 불러와도 3초 뒤엔 숨는다
-    SplashScreen: { launchShowDuration: 3000, launchAutoHide: true, launchFadeOutDuration: 200, backgroundColor: "#1B1F3B", showSpinner: false },
+    // 로딩 화면 F(2026-12-03): 시스템 로딩 화면은 붙잡지 않고(0) 바로 앱이 그리는 로딩 화면이 이어받는다(안드로이드 LaunchCoverView.java, iOS LaunchCover.swift).
+    // 플러그인 그림을 띄우면 그 위를 덮어 버려서 0으로 둔다. 웹의 SplashScreen.hide()는 그대로 둬도 아무 일 없다
+    SplashScreen: { launchShowDuration: 0, launchAutoHide: true, launchFadeOutDuration: 0, backgroundColor: "#1B1F3B", showSpinner: false },
     // 앱 알림(FCM). 앱을 보고 있을 때 온 알림도 iOS에서 배너·소리로 보여 준다(apps/web/lib/native/push.ts)
     FirebaseMessaging: { presentationOptions: ["badge", "sound", "alert"] },
   },

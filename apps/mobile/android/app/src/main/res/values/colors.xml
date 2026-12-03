@@ -10,4 +10,6 @@
     <color name="maengo_faint">#A3A8BC</color>
     <color name="maengo_mango_deep">#A86A00</color>
     <color name="maengo_mango_tint">#FFF4D6</color>
+    <!-- 로딩 화면 바탕(앱 아이콘 남색) -->
+    <color name="maengo_navy">#1B1F3B</color>
 </resources>

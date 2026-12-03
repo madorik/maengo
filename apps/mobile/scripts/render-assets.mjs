@@ -2,13 +2,14 @@
 // 남색 바탕에 음성 막대로 그린 주황 망고). apps/web/app/icon.svg·components/MangoIcon.tsx와 같은 그림이다. 스플래시는 남색 바탕에 같은 모양.
 // 만든 PNG로 `npx @capacitor/assets@3.0.5 generate --ios --android`가 iOS·안드로이드 크기별 파일을 만든다(APP_PLAN.md 참고).
 // 안드로이드 12+ 스플래시 아이콘(res/drawable-*/splash_icon.png), 웹 apple-icon.png, iOS 위젯 머리 아이콘(Mango.imageset)은 이 스크립트가 바로 넣는다.
-// 로딩 화면 E(2026-12-01 사용자 '로딩 E에 밑에다가 텍스트 추가'): 스플래시 아래에 '맹고'와 '오늘 경제 핵심 요약, 출퇴근길 듣기'.
-// 스플래시 그림(iOS Splash.imageset, 안드로이드 11 이하 drawable*/splash.png)과 안드로이드 12+ 아래 글 그림(splash_branding.png)도 이 스크립트가 바로 넣는다
-// (@capacitor/assets를 다시 돌리면 아이콘까지 새로 만들어지니 스플래시만 바꿀 때는 --splash).
-// 막대가 솟고 잎이 내려앉는 안드로이드 12+ 움직이는 아이콘은 손으로 쓴 res/drawable/splash_icon_anim.xml(values-v31/styles.xml).
+// 로딩 화면 F(2026-12-03 사용자, 시안 캔버스 '맹고 로딩 화면 시안' 마지막 안): 로딩 내내 지금처럼 막대가 차례로 솟고 잎이 내려앉기를 2초마다 되풀이,
+// '맹고'와 대표 문구 두 줄('오늘 경제 핵심 요약' / '출퇴근길 듣기')은 표시 바로 아래. 시스템 로딩 화면은 남색 바탕만 두고(안드로이드 12+는 이름 그림을
+// 맨 아래에만 둘 수 있고 iOS는 그림 한 장뿐이라), 앱이 그 위에 직접 그린다(안드로이드 LaunchCoverView.java, iOS LaunchCover.swift).
+// 이 스크립트는 그 화면의 글 그림(launch_text, LaunchText)과 iOS 실행 그림(Splash.imageset: 남색 + 글, 막대는 앱이 솟게 그리므로 없음)을 만든다.
+// 배치는 852pt 높이 화면 기준(LAUNCH). 세 곳(이 파일·LaunchCoverView.java·LaunchCover.swift)의 숫자가 같아야 실행 그림에서 앱 화면으로 튀지 않는다.
 //   node scripts/render-assets.mjs            모두
-//   node scripts/render-assets.mjs --splash   스플래시·아래 글 그림만
-import { mkdirSync, readdirSync } from "node:fs";
+//   node scripts/render-assets.mjs --splash   로딩 화면 그림만
+import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import sharp from "sharp";
 
@@ -52,11 +53,15 @@ const files = {
 
 const SPLASH_ONLY = process.argv.includes("--splash");
 
-// ---------- 로딩 화면 E: 아래 이름·대표 문구 ----------
-// 글자는 웹과 같은 Pretendard(apps/web/assets/fonts, 굵은 두 가지만 있다). 시안(캔버스 '로딩 E')의 852pt 높이 화면 기준 크기를 픽셀로 옮긴다
+// ---------- 로딩 화면 F: 표시 아래 이름·대표 문구 ----------
+// 글자는 웹과 같은 Pretendard(apps/web/assets/fonts, 굵은 두 가지만 있다)
 const FONTS = resolve("../web/assets/fonts");
-const TITLE = "맹고";
-const TAGLINE = "오늘 경제 핵심 요약, 출퇴근길 듣기";
+/** 852pt 높이 화면 기준 배치(pt). 화면에선 높이/852배로 늘리고 줄인다. 무리 가운데는 높이의 48% */
+// 표시(104칸)는 화면 정가운데, 크기는 안드로이드 12+ 시스템 아이콘 안 표시와 같은 186.24(= 104 × 0.96 × 97/52). 앱이 켜지는 동안 시스템이 가운데에만
+// 아이콘을 그릴 수 있어서 같은 자리에서 앱이 이어받게 했다(시안은 무리 전체를 48%에 뒀다). 글은 표시 아래 GAP
+const LAUNCH = { REF_H: 852, STAGE: 186.24, GAP: 39, TEXT_W: 280, TEXT_H: 113, NAME_PX: 39, NAME_LH: 43, TAG_GAP: 13, TAG_PX: 19, TAG_LH: 28.5 };
+const NAME = "맹고";
+const TAGS = ["오늘 경제 핵심 요약", "출퇴근길 듣기"];
 /** 글 한 줄을 투명 바탕 PNG로(글자 높이만큼 딱 맞게 잘린다). spacing은 글자 사이(em) */
 async function textLine(text, { weight, px, alpha = 1, spacing = 0 }) {
   const file = weight === "black" ? "Pretendard-Black.otf" : "Pretendard-Bold.otf";
@@ -67,23 +72,32 @@ async function textLine(text, { weight, px, alpha = 1, spacing = 0 }) {
     .toBuffer({ resolveWithObject: true });
   return { input: data, width: info.width, height: info.height };
 }
-/** 이름(굵게)과 대표 문구(62% 흰색)를 가운데 맞춰 쌓은 층. bottom: 대표 문구 글자 아래 끝 y */
-async function brandLayers(width, bottom, titlePx, gap) {
-  const t = await textLine(TITLE, { weight: "black", px: titlePx, spacing: -0.05 });
-  const g = await textLine(TAGLINE, { weight: "bold", px: titlePx / 2, alpha: 0.62, spacing: -0.02 });
-  const gTop = Math.round(bottom - g.height);
-  const tTop = Math.round(gTop - gap - t.height);
-  return [
-    { input: t.input, left: Math.round((width - t.width) / 2), top: tTop },
-    { input: g.input, left: Math.round((width - g.width) / 2), top: gTop },
+/** 글 묶음(TEXT_W×TEXT_H pt를 k배): 이름(흰색), 아래 두 줄 대표 문구(66% 흰색), 모두 가운데. 줄마다 줄 상자 가운데에 놓는다 */
+async function launchText(k) {
+  const W = Math.round(LAUNCH.TEXT_W * k);
+  const H = Math.round(LAUNCH.TEXT_H * k);
+  const name = await textLine(NAME, { weight: "black", px: Math.round(LAUNCH.NAME_PX * k), spacing: -0.05 });
+  const tags = await Promise.all(TAGS.map((t) => textLine(t, { weight: "bold", px: Math.round(LAUNCH.TAG_PX * k), alpha: 0.66, spacing: -0.02 })));
+  const boxes = [
+    { img: name, top: 0, h: LAUNCH.NAME_LH },
+    ...tags.map((img, i) => ({ img, top: LAUNCH.NAME_LH + LAUNCH.TAG_GAP + i * LAUNCH.TAG_LH, h: LAUNCH.TAG_LH })),
   ];
+  return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite(boxes.map(({ img, top, h }) => ({ input: img.input, left: Math.round((W - img.width) / 2), top: Math.round(top * k + (h * k - img.height) / 2) })))
+    .png()
+    .toBuffer();
 }
 
-// 스플래시 2732: 852pt 높이 화면에 맞춰 늘린 크기(1pt = 2732/852px). 이름 30pt, 대표 문구 15pt, 아래 여백 64pt(시안 로딩 E).
-// 가운데가 잘려 보이므로(가로 화면은 아래 글이 잘린다) 글은 393pt 폭 아이폰에서 보이는 가운데 폭(1260px) 안에 든다
-const PT = 2732 / 852;
-const splashPng = await sharp(Buffer.from(files.splash))
-  .composite(await brandLayers(2732, Math.round(2732 - 64 * PT - 12), Math.round(30 * PT), Math.round(15 * PT)))
+// iOS 실행 그림 2732(LaunchScreen.storyboard가 화면을 꽉 채우게 늘린다 = 높이 852pt 화면에서 1pt = 2732/852px):
+// 남색 바탕에 가운데 다 솟은 표시와 아래 글 묶음, 앱 화면(LaunchCover.swift)의 첫 모습과 같은 자리
+const PT = 2732 / LAUNCH.REF_H;
+const stagePx = LAUNCH.STAGE * PT;
+const stageTop = 1366 - stagePx / 2;
+const markSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="2732" height="2732" viewBox="0 0 2732 2732"><rect width="2732" height="2732" fill="${NAVY}"/><g transform="translate(${1366 - stagePx / 2} ${stageTop}) scale(${stagePx / 104}) translate(-8 -9)">${MARK}</g></svg>`;
+const textPng = await launchText(PT);
+const textMeta = await sharp(textPng).metadata();
+const splashPng = await sharp(Buffer.from(markSvg))
+  .composite([{ input: textPng, left: Math.round((2732 - textMeta.width) / 2), top: Math.round(stageTop + stagePx + LAUNCH.GAP * PT) }])
   .png()
   .toBuffer();
 for (const [name, body] of Object.entries(files)) {
@@ -92,43 +106,25 @@ for (const [name, body] of Object.entries(files)) {
   else await sharp(Buffer.from(body)).png().toFile(`assets/${name}.png`);
   console.log(`assets/${name}.png`);
 }
-
-// iOS 실행 화면(LaunchScreen.storyboard가 Splash 그림을 화면에 꽉 채운다): 2732 세 장
 for (const k of [1, 2, 3]) {
   const out = `ios/App/App/Assets.xcassets/Splash.imageset/Default@${k}x~universal~anyany.png`;
   await sharp(splashPng).toFile(out);
   console.log(out);
 }
-// 안드로이드 11 이하(android:background): 밀도·방향마다 있는 크기 그대로, 가운데를 채워 자른다
-const RES = "android/app/src/main/res";
-for (const dir of readdirSync(RES).filter((d) => d === "drawable" || d.startsWith("drawable-port-") || d.startsWith("drawable-land-"))) {
-  const out = `${RES}/${dir}/splash.png`;
-  let meta;
-  try {
-    meta = await sharp(out).metadata();
-  } catch {
-    continue;
-  }
-  await sharp(splashPng).resize(meta.width, meta.height, { fit: "cover", position: "centre" }).png().toFile(`${out}.tmp`);
-  await sharp(`${out}.tmp`).toFile(out);
-  (await import("node:fs")).rmSync(`${out}.tmp`);
-  console.log(out, `${meta.width}×${meta.height}`);
-}
-// 안드로이드 12+ 아래 글 그림(android:windowSplashScreenBrandingImage, 200×80dp로 정해져 있다). 이름 26dp·문구 13dp
-for (const [d, k] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {
-  const w = 200 * k;
-  const h = 80 * k;
-  const layers = await brandLayers(w, 0, Math.round(26 * k), Math.round(6 * k));
-  // 두 줄 묶음을 세로 가운데로
-  const top = Math.min(...layers.map((l) => l.top));
-  const shift = Math.round((h - (0 - top)) / 2 - top);
-  const out = `${RES}/drawable-${d}/splash_branding.png`;
-  await sharp({ create: { width: w, height: h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-    .composite(layers.map((l) => ({ ...l, top: l.top + shift })))
-    .png()
-    .toFile(out);
+// 앱이 그리는 로딩 화면의 글 그림: iOS LaunchText(@2x·@3x), 안드로이드 drawable-nodpi/launch_text.png(4배, 앱이 화면에 맞춰 줄인다)
+mkdirSync("ios/App/App/Assets.xcassets/LaunchText.imageset", { recursive: true });
+for (const k of [2, 3]) {
+  const out = `ios/App/App/Assets.xcassets/LaunchText.imageset/LaunchText@${k}x.png`;
+  await sharp(await launchText(k)).toFile(out);
   console.log(out);
 }
+(await import("node:fs")).writeFileSync(
+  "ios/App/App/Assets.xcassets/LaunchText.imageset/Contents.json",
+  JSON.stringify({ images: [{ idiom: "universal", scale: "1x" }, { idiom: "universal", filename: "LaunchText@2x.png", scale: "2x" }, { idiom: "universal", filename: "LaunchText@3x.png", scale: "3x" }], info: { author: "xcode", version: 1 } }, null, 2) + "\n",
+);
+mkdirSync("android/app/src/main/res/drawable-nodpi", { recursive: true });
+await sharp(await launchText(4)).toFile("android/app/src/main/res/drawable-nodpi/launch_text.png");
+console.log("android/app/src/main/res/drawable-nodpi/launch_text.png");
 if (SPLASH_ONLY) process.exit(0);
 
 // 안드로이드 12+ 스플래시 아이콘(styles.xml의 windowSplashScreenAnimatedIcon). @capacitor/assets가 만들지 않아 여기서 밀도별로 넣는다

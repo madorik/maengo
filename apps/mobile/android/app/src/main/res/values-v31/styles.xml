@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 안드로이드 12+ 로딩 화면 E(2026-12-01 사용자 '로딩 E에 밑에다가 텍스트 추가'): 남색 바탕, 막대가 차례로 솟고 잎이 내려앉는 아이콘(splash_icon_anim),
-         아래에 '맹고'와 '오늘 경제 핵심 요약, 출퇴근길 듣기'(splash_branding, 200×80dp, scripts/render-assets.mjs).
+    <!-- 안드로이드 12+ 시스템 로딩 화면(로딩 화면 F, 2026-12-03 사용자): 남색 바탕에 가운데 막대가 차례로 솟고 잎이 내려앉는 아이콘(splash_icon_anim, 0.8초).
+         앱이 켜지는 동안(1~2초)은 시스템만 그릴 수 있어서 여기서 먼저 솟고, 앱이 뜨면 같은 자리·같은 크기로 앱이 이어받아(LaunchCoverView.java)
+         아래 '맹고'·대표 문구를 붙이고 솟기를 되풀이한다. 이름 그림(windowSplashScreenBrandingImage)은 맨 아래에만 둘 수 있어 쓰지 않는다.
          values/styles.xml의 같은 이름 스타일을 12+에서 통째로 바꾸므로 나머지 항목도 같이 둔다 -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
-        <item name="windowSplashScreenBackground">#1B1F3B</item>
+        <item name="android:background">@color/maengo_navy</item>
+        <item name="windowSplashScreenBackground">@color/maengo_navy</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_anim</item>
         <item name="windowSplashScreenAnimationDuration">800</item>
-        <item name="android:windowSplashScreenBrandingImage">@drawable/splash_branding</item>
     </style>
 </resources>

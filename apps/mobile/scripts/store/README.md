@@ -45,6 +45,15 @@
 - 이미지 차례는 새 제목·부제에 맞춰 오늘 → 듣기 → 이번 주 리포트 → 묶어서 요약 → 맹고 분석 → 맹고 AI(compose.mjs `SLIDES_KO`)
 - iOS: pbxproj 1.3.9/빌드 16 → archive → exportArchive(ExportOptions: app-store-connect, upload, teamID QYS79FM739) → `asc-build-state.mjs 16` → `asc-version.mjs 1.3.9 "<새 기능>"` → `upload.mjs … asc` → `asc-submit.mjs 1.3.9 16`. Play는 `upload.mjs … play`(글·스크린샷·그래픽·아이콘)
 
+### 2026-12-03 (1.4.1, 준비 중) 로딩 화면 F, 앱 버전·업데이트
+- 로딩 화면 F(사용자, 시안 캔버스 '맹고 로딩 화면 시안'): 웹 첫 화면이 뜰 때까지 지금처럼 막대가 차례로 솟고 잎이 내려앉기를 2초마다 되풀이, '맹고'와 대표 문구 두 줄은 표시 바로 아래.
+  시스템 로딩 화면은 이름을 맨 아래에만(안드로이드)·그림 한 장만(iOS) 둘 수 있어서 앱이 직접 그린다: 안드로이드 `LaunchCoverView.java`(+`LaunchCoverPlugin`, `MainActivity`),
+  iOS `LaunchCover.swift`(+`NativeAuth.swift` MainViewController). 표시는 화면 정가운데·186.24(안드로이드 12+ 시스템 아이콘 안 표시와 같은 자리·크기라 이어받을 때 튀지 않는다).
+  글·iOS 실행 그림은 `node scripts/render-assets.mjs --splash`. `capacitor.config.ts` SplashScreen launchShowDuration 0(플러그인 그림이 위를 덮지 않게).
+  웹이 첫 화면을 붙이면 `LaunchCover.hide()`(apps/web/lib/native/shell.ts)로 걷고, 웹이 안 불러도 페이지를 다 불러오고 1.5초·실패하면 바로·최대 12초에 걷는다. 에뮬레이터(maengo_api36)·iPhone 17 시뮬레이터 녹화로 확인
+- `apps/mobile/package.json` version을 앱 버전과 맞춤(1.3.2 → 1.4.1). User-Agent `MaengoApp/<버전>`이 이 값이라 1.4.0까지는 앱 버전과 달랐다. 앞으로 앱 버전을 올릴 때 같이 올린다
+- 설정 > 앱 정보 '최신으로 업데이트하기': iOS는 App Store 조회로 바로, 안드로이드는 운영 출시가 끝나면 `apps/web/lib/site.ts` ANDROID_LATEST_VERSION을 올린다
+
 ### 2026-12-01 (1.4.0) 로딩 화면 E, 핫부스터 구독 심사
 - 로딩 화면 E(사용자 고름): 남색 바탕 아이콘 + 아래 '맹고'·'오늘 경제 핵심 요약, 출퇴근길 듣기'. `node scripts/render-assets.mjs --splash`가 스플래시 그림(iOS Splash.imageset, 안드로이드 11 이하 drawable*/splash.png)과 안드로이드 12+ 아래 글 그림(splash_branding.png)을 만든다(글자는 apps/web/assets/fonts의 Pretendard, sharp text fontfile). 안드로이드 12+ 움직이는 아이콘은 `res/drawable/splash_icon_anim.xml`(막대가 60ms씩 차례로 솟고 잎이 내려앉음, 0.8초), `values-v31/styles.xml`. 에뮬레이터(maengo_api36, Android 16)에서 녹화로 확인(에뮬레이터에 있던 옛 1.3.1 시험 설치는 서명이 달라 지우고 깔았다)
 - iOS 1.4.0 빌드 17: archive → exportArchive(upload) → 바로 VALID → `asc-version.mjs 1.4.0` → 심사 메모를 1.4.0판으로(STORE.md) → `asc-boost.mjs --submit`(핫부스터 구독 WAITING_FOR_REVIEW) → `asc-submit.mjs 1.4.0 17`(WAITING_FOR_REVIEW)
