@@ -8,6 +8,15 @@ import { Block, Foot, RowBar } from "./view-parts";
 
 const SLOT = { am: "출근길 8:10", pm: "퇴근길 17:10" } as const;
 
+/** 쓴 사람 비율 막대(0~1). 모르면(null) 빈 막대 */
+function Gauge({ share, className = "" }: { share: number | null; className?: string }) {
+  return (
+    <div className={`h-2.5 rounded-full bg-line ${className}`}>
+      {share !== null && share > 0 && <div className="h-2.5 rounded-full bg-ink" style={{ width: `${Math.max(1, Math.min(1, share) * 100)}%` }} />}
+    </div>
+  );
+}
+
 export function FeaturesView({ data, range, today }: { data: AdminFeatures; range: AdminRange; today: string }) {
   const label = periodLabels(range, today);
   const { used, unused, unknown } = featureRows(data);
@@ -25,32 +34,39 @@ export function FeaturesView({ data, range, today }: { data: AdminFeatures; rang
         desc={`막대는 ${num(data.active)}명 중 쓴 사람. 많이 쓰는 기능부터`}
         first
       >
-        <div className="overflow-x-auto">
-          <div className="min-w-[560px]">
-            <div className="grid grid-cols-[minmax(150px,1.1fr)_minmax(0,2fr)_80px_96px] gap-3.5 border-b border-line pb-2 text-[12.5px] font-bold text-sub">
-              <span>기능</span>
-              <span>쓴 사람</span>
-              <span className="text-right">횟수</span>
-              <span className="text-right">세기 시작</span>
-            </div>
-            {used.length === 0 && <p className="border-b border-line py-6 text-[14px] font-semibold text-sub">이 기간에 쓴 기능이 없어요</p>}
-            {used.map((f) => (
-              <div key={f.key} className="grid grid-cols-[minmax(150px,1.1fr)_minmax(0,2fr)_80px_96px] items-center gap-3.5 border-b border-line py-3">
+        {/* 휴대폰은 표를 좌우로 밀지 않게 한 기능을 세 줄로 쌓는다(이름·사람 수 / 막대 / 설명·횟수·세기 시작, 2026-12-03 사용자 '게이지 때문에 좌우 스크롤'). PC는 네 칸 표 */}
+        <div>
+          <div className="hidden grid-cols-[minmax(150px,1.1fr)_minmax(0,2fr)_80px_96px] gap-3.5 border-b border-line pb-2 text-[12.5px] font-bold text-sub md:grid">
+            <span>기능</span>
+            <span>쓴 사람</span>
+            <span className="text-right">횟수</span>
+            <span className="text-right">세기 시작</span>
+          </div>
+          {used.length === 0 && <p className="border-b border-line py-6 text-[14px] font-semibold text-sub">이 기간에 쓴 기능이 없어요</p>}
+          {used.map((f) => (
+            <div key={f.key} className="border-b border-line py-3">
+              <div className="md:hidden">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 text-[15px] font-extrabold">{f.name}</p>
+                  <span className="shrink-0 text-[17px] font-extrabold">{num(f.users ?? 0)}명</span>
+                </div>
+                <Gauge share={f.share} className="mt-2" />
+                <p className="mt-1.5 text-[12px] font-semibold text-sub">{[f.note, f.count, f.since === "—" ? "" : `${f.since}부터`].filter(Boolean).join(" · ")}</p>
+              </div>
+              <div className="hidden grid-cols-[minmax(150px,1.1fr)_minmax(0,2fr)_80px_96px] items-center gap-3.5 md:grid">
                 <div className="min-w-0">
                   <p className="text-[15px] font-extrabold">{f.name}</p>
                   <p className="mt-0.5 text-[12px] font-semibold text-sub">{f.note}</p>
                 </div>
                 <div className="flex min-w-0 items-center gap-3">
-                  <div className="h-2.5 flex-1 rounded-full bg-line">
-                    {f.share !== null && f.share > 0 && <div className="h-2.5 rounded-full bg-ink" style={{ width: `${Math.max(1, Math.min(1, f.share) * 100)}%` }} />}
-                  </div>
+                  <Gauge share={f.share} className="flex-1" />
                   <span className="w-16 shrink-0 text-right text-[17px] font-extrabold">{num(f.users ?? 0)}명</span>
                 </div>
                 <p className="text-right text-[15px] font-bold tabular-nums">{f.count}</p>
                 <p className="text-right text-[12.5px] font-semibold text-sub">{f.since}</p>
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
 
         {unused.length > 0 && (

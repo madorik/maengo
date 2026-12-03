@@ -25,15 +25,24 @@ import {
 import { BarChart, Block, Delta, Figure, Figures, Foot, Mark, RowBar, SplitBar } from "./view-parts";
 
 /** 재방문 칸: 'n / base' + 비율. 모수가 없으면 '아직', 셀 수 없으면 '기록 지워짐'. 30% 넘으면 망고 형광펜 */
-function Cell({ n, base }: { n: number | null; base: number }) {
-  if (n === null) return <td className="whitespace-nowrap border-t border-line py-2.5 pr-3 text-[14px] font-semibold text-sub">기록 지워짐</td>;
-  if (base === 0) return <td className="whitespace-nowrap border-t border-line py-2.5 pr-3 text-[14px] font-semibold text-sub">아직</td>;
+/** 재방문 칸 값: 기록 지워짐 · 아직 · 'n / base'와 비율(30% 넘으면 형광펜). 표(PC)와 쌓은 목록(휴대폰)이 같이 쓴다 */
+function CellValue({ n, base }: { n: number | null; base: number }) {
+  if (n === null) return <span className="font-semibold text-sub">기록 지워짐</span>;
+  if (base === 0) return <span className="font-semibold text-sub">아직</span>;
   const r = ratio(n, base);
   const text = `${num(n)} / ${num(base)}`;
   return (
-    <td className="whitespace-nowrap border-t border-line py-2.5 pr-3 text-[14px] font-bold tabular-nums">
+    <span className="font-bold tabular-nums">
       {r !== null && r >= WATCH_HIGH ? <Mark>{text}</Mark> : text}
       <small className="ml-1.5 text-[12px] font-semibold text-sub">{pct(r)}</small>
+    </span>
+  );
+}
+
+function Cell({ n, base }: { n: number | null; base: number }) {
+  return (
+    <td className="whitespace-nowrap border-t border-line py-2.5 pr-3 text-[14px]">
+      <CellValue n={n} base={base} />
     </td>
   );
 }
@@ -148,7 +157,35 @@ export function MembersView({
         {data.cohorts.length === 0 ? (
           <p className="border-y border-line py-6 text-[14px] font-semibold text-sub">아직 가입한 회원이 없어요</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* 휴대폰은 표를 좌우로 밀지 않게 가입 주마다 네 칸을 두 줄로 쌓는다(2026-12-03 사용자 '좌우 스크롤'). PC는 표 */}
+          <ul className="md:hidden">
+            {data.cohorts.map((c) => (
+              <li key={c.week} className="border-t border-line py-3">
+                <p className="text-[14px] font-extrabold">
+                  {dayKo(c.week)} 주<span className="ml-2 font-bold text-sub">{num(c.n)}명 가입</span>
+                </p>
+                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-[14px]">
+                  {(
+                    [
+                      ["다음 날 다시 옴", c.d1, c.d1Base],
+                      ["다음 날 들음", c.d1Listen, c.d1Base],
+                      ["7일 뒤 다시 옴", c.d7, c.d7Base],
+                      ["30일 뒤 다시 옴", c.d30, c.d30Base],
+                    ] as const
+                  ).map(([name, n, base]) => (
+                    <div key={name}>
+                      <dt className="text-[12px] font-semibold text-sub">{name}</dt>
+                      <dd>
+                        <CellValue n={n} base={base} />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[640px] border-collapse text-left">
               <thead>
                 <tr className="text-[12.5px] font-bold text-sub">
@@ -186,6 +223,7 @@ export function MembersView({
               </tbody>
             </table>
           </div>
+          </>
         )}
         <Foot>
           &lsquo;기록 지워짐&rsquo;은 들음 기록이 14일 뒤 지워져서 못 센 칸이에요. 2026년 12월 개편부터 날마다 숫자를 따로 남겨서 앞으로는 지워지지 않아요. 다시 옴 = 앱을 열었거나

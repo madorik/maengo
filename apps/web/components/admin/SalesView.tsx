@@ -75,11 +75,42 @@ export function SalesView({ data, range, today, trend, nowIso }: { data: AdminSa
         </Figures>
       </Block>
 
-      <Block id="tl-title" title="체험이 취소 예약되기까지" desc="진한 선은 구독을 유지한 시간, 빨간 점이 취소 예약, 옅은 선은 남은 체험 기간">
+      <Block
+        id="tl-title"
+        title="체험이 취소 예약되기까지"
+        desc={
+          <>
+            <span className="md:hidden">체험을 시작하고 취소 예약까지 걸린 시간</span>
+            <span className="hidden md:inline">진한 선은 구독을 유지한 시간, 빨간 점이 취소 예약, 옅은 선은 남은 체험 기간</span>
+          </>
+        }
+      >
         {timeline.rows.length === 0 ? (
           <p className="border-y border-line py-6 text-[14px] font-semibold text-sub">최근 90일 안에 시작한 체험이 없어요</p>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* 휴대폰은 타임라인을 좌우로 밀지 않게 체험마다 세 줄 목록으로(2026-12-03 사용자 '좌우 스크롤'). PC는 타임라인 */}
+          <ul className="md:hidden">
+            {timeline.rows.map((r, i) => (
+              <li key={`${shownTrials[i]!.start}-${i}`} className="border-t border-line py-3">
+                <p className="text-[12.5px] font-bold text-sub">
+                  {r.row.day} 시작 · {r.row.store}
+                </p>
+                <p className="mt-0.5 text-[15px] font-bold">
+                  {r.row.gap && (
+                    <>
+                      <Mark signal={r.row.bad ? "red" : undefined}>
+                        <span className="font-extrabold">{r.row.gap}</span>
+                      </Mark>{" "}
+                    </>
+                  )}
+                  {r.row.what}
+                </p>
+                <p className="mt-0.5 text-[12.5px] font-semibold text-sub">{r.row.after}</p>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
             <div className="min-w-[720px]">
               <div className="grid grid-cols-[150px_minmax(0,1fr)] gap-4">
                 <span />
@@ -125,6 +156,7 @@ export function SalesView({ data, range, today, trend, nowIso }: { data: AdminSa
               ))}
             </div>
           </div>
+          </>
         )}
         <div className="flex flex-wrap gap-x-10 gap-y-3 text-[14px] font-bold">
           <p>
