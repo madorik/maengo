@@ -161,9 +161,6 @@ export interface BriefingInsight {
 //     입력('지난 브리핑에서 확인하기로 한 것', W 번호)으로 주고 오늘 소식에 결과가 있으면 followups로 받는다. 확인거리는 날짜를 넣고 막연한 말('업황 개선 여부'·'수급')은
 //     쓰지 않게(운영 11-27~28: 날짜 있는 확인거리 47%). 분석 줄은 비우지 않게. 숫자로 보면(ECOS)·앞서 나온 관련 소식(벡터)·확인거리 날짜는 AI 없이 서버가 붙인다
 const VERSION = 20;
-/** 미리 만들기(lib/server/insight-prewarm.ts)가 이미 새 형식으로 만들어 뒀는지 볼 때 쓴다 */
-export const INSIGHT_VERSION = VERSION;
-
 /** 회원 기록(흐름을 이 사람에게 잇는 근거). 지어내지 않게 이것만 준다 */
 interface Personal {
   /** 근거(F 사정·R 최근 소식·K 오늘 소식과 이어지는 내 키워드·S 분야). AI는 번호만 고르고 꼬리표는 서버가 붙인다 */

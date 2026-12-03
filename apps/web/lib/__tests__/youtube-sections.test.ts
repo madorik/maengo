@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MIN_MATCHED, parseYoutubeSections, sectionsFromChannels } from '../youtube-sections';
+import { MIN_MATCHED, sectionsFromChannels } from '../youtube-sections';
 
 const ch = (title: string, description = '') => ({ title, description });
 
@@ -24,12 +24,4 @@ test('유튜브 구독 채널을 분야로 묶는다: 많이 구독한 분야가
 test('분야를 정한 채널이 적으면 쓰지 않는다(소식 고르기로)', () => {
   assert.equal(MIN_MATCHED, 3);
   assert.equal(sectionsFromChannels([ch('야구 채널', 'KBO'), ch('브이로그'), ch('먹방')]), null);
-});
-
-test('쿠키 값 읽기: 모양이 틀리면 null', () => {
-  const r = sectionsFromChannels([ch('국회 소식', '국회 여야 정당'), ch('대통령 연설'), ch('선거 분석', '선거')]);
-  assert.deepEqual(parseYoutubeSections(JSON.stringify(r)), r);
-  assert.equal(parseYoutubeSections('{"weights":{"nope":1},"channels":{},"matched":3}'), null);
-  assert.equal(parseYoutubeSections('not json'), null);
-  assert.equal(parseYoutubeSections(undefined), null);
 });

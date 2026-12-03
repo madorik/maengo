@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CONTEXT_GROUPS, CONTEXT_QUESTIONS, SKIP, contextChip, contextFacts, followUpOf, pickQuestion, type UserContext } from '../context';
+import { CONTEXT_GROUPS, CONTEXT_QUESTIONS, SKIP, contextFacts, followUpOf, pickQuestion, type UserContext } from '../context';
 import type { FeedItem } from '../types';
 
 const item = (title: string, short = ''): FeedItem => ({ title, short } as FeedItem);
@@ -94,7 +94,6 @@ test('온보딩 관심(여러 개)은 고른 것마다 사정 문장이 된다',
   assert.ok(facts.includes('예금·적금에 관심 있어요'));
   assert.ok(facts.includes('내 집 마련에 관심 있어요'));
   assert.ok(facts.includes('반도체 산업에 관심 있어요'));
-  assert.equal(contextChip(ctx, 'int_economy'), '국내 주식·예금·적금');
 });
 
 test('온보딩에서만 묻는 관심 질문은 기사 아래에서 묻지 않는다', () => {

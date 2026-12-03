@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { isMarketQuote } from '../feed/market';
 import { bestTopic, feedbackDelta, linkCap, MIN_RELEVANCE, perTopicShare, rankDistinct, rankFeed, todaysTopics, type RankCandidate } from '../feed/rankFeed';
 import { sameStory } from '../feed/similar';
-import { initialTopicWeights, TOPIC_GROUPS, TOPICS, whyLead } from '../topics/dictionary';
+import { TOPIC_GROUPS, TOPICS, whyLead } from '../topics/dictionary';
 
 const c = (id: number, topicId: string, extra: Partial<RankCandidate> = {}): RankCandidate => ({
   id,
@@ -90,11 +90,6 @@ test('피드백 가중치는 0.1~1.5 사이에 머문다', () => {
   assert.equal(Number((0.2 + feedbackDelta('skip', 0.2)).toFixed(2)), 0.1);
   assert.equal(feedbackDelta('known', 1), 0);
 });
-
-test('처음 토픽: 고른 것만 1.0, 사전에 없는 id는 버린다', () => {
-  assert.deepEqual(initialTopicWeights(['rag', 'bitcoin', 'nope']), { rag: 1, bitcoin: 1 });
-});
-
 test('사전 id는 겹치지 않고, 큰 분류는 부모가 없다', () => {
   assert.equal(new Set(TOPICS.map((t) => t.id)).size, TOPICS.length);
   assert.ok(TOPIC_GROUPS.every((t) => !t.parent));

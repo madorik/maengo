@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { goldHeld, gainsBetween, riseOffsets, abilityType, abilityTypeLine, applyRaw, isWorkday, mondayOf, nextTier, nextTierLine, shownDelta, startScores, TIERS, keepCost, STAMP_LINES, stampLine, tierOf, tierUpLine, weeklyRaw, type AbilityScores } from '../abilities';
+import { goldHeld, gainsBetween, riseOffsets, abilityType, applyRaw, isWorkday, mondayOf, nextTier, nextTierLine, shownDelta, startScores, TIERS, STAMP_LINES, stampLine, tierOf, tierUpLine, weeklyRaw, type AbilityScores } from '../abilities';
 
 test('오를 때: 80까지는 그대로, 넘는 부분은 절반, 100에서 멈춘다', () => {
   assert.equal(applyRaw(30, 2), 2);
@@ -8,14 +8,6 @@ test('오를 때: 80까지는 그대로, 넘는 부분은 절반, 100에서 멈�
   assert.equal(applyRaw(85, 2), 1);
   assert.equal(applyRaw(99.5, 2), 0.5);
 });
-
-test('월요일 유지비: 30점 위 부분의 8%', () => {
-  assert.equal(keepCost(30), 0);
-  assert.equal(keepCost(20), 0);
-  assert.equal(keepCost(50), 1.6);
-  assert.equal(keepCost(90), 4.8);
-});
-
 test('한 주 상한: 남은 만큼만 오른다', () => {
   assert.equal(applyRaw(30, 2, 1), 1);
   assert.equal(applyRaw(30, 2, 0), 0);
@@ -52,7 +44,6 @@ test('유형 이름', () => {
   assert.equal(abilityType(with_({ endure: 75 }), true), '개근 장인형');
   assert.equal(abilityType({ listen: 80, read: 75, analyze: 72, insight: 78, foresee: 85, endure: 90 }, true), '빈틈없는 만능형');
   assert.equal(abilityType({ listen: 95, read: 92, analyze: 90, insight: 91, foresee: 93, endure: 99 }, true), '출퇴근 경제 고수형');
-  assert.equal(abilityTypeLine(with_({ listen: 86, foresee: 78 }), true), '출퇴근길에 브리핑을 꾸준히 듣고 이번 주 일정 결과도 잘 맞혀요. 청취력과 예지력이 가장 높아요.');
 });
 
 test('등급: 몇 가지 능력이 몇 점을 넘었나로 정한다', () => {

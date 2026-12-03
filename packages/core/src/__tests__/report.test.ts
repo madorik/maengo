@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { periodEnd, reportRange, reportTitle, weekStart } from '../report';
+import { periodEnd, reportTitle, weekStart } from '../report';
 
 test('리포트 기간: 주는 월~일', () => {
   assert.equal(weekStart('2026-11-10'), '2026-11-09'); // 화 → 월
@@ -14,11 +14,14 @@ test('리포트 이름: 그 주 월요일이 그 달 몇 번째 월요일인지'
   assert.equal(reportTitle('week', '2026-11-09'), '11월 둘째 주');
   assert.equal(reportTitle('week', '2026-11-30'), '11월 다섯째 주');
   assert.equal(reportTitle('week', '2025-12-29', '2026-01-02'), '2025년 12월 다섯째 주');
-  assert.equal(reportRange('week', '2026-11-02'), '11.2 ~ 11.8');
 });
 
 // ---- Free 요약·요일별 차트(2026-11-19) ----
-import { busiestDay, dayName, PEEK_CHARS, peekCut, reportPreview, weekDates, type ReportData } from '../report';
+import { busiestDay, dayName, PEEK_CHARS, peekCut, reportPreview, type ReportData } from '../report';
+import { addDays } from '../util/kst';
+
+/** 그 주 7일(월~일). 화면 코드에서 안 써서 report.ts에서 뺀 weekDates를 시험 데이터 만들 때만 쓴다(2026-12-03) */
+const weekDates = (start: string) => Array.from({ length: 7 }, (_, i) => addDays(start, i));
 
 const data = (over: Partial<ReportData> = {}, digest: Partial<ReportData['digest']> = {}): ReportData => ({
   v: 1,
@@ -105,14 +108,12 @@ test('맛보기 자르기: 길면 PEEK_CHARS 안에서 낱말 끝으로, 짧아�
 test('요일별 차트: 요일 이름과 한 주 7일, 가장 많이 본 날', () => {
   assert.equal(dayName('2026-11-09'), '월');
   assert.equal(dayName('2026-11-15'), '일');
-  assert.deepEqual(weekDates('2026-11-09'), ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-14', '2026-11-15']);
   const days = weekDates('2026-11-09').map((date, i) => ({ date, received: 4, consumed: [0, 2, 5, 5, 1, 0, 0][i]! }));
   assert.equal(busiestDay(days)?.date, '2026-11-11'); // 5개가 둘이면 앞선 날
   assert.equal(busiestDay(days.map((d) => ({ ...d, consumed: 0 }))), null);
 });
 
 // ---- 내 관심사에 준 영향·지난주 경제(2026-11-25) ----
-import { REPORT_TONES, toneTotals } from '../report';
 
 test('Free 요약: 쪽을 나눈 리포트는 칸 이름이 관심사별로 자세히, 쪽별 수와 시장 칸 이름', () => {
   const personal = [{ about: '국내 주식', title: '외국인이 팔았어요', text: '외국인 자금이 닷새 동안 빠져나가며 코스피가 내렸어요. 다음 주 실적 발표를 확인해 보세요.', ids: [1], tone: 'minus' as const, tally: { minus: [1, 2], plus: [3], watch: [] } }];

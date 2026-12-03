@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useState } from "react";
 
 /** '하나 더 받기'로 막 붙은 소식. count = 새로 붙은 소식 수, focus = 키보드(화면 읽기 도구)로 눌렀으면 새 소식 제목으로 초점을 옮긴다 */
 export interface Arrival {
@@ -54,33 +54,4 @@ export function useMoreArrival(ids: number[]) {
     /** 액션이 끝났을 때. 못 받았으면 바로 잊는다 */
     settle: (ok: boolean) => setWant((w) => (ok && w ? { ...w, settled: true } : null)),
   };
-}
-
-/** 하늘색 테두리를 켜 두는 시간과 그 뒤 사라지는 시간 */
-const HOLD_MS = 600;
-const FADE_MS = 1500;
-
-/**
- * 막 붙은 소식 카드로 화면을 옮기고(가운데) 잠깐 하늘색 테두리·바깥 고리로 짚는다. 고리는 box-shadow라 자리가 밀리지 않는다.
- * 동작 줄이기면 스크롤은 바로 옮기고 테두리는 번지지 않고 켰다 끈다
- */
-export function useArrivalHighlight(arrival: Arrival | null, card: RefObject<HTMLElement | null>, title: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const el = card.current;
-    if (!arrival || !el) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
-    // 키보드로 눌렀으면 새 소식 제목으로 초점을 옮긴다(스크롤은 위에서 한 번만)
-    if (arrival.focus) title.current?.focus({ preventScroll: true });
-    const css = getComputedStyle(el);
-    const sky = css.getPropertyValue("--color-sky").trim() || "#1A8FE0";
-    // 바깥 고리는 연한 선 색(연노랑이던 sky-tint가 회색 면이 되어 흰 바탕에서 안 보인다, 2026-11-26 사용자: 연노랑 다 제거)
-    const tint = css.getPropertyValue("--color-line").trim() || "#E4E6EE";
-    const on = { borderColor: sky, boxShadow: `0 0 0 4px ${tint}` };
-    // 끝 모습은 적지 않는다(카드의 지금 테두리로 돌아간다). 클래스는 건드리지 않아 듣는 중 테두리와 섞이지 않는다
-    const anim = el.animate([{ ...on, offset: 0 }, { ...on, offset: HOLD_MS / (HOLD_MS + FADE_MS), easing: reduce ? "steps(1, end)" : "ease-out" }], {
-      duration: HOLD_MS + FADE_MS,
-    });
-    return () => anim.cancel();
-  }, [arrival, card, title]);
 }

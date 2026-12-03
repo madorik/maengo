@@ -23,19 +23,6 @@ export async function recentSignupGift(userId: string, signedUpAt: number): Prom
   if (!data || data.delta <= 0 || Date.now() - Date.parse(data.at) > GIFT_NOTICE_DAYS * 86_400_000) return null;
   return { amount: data.delta, at: data.at };
 }
-
-/** n맹고를 쓴다. 모자라면 false. ref는 이 쓰임 하나에만 쓰는 값이어야 한다(되돌릴 때 같은 값) */
-export async function spendMaengo(userId: string, n: number, ref: string): Promise<boolean> {
-  await syncWallet(userId);
-  const res = must(await db.rpc('wallet_spend', { p_user: userId, p_n: n, p_ref: ref }), 'wallet_spend') as { ok: boolean };
-  return res.ok;
-}
-
-/** spendMaengo로 쓴 것을 그대로 돌려준다(한 번만) */
-export async function refundMaengo(userId: string, ref: string): Promise<void> {
-  must(await db.rpc('wallet_refund', { p_user: userId, p_ref: ref }), 'wallet_refund');
-}
-
 /**
  * 추가 구매한 맹고를 지갑에 넣는다(true = 이번에 넣음). 같은 거래는 누구에게든 한 번만 들어가고(ref = RevenueCat 거래, storeTx = 스토어 거래),
  * 환불로 회수한 거래는 다시 넣지 않는다(20261018191100_wallet_chargeback.sql)
@@ -54,12 +41,3 @@ export async function chargebackMaengo(userId: string, storeTx: string, ref: str
 }
 
 export type WalletReason = 'signup' | 'purchase' | 'more' | 'refund' | 'admin' | 'chargeback';
-
-/** 지갑 내역(설정 > 플랜 > 지갑 내역): 최근 것부터 limit개. 0맹고 기록(넣기 전에 환불된 거래 표시)은 뺀다 */
-export async function walletHistory(userId: string, limit = 50): Promise<{ at: string; reason: WalletReason; delta: number }[]> {
-  const rows = must(
-    await db.from('wallet_ledger').select('at,reason,delta').eq('user_id', userId).neq('delta', 0).order('at', { ascending: false }).order('id', { ascending: false }).limit(limit),
-    'wallet_ledger',
-  ) as { at: string; reason: WalletReason; delta: number }[];
-  return rows;
-}

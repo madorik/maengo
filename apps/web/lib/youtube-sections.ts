@@ -44,15 +44,3 @@ export function sectionsFromChannels(list: readonly YoutubeChannel[]): YoutubeSe
   }
   return { weights, channels, matched };
 }
-
-/** 쿠키에 담은 값 읽기(모양이 틀리면 null) */
-export function parseYoutubeSections(raw: string | undefined): YoutubeSections | null {
-  if (!raw) return null;
-  try {
-    const v = JSON.parse(raw) as YoutubeSections;
-    const ok = v && typeof v === "object" && typeof v.matched === "number" && v.weights && Object.keys(v.weights).every((k) => (SECTION_IDS as string[]).includes(k));
-    return ok ? v : null;
-  } catch {
-    return null;
-  }
-}

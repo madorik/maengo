@@ -51,15 +51,6 @@ export function figureText(value: string): string {
 export function keepNumbers(s: string): string {
   return s.replace(/(\d[\d,.]*[조억만천]?) (?=[\d,.]+[조억만천]?|원|달러|엔|위안|유로|명|개|건|곳|배|포인트)/g, "$1 ");
 }
-
-/**
- * 흐름 탭 이름: 그 흐름이 짚는 관심(whoOf). 관심이 없거나 다른 흐름과 겹치면 흐름 제목으로(같은 이름 탭이 둘이면 어느 카드인지 모른다)
- */
-export function tabLabels(flows: { title: string; links?: string[] }[]): string[] {
-  const who = flows.map((f) => whoOf(f.links));
-  return flows.map((f, k) => (who[k] && who.filter((w) => w === who[k]).length === 1 ? who[k]! : f.title));
-}
-
 /**
  * 같은 흐름이 닿는 두 번째 관심(맞춤 체크에서): 카드에 '대출 이자에는 지켜볼 변수예요' 한 줄로.
  * 흐름의 소식으로 만든 맞춤 체크 가운데 첫 관심과 다른 것 하나. 없으면 null

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { IconChevronRight, IconExternal } from "@/components/icons";
+import { IconExternal } from "@/components/icons";
 import { MangoIcon } from "@/components/MangoIcon";
 import { PublicPage, StartBand } from "@/components/public/PublicPage";
 import { CategoryChip } from "@/components/ui/CategoryChip";

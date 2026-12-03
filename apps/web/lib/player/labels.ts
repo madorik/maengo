@@ -88,7 +88,3 @@ export function waitFill(elapsedMs: number, premium: boolean): number {
   if (t <= 1) return 0.04 + 0.86 * t;
   return Math.min(0.97, 0.9 + 0.07 * (1 - Math.exp(-(t - 1) * 1.5)));
 }
-
-export function minutesLabel(ms: number | null): string {
-  return ms === null ? "" : `약 ${Math.max(1, Math.round(ms / 60000))}분`;
-}

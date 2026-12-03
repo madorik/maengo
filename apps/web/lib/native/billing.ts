@@ -8,8 +8,6 @@ import { withBase } from "@/lib/base-path";
 // app_user_id는 Supabase 회원 id라 서버(/api/billing/sync, 웹훅)가 같은 사람으로 맞춘다. apps/mobile/BILLING.md
 // 플러그인의 네이티브 쪽은 apps/mobile에 같은 버전으로 설치돼 있어야 한다.
 
-export const inAppStore = () => Capacitor.isNativePlatform();
-
 function apiKey(): string | undefined {
   const key = (Capacitor.getPlatform() === "ios" ? process.env.NEXT_PUBLIC_REVENUECAT_IOS_KEY : process.env.NEXT_PUBLIC_REVENUECAT_ANDROID_KEY)?.trim();
   // RevenueCat Test Store 키(test_…)는 로컬 개발 서버에서만 쓴다. 릴리스 앱은 이 키를 받으면 SDK가 일부러 멈춰서, 운영 빌드에 잘못 들어가도 쓰지 않는다

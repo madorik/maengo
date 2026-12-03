@@ -81,23 +81,8 @@ export function notifyTimeLabel(hhmm: string): string {
   const hour = h === 0 ? 12 : h <= 12 ? h : h - 12;
   return `${part} ${hour}시${m ? ` ${m}분` : ''}`;
 }
-
-/**
- * 알림 시간(KST, 'HH:MM'). 하루 아무 때나 1분 단위(2026-10-17 사용자 결정: 알람처럼 오전/오후·시·분으로 고른다).
- * 배송은 1분마다 돌아(/api/cron/deliveries) 알림 시각에 맹고를 만들어 보낸다
- */
-export function isNotifyTime(v: unknown): v is string {
-  return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-}
-
 /** 'HH:MM' → 오전/오후·시(1~12)·분. 00시는 오전 12시, 12시는 오후 12시 */
 export function toClock12(hhmm: string): { pm: boolean; hour: number; minute: number } {
   const [h = 0, m = 0] = hhmm.split(':').map(Number);
   return { pm: h >= 12, hour: h % 12 === 0 ? 12 : h % 12, minute: m };
-}
-
-/** 오전/오후·시(1~12)·분 → 'HH:MM' */
-export function fromClock12(pm: boolean, hour: number, minute: number): string {
-  const h = (hour % 12) + (pm ? 12 : 0);
-  return `${String(h).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
 }

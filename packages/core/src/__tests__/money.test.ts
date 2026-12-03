@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { amountText, bigWonText, interestCalc, MONEY_EXAMPLE, moneyLines, parseManwon, rateMove, wonText } from '../money';
+import { amountText, bigWonText, interestCalc, MONEY_EXAMPLE, moneyLines, rateMove, wonText } from '../money';
 
 test('금액 글자', () => {
   assert.equal(amountText(300_000_000), '3억 원');
@@ -36,15 +36,6 @@ test('움직임이 없거나 금액이 0이면 그 줄은 없다', () => {
   assert.equal(moneyLines(down, { loan: 0, fx: 0 }).length, 0);
   assert.equal(moneyLines(down, { loan: 200_000_000, fx: 0 })[0]!.text, '2억 원을 빌렸다면 한 달 이자가 약 1만 6,700원 줄어요');
 });
-
-test('넣은 금액(만 원 단위) 다듬기', () => {
-  assert.equal(parseManwon('30,000', 5e9), 300_000_000);
-  assert.equal(parseManwon('100', 1e8), 1_000_000);
-  assert.equal(parseManwon('-5', 1e8), 0);
-  assert.equal(parseManwon('abc', 1e8), 0);
-  assert.equal(parseManwon('9999999', 1e8), 1e8);
-});
-
 test('이자 계산기: 원리금 균등·원금 균등·만기 일시', () => {
   // 3억 원, 30년(360개월), 연 4.2%: 원리금 균등 한 달 약 146만 7,100원
   const level = interestCalc({ method: 'level', principal: 300_000_000, months: 360, grace: 0, ratePct: 4.2 })!;

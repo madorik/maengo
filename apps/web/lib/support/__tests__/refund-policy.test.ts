@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judgePack, judgeSubscription, packLots, refundDeadline, refundPreference, refundRoute, type PurchaseFacts } from '../refund-policy';
+import { judgePack, judgeSubscription, packLots, refundDeadline, refundRoute, type PurchaseFacts } from '../refund-policy';
 
 const sub = (o: Partial<PurchaseFacts> = {}): PurchaseFacts => ({
   id: 1,
@@ -71,20 +71,6 @@ test('누가 환불하나: 구글 전액은 맹고가 바로, 구글 일부는 �
   assert.equal(refundRoute(pack({ sandbox: true }), full), 'test');
   assert.equal(refundRoute(pack(), { ok: false, reason: 'refunded' }), 'none');
 });
-
-test('스토어 환불 의견: 모두 대상이면 찬성, 하나도 아니면 반대, 섞이면 스토어가 정함', () => {
-  const now = new Date('2026-10-21T00:00:00Z');
-  const ok = { ok: true, scope: 'full', amount: 3800 } as const;
-  const no = { ok: false, reason: 'expired', deadline: '' } as const;
-  assert.equal(refundPreference([{ purchase: sub(), verdict: ok }], now), 'grant');
-  assert.equal(refundPreference([{ purchase: sub(), verdict: no }], now), 'decline');
-  assert.equal(refundPreference([{ purchase: sub(), verdict: ok }, { purchase: pack(), verdict: no }], now), 'neutral');
-  // 체험 시작·시험 결제·90일 넘은 결제는 보지 않는다
-  assert.equal(refundPreference([{ purchase: sub({ periodType: 'trial' }), verdict: { ok: false, reason: 'trial' } }], now), null);
-  assert.equal(refundPreference([{ purchase: sub({ store: 'test_store' }), verdict: ok }], now), null);
-  assert.equal(refundPreference([{ purchase: sub({ purchasedAt: '2026-07-01T00:00:00Z' }), verdict: no }], now), null);
-});
-
 test('남은 맹고: 가입 선물 → 구매한 맹고 먼저(먼저 산 것부터) → 되돌림은 뺐던 묶음에, 회수된 묶음은 0', () => {
   const lots = packLots([
     { reason: 'signup', delta: 10, ref: 'signup' },

@@ -1,5 +1,5 @@
 import { itemQuality, langBoost } from '@maengo/core/feed';
-import { db, check, fromVector, inChunks, selectAfterId, selectAll, toVector } from '../lib/db';
+import { db, check, fromVector, inChunks, selectAfterId, toVector } from '../lib/db';
 import { add, cosine, normalize } from '../lib/vec';
 import { HOUR, type Ctx } from '../lib/ctx';
 

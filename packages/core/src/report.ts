@@ -32,14 +32,6 @@ export function reportTitle(_period: ReportPeriod, start: string, today?: string
   const year = today && today.slice(0, 4) !== start.slice(0, 4) ? `${start.slice(0, 4)}년 ` : '';
   return `${year}${m}월 ${ORDINAL[Math.floor((d - 1) / 7)]} 주`;
 }
-
-/** '11.3 ~ 11.9' */
-export function reportRange(period: ReportPeriod, start: string): string {
-  const end = periodEnd(period, start);
-  const md = (s: string) => `${Number(s.slice(5, 7))}.${Number(s.slice(8, 10))}`;
-  return `${md(start)} ~ ${md(end)}`;
-}
-
 // ---- 저장 모양(reports.data) ----
 
 export interface ReportCounts {
@@ -73,9 +65,6 @@ export interface ReportItem {
 /** 소식이 그 관심사에 어느 쪽이었는지(오늘의 흐름과 같은 말): 긍정 요인·부담 요인·지켜볼 변수 */
 export type ReportTone = 'plus' | 'minus' | 'watch';
 export const REPORT_TONES: readonly ReportTone[] = ['minus', 'plus', 'watch'];
-export const isReportTone = (v: unknown): v is ReportTone => v === 'plus' || v === 'minus' || v === 'watch';
-export const TONE_NAME: Record<ReportTone, string> = { plus: '긍정 요인', minus: '부담 요인', watch: '지켜볼 변수' };
-
 /** 맞춤 체크 한 칸(관심사 하나) */
 export interface ReportInterest {
   about: string;
@@ -170,10 +159,6 @@ const DAY_NAMES = ['월', '화', '수', '목', '금', '토', '일'];
 
 /** 'YYYY-MM-DD'의 요일 이름(월~일) */
 export const dayName = (date: string) => DAY_NAMES[(weekday(date) + 6) % 7]!;
-
-/** 그 주 7일의 날짜(월~일) */
-export const weekDates = (start: string) => Array.from({ length: 7 }, (_, i) => addDays(start, i));
-
 /** 챙겨 볼 일정 줄에서 읽은 날짜 */
 export interface ScheduleDate {
   /** 'YYYY-MM-DD'(KST) */

@@ -132,20 +132,3 @@ export function refundRoute(p: PurchaseFacts, v: RefundVerdict): RefundRoute {
   if (p.store === 'play_store') return v.scope === 'full' ? 'play' : 'operator';
   return 'none';
 }
-
-/**
- * 애플·구글이 환불 요청을 받았을 때 RevenueCat이 보낼 의견(회원 하나에 하나). 최근 90일 안의 실제 결제(환불 안 됨)를 모두 본다:
- * 모두 전액 환불 대상이면 grant, 하나도 대상이 아니면 decline(썼거나 7일 지남), 섞였거나 일부 환불이면 neutral(스토어가 정함).
- * 스토어 결제가 없으면 null(보낼 것 없음)
- */
-export function refundPreference(cases: { purchase: PurchaseFacts; verdict: RefundVerdict }[], now: Date): 'grant' | 'decline' | 'neutral' | null {
-  const since = now.getTime() - STORE_REFUND_LOOKBACK_DAYS * 86_400_000;
-  const live = cases.filter(
-    (c) => (c.purchase.store === 'app_store' || c.purchase.store === 'play_store') && !c.purchase.refundedAt && Date.parse(c.purchase.purchasedAt) >= since && !(c.verdict.ok === false && c.verdict.reason === 'trial'),
-  );
-  if (!live.length) return null;
-  const full = live.filter((c) => c.verdict.ok && c.verdict.scope === 'full').length;
-  if (full === live.length) return 'grant';
-  if (live.every((c) => !c.verdict.ok)) return 'decline';
-  return 'neutral';
-}

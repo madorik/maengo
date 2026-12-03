@@ -1,5 +1,5 @@
 import { createGeminiAi } from '@maengo/core/gemini';
-import { bestTopic, linkCap, rankDistinct, rankFeed, type RankedItem } from '@maengo/core/feed';
+import { bestTopic, linkCap, rankDistinct, type RankedItem } from '@maengo/core/feed';
 import { kstDate } from '@maengo/core/kst';
 import { db, check } from './lib/db';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
@@ -121,52 +121,6 @@ export async function buildTodayFeedNow(
 /** '하나 더 받기'가 찾아보는 기간: 최근 한 달 */
 // 2026-11-12: 30일 → 14일(뉴스는 1주만 넘어도 안 본다, 보관함도 14일)
 const MORE_WINDOW_HOURS = 14 * 24;
-
-/**
- * '하나 더 받기'(웹)에서 요약된 소식이 다 떨어졌을 때: 최근 한 달 안에 모아 둔 묶음 중 이 사람 관심사에 맞고
- * 준 적 없는 것(지난 피드·읽음·싫어요·비슷한 것 빼고, alsoExclude도 빼고)을 골라 지금 요약해서 돌려준다.
- * 이미 요약된 게 걸리면 그대로 준다. AI가 막혀 있으면 'blocked', 맞는 게 없으면 'none'. 요약은 많아야 3번 시도한다.
- */
-export async function makeOneMore(userId: string, alsoExclude: number[]): Promise<{ clusterId: number; topicId: string } | 'none' | 'blocked'> {
-  const log = (m: string) => console.log(`[more] ${m}`);
-  const ctx: Ctx = {
-    date: kstDate(),
-    now: new Date(),
-    ai: guardAi(createGeminiAi({ apiKey: env.geminiKey, fallbackModel: env.geminiFallback, onUsage: recordUsage, log })),
-    log,
-    stats: {},
-    force: false,
-    windowHours: MORE_WINDOW_HOURS,
-  };
-  const [a] = await loadAudience(ctx, userId);
-  if (!a) return 'none';
-  const candidates = (await loadCandidates(ctx, { centroids: a.known.length > 0, sinceHours: MORE_WINDOW_HOURS })).filter(summarizable);
-  const exclude = await withSimilarExcluded(a, candidates);
-  for (const id of alsoExclude) exclude.add(id);
-  const picked = rankFeed(candidates, a.weights, exclude, { limit: 3 });
-  try {
-    for (const r of picked) {
-      if (candidates.find((c) => c.id === r.clusterId)?.summarized) return { clusterId: r.clusterId, topicId: r.topicId };
-      if (await aiBlockedReason()) return 'blocked';
-      try {
-        if ((await summarizeCluster(ctx, r.clusterId, 'basic', { videos: 0 })) === 'ok') {
-          // 요약하면서 분류가 바뀌어 이 사람 관심사가 빠졌으면 다음 것
-          const topicId = bestTopic(await clusterTopics(r.clusterId), a.weights);
-          if (!topicId) continue;
-          log(`한 달 안의 소식 #${r.clusterId}를 지금 요약해 줌`);
-          return { clusterId: r.clusterId, topicId };
-        }
-      } catch (e) {
-        if (isAiBlocked(e)) return 'blocked';
-        log(`요약 실패 #${r.clusterId}: ${String((e as Error).message ?? e).slice(0, 160)}`);
-      }
-    }
-    return 'none';
-  } finally {
-    await flushUsage();
-  }
-}
-
 /** 남은 소식을 채울 때 '소식 아님'으로 빠지는 것에 대비해 더 골라 두는 수 */
 const FILL_SPARE = 3;
 /** 남은 소식을 채울 때 동시에 요약하는 수 */
@@ -338,4 +292,3 @@ export async function prepareFresh(base: Ctx, a: Audience, { collectAfter = COLL
     await unlock(FRESH_LOCK, lock);
   }
 }
-

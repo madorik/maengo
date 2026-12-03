@@ -113,14 +113,6 @@ export function withParents(tags: { topicId: string; relevance: number }[]): { t
   }
   return [...out].map(([topicId, relevance]) => ({ topicId, relevance })).sort((a, b) => b.relevance - a.relevance);
 }
-
-/** 고른 토픽은 가중치 1.0. 사전에 없는 id는 버린다 */
-export function initialTopicWeights(picked: string[]): Record<string, number> {
-  const weights: Record<string, number> = {};
-  for (const id of picked) if (TOPIC_BY_ID.has(id)) weights[id] = 1;
-  return weights;
-}
-
 /** "왜 중요한가" 문구의 앞머리. 직업 대신 관심 토픽으로 말한다: 'RAG에 관심 있다면' */
 export function whyLead(topicName: string): string {
   return `${topicName}에 관심 있다면`;

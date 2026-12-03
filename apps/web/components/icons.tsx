@@ -31,15 +31,12 @@ export const IconCheck = (p: Props) => <Line {...p}><path d="M5 12.5l4.5 4.5L19 
 export const IconExternal = (p: Props) => (
   <Line {...p}><path d="M14 4h6v6" /><path d="M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></Line>
 );
-export const IconWave = (p: Props) => <Line {...p}><path d="M6 10v6" /><path d="M10 6v12" /><path d="M14 9v8" /><path d="M18 12v4" /></Line>;
 export const IconChevronDown = (p: Props) => <Line {...p}><path d="M6 9l6 6 6-6" /></Line>;
 /** 깃발: 앞으로 확인할 일정·지표(흐름 상세 '다음에 확인할 것') */
 export const IconFlag = (p: Props) => <Line {...p}><path d="M5.5 21V4" /><path d="M5.5 4.5h11.3a.6.6 0 0 1 .5.9L15 9.25l2.3 3.85a.6.6 0 0 1-.5.9H5.5" /></Line>;
 export const IconCalendar = (p: Props) => <Line {...p}><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></Line>;
 export const IconBack = (p: Props) => <Line {...p}><path d="M15 6l-6 6 6 6" /></Line>;
 export const IconChevronRight = (p: Props) => <Line {...p}><path d="M9 6l6 6-6 6" /></Line>;
-export const IconPodcast = (p: Props) => <Line {...p}><path d="M5 19.5h.01" /><path d="M5 12a7 7 0 0 1 7 7" /><path d="M5 5a14 14 0 0 1 14 14" /></Line>;
-export const IconUser = (p: Props) => <Line {...p}><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" /><path d="M4 20a8 8 0 0 1 16 0" /></Line>;
 export const IconBell = (p: Props) => <Line {...p}><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></Line>;
 export const IconHome = (p: Props) => <Line {...p}><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z" /></Line>;
 /** 보관함 메뉴(뚜껑 달린 보관 상자). 보관함은 받은 소식 전부가 모이는 곳이라 북마크 아이콘을 쓰지 않는다(2026-11-26 사용자) */
@@ -82,13 +79,9 @@ export const IconGrip = (p: Props) => (
     <circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
   </Solid>
 );
-export const IconMenu = (p: Props) => <Line {...p}><path d="M4 7h16" /><path d="M4 12h16" /><path d="M4 17h16" /></Line>;
 export const IconDoc = (p: Props) => <Line {...p}><path d="M6 3h9l4 4v14H6z" /><path d="M15 3v4h4" /><path d="M9 12h7" /><path d="M9 16h5" /></Line>;
 export const IconHeadphones = (p: Props) => (
   <Line {...p}><path d="M4 15v-3a8 8 0 0 1 16 0v3" /><path d="M4 15h3v6H5.5A1.5 1.5 0 0 1 4 19.5z" /><path d="M20 15h-3v6h1.5a1.5 1.5 0 0 0 1.5-1.5z" /></Line>
-);
-export const IconTrophy = (p: Props) => (
-  <Line {...p}><path d="M8 4h8v5a4 4 0 0 1-8 0z" /><path d="M8 6H5a3 3 0 0 0 3 4" /><path d="M16 6h3a3 3 0 0 1-3 4" /><path d="M12 13v4" /><path d="M9 20h6" /></Line>
 );
 export const IconSpeaker = (p: Props) => (
   <Line {...p}><path d="M4 10v4h4l5 4V6L8 10z" /><path d="M16 9a4 4 0 0 1 0 6" /><path d="M18.5 6.5a8 8 0 0 1 0 11" /></Line>
@@ -96,8 +89,6 @@ export const IconSpeaker = (p: Props) => (
 export const IconMic = (p: Props) => (
   <Line {...p}><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" /><path d="M6 11a6 6 0 0 0 12 0" /><path d="M12 17v4" /></Line>
 );
-export const IconCap = (p: Props) => <Line {...p}><path d="M2 9l10-5 10 5-10 5z" /><path d="M6 11v5c3 2 9 2 12 0v-5" /></Line>;
-export const IconChat = (p: Props) => <Line {...p}><path d="M4 5h11v8H8l-4 3z" /><path d="M15 9h5v8l-3-2h-6v-2" /></Line>;
 export const IconList = (p: Props) => <Line {...p}><path d="M9 6h11" /><path d="M9 12h11" /><path d="M9 18h11" /><path d="M4 6h.01" /><path d="M4 12h.01" /><path d="M4 18h.01" /></Line>;
 /** 15초 뒤로·앞으로(듣기). 도는 화살표 안에 15 */
 export const IconBack15 = (p: Props) => (

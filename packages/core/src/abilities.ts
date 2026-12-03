@@ -43,17 +43,10 @@ export const FLOOR = 10;
 export const TOP = 100;
 /** 이 점수부터 오르는 점수 절반(12-03 70→80: 유지비가 위쪽을 붙잡으니 골드에 닿을 수 있게) */
 export const HALF_FROM = 80;
-export const WEEK_CAP = 10;
 /** 월요일 유지비: 30점(START) 위로 올라간 부분의 이만큼이 빠진다(90점이면 −4.8, 50점이면 −1.6). 첫 주·새싹은 빼지 않는다 */
 export const KEEP_RATE = 0.08;
 /** 라이트 맹고 '3일 들으면'을 세는 기간(최근 며칠 안에 도장 찍은 날, 12-03 시즌을 없애며 '이번 시즌'에서 바꿈) */
 export const STAMP_DAYS_WINDOW = 14;
-
-/** 그 점수의 월요일 유지비(양수, 빠지는 만큼) */
-export function keepCost(score: number): number {
-  return score > START ? round2((score - START) * KEEP_RATE) : 0;
-}
-
 /** 한 번 할 때마다 오르는 점수(raw). 실제로 오르는 건 applyRaw를 거친다 */
 export const GAIN = {
   /** 출근·퇴근 도장 하나(주말도) */
@@ -159,9 +152,6 @@ export const TIERS = [
 ] as const;
 export type Tier = (typeof TIERS)[number];
 export type TierId = Tier['id'];
-
-export const totalOf = (s: AbilityScores) => ABILITY_IDS.reduce((n, id) => n + s[id], 0);
-
 /** min점을 넘은(같은 것 포함) 능력 수. 화면 점수(반올림)로 센다 */
 export const countAtLeast = (s: AbilityScores, min: number) => ABILITY_IDS.filter((id) => shownScore(s[id]) >= min).length;
 
@@ -258,16 +248,6 @@ export function abilityType(s: AbilityScores, started: boolean): string {
   if (s[first] - s[second] >= 30) return ABILITY[first].master;
   return `${ABILITY[first].mod} ${ABILITY[second].noun}형`;
 }
-
-/** 유형 풀이 한두 문장 */
-export function abilityTypeLine(s: AbilityScores, started: boolean): string {
-  if (!started) return '아직 쌓인 기록이 없어서 여섯 가지 모두 30점에서 시작해요. 새싹일 때는 점수가 깎이지 않아요.';
-  const order = ranked(s);
-  const first = order[0]!;
-  const second = order[1]!;
-  return `${ABILITY[first].go} ${ABILITY[second].yo}. ${ABILITY[first].label}과 ${ABILITY[second].label}이 가장 높아요.`;
-}
-
 /** 높은 차례(같으면 ABILITY_IDS 차례) */
 export function ranked(s: AbilityScores): AbilityId[] {
   return [...ABILITY_IDS].sort((a, b) => s[b] - s[a] || ABILITY_IDS.indexOf(a) - ABILITY_IDS.indexOf(b));

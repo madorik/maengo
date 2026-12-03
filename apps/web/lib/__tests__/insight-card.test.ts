@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { alsoOf, figureText, keepNumbers, pointsOf, shortLabel, tabLabels, whoOf } from '../insight-card';
+import { alsoOf, figureText, keepNumbers, pointsOf, shortLabel, whoOf } from '../insight-card';
 
 test('숫자와 단위는 한 덩어리로(줄바꿈 없는 칸), 나머지 띄어쓰기는 그대로', () => {
   const nb = ' ';
@@ -15,26 +15,6 @@ test('핵심 숫자: 앞의 -는 빼기 기호로', () => {
   assert.equal(figureText('97%'), '97%');
   assert.equal(figureText(' 552명 '), '552명');
 });
-
-test('흐름 탭 이름: 관심 이름, 없거나 겹치면 흐름 제목', () => {
-  assert.deepEqual(
-    tabLabels([
-      { title: '관세 우려', links: ['신경 쓰는 국내 주식'] },
-      { title: 'AI 급락', links: ['신경 쓰는 미국 주식'] },
-      { title: '정비사업', links: ['고른 부동산 분야', '신경 쓰는 내 집 마련'] },
-    ]),
-    ['국내 주식', '미국 주식', '내 집 마련'],
-  );
-  assert.deepEqual(
-    tabLabels([
-      { title: '관세 우려', links: ['신경 쓰는 국내 주식'] },
-      { title: '반도체 급락', links: ['신경 쓰는 국내 주식'] },
-      { title: '보안 사고' },
-    ]),
-    ['관세 우려', '반도체 급락', '보안 사고'],
-  );
-});
-
 test('관심 이름 줄이기: 앞말을 떼고 분야는 "○○ 분야"로', () => {
   assert.equal(shortLabel('신경 쓰는 국내 주식'), '국내 주식');
   assert.equal(shortLabel('관심 있는 반도체'), '반도체');

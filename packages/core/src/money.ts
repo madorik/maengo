@@ -85,14 +85,6 @@ export function moneyLines(markets: readonly InsightMarket[], amounts: { loan: n
   }
   return out;
 }
-
-/** 넣은 금액 다듬기: 만 원 단위 글을 원으로, 0~상한. 숫자가 아니면 0 */
-export function parseManwon(input: string, max: number): number {
-  const n = Number(input.replace(/[,\s]/g, ''));
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return Math.min(max, Math.round(n) * 10_000);
-}
-
 // ── 이자 계산기(2026-12-01 사용자: 보통 대출이자 계산기처럼 갚는 방법·금액·기간·거치 기간·금리 → 한 달 갚을 돈·총 이자.
 // 저장하지 않고 계산만 한다. 화면 글자에 '대출'이라는 말은 쓰지 않는다) ──
 

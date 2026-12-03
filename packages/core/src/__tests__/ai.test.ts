@@ -5,7 +5,7 @@ import { GEMINI_MODELS } from '../ai/models';
 import { createDummyAi } from '../ai/dummy';
 import { closingLine, templateScript } from '../ai/script';
 import { layoutChapters } from '../audio/chapters';
-import { concatWav, trimSilence, withTrailingSilence } from '../audio/wav';
+import { trimSilence, withTrailingSilence } from '../audio/wav';
 import { estimateTimeline, SEGMENT_TAIL_MS } from '../audio/personas';
 
 test('Gemini 모델은 고정 버전만(-latest 별칭·Pro 금지)', () => {
@@ -57,13 +57,6 @@ test('챕터는 세그먼트를 이어 붙인 위치를 가리킨다', () => {
   assert.deepEqual(chapters.map((c) => [c.startMs, c.endMs]), [[0, 1000], [1000, 3000]]);
   assert.deepEqual(chapters[1]!.lines[0], { text: 'y', startMs: 1000, endMs: 1900 });
 });
-
-test('WAV를 이어 붙이면 헤더의 데이터 크기가 조각 합과 같다', () => {
-  const wav = concatWav([new Uint8Array(10), new Uint8Array(6)], 8000, 8);
-  assert.equal(wav.length, 44 + 16);
-  assert.equal(new DataView(wav.buffer).getUint32(40, true), 16);
-});
-
 test('TTS 글: 말투 지시문 없이 대본 줄만', async () => {
   const { ttsText } = await import('../ai/gemini');
   const lines = templateScript(item);

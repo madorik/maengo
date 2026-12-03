@@ -79,13 +79,6 @@ export const krwLabel = (krw: number) => `${krw.toLocaleString('ko-KR')}원`;
 
 /** 가입하면 한 번 지갑에 넣어 주는 맹고(플랜과 상관없음). 2026-10-17 100 → 10(가입 이벤트 팝업으로 알린다) */
 export const SIGNUP_BONUS = 10;
-
-/**
- * 온보딩에서 고르는 분야 수(관심 분야 + 뉴스 헤드라인, 2026-10-28 사용자 결정). 처음엔 3개까지만 고르고 나머지는 설정에서 플랜 한도까지 더한다.
- * Free 하루 소식(5개, 2026-11-06)보다 적어서 고른 분야마다 하나 이상 온다
- */
-export const ONBOARDING_TOPIC_LIMIT = 3;
-
 /** 'YYYY-MM-DD'에서 n일 전(날짜 계산만, 시간대 무관) */
 export function daysBefore(date: string, n: number): string {
   const t = Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) - n * 86_400_000;

@@ -573,16 +573,6 @@ export function valuesOf(q: Pick<ContextQuestion, "multi">, value: string | unde
   if (!value || value === SKIP) return [];
   return q.multi ? value.split(",").filter(Boolean) : [value];
 }
-
-/** 맞춤 체크 꼬리표에 쓰는 짧은 이름(예: '주식 · 국내') */
-export function contextChip(ctx: UserContext, key: string): string | null {
-  const q = QUESTION_BY_KEY.get(key);
-  const v = ctx[key]?.value;
-  if (!q || !v || v === SKIP) return null;
-  const labels = valuesOf(q, v).flatMap((x) => q.options.find((o) => o.value === x)?.label ?? []);
-  return labels.length ? labels.join("·") : null;
-}
-
 /** 오늘 이미 새 질문에 답했는지 남기는 줄(값: 한국 날짜 YYYY-MM-DD). 새 질문은 하루에 하나 */
 export const ASKED = "_asked";
 
