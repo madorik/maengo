@@ -4,10 +4,15 @@ import { addDays, kstDate } from '@maengo/core/kst';
 import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
 import type { Outlook } from '@maengo/core/outlook';
 import { weekStart } from '@maengo/core/report';
+import { marketPromptLine } from '@maengo/core/markets';
 import {
-  cleanResult, cleanWatchResult, eventPushName, keywordPattern, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, titleHits,
+  cleanResult, cleanWatchResult, eventPushName, keywordOr, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, titleHits,
   watchKeywordPrompt, watchResultPrompt, WATCH_KEYWORD_SYSTEM, WATCH_RESULT_SCHEMA, WATCH_RESULT_SYSTEM,
   type OutlookResult, type ResultArticle, type ResultWatch,
+  cleanWeekLine,
+  WEEK_LINE_SCHEMA,
+  WEEK_LINE_SYSTEM,
+  weekLinePrompt,
 } from '@maengo/core/result';
 import { check, db, selectAll } from './lib/db';
 import { env } from './lib/env';
@@ -15,6 +20,7 @@ import { extractArticle } from './lib/extract';
 import { parseFeed } from './lib/feed';
 import { fetchText } from './lib/http';
 import { mapLimit } from './lib/limit';
+import { marketsFor } from './lib/markets';
 import { pushToUser } from './lib/push';
 import { recordOpenAiUsage } from './lib/usage';
 import { outlookOf } from './reports';
@@ -28,7 +34,7 @@ import { outlookOf } from './reports';
 // - 딥리서치가 있는 일정은 Premium 모두 자동(끈 사람 active=false는 빼고), 딥리서치가 없는 일정은 신청한 Premium만. 신청이 있으면 딥리서치 없이도 찾는다
 //   (그 일정의 '결과에 따라' 갈래를 시나리오로)
 // - 오늘의 이슈 분석 '다음에 확인할 것'에 신청한 확인거리(kind 'watch')도 같은 방법으로 결과 기사를 찾아 그 사람에게 보낸다(runWatchFollows)
-// - 검색어는 띄어쓰기와 관계없이 찾는다(core/result titleHits·keywordPattern, 2026-12-01 '젠슨황청문회'로 기사 0건)
+// - 검색어는 띄어쓰기와 관계없이 찾는다(core/result titleHits·keywordOr, 2026-12-01 '젠슨황청문회'로 기사 0건)
 
 /** 바로 읽는 통신사 RSS(수집 작업과 따로, 출처가 꺼져 있어도). 피드마다 최근 2~19시간치(연합 전체 2.1시간, 2026-12-01 재 봄)라 1시간마다 봐도 놓치지 않는다 */
 const LIVE_FEEDS: { url: string; outlet: string }[] = [
@@ -73,11 +79,13 @@ async function candidates(keywords: readonly string[], since: Date): Promise<Can
     out.set(e.url, { url: e.url, title: e.title, outlet, at: e.publishedAt.toISOString() });
   }
   for (const kw of keywords) {
+    const cond = keywordOr(kw);
+    if (!cond) continue;
     const { data, error } = await db
       .from('items')
       .select('title,canonical_url,published_at,fetched_at,source:sources(name)')
       .eq('kind', 'article')
-      .filter('title', 'imatch', keywordPattern(kw))
+      .or(cond)
       .gte('fetched_at', since.toISOString())
       .order('fetched_at', { ascending: false })
       .limit(40);
@@ -173,6 +181,27 @@ async function saveResult(start: string, k: number, patch: { result?: OutlookRes
   check(await db.from('report_outlooks').update({ data }).eq('start_date', start), 'report_outlooks result');
 }
 
+/**
+ * 이번 주 한 줄 고쳐 쓰기(2026-12-04 품질 점검): 결과가 새로 나왔거나 오늘 아직 안 봤으면(06시 뒤 하루 한 번) 지금까지의 결과와 시장 숫자(ECOS)로
+ * 맨 위 한 줄을 다시 쓴다. 처음 한 줄은 headlineFirst에 남긴다. 저장 직전에 다시 읽어 다른 칸(결과·딥리서치)을 덮지 않는다. 고쳤으면 true
+ */
+async function refreshWeekLine(start: string, now: Date): Promise<boolean> {
+  const o = await outlookOf(start);
+  if (!o) return false;
+  const markets = await marketsFor(addDays(start, -7), start, addDays(start, 6)).catch(() => []);
+  const lines = markets.map((m) => marketPromptLine(m, start)).filter((x): x is string => !!x);
+  const prompt = weekLinePrompt(o, lines, now.toISOString());
+  const raw = await ask({ system: WEEK_LINE_SYSTEM, user: prompt, schema: WEEK_LINE_SCHEMA, name: 'week_line', timeoutMs: 30_000 }, (u) => void recordOpenAiUsage(u));
+  const headline = cleanWeekLine(raw, prompt);
+  const fresh = await outlookOf(start);
+  if (!fresh) return false;
+  const changed = !!headline && headline !== fresh.headline;
+  const data = { ...fresh, headlineAt: kstDate(now), ...(changed ? { headline: headline!, headlineFirst: fresh.headlineFirst ?? fresh.headline } : {}) };
+  check(await db.from('report_outlooks').update({ data }).eq('start_date', start), 'report_outlooks headline');
+  if (changed) console.log(`[report_result] ${start} 한 줄 고침: ${fresh.headline} → ${headline}`);
+  return changed;
+}
+
 /** 그 주 일정 결과 알림 신청: 일정 차례마다 켠 사람·끈 사람 */
 async function eventFollows(start: string): Promise<Map<number, { on: Set<string>; off: Set<string> }>> {
   const rows = await selectAll<{ user_id: string; event_idx: number; active: boolean }>((f, t) =>
@@ -199,7 +228,7 @@ async function premiumPushUsers(now: Date): Promise<string[]> {
  * 나오면 저장하고 Premium(알림 켠 사람)에게 바로 알린다. 시간이 모자라면 unfinished로 다음 실행(5분 뒤)이 잇는다
  */
 export async function runReportResults(now = new Date(), deadline = now.getTime() + 240_000): Promise<{ stats: Record<string, number>; unfinished: boolean }> {
-  const stats = { targets: 0, checked: 0, found: 0, pushed: 0, failed: 0 };
+  const stats = { targets: 0, checked: 0, found: 0, pushed: 0, failed: 0, lines: 0 };
   const today = kstDate(now);
   const yesterday = addDays(today, -1);
   const hour = kstHour(now);
@@ -213,6 +242,7 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
     const followed = new Set([...follows].filter(([, m]) => m.on.size > 0).map(([k]) => k));
     const todo = resultTargets(outlook.events, outlook, today, hour, yesterday, followed);
     stats.targets += todo.length;
+    let foundHere = false;
     for (const k of todo) {
       if (deadline - Date.now() < TARGET_MS) {
         unfinished = true;
@@ -224,6 +254,7 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
         await saveResult(start, k, { watch, ...(result ? { result } : {}) });
         if (!result) continue;
         stats.found++;
+        foundHere = true;
         const title = resultPushTitle(eventPushName(outlook.events[k]!));
         const body = resultPushBody(result);
         // 딥리서치 일정은 Premium 모두(끈 사람 빼고), 아니면 신청한 Premium만
@@ -242,6 +273,14 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
       } catch (e) {
         stats.failed++;
         console.error(`[report_result] ${start} 일정 ${k} 실패: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+      }
+    }
+    // 이번 주(지금 보는 주) 한 줄: 결과가 새로 나왔거나 오늘 06시 뒤 아직 안 봤으면 한 번
+    if (start === weekStart(today) && (foundHere || (hour >= 6 && outlook.headlineAt !== today)) && deadline - Date.now() > 40_000) {
+      try {
+        if (await refreshWeekLine(start, now)) stats.lines++;
+      } catch (e) {
+        console.error(`[report_result] ${start} 한 줄 고치기 실패: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
       }
     }
   }

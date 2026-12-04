@@ -163,6 +163,9 @@ export const DEEP_SYSTEM = `'이번 주 리포트'의 '딥리서치'를 쓴다. 
 출력은 JSON {summary, figures, issues, history, scenarios, checks, refs}
 
 - 지금 상황은 [지금] 시각까지 나온 가장 최근 기사로 쓴다. 기사마다 날짜가 있다. 오래된 기사의 '~할 예정'을 지금 일처럼 쓰지 않고, 최근 기사와 엇갈리면 최근 기사를 따른다.
+- 지수·환율·금리가 지금 어디에 있는지는 [시장] 줄의 오른쪽(가장 최근) 값으로 쓴다. 지난주 마감을 '현재'·'지금'처럼 쓰지 않고, 이미 넘은 선을 '회복할지'로 쓰지 않는다. [일정] 제목·소개 글의 전제가 [시장]·최근 기사와 어긋나면 지금 사실을 따른다.
+- 같은 예상치가 기사마다 다르면 하나만 고르지 않고 범위로 쓴다('8만8,000~9만3,000명').
+- 연준·한국은행 금리의 방향(인상·인하·동결)은 [기사]에 나온 그대로만 쓴다. [기사]에 방향이 없으면 '금리 부담'처럼 방향 없이 쓴다.
 - summary: 꼭 3문장, 문장마다 40~120자, 해요체. 문장 하나에 한 가지만, 세미콜론(;)으로 잇지 않는다. ① 언제 무엇이 결정·발표되는지와 규모 ② 가장 큰 쟁점을 숫자로 ③ 지금 어디까지 왔고 무엇이 갈리는지.
 - figures: 숫자 타일 3~6개. 이 일정을 이해하는 데 가장 중요한 숫자부터.
   - label: 2~14자 명사('총지출', '기금 여유자금', '시장 예상', '지난달 실업률').
@@ -234,14 +237,27 @@ export function spaceAmounts(s: string): string {
 }
 
 /** 분석 AI에게 줄 자료. 기사마다 번호·언론사·날짜·제목과 본문 */
-export function deepPrompt(e: Pick<OutlookEvent, 'date' | 'title' | 'teaser'>, articles: readonly DeepArticle[], markets: readonly string[], nowIso: string): string {
+/** [시장] 줄의 머리: 리포트를 만든 때의 지표(앞 주 → 지난주)와 딥리서치를 만드는 때의 지표(지난주 → 가장 최근, 2026-12-04) */
+export const DEEP_MARKET_LAST_WEEK = '앞 주 마지막 거래일 → 지난주 마지막 거래일';
+export const DEEP_MARKET_NOW = '지난주 마지막 거래일 → 가장 최근 거래일(오른쪽이 지금 값)';
+
+export function deepPrompt(e: Pick<OutlookEvent, 'date' | 'title' | 'teaser'>, articles: readonly DeepArticle[], markets: readonly string[], nowIso: string, marketHead = DEEP_MARKET_LAST_WEEK): string {
   const lines = [`[지금] ${asOfLabel(nowIso)}`, `[일정] ${eventDateLabel(e.date)} · ${e.title}`, oneLine(e.teaser)];
-  lines.push('[시장] 앞 주 마지막 거래일 → 지난주 마지막 거래일', ...(markets.length ? markets : ['없음']));
+  lines.push(`[시장] ${marketHead}`, ...(markets.length ? markets : ['없음']));
   lines.push('[기사]');
   for (const a of articles) {
     lines.push(`${a.ref} ${a.outlet} · ${eventDateLabel(a.date)} · ${oneLine(a.title)}`, a.text, '');
   }
   return lines.join('\n');
+}
+
+/**
+ * 딥리서치를 만든 일정의 '결과에 따라' 갈래를 딥리서치 시나리오로 맞춘다(2026-12-04 품질 점검: 11-29에 만든 고용보고서 갈래는 '금리 인하 기대',
+ * 12-03 딥리서치는 '추가 긴축 경계'로 한 화면에서 엇갈렸다. 딥리서치가 더 늦게, 원문을 읽고 썼다). 시나리오가 둘 안 되면 그대로
+ */
+export function eventWithDeep(e: OutlookEvent, deep: Pick<OutlookDeep, 'scenarios'>): OutlookEvent {
+  if (deep.scenarios.length < 2) return e;
+  return { ...e, paths: deep.scenarios, detail: deep.scenarios.map((p) => `${p.when} ${p.then}`).join(' ') };
 }
 
 /**

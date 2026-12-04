@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asOfLabel, cleanDeep, cleanDeepScript, scriptMinutes, spaceAmounts, cleanKeywords, deepDue, deepPreview, deepPrompt, deepTargets, numbersIn, numbersOk, sourceNumbers, type DeepArticle } from '../deep';
+import { asOfLabel, cleanDeep, cleanDeepScript, scriptMinutes, spaceAmounts, cleanKeywords, deepDue, deepPreview, deepPrompt, deepTargets, DEEP_MARKET_NOW, eventWithDeep, numbersIn, numbersOk, sourceNumbers, type DeepArticle } from '../deep';
 import { aheadPreview, type Outlook } from '../outlook';
 
 const SOURCE = [
@@ -131,6 +131,31 @@ test('자료 글과 기준 시각', () => {
   const p = deepPrompt({ date: '2026-12-02', title: '예산안 처리 시한', teaser: '맛보기' }, articles, ['kospi 4,915.68'], '2026-12-01T12:05:00Z');
   assert.match(p, /\[지금\] 12월 1일 오후 9시/);
   assert.match(p, /A1 연합뉴스 · 11월 30일\(월\) · 예결위/);
+  assert.match(p, /\[시장\] 앞 주 마지막 거래일 → 지난주 마지막 거래일/);
+  // 다시 만들 때는 지난주 마감 → 가장 최근(2026-12-04 품질 점검)
+  const now = deepPrompt({ date: '2026-12-04', title: '고용', teaser: '맛보기' }, articles, ['- kospi 코스피: 4,915.68 → 5,518.27 (▲ 12.3%)'], '2026-12-03T12:10:00Z', DEEP_MARKET_NOW);
+  assert.match(now, /\[시장\] 지난주 마지막 거래일 → 가장 최근 거래일\(오른쪽이 지금 값\)\n- kospi 코스피: 4,915.68 → 5,518.27/);
+});
+
+test('매체마다 다른 예상치는 범위로 써도 숫자 검사를 지난다', () => {
+  const src = sourceNumbers('11월 비농업 신규고용이 9만3000명 증가 … 일자리 증가폭을 8만8000개로 둔화');
+  assert.ok(numbersOk('시장 예상은 8만8,000~9만3,000명 증가예요', src));
+  assert.ok(!numbersOk('시장 예상은 8만~9만5,000명 증가예요', src));
+});
+
+test('딥리서치를 만들면 일정 갈래를 딥리서치 시나리오로 맞춘다', () => {
+  const e = { date: '2026-12-04', title: '고용', teaser: '맛보기', detail: '예상보다 강하면 금리 인하 기대가 줄어요.', paths: [{ when: '예상보다 강하면', then: '금리 인하 기대가 줄어요.' }, { when: '예상보다 약하면', then: '인하 기대가 커져요.' }], tags: [], ids: [], source: 'calendar' as const };
+  const scenarios = [
+    { when: '고용이 예상 웃돌면', then: '추가 긴축 경계가 커질 수 있어요.', signal: 'red' as const },
+    { when: '예상에 부합하면', then: '지금 흐름이 이어질 수 있어요.', signal: 'neutral' as const },
+    { when: '고용이 예상 밑돌면', then: '긴축 부담이 줄어들 수 있어요.', signal: 'green' as const },
+  ];
+  const next = eventWithDeep(e, { scenarios });
+  assert.deepEqual(next.paths, scenarios);
+  assert.equal(next.detail, '고용이 예상 웃돌면 추가 긴축 경계가 커질 수 있어요. 예상에 부합하면 지금 흐름이 이어질 수 있어요. 고용이 예상 밑돌면 긴축 부담이 줄어들 수 있어요.');
+  assert.equal(next.title, '고용');
+  // 시나리오가 하나뿐이면 그대로
+  assert.equal(eventWithDeep(e, { scenarios: scenarios.slice(0, 1) }), e);
 });
 
 test('Free 미리 보기: 딥리서치가 있는 일정엔 차례 번호를 붙인다', () => {

@@ -1,8 +1,8 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
-import { keywordPattern, titleHits } from '@maengo/core/result';
+import { keywordOr, titleHits } from '@maengo/core/result';
 import {
-  cleanDeep, cleanDeepScript, cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, DEEP_SCHEMA, DEEP_SCRIPT_SCHEMA, DEEP_SCRIPT_SYSTEM, DEEP_SYSTEM, deepDue, deepPrompt,
-  deepScriptPrompt, deepTargets, keywordPrompt, type DeepArticle, type OutlookDeep,
+  cleanDeep, cleanDeepScript, cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, DEEP_MARKET_LAST_WEEK, DEEP_MARKET_NOW, DEEP_SCHEMA, DEEP_SCRIPT_SCHEMA, DEEP_SCRIPT_SYSTEM,
+  DEEP_SYSTEM, deepDue, deepPrompt, deepScriptPrompt, deepTargets, eventWithDeep, keywordPrompt, type DeepArticle, type OutlookDeep,
 } from '@maengo/core/deep';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { marketPromptLine } from '@maengo/core/markets';
@@ -12,6 +12,7 @@ import { cleanQuiz, QUIZ_SCHEMA, QUIZ_SYSTEM, quizable, quizPrompt, type Outlook
 import { check, db } from './lib/db';
 import { env } from './lib/env';
 import { extractArticle } from './lib/extract';
+import { marketsFor } from './lib/markets';
 import { recordOpenAiUsage } from './lib/usage';
 import { outlookOf } from './reports';
 
@@ -59,12 +60,14 @@ async function pickItems(keywords: readonly string[], now: Date): Promise<ItemRo
   const rows = new Map<number, ItemRow>();
   // 검색어마다 따로(한 번에 묶으면 제목 색인을 못 탄다). 하나가 늦어 끊겨도(API는 문장 하나를 8초에 끊는다) 나머지로 간다
   for (const kw of keywords) {
+    const cond = keywordOr(kw);
+    if (!cond) continue;
     const { data, error } = await db
       .from('items')
       .select('id,title,canonical_url,published_at,fetched_at,cluster_id,source:sources(name)')
       .eq('kind', 'article')
-      // 띄어쓰기와 관계없이(2026-12-01 '젠슨황'으로 '젠슨 황' 기사를 못 찾았다, core/result keywordPattern)
-      .filter('title', 'imatch', keywordPattern(kw))
+      // 띄어쓰기와 관계없이(2026-12-01 '젠슨황'으로 '젠슨 황' 기사를 못 찾았다), 제목 색인을 타게(core/result keywordOr)
+      .or(cond)
       .gte('fetched_at', since)
       .lte('fetched_at', now.toISOString())
       .order('fetched_at', { ascending: false })
@@ -142,8 +145,13 @@ export async function composeDeep(outlook: Outlook, k: number, now = new Date(),
     if (!kw.length) throw new Error('검색어 없음');
     const articles = await readArticles(await pickItems(kw, now));
     if (articles.length < 3) throw new Error(`읽은 기사 부족(${articles.length})`);
-    const markets = (outlook.markets ?? []).map((m) => marketPromptLine(m, addDays(outlook.start, -7))).filter((l): l is string => !!l);
-    const prompt = deepPrompt(e, articles, markets, now.toISOString());
+    // 시장 숫자는 만드는 때의 ECOS(지난주 마감 → 가장 최근). 2026-12-04 품질 점검: 12-03 저녁에 다시 쓴 고용보고서 딥리서치가
+    // 리포트를 만든 때(11-29)의 숫자만 받아 코스피 5,518인데 '현재 4,915.68로 5,000선 아래예요'라고 썼다. 이번 주 거래가 아직 없으면 예전 그대로
+    const fresh = (await marketsFor(addDays(outlook.start, -7), outlook.start, addDays(outlook.start, 6)).catch(() => []))
+      .map((m) => marketPromptLine(m, outlook.start))
+      .filter((l): l is string => !!l);
+    const markets = fresh.length ? fresh : (outlook.markets ?? []).map((m) => marketPromptLine(m, addDays(outlook.start, -7))).filter((l): l is string => !!l);
+    const prompt = deepPrompt(e, articles, markets, now.toISOString(), fresh.length ? DEEP_MARKET_NOW : DEEP_MARKET_LAST_WEEK);
     if (opts.trace) opts.trace.prompt = prompt;
     const raw = await ask({ system: DEEP_SYSTEM, user: prompt, schema: DEEP_SCHEMA, name: 'week_deep', timeoutMs: ANALYSIS_TIMEOUT_MS, effort: 'medium' }, onUsage);
     if (opts.trace) opts.trace.raw = raw;
@@ -210,8 +218,9 @@ async function saveDeep(start: string, k: number, deep: OutlookDeep | null, now:
   const o = await outlookOf(start);
   if (!o) return;
   const key = String(k);
+  // 딥리서치를 만들면 그 일정의 '결과에 따라' 갈래도 딥리서치 시나리오로 맞춘다(한 화면에서 엇갈리지 않게, core/deep.ts eventWithDeep)
   const data: Outlook = deep
-    ? { ...o, deep: { ...(o.deep ?? {}), [key]: deep } }
+    ? { ...o, events: o.events.map((e, i) => (i === k ? eventWithDeep(e, deep) : e)), deep: { ...(o.deep ?? {}), [key]: deep } }
     : { ...o, deepTried: { ...(o.deepTried ?? {}), [key]: now.toISOString() } };
   check(await db.from('report_outlooks').update({ data }).eq('start_date', start), 'report_outlooks deep');
 }

@@ -189,3 +189,41 @@ export function monthEdge(points: readonly MarketPoint[]): string | null {
   if (last <= Math.min(...vals)) return '한 달 중 가장 낮아요';
   return null;
 }
+
+// ── AI에 먼저 주는 시장 숫자(2026-12-04 품질 점검: 원인이 없는 속보는 분석이 비었다 → 직전 흐름을 근거로 쓰게) ──
+
+const dayLabel = (date: string) => (date.length === 7 ? `${Number(date.slice(5, 7))}월` : `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`);
+
+/** 등락 글(금리 %p, 환율 원, 지수 %) */
+function moveWord(key: MarketKey, from: number, to: number): string {
+  const unit = MARKET_SERIES[key].unit;
+  const diff = to - from;
+  if (Math.abs(diff) < 1e-9) return '변동 없음';
+  const up = diff > 0 ? '▲' : '▼';
+  if (unit === '%') return `${up}${Math.abs(diff).toFixed(2)}%p`;
+  if (unit === '원') return `${up}${Math.abs(diff).toFixed(1)}원`;
+  return `${up}${Math.abs((diff / from) * 100).toFixed(1)}%`;
+}
+
+const fmt = (key: MarketKey, v: number) => {
+  const s = MARKET_SERIES[key];
+  return `${v.toLocaleString('ko-KR', { minimumFractionDigits: s.digits, maximumFractionDigits: s.digits })}${s.unit}`;
+};
+
+/**
+ * 지표 하나를 AI에 주는 사실 한 줄: '코스피(한국은행 ECOS): 12월 3일 5,518.27. 일주일 전(11월 26일) 4,903.12보다 ▲12.5%. 한 달 중 가장 높아요.'
+ * 월별은 전달과, 일곱 달 처음과 견준다. 값이 둘보다 적으면 null
+ */
+export function marketFactLine(m: InsightMarket): string | null {
+  const last = m.points.at(-1);
+  if (!last || m.points.length < 2) return null;
+  const name = MARKET_SERIES[m.key].name;
+  if (MARKET_SERIES[m.key].cycle === 'M') {
+    const prev = m.points.at(-2)!;
+    const first = m.points[0]!;
+    return `${name}(한국은행 ECOS, 월별): ${dayLabel(last.date)} ${fmt(m.key, last.value)}. 전달보다 ${moveWord(m.key, prev.value, last.value)}, ${dayLabel(first.date)}(${fmt(m.key, first.value)})보다 ${moveWord(m.key, first.value, last.value)}.`;
+  }
+  const before = m.points[Math.max(0, m.points.length - 6)]!;
+  const edge = monthEdge(m.points);
+  return `${name}(한국은행 ECOS): ${dayLabel(last.date)} ${fmt(m.key, last.value)}. 일주일 전(${dayLabel(before.date)}) ${fmt(m.key, before.value)}보다 ${moveWord(m.key, before.value, last.value)}.${edge ? ` ${edge}.` : ''}`;
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  cleanResult, cleanWatchResult, eventPushName, followable, keywordPattern, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, resultTimeLabel, titleHits,
+  cleanResult, cleanWatchResult, eventPushName, followable, keywordOr, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, resultTimeLabel, titleHits,
   watchResultPrompt, watchWindow, WATCH_DAYS, type ResultArticle,
 } from '../result';
 
@@ -11,16 +11,16 @@ const articles: ResultArticle[] = [
 ];
 const SOURCE = `[일정] 12월 2일(수) · 예산안 처리 시한\nS1 막판 합의로 처리되면 — 집행 불확실성이 줄어요.\nS2 합의 없이 시한을 넘기면 — 불확실성이 커져요.\n${articles.map((a) => `${a.title}\n${a.text}`).join('\n')}`;
 
-test('결과 찾을 일정: 딥리서치가 있고 결과가 없는 일정, 그날 또는 다음 날 18시 전', () => {
+test('결과 찾을 일정: 결과가 없는 일정(딥리서치 여부 상관없이), 그날 또는 다음 날 18시 전', () => {
   const events = [{ date: '2026-12-02' }, { date: '2026-12-01' }, { date: '2026-12-04' }];
   const have = { deep: { 0: {}, 1: {}, 2: {} }, results: {} };
   assert.deepEqual(resultTargets(events, have, '2026-12-02', 9, '2026-12-01'), [0, 1]);
   assert.deepEqual(resultTargets(events, have, '2026-12-02', 18, '2026-12-01'), [0]); // 어제 일정은 18시까지
-  assert.deepEqual(resultTargets(events, { deep: { 0: {} }, results: { 0: {} } }, '2026-12-02', 9, '2026-12-01'), []); // 이미 결과
-  assert.deepEqual(resultTargets(events, { deep: { 2: {} } }, '2026-12-02', 9, '2026-12-01'), []); // 딥리서치 없는 일정은 안 본다
-  // 딥리서치가 없어도 누가 결과 알림을 신청했으면 본다(2026-12-01 결과 알림 신청)
-  assert.deepEqual(resultTargets(events, { deep: {} }, '2026-12-02', 9, '2026-12-01', new Set([0])), [0]);
-  assert.deepEqual(resultTargets(events, { deep: {}, results: { 0: {} } }, '2026-12-02', 9, '2026-12-01', new Set([0])), []);
+  assert.deepEqual(resultTargets(events, { deep: { 0: {} }, results: { 0: {} } }, '2026-12-02', 9, '2026-12-01'), [1]); // 이미 결과(0)는 빼고
+  // 2026-12-04부터 딥리서치가 없는 일정도 본다(증안펀드처럼 결과가 비었다)
+  assert.deepEqual(resultTargets(events, { deep: { 2: {} } }, '2026-12-02', 9, '2026-12-01'), [0, 1]);
+  assert.deepEqual(resultTargets(events, { deep: {} }, '2026-12-02', 9, '2026-12-01', new Set([0])), [0, 1]);
+  assert.deepEqual(resultTargets(events, { deep: {}, results: { 0: {}, 1: {} } }, '2026-12-02', 9, '2026-12-01', new Set([0])), []);
 });
 
 test('결과 알림을 걸 수 있는 일정: 결과가 아직이고 일정 날이 안 지났거나 다음 날 18시 전', () => {
@@ -35,9 +35,13 @@ test('검색어는 띄어쓰기와 관계없이 찾는다(2026-12-01 젠슨황�
   assert.equal(titleHits('젠슨 황 엔비디아 CEO 비공개 청문회', ['젠슨황']), true);
   assert.equal(titleHits('젠슨황 美하원 청문회 정보委 제외', ['젠슨 황']), true);
   assert.equal(titleHits('국회 예산안 처리', ['고용보고서']), false);
-  assert.equal(keywordPattern('젠슨황'), '젠\\s*슨\\s*황');
-  assert.ok(new RegExp(keywordPattern('젠슨황')).test('젠슨 황 청문회'));
-  assert.equal(keywordPattern('S&P(500)'), 'S\\s*&\\s*P\\s*\\(\\s*5\\s*0\\s*0\\s*\\)');
+  // DB 조건은 색인을 타는 ilike OR(2026-12-04, 정규식은 표를 다 훑어 8초 제한에 끊겼다)
+  assert.equal(keywordOr('젠슨 황'), 'title.ilike."%젠슨황%",title.ilike."%젠 슨황%",title.ilike."%젠슨 황%"');
+  assert.equal(keywordOr('S&P(500)')?.split(',').length, 8);
+  assert.match(keywordOr('S&P(500)')!, /^title\.ilike\."%S&P\(500\)%"/);
+  assert.equal(keywordOr('50%_"성장'), keywordOr('50성장'));
+  assert.equal(keywordOr('황'), null);
+  assert.equal(keywordOr('가나다라마바사아자차카타파하')?.split(',').length, 1);
 });
 
 test('확인거리 결과 찾을 때: 예정일이면 그날 0시~다음 날 18시, 없으면 지금부터 7일', () => {
@@ -94,6 +98,22 @@ test('결과 다듬기: 결과가 아니면 null, 숫자는 기사에 있는 것
   assert.equal(r2.scenario, null); // 없는 시나리오 번호
 });
 
+test('의견 꼭지(사설·칼럼·노트)는 결과의 근거가 아니다', async () => {
+  const { opinionPiece } = await import('../result');
+  assert.ok(opinionPiece('[디깅노트] 증안펀드 증액론…금융지주의 자본은 화수분인가'));
+  assert.ok(opinionPiece('[사설] 예산안 처리, 시한은 지켰지만'));
+  assert.ok(opinionPiece('【기자수첩】 협상장의 하루'));
+  assert.ok(!opinionPiece('[속보] 825조 원 예산안 본회의 통과'));
+  assert.ok(!opinionPiece('[머니버스] 증안펀드 훈풍 타고 돌아온 외국인들'));
+  assert.ok(!opinionPiece('국회, 예산안 처리…사설 경호 논란은 별개'));
+  const at = '2026-12-02T14:50:00Z';
+  const column = [{ ...articles[0]!, ref: 'N1', title: '[데스크칼럼] 818조 2천억 원 예산안을 보며' }];
+  assert.equal(cleanResult({ decided: true, headline: '국회가 818조 2천억 원 규모 예산안을 통과시켰어요', scenario: 'S1', meaning: '', refs: ['N1'] }, { source: SOURCE, articles: column, scenarios: 2, model: 'm', at }), null);
+  // 보도 기사와 함께 들어도 의견 꼭지를 근거로 들었으면 결과째 버린다
+  const mixed = [...column, { ...articles[0]!, ref: 'N2' }];
+  assert.equal(cleanResult({ decided: true, headline: '국회가 818조 2천억 원 규모 예산안을 통과시켰어요', scenario: 'S1', meaning: '', refs: ['N1', 'N2'] }, { source: SOURCE, articles: mixed, scenarios: 2, model: 'm', at }), null);
+});
+
 test('알림 제목·본문과 시각', () => {
   // 제목에 무엇의 결과인지(일정 제목 쉼표 앞), 본문은 결과 한 줄(2026-12-02 '결과가 나왔어요'는 단조롭다)
   assert.equal(resultPushTitle(eventPushName({ title: '예산안 처리 시한, 162조 원 기금 신설 갈등의 결론' })), '예산안 처리 시한, 결과 나왔어요');
@@ -107,4 +127,21 @@ test('알림 제목·본문과 시각', () => {
   assert.match(p, /S1 합의되면 — 줄어요\./);
   assert.match(p, /기금 규모 \(지금 162\.3조 원\)/);
   assert.match(p, /N1 연합뉴스 · 12월 2일 오후 11시 40분 · 국회, 818조 원/);
+});
+
+test('진행 중 기사 제목은 결과 점수가 낮다, 이번 주 한 줄 다듬기(2026-12-04)', async () => {
+  const { cleanWeekLine, weekLinePrompt } = await import('../result');
+  assert.ok(resultScore('여야, 예산안 합의 불발… 협상 이어가') < resultScore('국회, 818조 원 예산안 본회의 통과'));
+  const o = {
+    headline: '미국 고용과 증안펀드가 코스피 5,000선 회복을 가를 숫자예요',
+    events: [{ date: '2026-12-02', title: '예산안 처리 시한' }, { date: '2026-12-04', title: '미국 11월 고용보고서' }] as never,
+    results: { 0: { headline: '2일 밤 본회의에서 825조 원 예산안이 통과됐어요' } } as never,
+  };
+  const prompt = weekLinePrompt(o, ['- kospi 코스피: 4,915.68 → 5,518.27 (▲ 12.3%)'], '2026-12-04T01:00:00Z');
+  assert.match(prompt, /\[처음 한 줄\] 미국 고용과/);
+  assert.match(prompt, /예산안 처리 시한 → \[결과\] 2일 밤/);
+  assert.equal(cleanWeekLine({ headline: '5,000선은 넘었고, 남은 관문은 오늘 밤 미국 고용이에요' }, prompt), '5,000선은 넘었고, 남은 관문은 오늘 밤 미국 고용이에요');
+  // 자료에 없는 숫자·너무 짧은 글은 버린다
+  assert.equal(cleanWeekLine({ headline: '코스피 6,000선을 향해 가는 한 주예요' }, prompt), null);
+  assert.equal(cleanWeekLine({ headline: '짧아요' }, prompt), null);
 });

@@ -261,7 +261,9 @@ export function plainHeadline(text: string): string {
     .replace(new RegExp(`^${READ_CLAIM.source} ?소식, ?`), "")
     .replace(new RegExp(`${READ_CLAIM.source} `, "g"), "")
     .replace(MEMBER_MODIFIER, "")
-    .trim();
+    .trim()
+    // 큰 제목엔 마침표를 찍지 않는다(2026-12-04 운영: '국내 주식 가격 변동이 커지고 있어요.')
+    .replace(/[.。]+$/, "");
 }
 
 /** 꼬리표에서 사정 이름이 아닌 말(누구 이야기인지 가르지 못한다) */
@@ -364,7 +366,8 @@ export { ADVICE_TO } from "@maengo/core/context";
  * 언제 무엇으로 확인할지 없는 확인거리('반도체 업황 개선 여부', '외국인·개인·기관 수급', '지수 변동성 축소 여부', '가격 흐름').
  * 숫자(날짜·수치)가 있으면 막연하지 않다고 본다. 운영 11-27~28 확인거리 85개 중 날짜가 있는 건 40개
  */
-const VAGUE_WATCH = /(?:업황|수급|흐름|추이|동향|분위기|심리|변동성|움직임|속도|실적\s?(?:회복|개선))(?:\s?(?:개선|회복|축소|확대|변화|안정))?(?:\s?(?:여부|속도|흐름))?$/;
+// '시장 안정 여부'·'증시 진정 여부'도 언제 무엇으로 확인할지 없는 말(2026-12-04 운영: '코스피 급락 뒤 시장 안정 여부')
+const VAGUE_WATCH = /(?:업황|수급|흐름|추이|동향|분위기|심리|변동성|움직임|속도|시장|증시|실적\s?(?:회복|개선))(?:\s?(?:개선|회복|축소|확대|변화|안정|진정))?(?:\s?(?:여부|속도|흐름))?$/;
 export const vagueWatch = (text: string) => !/\d/.test(text) && VAGUE_WATCH.test(text.trim());
 
 /** 앞서 나온 관련 소식으로 볼 코사인(2026-11-28 운영 확인: 같은 이야기 0.77~0.84, 비슷하기만 한 소식 0.69~0.76) */
@@ -417,4 +420,56 @@ export function pickStory(flowText: string, candidates: StoryCandidate[], limit 
     .sort((a, b) => b.sim - a.sim)
     .slice(0, limit)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/**
+ * 제도·용어를 풀이하는 문장('사이드카는 … 잠시 멈추는 장치예요', '시장 안정을 위한 조치예요'). 판단의 근거나 반대 신호가 아니라서 그 칸에서 버린다
+ * (2026-12-04 운영: 코스피 4.8% 급락 이슈 8건 모두 근거·반대 신호가 사이드카 풀이였다)
+ */
+export const DEFINITION = /(?:제도|장치|조치|절차|방식|기능|용어)(?:이에요|예요)\.?$|위한\s?(?:장치|조치|제도)/;
+
+/** 판단 낱말 끝의 막연한 말·결과 없는 끝맺음(큰 제목에 쓰지 않는다) */
+export const VAGUE_RESULT = /(?:커지고 있어요|중요해요|주목돼요|변수예요|부각됐어요|흐름이에요|눈길을 끌어요)\.?$/;
+
+// ── 이슈 카드(2026-12-04 품질 점검: 같은 날 같은 소식은 모두에게 같은 분석, lib/server/briefing-insight.ts withCards) ──
+
+/** 카드에 담는 이슈 부분(모두에게 같다). 큰 제목·나에게 미치는 의미(effect·tone)·관심 꼬리표·근거 번호는 회원마다 다르니 담지 않는다 */
+export const ISSUE_CARD_KEYS = ['kind', 'title', 'fact', 'figure', 'figureNote', 'stance', 'claim', 'reasons', 'counter', 'numbers', 'series', 'watch', 'branches', 'checklist', 'numberNote'] as const;
+type CardKey = (typeof ISSUE_CARD_KEYS)[number];
+
+interface CardFlow {
+  text: string;
+  fact?: string;
+  figure?: { value: string; label: string };
+  figureNote?: string;
+  claim?: string;
+  reasons?: string[];
+  counter?: string;
+  numbers?: { label: string; value: string; note: string }[];
+  branches?: { when: string; then: string }[];
+  numberNote?: string;
+}
+export type IssueCard<F extends CardFlow> = Partial<Pick<F, Extract<keyof F, CardKey>>>;
+
+/** 흐름의 이슈 부분만 */
+export function issueCardOf<F extends CardFlow>(f: F): IssueCard<F> {
+  return Object.fromEntries(ISSUE_CARD_KEYS.filter((k) => (f as Record<string, unknown>)[k] !== undefined).map((k) => [k, (f as Record<string, unknown>)[k]])) as IssueCard<F>;
+}
+
+/** 카드 글에 나온 숫자가 다 있는 글(이 회원 흐름의 소식 글 + 시장 숫자)인지 볼 글 */
+function cardText(c: Partial<CardFlow>): string {
+  return [c.fact, c.figure?.value, c.figureNote, c.claim, ...(c.reasons ?? []), c.counter, ...(c.numbers ?? []).flatMap((n) => [n.value, n.note]), ...(c.branches ?? []).map((b) => b.then), c.numberNote]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * 흐름의 이슈 부분을 카드로 바꾼다(카드에 없는 칸은 비운다). 카드에 핵심 한 줄이 없거나, 카드의 숫자가 source(이 회원 흐름의 소식 글·시장 숫자)에
+ * 없는 게 있으면(묶은 소식이 달라 근거가 없는 숫자) 바꾸지 않는다. 흐름 글(text)은 카드의 핵심 한 줄로
+ */
+export function mergeIssueCard<F extends CardFlow>(f: F, card: IssueCard<F>, source: string): F {
+  const c = card as Partial<CardFlow>;
+  if (!c.claim || unknownNumber(cardText(c), source)) return f;
+  const cleared = Object.fromEntries(ISSUE_CARD_KEYS.map((k) => [k, undefined]));
+  return { ...f, ...cleared, ...card, text: c.claim } as F;
 }

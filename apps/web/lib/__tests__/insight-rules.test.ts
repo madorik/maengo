@@ -212,3 +212,43 @@ test('알림 본문: 저가 매수세는 사실이라 남기고, 저가 매수 �
   assert.equal(cleanPushNote('저가 매수세가 들어와 0.62% 하락 마감했어요', source, '나스닥 장중 4.6% 급락'), '저가 매수세가 들어와 0.62% 하락 마감했어요');
   assert.equal(cleanPushNote('지금이 저가 매수 기회예요', source, '나스닥 장중 4.6% 급락'), '');
 });
+
+test('형식 21 품질: 제도 풀이 근거·막연한 끝맺음·마침표 제목·막연한 확인거리(2026-12-04 운영)', async () => {
+  const { DEFINITION, VAGUE_RESULT, plainHeadline: head, vagueWatch: vague } = await import('../insight-rules');
+  assert.ok(DEFINITION.test('사이드카는 시장 급변 때 매매를 일시 중단하는 장치예요'));
+  assert.ok(DEFINITION.test('이번 조치는 시장 안정과 투자자 보호를 위한 장치예요'));
+  assert.ok(!DEFINITION.test('외국인이 반도체주를 1조 원 넘게 순매도했어요'));
+  assert.ok(VAGUE_RESULT.test('국내 주식 가격 변동이 커지고 있어요.'));
+  assert.ok(!VAGUE_RESULT.test('대출 금리가 내려갈 때가 늦어져요'));
+  assert.equal(head('국내 주식, 변동이 커졌어요.'), '국내 주식, 변동이 커졌어요');
+  assert.ok(vague('코스피 급락 뒤 시장 안정 여부'));
+  assert.ok(!vague('12월 10일 미국 11월 소비자물가'));
+});
+
+test('이슈 카드: 같은 사건은 카드로, 숫자가 이 회원 소식에 없으면 그대로(2026-12-04)', async () => {
+  const { issueCardOf, mergeIssueCard } = await import('../insight-rules');
+  const first = {
+    text: '자금이 빠졌어요',
+    title: '비트코인 ETF',
+    claim: '현물 ETF에서 자금이 빠져나갔어요',
+    figure: { value: '-2억4,500만달러', label: '하루 순유출' },
+    reasons: ['FBTC에서 2억 355만 달러가 빠졌어요'],
+    effect: '코인 쪽 수요가 약해져요',
+    tag: '신경 쓰는 코인',
+  };
+  const card = issueCardOf(first);
+  assert.equal('effect' in card, false);
+  assert.equal('tag' in card, false);
+  const other = { text: '다른 글', title: '미국 가상자산 ETF', claim: '다른 한 줄', figure: { value: '-2억355만달러', label: 'FBTC' }, counter: '남는 반대 신호', effect: '이 회원 의미', tag: '신경 쓰는 미국 주식' };
+  const src = '피델리티 FBTC에서 2억 355만 달러, 합계 2억4,500만 달러가 빠졌어요';
+  const merged = mergeIssueCard(other, card, src);
+  assert.equal(merged.title, '비트코인 ETF');
+  assert.equal(merged.figure?.value, '-2억4,500만달러');
+  assert.equal(merged.text, '현물 ETF에서 자금이 빠져나갔어요');
+  assert.equal(merged.counter, undefined);
+  // 회원마다 다른 부분은 그대로
+  assert.equal(merged.effect, '이 회원 의미');
+  assert.equal(merged.tag, '신경 쓰는 미국 주식');
+  // 카드 숫자가 이 회원 소식 글에 없으면 바꾸지 않는다
+  assert.equal(mergeIssueCard(other, card, '숫자 없는 글').title, '미국 가상자산 ETF');
+});

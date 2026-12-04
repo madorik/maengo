@@ -1,5 +1,5 @@
 import { GEMINI_MODELS } from '@maengo/core/ai';
-import { credibilityLabel, itemQuality, linkCap, rankFeed } from '@maengo/core/feed';
+import { credibilityLabel, itemQuality, linkCap, rankFeed, tidySummary } from '@maengo/core/feed';
 import { GeminiOutputError, GeminiQuotaError, PROMPT_VERSION } from '@maengo/core/gemini';
 import { isNewsSection, NEWS_SECTIONS, TOPIC_BY_ID, whyLead, withParents } from '@maengo/core/topics';
 import { FOCUS_SECTIONS } from '@maengo/core/sections';
@@ -143,14 +143,16 @@ export async function summarizeCluster(
     return 'skipped';
   }
 
+  // 짧은 속보를 채운 제도 풀이·막연한 끝맺음 문장은 저장 전에 뺀다(2026-12-04 품질 점검, @maengo/core/feed tidySummary)
+  const tidy = tidySummary({ short: out.short, body: out.body });
   check(
     await db.from('summaries').upsert(
       {
         cluster_id: clusterId,
         tier,
         title: out.title,
-        short: out.short,
-        body: out.body,
+        short: tidy.short,
+        body: tidy.body,
         author: out.author || rep.author || rep.sources?.name || null,
         category: out.category,
         impact: out.impact,
