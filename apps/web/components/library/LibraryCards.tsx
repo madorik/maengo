@@ -10,6 +10,7 @@ import { SECTION_LABEL, isSection } from "@maengo/core/sections";
 import type { LibraryEntry } from "@/lib/types";
 import type { LibraryGroup } from "@/lib/library-pages";
 import { PickTarget, usePicking } from "./Playlist";
+import { saveArticleNav } from "@/lib/article-nav";
 
 // 보관함 목록(2026-11-10 사용자): 최신순. 카드(큰 사진 넘겨 보기)와 목록(한 줄씩)을 고른다. 고른 보기는 이 기기에 남긴다.
 // 웹은 서버가 한 쪽을 그리고(LibraryView), 앱은 이어 붙인 쪽을 브라우저가 그린다(InfiniteLibrary).
@@ -88,8 +89,12 @@ export function LibraryViewToggle() {
  */
 export function DayGroups({ groups, skipFirstCount = false, skipLastCount = false }: { groups: LibraryGroup[]; skipFirstCount?: boolean; skipLastCount?: boolean }) {
   const view = useView();
+  // 글을 누르면 지금 보이는 목록 차례를 적어 둔다: 글 화면의 '다음 글'·좌우 넘기기가 보관함 차례로 이어진다(lib/article-nav.ts, 2026-12-04)
+  const remember = (e: React.MouseEvent) => {
+    if (e.target instanceof Element && e.target.closest('a[href*="/article/"]')) saveArticleNav(groups.flatMap((g) => g.entries.map((x) => ({ token: x.token, title: x.title }))));
+  };
   return (
-    <div>
+    <div onClickCapture={remember}>
       {groups.map((g, i) => {
         const open = (i === 0 && skipFirstCount) || (i === groups.length - 1 && skipLastCount);
         return (

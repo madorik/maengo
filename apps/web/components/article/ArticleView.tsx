@@ -23,6 +23,7 @@ import { useItemAudio } from "./useItemAudio";
 import { useTodayAudio } from "./useTodayAudio";
 import { ArticlePhoto } from "./ArticlePhoto";
 import { VideoThumb } from "./VideoThumb";
+import { useArticleNav } from "@/lib/article-nav";
 
 // 좋아요 = 이 분야 가중치를 올린다(more), 싫어요 = 가중치를 내리고 이 소식을 다시 주지 않는다(skip).
 // 예전의 "이미 알아요"(known)는 화면에서 뺐다. 서버는 예전 값도 그대로 받는다.
@@ -54,6 +55,9 @@ export function ArticleView({
   // 오늘 글은 플랜 전환 등으로 바뀐 최신 내용을 쓴다
   const item = data.items[index] ?? fromServer;
   const next = index >= 0 ? data.items[index + 1] : undefined;
+  // 보관함에서 연 지난 글은 보관함 목록 차례의 다음 글(lib/article-nav.ts). 오늘 글이면 오늘 목록 차례
+  const fromLibrary = useArticleNav(index < 0 ? fromServer.token : undefined);
+  const nextLink = next ? { token: next.token, title: next.title } : fromLibrary.next;
 
   const p = usePlayer();
   // 플레이어 목록에 없는 오늘 글(듣는 동안 새로 받은 소식)은 글 하나 듣기로.
@@ -279,11 +283,12 @@ export function ArticleView({
           </div>
         </section>
 
-        {next ? (
-          <Link href={`/article/${next.token}`} className="tile mt-6 flex items-center gap-3 p-4 no-underline hover:bg-snow">
+        {nextLink ? (
+          // 보관함에서 왔으면 다음 글로 넘어가도 기록을 쌓지 않는다(뒤로 가기는 보관함으로, 앱 좌우 넘기기와 같다)
+          <Link href={`/article/${nextLink.token}`} replace={!next} className="tile mt-6 flex items-center gap-3 p-4 no-underline hover:bg-snow">
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] font-black text-sky">다음 글</span>
-              <span className="mt-0.5 block truncate text-[16px] font-extrabold">{next.title}</span>
+              <span className="mt-0.5 block truncate text-[16px] font-extrabold">{nextLink.title}</span>
             </span>
             <IconNext className="size-6 text-faint" />
           </Link>
