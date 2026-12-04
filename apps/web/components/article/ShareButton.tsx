@@ -19,9 +19,12 @@ import type { FeedItem } from "@/lib/types";
 export function ShareButton({
   item,
   variant = "icon",
+  onDark = false,
 }: {
   item: Pick<FeedItem, "clusterId" | "title" | "short" | "category">;
   variant?: "icon" | "tile";
+  /** icon: 사진·남색 위(글 화면 사진 머리)라 흰 아이콘 */
+  onDark?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   /** 공유 주소(origin·basePath 포함). 받아 오는 중이면 null */
@@ -76,7 +79,7 @@ export function ShareButton({
           공유하기
         </button>
       ) : (
-        <button type="button" onClick={openSheet} aria-label="공유" className="inline-flex size-11 items-center justify-center rounded-xl text-sub hover:bg-snow">
+        <button type="button" onClick={openSheet} aria-label="공유" className={`inline-flex size-11 items-center justify-center rounded-xl ${onDark ? "text-white hover:bg-white/10" : "text-sub hover:bg-snow"}`}>
           <IconShare className="size-5" />
         </button>
       )}

@@ -11,6 +11,9 @@ import type { LibraryEntry } from "@/lib/types";
 import type { LibraryGroup } from "@/lib/library-pages";
 import { PickTarget, usePicking } from "./Playlist";
 import { saveArticleNav } from "@/lib/article-nav";
+import { Signed } from "@/components/ui/Signed";
+import { figureText } from "@/lib/insight-card";
+import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 
 // 보관함 목록(2026-11-10 사용자): 최신순. 카드(큰 사진 넘겨 보기)와 목록(한 줄씩)을 고른다. 고른 보기는 이 기기에 남긴다.
 // 웹은 서버가 한 쪽을 그리고(LibraryView), 앱은 이어 붙인 쪽을 브라우저가 그린다(InfiniteLibrary).
@@ -90,6 +93,9 @@ export function LibraryViewToggle() {
  */
 export function DayGroups({ groups, skipFirstCount = false, skipLastCount = false }: { groups: LibraryGroup[]; skipFirstCount?: boolean; skipLastCount?: boolean }) {
   const view = useView();
+  const { consumed } = useToday();
+  // 목록 보기는 날짜 줄기(점과 선, 2026-12-05 시안 M2 소식 탭): 오늘은 망고 점, 지난 날은 회색 점
+  const line = view !== "card";
   // 글을 누르면 지금 보이는 목록 차례를 적어 둔다: 글 화면의 '다음 글'·좌우 넘기기가 보관함 차례로 이어진다(lib/article-nav.ts, 2026-12-04)
   const remember = (e: React.MouseEvent) => {
     if (e.target instanceof Element && e.target.closest('a[href*="/article/"]')) saveArticleNav(groups.flatMap((g) => g.entries.map((x) => ({ token: x.token, title: x.title }))));
@@ -99,13 +105,15 @@ export function DayGroups({ groups, skipFirstCount = false, skipLastCount = fals
       {groups.map((g, i) => {
         const open = (i === 0 && skipFirstCount) || (i === groups.length - 1 && skipLastCount);
         return (
-          <section key={g.date} aria-label={g.label} className="mt-6">
+          <section key={g.date} aria-label={g.label} className={line ? "relative mt-6 pl-6" : "mt-6"}>
+            {line && i < groups.length - 1 && <span aria-hidden="true" className="absolute bottom-[-24px] left-1 top-4 w-[1.5px] bg-line" />}
+            {line && <span aria-hidden="true" className={`absolute left-0 top-[8px] size-2.5 rounded-full ${g.label === "오늘" ? "bg-mango-dark" : "bg-line-dark"}`} />}
             <h2 className="flex items-baseline gap-1.5 text-[18px] font-extrabold tracking-[-0.035em]">
               {g.label}
+              {/* 그날 읽은 수(들은 것도 읽음). 쪽 경계에 걸친 날은 모자란 수가 보이지 않게 적지 않는다 */}
               {!open && (
-                <span className="text-[15px] font-bold text-sub">
-                  {g.entries.length}
-                  <span className="sr-only">개</span>
+                <span className="ml-auto text-[13px] font-bold text-sub tabular-nums">
+                  <b className="text-ink">{g.entries.filter((e) => e.read || e.listened || consumed(e.clusterId)).length}</b>/{g.entries.length} 읽음
                 </span>
               )}
             </h2>
@@ -166,6 +174,7 @@ export function EntryRow({ entry: e }: { entry: LibraryEntry }) {
           </Link>
           {done && <span className="sr-only">, 읽음</span>}
         </h3>
+        {e.figure && <FigureLine figure={e.figure} />}
         <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-[13px] font-medium text-sub">
           <span className="min-w-0 truncate">
             {e.sourceLabel}
@@ -185,6 +194,20 @@ export function EntryRow({ entry: e }: { entry: LibraryEntry }) {
       )}
       <PickTarget id={e.clusterId} title={e.title} />
     </li>
+  );
+}
+
+/** 소식 줄의 숫자 한 줄(그날 이슈 분석의 큰 숫자, 오르면 빨강·내리면 파랑·부호와 단위까지) */
+function FigureLine({ figure }: { figure: { value: string; label: string } }) {
+  const f = figureParts(figureText(figure.value));
+  return (
+    <p className="mt-1.5 flex min-w-0 items-baseline gap-1.5 tabular-nums">
+      <b className={`shrink-0 whitespace-nowrap text-[15px] font-extrabold tracking-[-0.03em] ${DIR_TEXT[f.dir]}`}>
+        <Signed text={f.num} tone="inherit" />
+        {f.unit && <small className="text-[12px]">{f.unit}</small>}
+      </b>
+      {figure.label && <span className="truncate text-[12px] font-bold text-sub">{figure.label}</span>}
+    </p>
   );
 }
 

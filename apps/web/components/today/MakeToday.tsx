@@ -346,7 +346,7 @@ export function MakeToday({ reason, notifyLabel, plan }: { reason: TodayData["em
   if (reason === "arriving") {
     return (
       <Card label="다음 브리핑" title="브리핑을 준비하고 있어요" sub="곧 도착해요.">
-        <Link href="/library" className="mt-2 inline-flex min-h-11 items-center text-[15px] font-extrabold text-mango underline underline-offset-[3px]">
+        <Link href="/library?tab=news" className="mt-2 inline-flex min-h-11 items-center text-[15px] font-extrabold text-mango underline underline-offset-[3px]">
           지난 소식 보기
         </Link>
       </Card>

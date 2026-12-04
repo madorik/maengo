@@ -18,11 +18,14 @@ export function BookmarkButton({
   item,
   variant = "icon",
   where,
+  onDark = false,
 }: {
   item: { clusterId: number; category: CategoryId; title: string };
   variant?: "icon" | "tile" | "card" | "overlay";
   /** 분석 이벤트의 where. 없으면 모양으로 정한다(icon=header, tile=body, card·overlay=library) */
   where?: "today";
+  /** icon: 사진·남색 위(글 화면 사진 머리)라 흰 아이콘 */
+  onDark?: boolean;
 }) {
   const { isBookmarked, setBookmark } = useToday();
   const toast = useToast();
@@ -83,7 +86,7 @@ export function BookmarkButton({
       aria-pressed={on}
       aria-label="북마크"
       onClick={toggle}
-      className={`inline-flex size-11 items-center justify-center rounded-xl hover:bg-snow ${on ? "text-orange" : "text-sub"}`}
+      className={`inline-flex size-11 items-center justify-center rounded-xl ${onDark ? "hover:bg-white/10" : "hover:bg-snow"} ${on ? "text-orange" : onDark ? "text-white" : "text-sub"}`}
     >
       <IconBookmark filled={on} className="size-5" />
     </button>

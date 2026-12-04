@@ -263,6 +263,10 @@ export type AbilitiesView = {
   gold: boolean;
   /** 최근 14일에 도장을 찍은 날 수(라이트 맹고는 3일이면 된다) */
   stampDays: number;
+  /** 이번 주(월~일) 출퇴근 도장: 날마다 도장을 찍었는지(오전·오후 아무 때나), 도장 안 찍으면 깎이는 평일인지(능력치 D, 2026-12-05) */
+  week: { date: string; stamped: boolean; workday: boolean }[];
+  /** 오늘(KST, 도장 줄의 '오늘'·지난 날 판단) */
+  today: string;
 };
 
 /** 능력치 화면 */
@@ -319,7 +323,18 @@ export async function abilitiesView(profile: Profile): Promise<AbilitiesView> {
     changes,
     gold: !!row?.gold,
     stampDays: (await stampDaysOf(profile.id, today)).size,
+    week: weekStamps(logs, monday),
+    today,
   };
+}
+
+/** 이번 주 월~일 도장(ability_log 'stamp:날짜:오전·오후' 열쇠, 이번 주 기록은 abilitiesView가 이미 읽었다) */
+function weekStamps(logs: LogRow[], monday: string): AbilitiesView['week'] {
+  const stamped = new Set(logs.filter((r) => r.key.startsWith('stamp:')).map((r) => r.key.split(':')[1]));
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(monday, i);
+    return { date, stamped: stamped.has(date), workday: isWorkday(date) };
+  });
 }
 
 function insightLine(topics: number): string {

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArticleView } from "@/components/article/ArticleView";
 import { kstDate } from "@maengo/core/kst";
 import { personalOn, pickQuestion } from "@/lib/context";
+import { articleInsight } from "@/lib/server/article-insight";
 import { findFeedItem } from "@/lib/server/feed";
 import { getUserContext } from "@/lib/server/user-context";
 import { articleToken, decodeArticleToken } from "@/lib/server/share-token";
@@ -34,6 +35,9 @@ export default async function ArticlePage({ params, searchParams }: Props) {
   if (!found) notFound();
   // 이 소식과 관계있고 아직 모르는 내 맞춤 정보 질문(기사 아래 작은 줄, 하루에 하나, 2026-11-11)
   const day = kstDate();
-  const question = personalOn(ctx) ? pickQuestion(ctx, [found.item], day) : null;
-  return <ArticleView key={id} item={found.item} isToday={found.isToday} question={question} day={day} />;
+  const personal = personalOn(ctx);
+  const question = personal ? pickQuestion(ctx, [found.item], day) : null;
+  // 이 소식이 든 이슈 분석 조각(기사 G: 숫자로 보면·나에게 주는 영향·이어서 볼 일정). 이미 만든 인사이트만 읽고, 못 읽으면 없이 연다
+  const insight = await articleInsight(profile.id, found.item, personal).catch(() => null);
+  return <ArticleView key={id} item={found.item} isToday={found.isToday} question={question} day={day} insight={insight} />;
 }

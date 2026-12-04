@@ -824,8 +824,8 @@ export async function getLibrary(
     'library_page',
   ) as unknown as LibraryPageRow;
 
-  // 썸네일: 소식마다 원문 대표 사진 하나(대표 글이 먼저, 2026-11-10)
-  const photos = await storyPhotos(r.entries.map((e) => e.cluster_id));
+  // 썸네일: 소식마다 원문 대표 사진 하나(대표 글이 먼저, 2026-11-10). 숫자 줄: 그날 브리핑 이슈 분석의 큰 숫자(보관함 시안 M2 소식 탭, 2026-12-05)
+  const [photos, figures] = await Promise.all([storyPhotos(r.entries.map((e) => e.cluster_id)), issueFigures(profile.id, [...new Set(r.entries.map((e) => e.date))])]);
   const groups: LibraryData['groups'] = [];
   for (const e of r.entries) {
     const category = isCategory(e.category) ? e.category : 'etc';
@@ -844,6 +844,7 @@ export async function getLibrary(
       listened: e.listened,
       photo: photos.get(e.cluster_id) ?? null,
       section: e.section && isSection(e.section) ? e.section : sectionOf({ category }),
+      figure: figures.get(e.cluster_id) ?? null,
     };
     const last = groups.at(-1);
     if (last?.date === e.date) last.entries.push(entry);
@@ -867,6 +868,129 @@ export async function getLibrary(
     sections: SECTIONS.filter((s) => FOCUS_SECTIONS.includes(s.id) && r.section_counts?.[s.id]).map((s) => ({ id: s.id, label: s.label, count: r.section_counts[s.id]! })),
     groups,
   };
+}
+
+/**
+ * 보관함 소식의 숫자 줄(2026-12-05 시안 M2 소식 탭): 그날 브리핑 이슈 분석(briefing_insights, 이미 만든 것만)의 흐름마다
+ * 큰 숫자(figure)를 그 흐름의 첫 소식에만 붙인다(같은 숫자가 여러 줄에 되풀이되지 않게). 못 읽으면 빈 표
+ */
+async function issueFigures(userId: string, dates: string[]): Promise<Map<number, { value: string; label: string }>> {
+  const out = new Map<number, { value: string; label: string }>();
+  if (!dates.length) return out;
+  const { data, error } = await db.from('briefing_insights').select('flows:data->flows').eq('user_id', userId).in('date', dates);
+  if (error) {
+    console.error('[library] 이슈 숫자 읽기 실패', error.message);
+    return out;
+  }
+  for (const row of (data ?? []) as { flows: { ids?: number[]; figure?: { value?: string; label?: string } }[] | null }[]) {
+    for (const f of row.flows ?? []) {
+      const id = f.ids?.[0];
+      if (id !== undefined && f.figure?.value && !out.has(id)) out.set(id, { value: f.figure.value, label: f.figure.label ?? '' });
+    }
+  }
+  return out;
+}
+
+/** 보관함 '브리핑' 탭의 브리핑 한 편(2026-12-05 시안 P2: 가로 썸네일 + 그날의 한 줄 + 핵심 이슈) */
+export interface ArchivedBriefing {
+  date: string;
+  slot: BriefingSlot;
+  /** 그 브리핑의 소식(보여 준 것만, 차례대로). 다시 듣기는 이 차례로 플레이어에 올린다 */
+  ids: number[];
+  /** 그날 그 브리핑의 이슈 분석 제목. 없으면 첫 소식 제목 */
+  headline: string;
+  /** 핵심 이슈 이름(분석의 흐름 이름, 없으면 소식 제목) 셋까지 */
+  issues: string[];
+  /** 썸네일: 소식 차례에서 처음 나온 원문 사진 */
+  photo: { url: string; source: string } | null;
+  /** 들은 소식 수 */
+  heard: number;
+  /** 듣는 데 걸리는 시간(분, 어림값: 소식 글자 수 기준) */
+  minutes: number;
+  /** 펼치면 보이는 소식(제목·글 화면 토큰·읽었거나 들었는지) */
+  items: { token: string; title: string; done: boolean }[];
+}
+
+export interface BriefingArchive {
+  groups: { date: string; label: string; briefings: ArchivedBriefing[] }[];
+  /** 오늘 퇴근길 브리핑이 아직 안 왔으면 그 알림 시각('오후 5시 10분'), 아니면 null */
+  pendingPm: string | null;
+}
+
+/** 보관함 브리핑 탭이 보여 주는 날 수(보관 기간은 플랜이 더 짧으면 그만큼) */
+const ARCHIVE_DAYS = 14;
+
+/**
+ * 보관함 '브리핑' 탭(2026-12-05 사용자 'P2 구현 시작해'): 받은 브리핑(날짜 × 출근길·퇴근길)을 최신순으로.
+ * 보이는 칸은 그날 앞에서부터 visible개(보관함·오늘 화면과 같다). 오늘 화면을 새로 맞추지는 않는다(읽기만)
+ */
+export async function briefingArchive(profile: Profile): Promise<BriefingArchive> {
+  const now = new Date();
+  const today = kstDate(now);
+  const from = archiveFrom(profile, today);
+  let dayQuery = db.from('feed_days').select('date,visible').eq('user_id', profile.id).lte('date', today).gt('visible', 0);
+  if (from) dayQuery = dayQuery.gte('date', from);
+  const days = must(await dayQuery.order('date', { ascending: false }).limit(ARCHIVE_DAYS), 'feed_days archive') as { date: string; visible: number }[];
+  const pendingPm = (has: boolean) => (!has && beforeNotify(profile.notifyAtPm, now) ? notifyTimeLabel(profile.notifyAtPm) : null);
+  if (!days.length) return { groups: [], pendingPm: null };
+  const dates = days.map((d) => d.date);
+  const [feedRes, insightRes] = await Promise.all([
+    db.from('feeds').select('date,cluster_id,slot,rank').eq('user_id', profile.id).in('date', dates).order('rank'),
+    db.from('briefing_insights').select('date,slot,headline:data->>headline,flows:data->flows').eq('user_id', profile.id).in('date', dates),
+  ]);
+  const feedRows = must(feedRes, 'feeds archive') as { date: string; cluster_id: number; slot: BriefingSlot | null; rank: number }[];
+  if (insightRes.error) console.error('[library] 브리핑 분석 읽기 실패', insightRes.error.message);
+  const insights = new Map(
+    ((insightRes.data ?? []) as { date: string; slot: BriefingSlot; headline: string | null; flows: { title?: string }[] | null }[]).map((r) => [`${r.date}|${r.slot}`, r]),
+  );
+
+  // 날짜 × 출근길·퇴근길 → 소식(그날 보이는 칸만)
+  const shown = new Map<string, number[]>();
+  for (const d of days) {
+    for (const row of feedRows.filter((x) => x.date === d.date).slice(0, d.visible)) {
+      const key = `${d.date}|${row.slot ?? 'am'}`;
+      shown.set(key, [...(shown.get(key) ?? []), row.cluster_id]);
+    }
+  }
+  const allIds = [...new Set([...shown.values()].flat())];
+  const [sums, readRes, photos] = await Promise.all([
+    allIds.length ? db.from('summaries').select('cluster_id,title,short,body').eq('tier', 'basic').in('cluster_id', allIds) : Promise.resolve({ data: [], error: null }),
+    allIds.length ? db.from('reads').select('cluster_id,read_at,listened_at').eq('user_id', profile.id).in('cluster_id', allIds) : Promise.resolve({ data: [], error: null }),
+    storyPhotos(allIds),
+  ]);
+  const sum = new Map(((sums.data ?? []) as { cluster_id: number; title: string; short: string | null; body: string[] | null }[]).map((r) => [r.cluster_id, r]));
+  const reads = new Map(((readRes.data ?? []) as { cluster_id: number; read_at: string | null; listened_at: string | null }[]).map((r) => [r.cluster_id, r]));
+
+  const groups: BriefingArchive['groups'] = [];
+  for (const d of days) {
+    const briefings: ArchivedBriefing[] = [];
+    // 퇴근길(늦게 온 것)이 위
+    for (const slot of ['pm', 'am'] as const) {
+      const ids = (shown.get(`${d.date}|${slot}`) ?? []).filter((id) => sum.has(id));
+      if (!ids.length) continue;
+      const insight = insights.get(`${d.date}|${slot}`);
+      const titles = ids.map((id) => sum.get(id)!.title);
+      const flowTitles = (insight?.flows ?? []).map((f) => f.title?.trim() ?? '').filter(Boolean);
+      const photoId = ids.find((id) => photos.has(id));
+      briefings.push({
+        date: d.date,
+        slot,
+        ids,
+        headline: insight?.headline?.trim() || titles[0]!,
+        issues: (flowTitles.length ? flowTitles : titles).slice(0, 3),
+        photo: photoId !== undefined ? photos.get(photoId)! : null,
+        heard: ids.filter((id) => reads.get(id)?.listened_at).length,
+        minutes: Math.max(1, Math.round(ids.reduce((n, id) => {
+          const s = sum.get(id)!;
+          return n + readSeconds([s.title, ...(s.body?.length ? s.body : [s.short ?? ''])].join(' '));
+        }, 0) / 60)),
+        items: ids.map((id) => ({ token: articleToken(id), title: sum.get(id)!.title, done: !!(reads.get(id)?.read_at || reads.get(id)?.listened_at) })),
+      });
+    }
+    if (briefings.length) groups.push({ date: d.date, label: kstDayLabel(d.date, now), briefings });
+  }
+  const todayGroup = groups.find((g) => g.date === today);
+  return { groups, pendingPm: todayGroup ? pendingPm(todayGroup.briefings.some((b) => b.slot === 'pm')) : null };
 }
 
 // ---- 플레이리스트(담아 둔 소식, Premium) ----

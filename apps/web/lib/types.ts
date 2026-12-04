@@ -149,6 +149,8 @@ export interface LibraryEntry {
   photo?: { url: string; source: string } | null;
   /** 분야 8개 중 하나. 못 정하면 null */
   section?: string | null;
+  /** 그날 브리핑 이슈 분석의 큰 숫자(그 이슈의 첫 소식에만, 보관함 소식 탭 숫자 줄). 없으면 null */
+  figure?: { value: string; label: string } | null;
 }
 
 /** 보관함 거르기: 안 읽은 소식만(2026-10-15 '읽음' 칸은 뺌) */

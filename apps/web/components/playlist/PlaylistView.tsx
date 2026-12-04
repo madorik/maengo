@@ -114,7 +114,7 @@ export function PlaylistView({ entries, locked }: { entries: LibraryEntry[]; loc
           <BrandMango className="size-24 shrink-0" />
           <div className="flex-1 rounded-2xl bg-snow px-5 py-4">
             <p className="text-[16px] font-bold leading-relaxed">보관함 &lsquo;골라 듣기&rsquo;에서 소식을 골라 담아 보세요.</p>
-            <Link href="/library" className="mt-2 inline-block text-[15px] font-extrabold text-sky">
+            <Link href="/library?tab=news" className="mt-2 inline-block text-[15px] font-extrabold text-sky">
               보관함으로 가기
             </Link>
           </div>

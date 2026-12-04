@@ -5,11 +5,8 @@ import type { FeedbackKind } from "@maengo/core/types";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { useSwipeSurface } from "@/components/app/SwipePager";
-import { IconBack, IconExternal, IconNext, IconThumbDown, IconThumbUp } from "@/components/icons";
+import { IconExternal, IconNext, IconThumbDown, IconThumbUp } from "@/components/icons";
 import { useToday } from "@/components/providers/TodayProvider";
-import { SourceChip } from "@/components/ui/SourceChip";
-import { BookmarkButton } from "@/components/ui/BookmarkButton";
-import { CategoryChip } from "@/components/ui/CategoryChip";
 import type { FeedItem } from "@/lib/types";
 import type { PickedQuestion } from "@/lib/context";
 import { ContextAskInline } from "@/components/context/ContextAsk";
@@ -18,10 +15,11 @@ import { singleStarted, viaTodayPlayer } from "@/lib/player/route";
 import { useDock } from "@/lib/float-dock";
 import { AskDock } from "./AskDock";
 import { ListenBar } from "./ListenBar";
-import { ShareButton } from "./ShareButton";
 import { useItemAudio } from "./useItemAudio";
 import { useTodayAudio } from "./useTodayAudio";
-import { ArticlePhoto } from "./ArticlePhoto";
+import { ArticleCover, ArticleTopBar } from "./ArticleHero";
+import { ArticleFigures, ArticleImpacts, ArticleSummary, ArticleWatch } from "./ArticleBlocks";
+import type { ArticleInsight } from "@/lib/server/article-insight";
 import { VideoThumb } from "./VideoThumb";
 import { useArticleNav } from "@/lib/article-nav";
 
@@ -43,12 +41,15 @@ export function ArticleView({
   isToday,
   question = null,
   day = "",
+  insight = null,
 }: {
   item: FeedItem;
   isToday: boolean;
   /** 이 소식과 관계있는 내 맞춤 정보 질문(기사 아래 작은 줄, components/context/ContextAsk.tsx) */
   question?: PickedQuestion | null;
   day?: string;
+  /** 이 소식이 든 이슈 분석 조각(숫자로 보면·나에게 주는 영향·이어서 볼 일정, lib/server/article-insight.ts). 없으면 그 묶음을 비운다 */
+  insight?: ArticleInsight | null;
 }) {
   const { data, feedback, markRead, markReadEnd, setFeedback, listenAccess, listened } = useToday();
   const index = isToday ? data.items.findIndex((i) => i.clusterId === fromServer.clusterId) : -1;
@@ -152,156 +153,120 @@ export function ArticleView({
 
   return (
     <div className="min-h-dvh bg-paper">
-      <header className="sticky top-0 z-10 border-b-2 border-line bg-paper pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex h-14 max-w-[720px] items-center gap-2 px-2">
-          {/* 어디서 들어왔든 오늘 소식으로 간다(2026-10-25 사용자 결정, 전에는 '뒤로'로 들어온 화면에 돌아갔다) */}
-          <Link
-            href="/today"
-            className="inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-[15px] font-extrabold text-sub no-underline hover:bg-snow"
-          >
-            <IconBack />
-            오늘 소식
-          </Link>
-          <span className="ml-auto pr-1 font-round text-[15px] font-black text-faint">
-            {index >= 0 ? `${index + 1}/${data.items.length}` : ""}
-          </span>
-          <BookmarkButton item={item} />
-          <ShareButton item={item} />
-        </div>
-      </header>
+      {/* 사진 위 제목 머리(기사 G, 2026-12-05): 위 막대는 사진 위에 떠 있다가 내려가면 흰 막대로 */}
+      <ArticleTopBar item={item} count={index >= 0 ? `${index + 1}/${data.items.length}` : ""} />
 
-      {/* 아래 여백: '이 글 듣기' 막대(높이는 ListenBar가 --listen-bar-h로 남긴다) + 그 위 떠 있는 버튼(맹고 AI, 플레이어가 돌면 하나 더)만큼 */}
-      <main
-        ref={swipeRef}
-        className={`mx-auto max-w-[680px] px-5 pt-6 ${stacked ? "pb-[calc(var(--listen-bar-h,104px)+164px)]" : "pb-[calc(var(--listen-bar-h,104px)+88px)]"}`}
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <CategoryChip category={item.category} section={item.section} />
-          <SourceChip item={item} />
-          {item.coverage && item.kind === "article" && <span className="text-[13px] font-bold text-sub">{item.coverage}</span>}
-        </div>
-        <h1 className="mt-3 text-[26px] font-black leading-[1.3] tracking-[-0.03em] md:text-[32px]">{item.title}</h1>
-        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px]">
-          <span className="font-extrabold">{item.author}</span>
-          <span className="font-semibold text-sub">{item.publishedLabel}</span>
-          <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-extrabold text-sky no-underline hover:underline">
-            {sourceLink}
-            <IconExternal className="size-4" />
-            <span className="sr-only">(새 탭에서 열림)</span>
-          </a>
-        </p>
+      {/* 앱에서 좌우로 밀면 사진 머리와 본문이 같이 밀린다(위 막대·듣기 막대는 제자리) */}
+      <div ref={swipeRef}>
+        <ArticleCover item={item} />
 
-        {item.kind === "video" && <VideoThumb item={item} />}
-        {item.kind === "article" && <ArticlePhoto item={item} />}
+        {/* 아래 여백: '이 글 듣기' 막대(높이는 ListenBar가 --listen-bar-h로 남긴다) + 그 위 떠 있는 버튼(맹고 AI, 플레이어가 돌면 하나 더)만큼 */}
+        <main
+          className={`mx-auto max-w-[680px] px-5 ${stacked ? "pb-[calc(var(--listen-bar-h,104px)+164px)]" : "pb-[calc(var(--listen-bar-h,104px)+88px)]"}`}
+        >
+          {item.kind === "video" && <VideoThumb item={item} />}
+          {insight && <ArticleFigures insight={insight} />}
 
-        {/* 핵심 요약(2026-11-25 사용자: 맹고 말풍선 대신 '핵심 요약'이라고만) */}
-        {/* 회색 상자 대신 왼쪽 망고 세로 줄(2026-12-04 사용자: 박스·회색 금지, 오늘 화면 머리 한 줄과 같은 표시) */}
-        <section aria-labelledby="summary-title" className="mt-6 flex gap-3.5">
-          <span aria-hidden="true" className="w-[3px] shrink-0 self-stretch rounded-full bg-[#FFC23D]" />
-          <div className="min-w-0 py-0.5">
-            <h2 id="summary-title" className="text-[14px] font-extrabold text-mango-deep">
-              핵심 요약
-            </h2>
-            <p className="mt-1.5 text-[17px] font-bold leading-[1.65]">{item.short}</p>
-          </div>
-        </section>
+          {/* 요약: 문장이 둘 이상이면 번호 줄, 하나면 왼쪽 망고 세로 줄(2026-12-04 사용자: 박스·회색 금지) */}
+          <ArticleSummary short={item.short} />
 
-        <article aria-label="전체 글" className="mt-8 flex flex-col gap-4">
-          {item.body.map((para, i) => (
-            <p
-              key={i}
-              ref={(el) => {
-                paraRefs.current[i] = el;
-              }}
-              className={`-mx-3 scroll-mb-32 scroll-mt-20 rounded-xl px-3 py-1.5 text-[17px] font-medium leading-[1.85] transition-colors ${i === activePara ? "bg-snow" : ""}`}
+          <article aria-label="전체 글" className="mt-8 flex flex-col gap-4">
+            {item.body.map((para, i) => (
+              <p
+                key={i}
+                ref={(el) => {
+                  paraRefs.current[i] = el;
+                }}
+                className={`-mx-3 scroll-mb-32 scroll-mt-20 rounded-xl px-3 py-1.5 text-[17px] font-medium leading-[1.85] transition-colors ${i === activePara ? "bg-snow" : ""}`}
+              >
+                {para}
+              </p>
+            ))}
+          </article>
+          {/* 본문 끝(이 자리가 '이 글 듣기' 막대 위로 올라오면 독해력) */}
+          <div ref={endRef} aria-hidden="true" className="h-px" />
+
+          {/* 나에게 주는 영향 · 이어서 볼 일정(기사 G): 이 소식이 오늘 이슈 분석에 들었을 때만 */}
+          {insight && <ArticleImpacts list={insight.impacts} />}
+          {insight && <ArticleWatch list={insight.watch} />}
+
+          {/* 끝까지 읽은 자리에서 귀찮지 않게 한 번(하루에 하나): 내 맞춤 정보 질문 */}
+          <ContextAskInline question={question} day={day} />
+
+          {item.scenes && (
+            <section aria-labelledby="scenes-title" className="tile mt-8 p-4">
+              <h2 id="scenes-title" className="text-[15px] font-black">
+                영상에서 짚은 장면
+              </h2>
+              <ol className="mt-3 flex flex-col gap-1">
+                {item.scenes.map((s) => (
+                  <li key={s.t}>
+                    <a href={item.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-xl px-1 py-1.5 no-underline hover:bg-snow">
+                      <span className="min-w-[60px] rounded-lg bg-snow px-2 py-1 text-center font-round text-[14px] font-black text-sky-dark">{s.t}</span>
+                      <span className="text-[15px] font-semibold">{s.label}</span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {/* 출처: 어느 매체인지만. 매체 이름을 누르면 원문이 열린다 */}
+          <p className="mt-8 text-[15px] font-semibold text-sub">
+            출처{" "}
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => track("source_open", { category: item.category, kind: item.kind })}
+              className="inline-flex items-center gap-1 font-extrabold text-ink underline-offset-4 hover:underline"
             >
-              {para}
-            </p>
-          ))}
-        </article>
-        {/* 본문 끝(이 자리가 '이 글 듣기' 막대 위로 올라오면 독해력) */}
-        <div ref={endRef} aria-hidden="true" className="h-px" />
+              {item.sourceLabel}
+              <IconExternal className="size-4" />
+              <span className="sr-only">{sourceLink}(새 탭에서 열림)</span>
+            </a>
+          </p>
 
-        {/* 끝까지 읽은 자리에서 귀찮지 않게 한 번(하루에 하나): 내 맞춤 정보 질문 */}
-        <ContextAskInline question={question} day={day} />
 
-        {item.scenes && (
-          <section aria-labelledby="scenes-title" className="tile mt-8 p-4">
-            <h2 id="scenes-title" className="text-[15px] font-black">
-              영상에서 짚은 장면
+          <section aria-labelledby="fb-title" className="mt-8">
+            <h2 id="fb-title" className="text-[17px] font-black">
+              이 글 어땠어요?
             </h2>
-            <ol className="mt-3 flex flex-col gap-1">
-              {item.scenes.map((s) => (
-                <li key={s.t}>
-                  <a href={item.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-xl px-1 py-1.5 no-underline hover:bg-snow">
-                    <span className="min-w-[60px] rounded-lg bg-snow px-2 py-1 text-center font-round text-[14px] font-black text-sky-dark">{s.t}</span>
-                    <span className="text-[15px] font-semibold">{s.label}</span>
-                  </a>
-                </li>
-              ))}
-            </ol>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:max-w-[360px]">
+              {CHOICES.map((c) => {
+                const on = fb === c.kind;
+                return (
+                  <button
+                    key={c.kind}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setFeedback(item.clusterId, on ? null : c.kind)}
+                    className={`tile inline-flex min-h-12 items-center justify-center gap-2 px-4 text-[15px] font-extrabold ${on ? "border-sky bg-snow text-sky-dark" : "hover:bg-snow"}`}
+                  >
+                    <c.Icon className="size-5" />
+                    {c.label}
+                  </button>
+                );
+              })}
+            </div>
           </section>
-        )}
 
-        {/* 출처: 어느 매체인지만. 매체 이름을 누르면 원문이 열린다 */}
-        <p className="mt-8 text-[15px] font-semibold text-sub">
-          출처{" "}
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => track("source_open", { category: item.category, kind: item.kind })}
-            className="inline-flex items-center gap-1 font-extrabold text-ink underline-offset-4 hover:underline"
-          >
-            {item.sourceLabel}
-            <IconExternal className="size-4" />
-            <span className="sr-only">{sourceLink}(새 탭에서 열림)</span>
-          </a>
-        </p>
-
-        <div className="mt-6 flex flex-wrap items-start gap-2">
-          <BookmarkButton item={item} variant="tile" />
-          <ShareButton item={item} variant="tile" />
-        </div>
-
-        <section aria-labelledby="fb-title" className="mt-8">
-          <h2 id="fb-title" className="text-[17px] font-black">
-            이 글 어땠어요?
-          </h2>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:max-w-[360px]">
-            {CHOICES.map((c) => {
-              const on = fb === c.kind;
-              return (
-                <button
-                  key={c.kind}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setFeedback(item.clusterId, on ? null : c.kind)}
-                  className={`tile inline-flex min-h-12 items-center justify-center gap-2 px-4 text-[15px] font-extrabold ${on ? "border-sky bg-snow text-sky-dark" : "hover:bg-snow"}`}
-                >
-                  <c.Icon className="size-5" />
-                  {c.label}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {nextLink ? (
-          // 보관함에서 왔으면 다음 글로 넘어가도 기록을 쌓지 않는다(뒤로 가기는 보관함으로, 앱 좌우 넘기기와 같다)
-          <Link href={`/article/${nextLink.token}`} replace={!next} className="tile mt-6 flex items-center gap-3 p-4 no-underline hover:bg-snow">
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-black text-sky">다음 글</span>
-              <span className="mt-0.5 block truncate text-[16px] font-extrabold">{nextLink.title}</span>
-            </span>
-            <IconNext className="size-6 text-faint" />
-          </Link>
-        ) : (
-          <Link href={isToday ? "/today" : "/library"} className="btn btn-ghost mt-6 w-full">
-            {isToday ? "오늘 목록으로" : "보관함으로"}
-          </Link>
-        )}
-      </main>
+          {nextLink ? (
+            // 보관함에서 왔으면 다음 글로 넘어가도 기록을 쌓지 않는다(뒤로 가기는 보관함으로, 앱 좌우 넘기기와 같다)
+            <Link href={`/article/${nextLink.token}`} replace={!next} className="tile mt-6 flex items-center gap-3 p-4 no-underline hover:bg-snow">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-black text-sky">다음 글</span>
+                <span className="mt-0.5 block truncate text-[16px] font-extrabold">{nextLink.title}</span>
+              </span>
+              <IconNext className="size-6 text-faint" />
+            </Link>
+          ) : (
+            <Link href={isToday ? "/today" : "/library?tab=news"} className="btn btn-ghost mt-6 w-full">
+              {isToday ? "오늘 목록으로" : "보관함으로"}
+            </Link>
+          )}
+        </main>
+      </div>
 
       <AskDock item={item} />
 

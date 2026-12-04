@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { ABILITY, abilityType, lowest, nextTier, nextTierLine, ranked, shownDelta, shownScore, tierOf, type AbilityId } from "@maengo/core/abilities";
-import { Crown } from "@/components/icons";
+import { ABILITY, TIERS, abilityType, lowest, nextTier, nextTierLine, ranked, shownDelta, shownScore, tierOf, type AbilityId, type Tier, type TierId } from "@maengo/core/abilities";
+import { Crown, IconCheck } from "@/components/icons";
 import type { AbilitiesView } from "@/lib/server/abilities";
 import { AbilityHexagon } from "./AbilityHexagon";
 import { ListenNowButton } from "./ListenNowButton";
@@ -74,6 +74,9 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
         </div>
       )}
 
+      {/* 등급 순서는 접어 두고 궁금한 사람만 펼쳐 본다(능력치 D, 2026-12-05 사용자 '숨겼다가 궁금해할 만한 사람들이 볼 수 있게') */}
+      <TierLadder current={tier.id} />
+
       <section aria-label="능력치 그래프" className="mt-4 flex flex-col items-center">
         <AbilityHexagon scores={v.scores} last={v.last} label={hexLabel} goal={next && !next.days ? next.min : undefined} deltas={v.started ? deltas : undefined} />
         {(v.last || (next && !next.days)) && (
@@ -100,7 +103,10 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
 
       {v.started ? (
         <>
-          {/* 능력별 점수 표는 육각형과 겹쳐서 뺐다(2026-12-03 사용자 '능력치 테이블은 없어도 돼, 너무 중복'). 이번 주 바뀐 점수는 육각형 이름 옆에 */}
+          {/* 능력별 점수 표는 육각형과 겹쳐서 뺐다(2026-12-03 사용자 '능력치 테이블은 없어도 돼, 너무 중복'). 이번 주 바뀐 점수는 육각형 이름 옆에.
+              능력치 D(2026-12-05): 출퇴근 도장 한 주 줄과, 이번 주 점수가 바뀐 능력만 까닭과 함께 */}
+          <WeekStamps week={v.week} today={v.today} />
+          <WeekChanges changes={v.changes} />
 
           <section aria-label="올리는 법" className="mt-6 flex items-center justify-between gap-3">
             <div className="min-w-0">
@@ -146,5 +152,127 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
         </ul>
       </details>
     </div>
+  );
+}
+
+/** 등급 조건 한 줄(core TIERS의 need로): 라이트 3일 듣기 · 리치 세 능력 50점 · 프라임 다섯 능력 65점 · 골드 모두 75점(예지력 80점) */
+const COUNT_WORD: Record<number, string> = { 1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯", 6: "모두" };
+function needLine(t: Tier): string {
+  const need: { count: number; min: number; foresee?: number; days?: number } = t.need;
+  if (!need.count) return "";
+  const short = t.label.replace(" 맹고", "");
+  if (need.days) return `${short} ${need.days}일 듣기`;
+  const who = need.count >= 6 ? "모두" : `${COUNT_WORD[need.count] ?? need.count} 능력`;
+  return `${short} ${who} ${need.min}점${need.foresee ? `(예지력 ${need.foresee}점)` : ""}`;
+}
+
+/**
+ * 맹고 등급 순서(그린 → 라이트 → 리치 → 프라임 → 골드). 평소엔 '맹고 등급 순서 보기' 한 줄만, 누르면 다섯 등급 아이콘과 조건이 펼쳐진다.
+ * 지난 등급은 남색 선으로 이어지고 지금 등급은 망고 테두리, 아직인 등급은 흐리게. 자바스크립트 없이 details로 접고 편다
+ */
+function TierLadder({ current }: { current: TierId }) {
+  const at = TIERS.findIndex((t) => t.id === current);
+  return (
+    <details className="group mt-1">
+      <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-[13.5px] font-bold text-sub [&::-webkit-details-marker]:hidden">
+        <span className="group-open:hidden">맹고 등급 순서 보기</span>
+        <span className="hidden group-open:inline">등급 순서 접기</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </summary>
+      <div className="pb-1.5 pt-1">
+        <ol aria-label="맹고 등급 순서" className="relative grid grid-cols-5">
+          <span aria-hidden="true" className="absolute inset-x-[10%] top-[19px] h-0.5 bg-line" />
+          <span aria-hidden="true" className="absolute left-[10%] top-[19px] h-0.5 bg-ink" style={{ width: `${at * 20}%` }} />
+          {TIERS.map((t, k) => (
+            <li
+              key={t.id}
+              aria-current={k === at ? "step" : undefined}
+              className={`relative z-[1] flex flex-col items-center gap-1.5 text-[12px] ${k === at ? "font-extrabold text-ink" : "font-bold text-sub"} ${k > at ? "opacity-40" : ""}`}
+            >
+              <span className={`grid size-10 place-items-center rounded-[10px] bg-[#1B1F3B] ${k === at ? "shadow-[0_0_0_3px_#FFC23D]" : ""}`}>
+                <TierBadge tier={t.id} className="size-[86%]" />
+              </span>
+              {t.label.replace(" 맹고", "")}
+              {k < at && <span className="sr-only">(지남)</span>}
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 break-keep text-[12.5px] font-semibold leading-[1.55] text-sub">
+          {TIERS.map(needLine).filter(Boolean).join(" · ")}
+        </p>
+      </div>
+    </details>
+  );
+}
+
+const DAY_NAME = ["월", "화", "수", "목", "금", "토", "일"];
+
+/** 출퇴근 도장 한 주(월~일): 찍은 날 망고 동그라미 + 남색 체크, 빠진 평일 점선 −, 오늘·앞날·주말은 빈 동그라미 */
+function WeekStamps({ week, today }: { week: { date: string; stamped: boolean; workday: boolean }[]; today: string }) {
+  if (week.length !== 7) return null;
+  const days = week.filter((d) => d.stamped).length;
+  return (
+    <section aria-labelledby="stamp-title" className="mt-6">
+      <h2 id="stamp-title" className="flex items-baseline justify-between text-[17px] font-extrabold tracking-[-0.035em]">
+        출퇴근 도장
+        <span className="text-[13px] font-bold text-sub tabular-nums">
+          이번 주 <b className="text-ink">{days}</b>일
+        </span>
+      </h2>
+      <ol className="mt-3 grid grid-cols-7">
+        {week.map((d, k) => {
+          const isToday = d.date === today;
+          const missed = !d.stamped && d.workday && d.date < today;
+          return (
+            <li key={d.date} className={`flex flex-col items-center gap-1 text-[12px] ${isToday ? "font-extrabold text-mango-deep" : "font-bold text-sub"}`}>
+              {d.stamped ? (
+                <span className="grid size-9 place-items-center rounded-full bg-[#FFC23D] text-[#1F2340]">
+                  <IconCheck className="size-[18px] [stroke-width:3]" />
+                </span>
+              ) : missed ? (
+                <span aria-hidden="true" className="grid size-9 place-items-center rounded-full border-[1.5px] border-dashed border-line-dark text-[15px] font-extrabold text-faint">
+                  −
+                </span>
+              ) : (
+                <span aria-hidden="true" className="size-9 rounded-full border-[1.5px] border-line" />
+              )}
+              {isToday ? "오늘" : DAY_NAME[k]}
+              <span className="sr-only">{d.stamped ? "도장" : missed ? "빠짐" : "아직"}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** 이번 주 바뀐 것: 점수가 바뀐 능력만, 많이 바뀐 차례로 까닭 한 줄과 함께(오르면 빨강, 내리면 파랑) */
+function WeekChanges({ changes }: { changes: Record<AbilityId, { delta: number; why: string }> }) {
+  const list = (Object.keys(changes) as AbilityId[])
+    .map((id) => ({ id, delta: shownDelta(changes[id].delta), why: changes[id].why }))
+    .filter((x) => x.delta !== 0)
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+  if (!list.length) return null;
+  return (
+    <section aria-labelledby="change-title" className="mt-6">
+      <h2 id="change-title" className="text-[17px] font-extrabold tracking-[-0.035em]">
+        이번 주 바뀐 것
+      </h2>
+      <ul className="mt-1.5 border-t border-line">
+        {list.map((x) => (
+          <li key={x.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-line py-3">
+            <span className="min-w-0">
+              <b className="block text-[15px] font-extrabold">{ABILITY[x.id].label}</b>
+              {x.why && <span className="mt-0.5 block break-keep text-[13.5px] font-medium leading-[1.5] text-ink/72 tabular-nums">{x.why}</span>}
+            </span>
+            <b className={`text-[20px] font-extrabold tabular-nums ${x.delta > 0 ? "text-rise" : "text-fall"}`}>
+              {x.delta > 0 ? `+${x.delta}` : `−${-x.delta}`}
+            </b>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
