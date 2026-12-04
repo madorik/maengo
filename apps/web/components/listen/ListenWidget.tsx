@@ -40,6 +40,8 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
   /** 창 아래쪽: 재생 목록 또는 대본(유튜브 뮤직 가사 보기처럼) */
   const [tab, setTab] = useState<"queue" | "script">("queue");
   const [collapsed, setCollapsed] = useState(initialCollapsed);
+  /** 밀어서 접거나 폈으면 바뀐 쪽이 오른쪽에서 미끄러져 들어온다(톡 튀어나오거나 떠오르지 않게). 누르거나 ✕로 바꾸면 예전처럼 */
+  const [slideIn, setSlideIn] = useState(false);
   const floating = useDock();
   const panelRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -117,22 +119,24 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
 
   // 접기·펴기. 쿠키는 서버 레이아웃이 읽어 첫 화면부터 맞게 그린다.
   // 키보드로 눌렀으면(click detail 0) 포커스를 바뀐 자리의 버튼으로 옮긴다. 터치·마우스는 옮기지 않는다(포커스 테두리가 남지 않게)
-  const fold = (v: boolean, e?: { detail: number }) => {
+  const fold = (v: boolean, e?: { detail: number }, slide = false) => {
     document.cookie = `${LISTEN_COLLAPSED_COOKIE}=${v ? "1; max-age=31536000" : "; max-age=0"}; path=/; samesite=lax`;
     flushSync(() => {
       setOpen(false);
       setCollapsed(v);
+      setSlideIn(slide);
     });
     if (e?.detail === 0) (v ? bubbleRef.current : (launcherRef.current ?? foldRef.current))?.focus();
   };
   // 막대를 오른쪽으로 밀면 접고, 접힌 망고를 왼쪽으로 밀면 편다(2026-12-04 사용자 '펼쳐져 있을 때 좌우로 밀어 열고 닫을 수 있게, 지금은 ✕를 눌러야 접혀').
-  // 막대는 손가락을 따라 오른쪽으로 밀리고, 넉넉히 밀면 오른쪽으로 빠지며 접힌다. 덜 밀면 제자리로. 민 뒤에는 그 손짓의 누름(재생·창 열기)을 삼킨다
+  // 막대·망고 모두 손가락을 따라 밀리고, 넉넉히 밀면 그쪽으로 미끄러져 빠진 뒤 바뀐 쪽이 오른쪽에서 미끄러져 들어온다(같은 날 '너무 확 확 바뀌어, 슬라이드처럼').
+  // 덜 밀면 제자리로 미끄러져 돌아온다. 민 뒤에는 그 손짓의 누름(재생·창 열기)을 삼킨다
   const startSwipe = (e: React.TouchEvent<HTMLElement>) => {
     const t = e.touches[0];
     swipe.current = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, dx: 0, moved: false } : null;
   };
-  /** follow: 손가락을 따라 막대를 민다(접기). 망고 펴기는 따라가지 않는다 */
-  const moveSwipe = (e: React.TouchEvent<HTMLElement>, follow: boolean) => {
+  /** collapse: 막대를 접는 손짓(오른쪽으로 따라감), 아니면 망고를 펴는 손짓(왼쪽으로 따라감). 반대쪽은 4분의 1만 끌린다 */
+  const moveSwipe = (e: React.TouchEvent<HTMLElement>, collapse: boolean) => {
     const s = swipe.current;
     const t = e.touches[0];
     if (!s || !t) return;
@@ -145,11 +149,12 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
     }
     s.moved = true;
     s.dx = dx;
-    if (!follow) return;
     const el = e.currentTarget;
+    const toward = collapse ? Math.max(0, dx) : Math.max(0, -dx);
+    const shift = collapse ? (dx > 0 ? dx : dx / 4) : dx < 0 ? dx : dx / 4;
     el.style.transition = "none";
-    el.style.transform = `translateX(${dx > 0 ? dx : dx / 4}px)`;
-    el.style.opacity = String(Math.max(0.35, 1 - Math.max(0, dx) / 260));
+    el.style.transform = `translateX(${shift}px)`;
+    el.style.opacity = String(Math.max(0.35, 1 - toward / (collapse ? 260 : 160)));
   };
   /** collapse: 막대를 접는 손짓(오른쪽으로 70px 넘게), 아니면 망고를 펴는 손짓(왼쪽으로 40px 넘게) */
   const endSwipe = (e: React.TouchEvent<HTMLElement>, collapse: boolean) => {
@@ -158,20 +163,18 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
     if (!s?.moved) return;
     swallowClick.current = true;
     window.setTimeout(() => (swallowClick.current = false), 350);
-    if (!collapse) {
-      if (s.dx < -40) fold(false);
-      return;
-    }
     const el = e.currentTarget;
-    el.style.transition = "transform 180ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms";
-    if (s.dx <= 70) {
+    const done = collapse ? s.dx > 70 : s.dx < -40;
+    el.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out";
+    if (!done) {
       el.style.transform = "";
       el.style.opacity = "";
       return;
     }
-    el.style.transform = "translateX(110%)";
+    // 민 쪽으로 미끄러져 빠진 뒤 바꾼다. 바뀐 쪽은 오른쪽에서 미끄러져 들어온다(slide-in-r)
+    el.style.transform = collapse ? "translateX(calc(100% + 24px))" : "translateX(-56px)";
     el.style.opacity = "0";
-    window.setTimeout(() => fold(true), 170);
+    window.setTimeout(() => fold(collapse, undefined, true), 200);
   };
   /** 민 직후의 누름(재생·창 열기·펴기)은 삼킨다 */
   const eatClick = (e: React.MouseEvent) => {
@@ -195,7 +198,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
           onClickCapture={eatClick}
           onClick={(e) => fold(false, e)}
           aria-label={`플레이어 펼치기${playing ? ", 듣는 중" : ""}`}
-          className={`pop tile pointer-events-auto relative flex touch-pan-y rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)] hover:bg-snow ${playing ? "border-mango" : ""}`}
+          className={`${slideIn ? "slide-in-r" : "pop"} tile pointer-events-auto relative flex touch-pan-y rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)] hover:bg-snow ${playing ? "border-mango" : ""}`}
         >
           {/* 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */}
           <MyMangoIcon round className={`size-12 ${playing ? "bob" : ""}`} />
@@ -377,7 +380,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
       onTouchMove={(e) => moveSwipe(e, true)}
       onTouchEnd={(e) => endSwipe(e, true)}
       onClickCapture={eatClick}
-      className="rise tile pointer-events-auto flex max-w-[calc(100vw-24px)] touch-pan-y items-center gap-1 rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)]"
+      className={`${slideIn ? "slide-in-r" : "rise"} tile pointer-events-auto flex max-w-[calc(100vw-24px)] touch-pan-y items-center gap-1 rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)]`}
     >
       <button
         ref={launcherRef}

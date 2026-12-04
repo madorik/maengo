@@ -10,6 +10,7 @@ import { ResultFollowButton } from "@/components/report/ResultFollowButton";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { Sheet } from "@/components/ui/Sheet";
+import { Signed } from "@/components/ui/Signed";
 import { useToast } from "@/components/ui/Toast";
 import { showGains, type GainShow } from "@/lib/gains";
 import { withBase } from "@/lib/base-path";
@@ -34,6 +35,7 @@ export const ISSUE_OPEN_EVENT = "maengo:open-issue";
 /** 알림이 열어 달라고 한 이슈(이 탭 sessionStorage)와 기다리는 시간 */
 const OPEN_ISSUE_KEY = "maengo_open_issue";
 const OPEN_ISSUE_MS = 120_000;
+
 
 export function IssueBoard({ insight, week, personalOff }: { insight: BriefingInsight; week: WeekEvent[]; personalOff: boolean }) {
   const { data } = useToday();
@@ -196,7 +198,8 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
                   {k >= 0 && <IconChevronRight className="absolute right-3 top-3.5 size-4 text-white/55 [stroke-width:2.4]" />}
                   <span className="block text-[13px] font-extrabold text-[#FFC23D]">{c.label}</span>
                   <span className="mt-0.5 block text-[26px] font-extrabold leading-[1.2] tracking-[-0.04em] tabular-nums">
-                    {arrowSign(c.value)}
+                    {/* 남색 칸: 부호만 밝은 빨강(+)·파랑(−), 숫자는 흰색(2026-12-04 사용자 '색상은 붉은색 푸른색' → 시안 E '기호만') */}
+                    <Signed text={arrowSign(c.value)} tone="navy" />
                     <small className="ml-px text-[15px]">{c.unit}</small>
                   </span>
                   <span className="mt-1 block break-keep text-[12.5px] font-semibold leading-[1.45] text-white/78 tabular-nums">{c.note}</span>
@@ -271,7 +274,7 @@ function IssueRow({ flow, today, onOpen }: { flow: BriefingInsight["flows"][numb
   } else if (fig) {
     big = (
       <span className={DIR_TEXT[fig.dir]}>
-        {fig.num}
+        <Signed text={fig.num} tone="inherit" />
         {fig.unit && <small className="ml-px text-[13px]">{fig.unit}</small>}
       </span>
     );
@@ -283,7 +286,11 @@ function IssueRow({ flow, today, onOpen }: { flow: BriefingInsight["flows"][numb
         {mt.unit && <small className="ml-px text-[13px]">{mt.unit}</small>}
       </>
     );
-    small = <span className={DIR_TEXT[mt.dir]}>{mt.move}</span>;
+    small = (
+      <span className={DIR_TEXT[mt.dir]}>
+        <Signed text={mt.move} tone="inherit" />
+      </span>
+    );
   } else if (flow.stance) {
     big = <span className="text-[15px] tracking-[-0.03em]">{flow.stance}</span>;
   }

@@ -8,6 +8,11 @@ import { fetchUsReleases } from '@maengo/core/calendar';
 // 날짜는 미국 날짜다(대부분 미국 동부 8:30, 한국 시각 같은 날 밤 10:30).
 
 const CACHE_MS = 6 * 60 * 60 * 1000;
+/**
+ * 서버 여러 대가 같이 쓰는 Next 데이터 캐시(6시간, 지나면 묵은 것을 바로 주고 뒤에서 새로 받는다).
+ * 2026-12-04 사용자 '리포트 뜨는 속도가 너무 느려': 위 메모리 캐시는 서버가 새로 뜰 때마다 비어 리포트가 FRED를 기다렸다(그날 한 번 12.5초, 끊는 6초까지 기다림)
+ */
+const SHARED = { next: { revalidate: 21_600 } } as RequestInit;
 type Release = { id: number; date: string };
 let cache: { at: number; base: string; value: Promise<Release[]> } | null = null;
 
@@ -16,7 +21,7 @@ export async function usReleaseDates(base: string): Promise<Release[]> {
   const apiKey = process.env.FRED_API_KEY?.trim();
   if (!apiKey) return [];
   if (cache && cache.base === base && Date.now() - cache.at < CACHE_MS) return cache.value;
-  const value = fetchUsReleases(apiKey, base, 60).catch((e: unknown) => {
+  const value = fetchUsReleases(apiKey, base, 60, 6_000, SHARED).catch((e: unknown) => {
     console.warn('[fred] 발표 일정 받기 실패', String((e as Error)?.message ?? e).slice(0, 120));
     cache = null;
     return [];

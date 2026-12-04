@@ -47,7 +47,7 @@ test('지난주 마감 → 지금', () => {
   const c = sinceCell(kospi, '2026-11-30');
   assert.equal(c?.value, '5,518.27');
   assert.equal(c?.move, '▲12.3%');
-  assert.equal(c?.note, '← 4,915.68');
+  assert.equal(c?.note, '4,915.68에서');
   assert.deepEqual(c?.spark, [4915.68, 5221.17, 5518.27]);
   const base = { key: 'base' as const, points: [{ date: '2026-11-27', value: 3.25 }, { date: '2026-12-03', value: 3.25 }] };
   assert.equal(sinceCell(base, '2026-11-30')?.note, '지난주와 같아요');

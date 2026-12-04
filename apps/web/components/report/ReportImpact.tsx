@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { IconCalendar } from "@/components/icons";
+import { Signed } from "@/components/ui/Signed";
 import { ToneIcon } from "@/components/ui/ToneIcon";
 import { ReportSection, VERDICT_CHIP, VERDICT_DOT, VERDICT_LONG, VerdictFrame, VerdictPill } from "./parts";
 
@@ -173,7 +174,9 @@ function MetricChart({ chart }: { chart: ImpactChart }) {
         <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-sub">{`${chart.name}, 지난주`}</span>
         <span className="whitespace-nowrap">
           <span className="text-[22px] font-extrabold tracking-[-0.03em] tabular-nums">{chart.last}</span>{" "}
-          <span className={`text-[14px] font-extrabold tabular-nums ${DIR_COLOR[chart.dir]}`}>{chart.change}</span>
+          <span className={`text-[14px] font-extrabold tabular-nums ${DIR_COLOR[chart.dir]}`}>
+            <Signed text={chart.change} tone="inherit" />
+          </span>
         </span>
       </figcaption>
       <div role="img" aria-label={chart.spoken} className="relative mt-2.5 h-[128px]">

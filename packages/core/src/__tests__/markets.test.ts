@@ -36,7 +36,7 @@ test('한 주 등락: 앞 주 마지막 거래일 → 그 주 마지막 거래�
   assert.equal(c.from, 5290.53);
   assert.equal(c.to, 4869.96);
   assert.equal(formatChange('kospi', c).text, '▼ 7.9%');
-  assert.equal(marketPromptLine(kospi, '2026-11-16'), '- kospi 코스피: 5,290.53 → 4,869.96 (▼ 7.9%)');
+  assert.equal(marketPromptLine(kospi, '2026-11-16'), '- kospi 코스피: 5,290.53 → 4,869.96 (7.9% 내렸어요)');
   // 앞 주 값이 없으면 그 주 첫 거래일과 견준다, 그 주 값이 없으면 null
   assert.equal(marketChange({ ...kospi, points: kospi.points.slice(1) }, '2026-11-16')!.from, 5100.5);
   assert.equal(marketChange(kospi, '2026-11-30'), null);

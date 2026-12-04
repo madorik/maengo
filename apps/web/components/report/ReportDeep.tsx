@@ -9,6 +9,7 @@ import { CalendarDate, EventWhen } from "./blocks";
 import { DeepListen, DeepListenLocked } from "./DeepListen";
 import { GhostLines, OutcomeList, ResultNote } from "./Outcome";
 import { figureText, keepNumbers } from "@/lib/insight-card";
+import { Signed } from "@/components/ui/Signed";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 import { ReportSection } from "./parts";
 
@@ -60,7 +61,9 @@ function Figures({ figures }: { figures: OutlookDeep["figures"] }) {
         {[...figures, ...(figures.length % 2 ? [null] : [])].map((f, i) => f === null ? <li key="blank" aria-hidden="true" className="border-b border-l border-line" /> : (
           <li key={f.label} className={`border-b border-line py-3 ${i % 2 ? "border-l pl-3.5" : "pr-3"}`}>
             <p className="text-[13px] font-bold text-sub">{f.label}</p>
-            <p className={`mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.04em] tabular-nums text-balance ${DIR_TEXT[figureParts(f.value).dir]}`}>{keepNumbers(figureText(f.value))}</p>
+            <p className={`mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.04em] tabular-nums text-balance ${DIR_TEXT[figureParts(f.value).dir]}`}>
+              <Signed text={keepNumbers(figureText(f.value))} tone="inherit" />
+            </p>
             {f.note && <p className="mt-1.5 text-[12.5px] font-semibold leading-[1.45] text-sub text-pretty">{f.note}</p>}
           </li>
         ))}

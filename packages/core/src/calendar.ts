@@ -106,11 +106,17 @@ export const US_RELEASE_LABEL: Readonly<Record<number, string>> = {
  * FRED 발표 일정(fred/releases/dates): base부터 days일 동안(앞으로의 날짜는 include_release_dates_with_no_data). 발표 번호·날짜(미국 날짜).
  * 실패하면 던진다(부르는 쪽이 빈 배열로). 2026-11-29 확인: 60일 치 935건, 0.3초 안팎
  */
-export async function fetchUsReleases(apiKey: string, base: string, days: number, timeoutMs = 6_000): Promise<{ id: number; date: string }[]> {
+export async function fetchUsReleases(
+  apiKey: string,
+  base: string,
+  days: number,
+  timeoutMs = 6_000,
+  init: RequestInit = {},
+): Promise<{ id: number; date: string }[]> {
   const url =
     `https://api.stlouisfed.org/fred/releases/dates?api_key=${encodeURIComponent(apiKey)}&file_type=json` +
     `&realtime_start=${base}&realtime_end=${plusDays(base, days)}&include_release_dates_with_no_data=true&sort_order=asc&limit=1000`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = (await res.json()) as { release_dates?: { release_id?: number; date?: string }[] };
   return (json.release_dates ?? [])

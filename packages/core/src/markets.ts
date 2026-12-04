@@ -121,11 +121,11 @@ export function formatChange(key: MarketKey, c: MarketChange): { arrow: '▲' | 
   return { arrow: up ? '▲' : '▼', text: `${up ? '▲' : '▼'} ${shown}`, spoken: `${shown} ${up ? '올랐어요' : '내렸어요'}` };
 }
 
-/** 프롬프트 한 줄: '- kospi 코스피: 4,968.48 → 4,708.54 (▼ 5.2%)' */
+/** 프롬프트 한 줄: '- kospi 코스피: 4,968.48 → 4,708.54 (5.2% 내렸어요)'. AI가 ▲▼를 글에 옮겨 적지 않게 낱말로(2026-12-04) */
 export function marketPromptLine(m: ReportMarket, start: string): string | null {
   const c = marketChange(m, start);
   if (!c) return null;
-  return `- ${m.key} ${m.name}: ${formatMarket(m.key, c.from)} → ${formatMarket(m.key, c.to)} (${formatChange(m.key, c).text})`;
+  return `- ${m.key} ${m.name}: ${formatMarket(m.key, c.from)} → ${formatMarket(m.key, c.to)} (${formatChange(m.key, c).spoken})`;
 }
 
 // ── 오늘의 이슈 분석 '숫자로 보면'(2026-11-28) ─────────────────────────────

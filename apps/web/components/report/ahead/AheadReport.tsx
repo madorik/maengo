@@ -5,7 +5,7 @@ import type { AheadData, AheadPreview, Outlook, OutlookEvent, OutlookPath } from
 import { followable, type OutlookResult } from "@maengo/core/result";
 import { dayName } from "@maengo/core/report";
 import { IconCheck, IconChevronRight } from "@/components/icons";
-import { CheckMark, Spark } from "@/components/today/issue/parts";
+import { CheckMark } from "@/components/today/issue/parts";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 import { figureText, keepNumbers } from "@/lib/insight-card";
 import { nextWeekNumbers, roundLine, sinceCell, weekDays, weekRows, type SinceCell } from "@/lib/report-view";
@@ -15,6 +15,7 @@ import { deepHref, Outcome, OutcomeLocked, OutcomePeek, ResultNote } from "../Ou
 import { QuizPick } from "../QuizPick";
 import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
+import { Signed } from "@/components/ui/Signed";
 import { AheadTabs, type EventPanel } from "./AheadTabs";
 
 /**
@@ -254,7 +255,9 @@ function KospiSince({ markets, start }: { markets: InsightMarket[]; start: strin
           코스피, 지난주 마감부터
         </h2>
         <p className="text-[15px] font-extrabold tabular-nums">
-          {cell.value} <span className={`text-[13.5px] ${DIR_TEXT[cell.dir]}`}>{cell.move}</span>
+          {cell.value} <span className={`text-[13.5px] ${DIR_TEXT[cell.dir]}`}>
+            <Signed text={cell.move} tone="inherit" />
+          </span>
         </p>
       </div>
       <svg role="img" aria-label={`지난주 마감 ${cell.from}에서 ${monthDay(cell.asOf)} ${cell.value}${line ? `, ${line.toLocaleString("ko-KR")}선을 지났어요` : ""}`} viewBox={`0 0 ${W} ${H}`} className="mt-1.5 block h-auto w-full">
@@ -304,7 +307,9 @@ function Figures({ list }: { list: { label: string; value: string; note: string 
     <div className="mt-3.5 grid border-y border-line" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
       {shown.map((f, i) => (
         <div key={`${f.label}${f.value}`} className={`py-2.5 ${i ? "border-l border-line pl-3" : ""} pr-2`}>
-          <b className={`block break-keep text-[18px] font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums ${DIR_TEXT[figureParts(f.value).dir]}`}>{keepNumbers(figureText(f.value))}</b>
+          <b className={`block break-keep text-[18px] font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums ${DIR_TEXT[figureParts(f.value).dir]}`}>
+            <Signed text={keepNumbers(figureText(f.value))} tone="inherit" />
+          </b>
           <span className="mt-0.5 block break-keep text-[12px] font-semibold leading-[1.4] text-sub">{f.label}</span>
         </div>
       ))}
@@ -386,15 +391,13 @@ function NumbersPanel({ start, today, markets, releases, events }: Common & { ev
           <div className="mt-1.5 grid grid-cols-2 border-b border-line">
             {cells.map((c, i) => (
               <div key={c.key} className={`border-t border-line py-3 ${i % 2 ? "border-l pl-3.5" : "pr-3"}`}>
-                <span className="flex items-center justify-between gap-1.5 text-[12.5px] font-bold text-sub">
-                  {c.name}
-                  {c.key !== "base" && <Spark values={c.spark} dir={c.dir} label={`${c.name} 이번 주 흐름`} />}
-                </span>
+                {/* 이름 옆 작은 흐름선은 뺐다 — 읽히지 않는 장식(2026-12-04 사용자 '이런 실지렁이 같은 건 뭐야 ㅡㅡ') */}
+                <span className="block text-[12.5px] font-bold text-sub">{c.name}</span>
                 <b className="mt-0.5 block text-[22px] font-extrabold tracking-[-0.04em] tabular-nums">{c.value}</b>
                 <span className={`mt-px block text-[12.5px] font-bold tabular-nums ${c.dir === "flat" ? "text-sub" : DIR_TEXT[c.dir]}`}>
                   {c.dir === "flat" ? c.note : (
                     <>
-                      {c.move} <em className="not-italic text-sub">{c.note}</em>
+                      <Signed text={c.move} tone="inherit" /> <em className="not-italic text-sub">{c.note}</em>
                     </>
                   )}
                 </span>
@@ -414,7 +417,10 @@ function NumbersPanel({ start, today, markets, releases, events }: Common & { ev
                   <span className="block break-keep text-[14.5px] font-extrabold leading-[1.35]">{e.title}</span>
                   {e.watch!.label && <span className="block text-[12px] font-semibold text-sub">{e.watch!.label}</span>}
                 </span>
-                <b className="text-right text-[16px] font-extrabold tracking-[-0.03em] tabular-nums">{keepNumbers(figureText(e.watch!.value))}</b>
+                {/* 증감이면 부호와 숫자를 같이 빨강·파랑(흰 바탕 어디서나 같게, 2026-12-04 사용자 '흰 바탕에서도 다 똑같이 통일해') */}
+                <b className={`text-right text-[16px] font-extrabold tracking-[-0.03em] tabular-nums ${DIR_TEXT[figureParts(e.watch!.value).dir]}`}>
+                  <Signed text={keepNumbers(figureText(e.watch!.value))} tone="inherit" />
+                </b>
               </li>
             ))}
           </ul>

@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { linePath } from "@maengo/core/issue";
 import { Crown, IconBell } from "@/components/icons";
 import { UnlockCrown } from "@/components/premium/UnlockCrown";
 import { BELL_OFF, BELL_ON } from "@/components/report/ResultFollowButton";
-import { DIR_STROKE, type Dir, type HeadRow } from "@/lib/issue-view";
+import { signGlyph, spokenSign } from "@/components/ui/Signed";
+import { DIR_STROKE, type HeadRow } from "@/lib/issue-view";
 
 // 이슈 분석 형식 21 화면 조각(2026-12-04 시안): 확인할 것 앞 체크 표시, 칸의 작은 선, 머리 근거 그래프.
 // 시장 숫자 색은 오르면 빨강(rise)·내리면 파랑(fall)(사용자 2026-12-04). 박스·회색 면은 쓰지 않는다(사용자 '박스랑 회색 안좋아해').
@@ -25,18 +25,6 @@ export function CheckMark({ className = "size-[22px]" }: { className?: string })
   );
 }
 
-/** 칸 이름 옆 작은 선(한 달 흐름). 값이 둘보다 적으면 그리지 않는다 */
-export function Spark({ values, dir, label }: { values: number[]; dir: Dir; label: string }) {
-  const p = linePath(values, 60, 22, 2.5);
-  if (!p) return null;
-  return (
-    <svg role="img" aria-label={label} viewBox="0 0 60 22" className="h-4 w-10 shrink-0">
-      <path d={p.d} fill="none" stroke={DIR_STROKE[dir]} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={p.end.x} cy={p.end.y} r="2.4" fill={DIR_STROKE[dir]} />
-    </svg>
-  );
-}
-
 const W = 350;
 const ROW_H = 62;
 
@@ -48,7 +36,7 @@ export function HeadChart({ rows, className = "" }: { rows: HeadRow[]; className
   if (!rows.length) return null;
   const h = rows.length * ROW_H + (rows.length - 1) * 12;
   return (
-    <svg role="img" aria-label={rows.map((r) => r.label).join(". ")} viewBox={`0 0 ${W} ${h}`} className={`block h-auto w-full ${className}`} preserveAspectRatio="xMidYMid meet">
+    <svg role="img" aria-label={spokenSign(rows.map((r) => r.label).join(". "))} viewBox={`0 0 ${W} ${h}`} className={`block h-auto w-full ${className}`} preserveAspectRatio="xMidYMid meet">
       {rows.map((r, k) => {
         const top = k * (ROW_H + 12);
         const chartTop = top + 18;
@@ -72,7 +60,7 @@ export function HeadChart({ rows, className = "" }: { rows: HeadRow[]; className
               {r.name}
             </text>
             <text x={W} y={top + 11} fontSize="12.5" fontWeight="800" fill={stroke} textAnchor="end">
-              {r.right}
+              {signGlyph(r.right)}
             </text>
             {r.zero && (
               <>
@@ -88,7 +76,7 @@ export function HeadChart({ rows, className = "" }: { rows: HeadRow[]; className
             <circle cx={end.x} cy={end.y} r="4.5" fill={stroke} />
             {r.first && (
               <text x={x(0) - 10} y={ys(r.values[0]!) + 4} fontSize="13" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
-                {r.first}
+                {signGlyph(r.first)}
               </text>
             )}
             {r.last && (

@@ -29,6 +29,7 @@ import { track } from "@/lib/analytics";
 import { dueLabel, dueOf } from "@/lib/econ-calendar";
 import { termQuestion, termsIn } from "@/lib/glossary";
 import { arrowSign, figureText, keepNumbers, shortLabel, whoOf } from "@/lib/insight-card";
+import { Signed } from "@/components/ui/Signed";
 import {
   DIR_TEXT,
   dDay,
@@ -40,7 +41,7 @@ import {
 } from "@/lib/issue-view";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 import type { FeedItem } from "@/lib/types";
-import { CheckMark, HeadChart, Spark, WatchBell } from "./parts";
+import { CheckMark, HeadChart, WatchBell } from "./parts";
 
 /**
  * 이슈 탭 시트(형식 21, 2026-12-04 시안 TabA1~4, 사용자 '탭으로 나누기 하자, 애널리스트가 작성해서 보여 주자, 보여 줄 수 있는 데이터로'):
@@ -422,7 +423,9 @@ function CoreTab({
             {ownCell.note.split(".")[0]}{" "}
             <b
               className={ownCell.dir === "up" ? "text-rise" : "text-fall"}
-            >{`${arrowSign(ownCell.value)}${ownCell.unit}`}</b>
+            >
+              <Signed text={`${arrowSign(ownCell.value)}${ownCell.unit}`} tone="inherit" />
+            </b>
           </p>
         </CheckRow>
       ) : personal ? (
@@ -530,7 +533,7 @@ function NumbersTab({ flow }: { flow: Flow }) {
                   <span
                     className={`text-right text-[17px] font-extrabold tracking-[-0.03em] tabular-nums ${DIR_TEXT[parts.dir]}`}
                   >
-                    {keepNumbers(n.value)}
+                    <Signed text={keepNumbers(n.value)} tone="inherit" />
                   </span>
                 </li>
               );
@@ -582,7 +585,7 @@ function MarketTable({
           return (
             <li
               key={m.key}
-              className="grid grid-cols-[minmax(0,1fr)_44px_auto] items-center gap-3 border-t border-line py-2.5"
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-2.5"
             >
               <span className="min-w-0">
                 <span className="block text-[14.5px] font-bold text-ink">
@@ -593,11 +596,7 @@ function MarketTable({
                   {t.cap.includes(",") ? `, ${t.cap.split(", ")[1]}` : ""}
                 </span>
               </span>
-              <Spark
-                values={t.spark}
-                dir={t.dir}
-                label={`${SHORT_NAME[m.key]} 흐름`}
-              />
+              {/* 이름 옆 작은 흐름선(40×16)은 뺐다 — 읽히지 않는 장식(2026-12-04 사용자 '이런 실지렁이 같은 건 뭐야') */}
               <span className="text-right">
                 <span className="block text-[17px] font-extrabold tracking-[-0.03em] tabular-nums text-ink">
                   {formatMarket(m.key, m.points.at(-1)!.value)}
@@ -605,7 +604,7 @@ function MarketTable({
                 <span
                   className={`block text-[13px] font-bold tabular-nums ${DIR_TEXT[t.dir]}`}
                 >
-                  {t.move} {t.cap.split(",")[0]}
+                  <Signed text={t.move} tone="inherit" /> {t.cap.split(",")[0]}
                 </span>
               </span>
             </li>
@@ -636,7 +635,7 @@ function MoneyCheck({ markets }: { markets: InsightMarket[] }) {
         ? "기준금리만큼 움직였다면"
         : "변동금리라면, 계산해 보면";
   const delta = Math.abs(line.delta);
-  // 표기 통일(2026-12-04): 만 뒤는 띄우고 숫자 바로 뒤 원은 붙인다('6만 2,500원', '16만 원'), 증감은 ▲▼
+  // 표기 통일(2026-12-04): 만 뒤는 띄우고 숫자 바로 뒤 원은 붙인다('6만 2,500원', '16만 원'), 증감은 위·아래 화살표 아이콘(components/ui/Signed)
   const won =
     delta >= 10_000
       ? `${Math.floor(delta / 10_000)}만${delta % 10_000 ? ` ${(delta % 10_000).toLocaleString("ko-KR")}원` : " 원"}`
@@ -648,8 +647,7 @@ function MoneyCheck({ markets }: { markets: InsightMarket[] }) {
           {amountText(MONEY_EXAMPLE.loan)} × {Math.abs(move.diff).toFixed(2)}%p
           ÷ 12 = 월{" "}
           <span className={line.delta > 0 ? "text-rise" : "text-fall"}>
-            {line.delta > 0 ? "▲" : "▼"}
-            {won}
+            <Signed text={`${line.delta > 0 ? "▲" : "▼"}${won}`} tone="inherit" />
           </span>
         </p>
         <p className="mt-1 break-keep text-[12.5px] font-semibold leading-[1.5] text-sub">

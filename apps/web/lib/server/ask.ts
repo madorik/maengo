@@ -92,12 +92,12 @@ export function flowContext(flow: BriefingInsight['flows'][number], items: FeedI
   return [lines.filter(Boolean).join('\n'), ...related].join('\n\n');
 }
 
-/** '- 코스닥 708.99(11월 27일), 직전 거래일보다 ▲ 8.1%' */
+/** '- 코스닥 708.99(11월 27일), 직전 거래일보다 8.1% 올랐어요'. AI가 ▲▼를 답에 옮겨 적지 않게 낱말로(2026-12-04) */
 function marketLine(m: InsightMarket): string {
   const c = insightChange(m);
   const last = m.points.at(-1);
   if (!c || !last) return '';
-  return `- ${MARKET_SERIES[m.key].name} ${formatMarket(m.key, last.value)}(${marketDateLabel(m)}), ${c.versus} ${formatChange(m.key, c).text}`;
+  return `- ${MARKET_SERIES[m.key].name} ${formatMarket(m.key, last.value)}(${marketDateLabel(m)}), ${c.versus} ${formatChange(m.key, c).spoken}`;
 }
 
 /** 앞선 대화 한 줄의 최대 글자 수(긴 답을 그대로 다시 보내 입력 토큰이 늘지 않게) */

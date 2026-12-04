@@ -1,5 +1,6 @@
 import { dayName, busiestDay, REPORT_TONES, type ReportCounts, type ReportDay, type ReportPeriod, type ReportTone } from "@maengo/core/report";
 import { ToneIcon } from "@/components/ui/ToneIcon";
+import { Signed } from "@/components/ui/Signed";
 
 // 주간 리포트 화면이 같이 쓰는 조각(2026-11-26 개편: 우선순위 구성 — 지난주 한 줄과 관심사별 판정 → 관심사별로 자세히 → 이번 주 챙겨 볼 일정
 // → 지난주 시장 → 놓친 주요 소식 → 나의 한 주 → 자주 나온 키워드). Premium 본문(ReportBody)·Free(ReportFree)·클라이언트 칸(ReportImpact)이 가져다 쓴다.
@@ -149,7 +150,7 @@ function Stat({ label, now, last, period }: { label: string; now: number; last: 
         </span>
         {diff !== null && (
           <span aria-hidden="true" className={`inline-flex h-6 items-center whitespace-nowrap rounded-full px-[9px] text-[12.5px] font-extrabold tracking-normal tabular-nums ${diff > 0 ? "bg-paper text-ink ring-1 ring-line" : "bg-line text-ink/80"}`}>
-            {diff === 0 ? "같아요" : `${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)}`}
+            {diff === 0 ? "같아요" : <Signed text={`${diff > 0 ? "▲" : "▼"}${Math.abs(diff)}`} tone="inherit" />}
           </span>
         )}
       </dd>

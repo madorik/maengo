@@ -194,15 +194,18 @@ export function monthEdge(points: readonly MarketPoint[]): string | null {
 
 const dayLabel = (date: string) => (date.length === 7 ? `${Number(date.slice(5, 7))}월` : `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`);
 
-/** 등락 글(금리 %p, 환율 원, 지수 %) */
+/**
+ * 등락 글(금리 %p, 환율 원, 지수 %): '12.3% 높아요'. AI에 주는 사실이라 ▲▼ 대신 낱말로 쓴다
+ * (2026-12-04 사용자 '▲▼ 너무 촌스러워, 모두 다른 걸로': 사실 줄의 ▲를 AI가 글에 그대로 옮겨 적었다)
+ */
 function moveWord(key: MarketKey, from: number, to: number): string {
   const unit = MARKET_SERIES[key].unit;
   const diff = to - from;
   if (Math.abs(diff) < 1e-9) return '변동 없음';
-  const up = diff > 0 ? '▲' : '▼';
-  if (unit === '%') return `${up}${Math.abs(diff).toFixed(2)}%p`;
-  if (unit === '원') return `${up}${Math.abs(diff).toFixed(1)}원`;
-  return `${up}${Math.abs((diff / from) * 100).toFixed(1)}%`;
+  const word = diff > 0 ? '높아요' : '낮아요';
+  if (unit === '%') return `${Math.abs(diff).toFixed(2)}%p ${word}`;
+  if (unit === '원') return `${Math.abs(diff).toFixed(1)}원 ${word}`;
+  return `${Math.abs((diff / from) * 100).toFixed(1)}% ${word}`;
 }
 
 const fmt = (key: MarketKey, v: number) => {
@@ -211,7 +214,7 @@ const fmt = (key: MarketKey, v: number) => {
 };
 
 /**
- * 지표 하나를 AI에 주는 사실 한 줄: '코스피(한국은행 ECOS): 12월 3일 5,518.27. 일주일 전(11월 26일) 4,903.12보다 ▲12.5%. 한 달 중 가장 높아요.'
+ * 지표 하나를 AI에 주는 사실 한 줄: '코스피(한국은행 ECOS): 12월 3일 5,518.27. 일주일 전(11월 26일) 4,903.12보다 12.5% 높아요. 한 달 중 가장 높아요.'
  * 월별은 전달과, 일곱 달 처음과 견준다. 값이 둘보다 적으면 null
  */
 export function marketFactLine(m: InsightMarket): string | null {

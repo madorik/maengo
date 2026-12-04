@@ -3,6 +3,7 @@ import { aheadPreview } from "@maengo/core/outlook";
 import { reportPreview, reportTitle, weekStart, type ReportPeriod } from "@maengo/core/report";
 import { REPORT_OPENAI_FROM } from "@maengo/core/site";
 import type { Metadata } from "next";
+import { after } from "next/server";
 import Link from "next/link";
 import { IconBack, IconChevronRight, IconTrendUp } from "@/components/icons";
 import { AheadReportFree, AheadReportPremium } from "@/components/report/ahead/AheadReport";
@@ -24,6 +25,15 @@ import { requireProfile } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "이번 주 리포트" };
 
+/** 바깥 서버(ECOS·FRED)를 리포트가 기다리는 최대 시간 */
+const EXTERNAL_WAIT_MS = 1500;
+/** ms 안에 오지 않거나 실패하면 fallback(받기는 뒤에서 이어져 다음에 열 때 캐시에 있다) */
+function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<T>((r) => (timer = setTimeout(() => r(fallback), ms)));
+  return Promise.race([p.catch(() => fallback), late]).finally(() => clearTimeout(timer));
+}
+
 /**
  * 이번 주 리포트(2026-11-29 사용자: '지난 거 봐서 뭐해? 이번 주에 어떤 이슈들이 있을지 미리 알려 주는 거', 이름 '이번 주 리포트'. 그 전엔 '주간 리포트'로 지난주를 정리했다).
  * 이번 주 리포트는 Premium이 전부, Free는 이번 주 한 줄과 일정 전부, '결과에 따라'는 첫 일정 앞부분만(2026-12-01). 2026-12-04부터 남색 한 줄 + 탭 넷(components/report/ahead/AheadReport.tsx).
@@ -40,8 +50,9 @@ export const metadata: Metadata = { title: "이번 주 리포트" };
 export default async function ReportPage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
   const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
   const premium = entitlements(profile).reports;
-  // 핫부스터(2026-12-01): Free가 리포트에 들어오면 띄운다(lib/server/booster.ts)
-  if (!premium) await noteBoosterSignal(profile, "report");
+  // 핫부스터(2026-12-01): Free가 리포트에 들어오면 띄운다(lib/server/booster.ts). 팝업은 /api/booster가 따로 읽어서,
+  // 화면을 보낸 뒤에 센다(DB를 서너 번 차례로 읽고 써서 리포트가 그만큼 늦게 떴다, 2026-12-04 '리포트 뜨는 속도가 너무 느려')
+  if (!premium) after(() => noteBoosterSignal(profile, "report"));
   const period: ReportPeriod = "week";
 
   return (
@@ -63,15 +74,20 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
   const at = picked >= 0 ? picked : ready.findIndex((r) => r.start === makeable);
   const current = at >= 0 ? ready[at] : undefined;
   const report = current ? await reportOf(profile, period, current.start) : null;
+  // 아래 넷은 서로 기다리지 않게 한 번에 받는다(2026-12-04 '리포트 뜨는 속도가 너무 느려': 차례로 받았다).
   // 결과 알림(2026-12-01): Premium의 이번 주 일정마다 받는지(lib/server/result-follows.ts)
-  const follows = report?.kind === "ahead" && premium ? await eventFollowState(profile.id, report.start, report.outlook) : {};
   // 결과 맞히기 O/X(2026-12-02): Free·Premium 같이, 일정마다 질문과 고른 것
-  const quizzes = report?.kind === "ahead" ? await quizViews(profile.id, report.start, report.outlook) : {};
-  // 탭 '수치로 보면'·'이번 주'(2026-12-04): 지난주 마감 → 지금(ECOS, 30분 캐시)과 다음 주 미국 지표 발표일(FRED, 6시간 캐시). 못 받으면 그 칸만 빠진다
-  const [markets, releases] =
-    report?.kind === "ahead"
-      ? await Promise.all([insightMarkets(["kospi", "usdkrw", "ktb3y", "base"], today).catch(() => []), usReleaseDates(today).catch(() => [])])
-      : [[], []];
+  // 탭 '수치로 보면'·'이번 주'(2026-12-04): 지난주 마감 → 지금(ECOS)과 다음 주 미국 지표 발표일(FRED). 둘 다 바깥 서버라 늦으면 리포트를 붙잡아서
+  // 공유 캐시(lib/server/markets·us-releases)에 담고, 그래도 1.5초 안에 안 오면 그 칸 없이 먼저 보인다
+  const ahead = report?.kind === "ahead" ? report : null;
+  const [follows, quizzes, markets, releases] = ahead
+    ? await Promise.all([
+        premium ? eventFollowState(profile.id, ahead.start, ahead.outlook) : ({} as Awaited<ReturnType<typeof eventFollowState>>),
+        quizViews(profile.id, ahead.start, ahead.outlook),
+        within(insightMarkets(["kospi", "usdkrw", "ktb3y", "base"], today), EXTERNAL_WAIT_MS, []),
+        within(usReleaseDates(today), EXTERNAL_WAIT_MS, []),
+      ])
+    : [{}, {}, [], []];
   // 이번 주 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입, 지난 7일에 앱을 안 연 Free) 지금 만들 수 있다
   const canMake = !list.some((r) => r.start === makeable);
   // 이번 주 것이 없을 때 지난 리포트로 가는 길(가장 최근 것)

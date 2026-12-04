@@ -26,7 +26,9 @@ async function fetchSeries(key: MarketKey, date: string, apiKey: string): Promis
   const to = monthly ? date.slice(0, 7).replace('-', '') : ymd(date);
   const url = `https://ecos.bok.or.kr/api/StatisticSearch/${encodeURIComponent(apiKey)}/json/kr/1/60/${s.stat}/${s.cycle}/${from}/${to}/${s.item}`;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    // 서버 여러 대가 같이 쓰는 Next 데이터 캐시(30분, 지나면 묵은 것을 바로 주고 뒤에서 새로 받는다). 메모리 캐시는 서버가 새로 뜨면 비어
+    // 리포트·이슈 분석이 ECOS를 다시 기다렸다(2026-12-04 사용자 '리포트 뜨는 속도가 너무 느려'). Next 밖(스크립트)에서는 next 옵션을 무시한다
+    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), next: { revalidate: 1800 } } as RequestInit);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = (await res.json()) as { RESULT?: { CODE?: string; MESSAGE?: string } };
     const all = parseEcos(json);
