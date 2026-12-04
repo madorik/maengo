@@ -103,8 +103,6 @@ export interface DeliveryResult {
   retried: number;
   /** 첫 소식 제목이 아니라 오늘의 흐름(큰 제목·확인할 것)으로 문구를 쓴 알림 수 */
   insightPush: number;
-  /** 일주일 넘게 앱을 안 열어 오늘의 흐름을 만들지 않고 첫 소식 제목으로 보낸 알림 수(2026-12-04) */
-  plainDormant: number;
 }
 
 function makeCtx(now: Date, aiUntil: number): Ctx {
@@ -378,7 +376,7 @@ async function expireStale(today: string): Promise<number> {
 export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {}): Promise<DeliveryResult> {
   const started = Date.now();
   const ctx = makeCtx(now, started + AI_RETRY_BUDGET_MS);
-  const out: DeliveryResult = { planned: 0, reclaimed: 0, expired: 0, built: 0, had: 0, empty: 0, blocked: 0, later: 0, summarized: 0, failed: 0, sent: 0, noDevice: 0, muted: 0, retried: 0, insightPush: 0, plainDormant: 0 };
+  const out: DeliveryResult = { planned: 0, reclaimed: 0, expired: 0, built: 0, had: 0, empty: 0, blocked: 0, later: 0, summarized: 0, failed: 0, sent: 0, noDevice: 0, muted: 0, retried: 0, insightPush: 0 };
   const deadline = started + BUILD_BUDGET_MS;
   out.planned = Number(check(await db.rpc('plan_deliveries', { p_date: ctx.date }), 'plan_deliveries') ?? 0);
   out.reclaimed = Number(check(await db.rpc('reclaim_stuck_deliveries'), 'reclaim') ?? 0);
@@ -466,15 +464,10 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
       ? (check(await db.from('profiles').select('id').in('id', sends.map((j) => j.user_id)).eq('push_enabled', true), 'profiles push_enabled') as { id: string }[]).map((p) => p.id)
       : [],
   );
-  // 알림 문구에 쓸 오늘의 흐름을 사람마다 모은다(알림을 보낼 사람만). 못 모으면 첫 소식 제목으로 보낸다.
-  // 일주일 넘게 앱을 안 연 사람은 만들지 않고 첫 소식 제목으로 보낸다(2026-12-04 사용자 '추천대로 해': 7일 동안 만든 흐름 241개 중 87개가
-  // 그런 사람의 알림 문구 하나 쓰려고 만든 것이었다. 미리 만들기도 사흘 넘게 안 온 사람은 건너뛴다). 돌아와 앱을 열면 그때 만든다
-  const notified = sends.filter((j) => pushOn.has(j.user_id));
-  const dormant = hooks.insightFor ? await inactiveUsers(notified.map((j) => j.user_id), now) : new Set<string>();
-  out.plainDormant = notified.filter((j) => dormant.has(j.user_id)).length;
+  // 알림 문구에 쓸 오늘의 흐름을 사람마다 모은다(알림을 보낼 사람만). 못 모으면 첫 소식 제목으로 보낸다
   const insights = hooks.insightFor
     ? await gatherInsights(
-        notified.filter((j) => !dormant.has(j.user_id)).map((j) => ({ userId: j.user_id, slot: (j.slot ?? 'am') as Slot })),
+        sends.filter((j) => pushOn.has(j.user_id)).map((j) => ({ userId: j.user_id, slot: (j.slot ?? 'am') as Slot })),
         hooks.insightFor,
         { totalMs: Math.max(0, Math.min(INSIGHT_TOTAL_MS, started + INSIGHT_UNTIL_MS - Date.now())), perUserMs: INSIGHT_PER_USER_MS, concurrency: INSIGHT_CONCURRENCY },
       )
