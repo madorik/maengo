@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "받은 알림" };
 
 /**
  * 받은 알림 목록(2026-12-02 사용자 '종 모양 넣어줘, 내가 받은 알림 목록에서 다시 볼 수 있게해줘'). 위쪽 종(NotificationBell)에서 온다.
- * 최근 30일 동안 앱 푸시로 받은 알림(lib/server/notifications.ts). 누르면 알림을 눌렀을 때와 같은 화면으로 간다. 열면 모두 읽음
+ * 최근 14일 동안 앱 푸시로 받은 알림(lib/server/notifications.ts). 누르면 알림을 눌렀을 때와 같은 화면으로 간다. 열면 모두 읽음
  */
 export default async function NotificationsPage() {
   const profile = await requireProfile();
@@ -18,7 +18,7 @@ export default async function NotificationsPage() {
   return (
     <div className="mx-auto max-w-[640px] px-5 py-8 lg:py-12">
       <h1 className="text-[28px] font-black tracking-[-0.03em]">받은 알림</h1>
-      <p className="mt-1 text-[14px] font-medium text-sub">최근 30일 동안 받은 알림을 다시 볼 수 있어요</p>
+      <p className="mt-1 text-[14px] font-medium text-sub">최근 14일 동안 받은 알림을 다시 볼 수 있어요</p>
       {items.length ? (
         <ul className="mt-5 border-t border-line">
           {items.map((n) => (

@@ -2,7 +2,7 @@ import 'server-only';
 import { db } from './db';
 
 // 받은 알림 목록(2026-12-02 사용자 '종 모양 넣어줘, 내가 받은 알림 목록에서 다시 볼 수 있게해줘').
-// 표는 notifications(마이그레이션 20261202120000). 파이프라인이 앱 푸시를 보낼 때 한 줄씩 남기고(pipeline/src/lib/push.ts), 30일 지난 줄은 지운다.
+// 표는 notifications(마이그레이션 20261202120000). 파이프라인이 앱 푸시를 보낼 때 한 줄씩 남기고(pipeline/src/lib/push.ts), 14일 지난 줄은 지운다(2026-12-04 30일 → 14일).
 // 표가 아직 없거나 읽지 못하면 빈 목록·0으로 둔다(종과 화면이 깨지지 않게).
 
 export interface NotificationRow {
