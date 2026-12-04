@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ownTitle } from "@maengo/core/issue";
 import { kstDate } from "@maengo/core/kst";
-import { IconChevronRight, IconFlag } from "@/components/icons";
+import { IconChevronRight } from "@/components/icons";
 import { ResultFollowButton } from "@/components/report/ResultFollowButton";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
@@ -16,7 +16,7 @@ import { figureText, keepNumbers } from "@/lib/insight-card";
 import { dDay, figureParts, marketTile, railDate, railItems, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
 import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
-import { DIR_TEXT, Spark, WatchBell } from "./parts";
+import { CheckMark, DIR_TEXT, Spark, WatchBell } from "./parts";
 import { IssueSheet, type IssueTab } from "./IssueSheet";
 
 /**
@@ -39,8 +39,6 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
   const [tab, setTab] = useState<IssueTab>("core");
   /** 연 흐름·'결과 알림'을 누른 확인거리(서버 briefing_insights.data.marks와 같은 모양) */
   const [marks, setMarks] = useState<NonNullable<BriefingInsight["marks"]>>(insight.marks ?? {});
-  /** 결과 알림을 켰을 때 서버가 알려 준 바로 알림 여부(limit: 한꺼번에 5개까지라 다음 브리핑에서만) */
-  const [pushState, setPushState] = useState<"on" | "limit" | null>(null);
   const sentOpen = useRef(new Set<number>());
   const flows = insight.flows;
   const today = kstDate();
@@ -75,7 +73,6 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
     setMarks({ ...marks, follow: on ? [...rest, { flow: k, text }] : rest });
     const res = await mark({ kind: on ? "follow" : "unfollow", flow: k, text });
     setMarks(res?.marks ?? before);
-    if (on && (res?.push === "on" || res?.push === "limit")) setPushState(res.push);
     if (quiet) return !!res?.marks;
     if (!res?.marks) toast.showError("결과 알림을 바꾸지 못했어요");
     else toast.showError(!on ? "결과 알림을 껐어요" : res.push === "limit" ? "다음 브리핑에서 먼저 알려 드릴게요" : "결과 나오면 알려 드릴게요");
@@ -132,20 +129,20 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
   const followedOf = (k: number) => (marks.follow ?? []).filter((x) => x.flow === k).map((x) => x.text);
 
   return (
-    <section aria-labelledby="flows-title" className="mt-5 px-1.5">
-      <h2 id="flows-title" className="text-[18px] font-extrabold tracking-[-0.035em]">
+    <section aria-labelledby="flows-title" className="mt-[18px] px-1.5">
+      <h2 id="flows-title" className="text-[17px] font-extrabold tracking-[-0.035em]">
         오늘의 이슈 분석
       </h2>
-      {!!insight.followups?.length && <Followups list={insight.followups} />}
       <ul aria-label="오늘의 이슈 분석 칸" className="mt-2.5 grid grid-cols-2 gap-2">
         {flows.map((f, k) => (
-          <IssueTile key={`${k}:${f.title}`} flow={f} today={today} onOpen={() => openFlow(k)} />
+          // 이슈가 홀수면 마지막 칸은 가로로 길게(2026-12-04 사용자 'ui 균형이 안 맞잖아')
+          <IssueTile key={`${k}:${f.title}`} flow={f} today={today} wide={flows.length % 2 === 1 && k === flows.length - 1} onOpen={() => openFlow(k)} />
         ))}
       </ul>
 
       {own.length > 0 && (
-        <section aria-labelledby="own-title" className="mt-5">
-          <h2 id="own-title" className="text-[16px] font-extrabold tracking-[-0.03em]">
+        <section aria-labelledby="own-title" className="mt-4">
+          <h2 id="own-title" className="text-[15px] font-extrabold tracking-[-0.03em]">
             {ownTitle(own)}
           </h2>
           <ul className="mt-2 grid grid-cols-2 gap-2">
@@ -154,6 +151,8 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
               const k = flows.findIndex((f) => f.markets?.some((m) => m.key === c.market));
               const body = (
                 <>
+                  {/* 여는 이슈가 있으면 오른쪽 위에 꺾쇠(누름 표시 1) */}
+                  {k >= 0 && <IconChevronRight className="absolute right-3 top-3.5 size-4 text-white/55 [stroke-width:2.4]" />}
                   <span className="block text-[13px] font-extrabold text-[#FFC23D]">{c.label}</span>
                   <span className="mt-0.5 block text-[26px] font-extrabold leading-[1.2] tracking-[-0.04em] tabular-nums">
                     {c.value}
@@ -163,7 +162,7 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
                 </>
               );
               // 남색 칸은 밝기 설정과 상관없이 같은 색(흰 글자). keep-light는 글자색을 남색으로 덮어서 쓰지 않는다
-              const cls = "block h-full w-full rounded-[18px] bg-[#1F2340] px-3.5 pb-3.5 pt-3 text-left text-white";
+              const cls = "relative block h-full w-full rounded-[18px] bg-[#1F2340] px-3.5 pb-3.5 pt-3 text-left text-white";
               return (
                 <li key={c.key}>
                   {k >= 0 ? (
@@ -180,9 +179,10 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
         </section>
       )}
 
-      {rail.length > 0 && (
+      {(rail.length > 0 || !!insight.followups?.length) && (
         <WeekRail
           items={rail}
+          results={insight.followups ?? []}
           today={today}
           premium={premium}
           followed={(k, text) => followedOf(k).includes(text)}
@@ -202,7 +202,6 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
             followed={followedOf(open)}
             onFollow={(text, on) => void follow(open, text, on)}
             premium={premium}
-            pushLimit={pushState === "limit"}
             personalOff={personalOff}
             onClose={() => setOpen(null)}
           />
@@ -216,7 +215,7 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
  * 숫자판 칸 하나(2026-12-04 시안 TplTiles): 이름표(+ 한 달 작은 선) → 큰 숫자(오르면 빨강·내리면 파랑, 부호 없는 숫자는 검정) → 읽는 법 한 줄.
  * 큰 숫자는 소식 글 속 숫자(figure) → ECOS 지표 → 다가올 일정이면 D-day → 판단 낱말 차례. 칸 전체가 탭 시트 버튼
  */
-function IssueTile({ flow, today, onOpen }: { flow: BriefingInsight["flows"][number]; today: string; onOpen: () => void }) {
+function IssueTile({ flow, today, wide = false, onOpen }: { flow: BriefingInsight["flows"][number]; today: string; wide?: boolean; onOpen: () => void }) {
   const due = flow.kind === "schedule" ? flow.watchDates?.find(Boolean) : undefined;
   const fig = flow.figure ? figureParts(figureText(flow.figure.value)) : null;
   const mt = !fig && flow.markets?.[0] ? marketTile(flow.markets[0]) : null;
@@ -251,20 +250,34 @@ function IssueTile({ flow, today, onOpen }: { flow: BriefingInsight["flows"][num
     big = <span className="text-[19px]">{flow.stance || flow.title}</span>;
     cap = flow.claim || flow.fact || "";
   }
+  const bigNode = <span className={`block text-[24px] font-extrabold leading-[1.25] tracking-[-0.04em] tabular-nums text-ink ${wide ? "shrink-0" : "mt-px"}`}>{big}</span>;
+  const capNode = <span className={`line-clamp-2 break-keep text-[12.5px] font-semibold leading-[1.45] text-ink/80 tabular-nums ${wide ? "min-w-0" : "mt-0.5"}`}>{typeof cap === "string" ? keepNumbers(cap) : cap}</span>;
   return (
-    <li className="flex">
+    <li className={`flex ${wide ? "col-span-2" : ""}`}>
       <button
         type="button"
         aria-haspopup="dialog"
         onClick={onOpen}
         className="flex w-full flex-col rounded-2xl border border-line bg-paper px-3 pb-3 pt-2.5 text-left active:scale-[0.99] motion-reduce:active:scale-100"
       >
-        <span className="flex min-h-4 items-center justify-between gap-1.5 text-[12px] font-bold text-sub">
+        {/* 이름표 줄: 이름 + 한 달 작은 선, 오른쪽 끝에 누르면 열린다는 꺾쇠(2026-12-04 사용자가 고른 누름 표시 1) */}
+        <span className="flex min-h-4 items-center gap-1.5 text-[12px] font-bold text-sub">
           <span className="truncate">{flow.title}</span>
           {spark}
+          <IconChevronRight className="ml-auto size-4 shrink-0 text-faint [stroke-width:2.4]" />
         </span>
-        <span className="mt-px block text-[24px] font-extrabold leading-[1.25] tracking-[-0.04em] tabular-nums text-ink">{big}</span>
-        <span className="mt-0.5 line-clamp-2 break-keep text-[12.5px] font-semibold leading-[1.45] text-ink/80 tabular-nums">{typeof cap === "string" ? keepNumbers(cap) : cap}</span>
+        {/* 가로로 긴 칸(이슈가 홀수일 때 마지막)은 큰 숫자와 읽는 법을 나란히, 위아래 가운데로(사용자: 균형이 안 맞는다) */}
+        {wide ? (
+          <span className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5">
+            {bigNode}
+            {capNode}
+          </span>
+        ) : (
+          <>
+            {bigNode}
+            {capNode}
+          </>
+        )}
       </button>
     </li>
   );
@@ -275,30 +288,70 @@ const daysAhead = (date: string, today: string) => date >= today;
 
 /**
  * 이번 주 일정 D-day 줄기(2026-12-04 시안): 왼쪽 D-day와 날짜, 가운데 점과 선(오늘 일정은 망고 점), 오른쪽 일정 이름·볼 숫자, 끝에 결과 알림 종.
- * 리포트 일정의 종은 리포트와 같은 결과 알림(ResultFollowButton), 이슈 확인거리의 종은 이슈 분석 결과 알림. Free는 종 위 왕관 → Premium 안내
+ * 리포트 일정의 종은 리포트와 같은 결과 알림(ResultFollowButton), 이슈 확인거리의 종은 이슈 분석 결과 알림. Free는 종 위 왕관 → Premium 안내.
+ * 지난 브리핑 확인거리의 결과(형식 20 followups)는 맨 위 줄로: D-day 자리에 망고 체크, 확인거리 → 결과 한 문장, 누르면 그 소식.
+ * 예전엔 숫자판 위에 '지난번 확인하기로 한 것' 칸이 따로 있었다(2026-12-04 사용자 '설명글은 넣지 마, 아이콘으로 대체할 수 있는 건 아이콘으로')
  */
 function WeekRail({
   items,
+  results,
   today,
   premium,
   followed,
   onFollow,
 }: {
   items: RailItem[];
+  results: NonNullable<BriefingInsight["followups"]>;
   today: string;
   premium: boolean;
   followed: (flow: number, text: string) => boolean;
   onFollow: (flow: number, text: string, on: boolean) => void;
 }) {
+  const { data } = useToday();
+  const total = results.length + items.length;
   return (
-    <section aria-labelledby="week-rail-title" className="mt-5">
-      <h2 id="week-rail-title" className="text-[16px] font-extrabold tracking-[-0.03em]">
+    <section aria-labelledby="week-rail-title" className="mt-[18px]">
+      <h2 id="week-rail-title" className="text-[15px] font-extrabold tracking-[-0.03em]">
         이번 주 일정
       </h2>
       <ol className="mt-2.5">
-        {items.map((it, k) => {
+        {results.map((r, k) => {
+          const token = data.items.find((i) => i.clusterId === r.id)?.token;
+          const last = k === total - 1;
+          const row = (
+            <>
+              <span className="flex pt-px">
+                <CheckMark className="size-[22px]" />
+                <span className="sr-only">결과 나옴</span>
+              </span>
+              <span aria-hidden="true" className="relative flex h-full justify-center">
+                <span className="relative z-[1] mt-[7px] size-2.5 rounded-full bg-mango-dark" />
+                {!last && <span className="absolute -bottom-0 top-[18px] w-[1.5px] bg-line" />}
+              </span>
+              <span className={`min-w-0 pt-0.5 ${last ? "" : "pb-3.5"}`}>
+                <span className="block break-keep text-[14.5px] font-extrabold leading-[1.35] tracking-[-0.03em] text-ink">{keepNumbers(withoutDate(r.watch))}</span>
+                <span className="mt-px block break-keep text-[12.5px] font-semibold leading-[1.45] text-ink/75 tabular-nums">{keepNumbers(r.result)}</span>
+              </span>
+              <span className="flex justify-end pt-0.5">{token && <IconChevronRight className="size-4 text-faint" />}</span>
+            </>
+          );
+          const grid = "grid grid-cols-[58px_14px_minmax(0,1fr)_44px] items-start gap-x-2";
+          return (
+            <li key={`r:${r.watch}`}>
+              {token ? (
+                <Link href={`/article/${token}`} className={`${grid} no-underline`}>
+                  {row}
+                </Link>
+              ) : (
+                <div className={grid}>{row}</div>
+              )}
+            </li>
+          );
+        })}
+        {items.map((it, i) => {
+          const k = results.length + i;
           const now = it.date <= today;
-          const last = k === items.length - 1;
+          const last = k === total - 1;
           return (
             <li key={it.key} className="grid grid-cols-[58px_14px_minmax(0,1fr)_44px] items-start gap-x-2">
               <span className="pt-0.5">
@@ -324,45 +377,6 @@ function WeekRail({
           );
         })}
       </ol>
-    </section>
-  );
-}
-
-/**
- * 지난번 확인하기로 한 것의 결과(형식 20): 숫자판 위 한 줄씩. 지난 확인거리(흐린 작은 글) 아래 오늘 소식에서 찾은 결과(굵게), 누르면 그 소식.
- * 박스 없이 선으로만 나눈다(2026-12-04 사용자 '박스랑 회색 안좋아해')
- */
-function Followups({ list }: { list: NonNullable<BriefingInsight["followups"]> }) {
-  const { data } = useToday();
-  return (
-    <section aria-labelledby="followups-title" className="mt-2">
-      <h3 id="followups-title" className="flex items-center gap-1.5 text-[13px] font-extrabold text-mango-deep">
-        <IconFlag className="size-[14px]" />
-        지난번 확인하기로 한 것
-      </h3>
-      <ul className="mt-1 divide-y divide-line border-b border-line">
-        {list.map((f) => {
-          const token = data.items.find((i) => i.clusterId === f.id)?.token;
-          const body = (
-            <span className="min-w-0 flex-1">
-              <span className="block break-keep text-[13px] font-semibold leading-[1.5] text-sub">{keepNumbers(f.watch)}</span>
-              <span className="mt-0.5 block break-keep text-[15.5px] font-bold leading-[1.5] tracking-[-0.025em] text-ink">{keepNumbers(f.result)}</span>
-            </span>
-          );
-          return (
-            <li key={f.watch}>
-              {token ? (
-                <Link href={`/article/${token}`} className="flex items-center gap-3 py-3 no-underline">
-                  {body}
-                  <IconChevronRight className="size-4 shrink-0 text-faint" />
-                </Link>
-              ) : (
-                <div className="py-3">{body}</div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
     </section>
   );
 }

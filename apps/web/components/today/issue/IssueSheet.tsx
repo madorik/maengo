@@ -72,7 +72,6 @@ export function IssueSheet({
   followed,
   onFollow,
   premium,
-  pushLimit,
   personalOff,
   onClose,
 }: {
@@ -84,7 +83,6 @@ export function IssueSheet({
   followed: string[];
   onFollow: (text: string, on: boolean) => void;
   premium: boolean;
-  pushLimit: boolean;
   personalOff: boolean;
   onClose: () => void;
 }) {
@@ -191,7 +189,6 @@ export function IssueSheet({
             followed={followed}
             onFollow={onFollow}
             premium={premium}
-            pushLimit={pushLimit}
           />
         )}
         {tab === "story" && (
@@ -666,13 +663,11 @@ function NextTab({
   followed,
   onFollow,
   premium,
-  pushLimit,
 }: {
   flow: Flow;
   followed: string[];
   onFollow: (text: string, on: boolean) => void;
   premium: boolean;
-  pushLimit: boolean;
 }) {
   const { data } = useToday();
   const today = kstDate();
@@ -741,9 +736,6 @@ function NextTab({
               {keepNumbers(b.then)}
             </p>
           ))}
-          <p className="mt-2 text-[11.5px] font-medium text-sub">
-            갈래는 소식에 나온 예상과 기준으로 맹고가 나눴어요.
-          </p>
         </div>
       )}
       {watch.length > 1 && (
@@ -754,15 +746,6 @@ function NextTab({
           </div>
         </>
       )}
-      <p className="mt-3 text-[12.5px] font-semibold leading-[1.5] text-sub">
-        {!premium
-          ? "결과가 나오는 그때 받는 알림은 Premium이에요"
-          : followed.length > 0
-            ? pushLimit
-              ? "바로 알림은 한꺼번에 5개까지예요. 이건 결과가 나오면 다음 브리핑에서 먼저 알려 드려요."
-              : "결과 기사가 나오면 바로 알림으로 알려 드려요."
-            : "종을 눌러 두면 결과가 나올 때 알려 드려요."}
-      </p>
     </>
   );
 }

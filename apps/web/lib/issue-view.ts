@@ -167,7 +167,7 @@ export interface RailItem {
   key: string;
   date: string;
   title: string;
-  /** 아래 작은 글('볼 숫자: 예상 8만 5천 명') */
+  /** 아래 작은 글('예상 8만 5천 명') */
   sub: string;
   follow: { kind: "report"; start: string; index: number; on: boolean; open: boolean } | { kind: "insight"; flow: number; text: string };
 }
@@ -201,7 +201,8 @@ export function railItems(events: WeekEvent[], flows: Flow[], today: string, max
       key: `r${e.start}:${e.index}`,
       date: e.date,
       title: e.title,
-      sub: e.watch?.value ? `볼 숫자: ${e.watch.label ? `${e.watch.label} ` : ""}${e.watch.value}` : "",
+      // '볼 숫자:' 같은 설명 말 없이 숫자만(2026-12-04 사용자 '설명글은 넣지 마')
+      sub: e.watch?.value ? `${e.watch.label ? `${e.watch.label} ` : ""}${e.watch.value}` : "",
       follow: { kind: "report", start: e.start, index: e.index, on: e.on, open: e.open },
     }));
   const squash = (s: string) => s.replace(/\s+/g, "");

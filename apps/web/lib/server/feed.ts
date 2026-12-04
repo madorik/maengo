@@ -589,6 +589,7 @@ export async function getTodayData(profile: Profile): Promise<TodayData> {
     date: day.date,
     signature: `${day.date}:${items.map((i) => i.clusterId).join(',')}`,
     greetingDate: kstGreetingDate(),
+    nowSlot: briefingSlot(),
     topicNames,
     readMinutes: readMinutes(items),
     notifyLabel: notifyTimeLabel(profile.notifyAt),

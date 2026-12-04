@@ -55,7 +55,7 @@ test('이번 주 일정: 리포트 일정 + 이슈 확인거리, 같은 일정�
   ];
   const items = railItems(week, flows, '2026-12-04');
   assert.deepEqual(items.map((i) => i.title), ['미국 11월 고용보고서', '서울 주간 아파트값']);
-  assert.equal(items[0]?.sub, '볼 숫자: 예상 8만 5천 명');
+  assert.equal(items[0]?.sub, '예상 8만 5천 명');
   assert.equal(items[1]?.sub, '서울 아파트값');
   assert.deepEqual(items[1]?.follow, { kind: 'insight', flow: 0, text: '12월 10일 서울 주간 아파트값' });
 });

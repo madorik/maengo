@@ -824,6 +824,16 @@
   }
 }
 
+/* 머리 A(사진 위 제목, 2026-12-04 사용자 '그래프가 없는 기사면 머리 A 사진 위에 제목'): 사진 위 흰 글자는 굵은 형광펜이면 읽기 어려워 얇은 망고 밑줄(0.14em). 밝기 설정과 상관없이 같다 */
+.photo-mark {
+  background-image: linear-gradient(#ffc23d, #ffc23d);
+  background-repeat: no-repeat;
+  background-position: 0 98%;
+  background-size: 100% 0.14em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  padding-bottom: 0.06em;
+}
 .insight-mark {
   --insight-hl: var(--color-mango);
   --insight-hl-h: 0.36em;
