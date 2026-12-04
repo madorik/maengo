@@ -23,7 +23,7 @@ import { IssueSheet, type IssueTab } from "./IssueSheet";
 
 /**
  * 오늘의 이슈 분석 숫자판(형식 21, 2026-12-04 시안 '머리 B' 화면). 머리(제목 + 근거 그래프) 아래에서
- * ① '오늘의 이슈 분석' 줄(흐름 하나가 줄 하나: 왼쪽 이름·핵심 한 줄, 오른쪽 숫자. 2026-12-04 사용자 '가독성 좋게, 카드 형태가 아니어도 돼' → 1안) → ② '전세·미국 주식으로 보면' 남색 칸(큰 숫자 흰색)
+ * ① '오늘의 이슈 분석' 줄(흐름 하나가 줄 하나: 왼쪽 이름·핵심 한 줄, 오른쪽 숫자. 2026-12-04 사용자 '가독성 좋게, 카드 형태가 아니어도 돼' → 1안) → ② '전세·미국 주식으로 보면' 남색 칸(큰 숫자는 오르면 빨강·내리면 파랑)
  * → ③ 이번 주 일정 D-day 줄기(결과 알림 종). 칸·머리를 누르면 탭 시트(핵심·수치로 보면·다음에 볼 것·관련 소식).
  * 사용자: 'A안은 스크롤이 너무 길어 오늘 소식을 안 보게 된다, 시각적으로·수치적으로·핵심만', '한 페이지에 다 나오는 건 가독성·사용성이 없다 → 탭으로'.
  * 예전 형식(20까지)으로 만든 인사이트도 같은 줄로 보인다(숫자·판단이 없으면 오른쪽 없이 이름과 한 줄만).
@@ -192,14 +192,17 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
             {own.map((c) => {
               // 이 칸의 지표가 나온 이슈가 있으면 그 이슈의 '수치로 보면'을 연다
               const k = flows.findIndex((f) => f.markets?.some((m) => m.key === c.market));
+              const signed = arrowSign(c.value);
+              // 남색 칸 위 밝은 빨강(오름)·파랑(내림): 부호·숫자·단위 모두 같은 색, 방향이 없으면 흰색
+              const navyTone = signed.includes("▲") ? "text-[#FF5C66]" : signed.includes("▼") ? "text-[#5B9BFF]" : "";
               const body = (
                 <>
                   {/* 여는 이슈가 있으면 오른쪽 위에 꺾쇠(누름 표시 1) */}
                   {k >= 0 && <IconChevronRight className="absolute right-3 top-3.5 size-4 text-white/55 [stroke-width:2.4]" />}
                   <span className="block text-[13px] font-extrabold text-[#FFC23D]">{c.label}</span>
-                  <span className="mt-0.5 block text-[26px] font-extrabold leading-[1.2] tracking-[-0.04em] tabular-nums">
-                    {/* 남색 칸: 부호만 밝은 빨강(+)·파랑(−), 숫자는 흰색(2026-12-04 사용자 '색상은 붉은색 푸른색' → 시안 E '기호만') */}
-                    <Signed text={arrowSign(c.value)} tone="navy" />
+                  <span className={`mt-0.5 block text-[26px] font-extrabold leading-[1.2] tracking-[-0.04em] tabular-nums ${navyTone}`}>
+                    {/* 남색 칸: 수치 전체를 오르면 밝은 빨강·내리면 밝은 파랑(2026-12-04 사용자 '여기 수치도 하락이면 파랑, 상승이면 붉은색') */}
+                    <Signed text={signed} tone="inherit" />
                     <small className="ml-px text-[15px]">{c.unit}</small>
                   </span>
                   <span className="mt-1 block break-keep text-[12.5px] font-semibold leading-[1.45] text-white/78 tabular-nums">{c.note}</span>

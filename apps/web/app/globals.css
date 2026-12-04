@@ -332,6 +332,14 @@
   .slide-in-r {
     animation: slide-in-r 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
+  /* 리포트 탭을 옮길 때 옆 탭이 그쪽에서 미끄러져 들어온다(components/report/ahead/AheadTabs.tsx, 2026-12-04 '좌우로 밀면 탭 이동이 잘 안 돼').
+     끝난 뒤 transform을 남기지 않게 backwards(남으면 안의 fixed 요소 기준이 바뀐다) */
+  .tab-in-r {
+    animation: slide-in-r 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .tab-in-l {
+    animation: slide-in-l 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
   /* 바뀐 말이 살짝 떠오르며 나타난다 */
   .swap {
     animation: swap 350ms ease-out both;
@@ -571,6 +579,16 @@
 @keyframes slide-in-r {
   0% {
     transform: translateX(48px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@keyframes slide-in-l {
+  0% {
+    transform: translateX(-48px);
     opacity: 0;
   }
   100% {

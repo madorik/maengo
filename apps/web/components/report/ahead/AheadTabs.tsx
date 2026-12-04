@@ -1,11 +1,11 @@
 "use client";
 
 import {
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
-  type TouchEvent,
 } from "react";
 import { IconCheck } from "@/components/icons";
 import { subscribeTour, tourState } from "@/lib/premium-tour";
@@ -17,6 +17,9 @@ import type { WeekRow } from "@/lib/report-view";
  * 탭 내용은 서버가 그려 넘기고(근거 소식 링크 토큰·딥리서치는 서버에서만), 여기서는 보이는 탭·고른 일정만 바꾼다.
  * 이번 주 탭의 일정 줄을 누르면 일정 분석 탭에서 그 일정을 연다. Premium 혜택 보기 1단계(가려진 일정이 풀리는 장면)로 오면 일정 분석 탭부터
  */
+
+/** 움직임 줄이기 */
+const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export type AheadTab = "week" | "events" | "numbers" | "results";
 const TABS: { key: AheadTab; label: string }[] = [
@@ -72,31 +75,102 @@ export function AheadTabs({
     () => false,
   );
   const tab: AheadTab = chosen ?? (tour ? "events" : "week");
-  // 좌우로 밀면 옆 탭으로(2026-12-04 사용자 '탭으로 나눴는데 좌우 스와이프가 안 된다'). 탭마다 길이가 달라 장을 옆으로 붙이지 않고 손짓만 본다:
-  // 옆으로 60px 넘게, 위아래보다 1.5배 넘게 밀었을 때만. 가로로 스크롤하는 곳(일정 고르기 줄)에서 시작한 손짓은 그 줄 몫이라 넘기지 않는다
-  const start = useRef<{ x: number; y: number } | null>(null);
-  const onTouchStart = (e: TouchEvent) => {
-    const target = e.target instanceof Element ? e.target : null;
-    const t = e.touches[0];
-    start.current =
-      t && e.touches.length === 1 && !target?.closest("[data-x-scroll]")
-        ? { x: t.clientX, y: t.clientY }
-        : null;
+  /** 옆 탭이 들어오는 쪽(오른쪽 탭이면 r: 오른쪽에서 들어온다). 처음 열 때는 움직이지 않는다 */
+  const [enter, setEnter] = useState<"l" | "r" | null>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const panelsRef = useRef<HTMLDivElement>(null);
+  const go = (next: AheadTab) => {
+    const from = TABS.findIndex((x) => x.key === tab);
+    const to = TABS.findIndex((x) => x.key === next);
+    if (from === to) return;
+    setEnter(to > from ? "r" : "l");
+    setTab(next);
+    // 탭 줄이 화면 위로 지나가 있으면 탭 줄까지 올려 새 탭 처음부터 보이게, 고른 탭 이름이 탭 줄 밖이면 보이게
+    const bar = tabsRef.current;
+    if (bar && bar.getBoundingClientRect().top < 0) bar.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });
+    document.getElementById(`ahead-tab-${next}`)?.scrollIntoView({ inline: "nearest", block: "nearest" });
   };
-  const onTouchEnd = (e: TouchEvent) => {
-    const s = start.current;
-    const t = e.changedTouches[0];
-    start.current = null;
-    if (!s || !t) return;
-    const dx = t.clientX - s.x;
-    const dy = t.clientY - s.y;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    const k = TABS.findIndex((x) => x.key === tab) + (dx < 0 ? 1 : -1);
-    if (TABS[k]) setTab(TABS[k].key);
-  };
+  // 좌우로 밀면 옆 탭으로(2026-12-04 사용자 '탭으로 나눴는데 좌우 스와이프가 안 된다' → 같은 날 '좌우로 밀면 탭 이동이 잘 안 돼').
+  // 예전엔 내용 칸에서 손을 뗄 때만 보고(60px·세로의 1.5배) 아무 움직임이 없었고, 화면 전체에 걸린 앱 탭 넘기기(SwipePager)와 겹쳐
+  // 내용 밖(남색 머리·짧은 탭 아래 빈 곳)에서 밀면 보관함으로 넘어갔다. 이제 이 탭이 떠 있는 동안 리포트 화면(main) 어디서 밀든 이 탭 몫이고
+  // (main에 data-no-swipe, 앱 탭은 아래 메뉴로), 내용이 손가락을 따라 밀리다가 화면 폭의 22%(최대 90px)를 넘기거나 빠르게 튕기면 옆 탭으로(덜 밀면 제자리로).
+  // 맨 끝 탭에서는 4분의 1만 끌린다. 처음 10px에서 가로가 세로보다 크면 가로 손짓, 아니면 스크롤에 양보한다.
+  // 가로로 스크롤하는 곳(일정 고르기 줄)·창(dialog)·입력 칸·떠 있는 플레이어에서 시작한 손짓은 그쪽 몫
+  useEffect(() => {
+    const main = tabsRef.current?.closest("main");
+    const el = panelsRef.current;
+    if (!main || !el) return;
+    main.setAttribute("data-no-swipe", "");
+    const order = TABS.findIndex((x) => x.key === tab);
+    const neighbor = (dx: number) => TABS[order + (dx < 0 ? 1 : -1)];
+    let d: { x: number; y: number; at: number; dx: number; side: boolean | null } | null = null;
+    const skip = (t: Element) => {
+      const own = t.closest("[data-no-swipe]");
+      return (own && own !== main) || !!t.closest("dialog, input, textarea, select, [contenteditable='true'], [data-x-scroll]");
+    };
+    const onStart = (e: globalThis.TouchEvent) => {
+      const t = e.touches[0];
+      const target = e.target instanceof Element ? e.target : null;
+      d = t && e.touches.length === 1 && target && !skip(target) ? { x: t.clientX, y: t.clientY, at: e.timeStamp, dx: 0, side: null } : null;
+    };
+    const onMove = (e: globalThis.TouchEvent) => {
+      const t = e.touches[0];
+      if (!d || !t) return;
+      const dx = t.clientX - d.x;
+      const dy = t.clientY - d.y;
+      if (d.side === null) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        d.side = Math.abs(dx) > Math.abs(dy);
+        if (!d.side) {
+          d = null;
+          return;
+        }
+      }
+      d.dx = dx;
+      el.style.transition = "none";
+      el.style.transform = `translateX(${neighbor(dx) ? dx : dx / 4}px)`;
+    };
+    const onEnd = (e: globalThis.TouchEvent) => {
+      const g = d;
+      d = null;
+      if (!g?.side) return;
+      const next = neighbor(g.dx);
+      const speed = Math.abs(g.dx) / Math.max(1, e.timeStamp - g.at);
+      const far = Math.abs(g.dx) > Math.min(90, el.clientWidth * 0.22) || (speed > 0.45 && Math.abs(g.dx) > 30);
+      if (!next || !far || reduced()) {
+        el.style.transition = reduced() ? "none" : "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+        el.style.transform = "";
+        if (next && far) go(next.key);
+        return;
+      }
+      // 민 쪽으로 빠지며 흐려진 뒤 옆 탭이 반대쪽에서 미끄러져 들어온다(globals.css .tab-in-l·.tab-in-r)
+      el.style.transition = "transform 150ms ease-in, opacity 150ms ease-in";
+      el.style.transform = `translateX(${Math.sign(g.dx) * el.clientWidth * 0.3}px)`;
+      el.style.opacity = "0";
+      window.setTimeout(() => {
+        el.style.transition = "none";
+        el.style.transform = "";
+        el.style.opacity = "";
+        go(next.key);
+      }, 140);
+    };
+    main.addEventListener("touchstart", onStart, { passive: true });
+    main.addEventListener("touchmove", onMove, { passive: true });
+    main.addEventListener("touchend", onEnd, { passive: true });
+    main.addEventListener("touchcancel", onEnd, { passive: true });
+    return () => {
+      main.removeEventListener("touchstart", onStart);
+      main.removeEventListener("touchmove", onMove);
+      main.removeEventListener("touchend", onEnd);
+      main.removeEventListener("touchcancel", onEnd);
+      main.removeAttribute("data-no-swipe");
+    };
+  });
+  /** 보이는 탭이 들어올 때의 움직임 */
+  const enterClass = (key: AheadTab) => (enter && tab === key ? (enter === "r" ? "tab-in-r" : "tab-in-l") : "");
   const open = (k: number) => {
     setPicked(k);
-    setTab("events");
+    go("events");
     window.scrollTo({
       top: 0,
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -107,9 +181,10 @@ export function AheadTabs({
   return (
     <>
       <div
+        ref={tabsRef}
         role="tablist"
         aria-label="리포트 나눠 보기"
-        className="mt-1.5 flex gap-5 overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="mt-1.5 flex scroll-mt-16 gap-5 overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {TABS.map((t) => (
           <button
@@ -119,7 +194,7 @@ export function AheadTabs({
             id={`ahead-tab-${t.key}`}
             aria-selected={tab === t.key}
             aria-controls={`ahead-panel-${t.key}`}
-            onClick={() => setTab(t.key)}
+            onClick={() => go(t.key)}
             className={`h-[46px] shrink-0 text-[15.5px] tracking-[-0.02em] ${tab === t.key ? "font-extrabold text-ink shadow-[inset_0_-3px_0_var(--color-ink)]" : "font-semibold text-sub"}`}
           >
             {t.label}
@@ -127,13 +202,13 @@ export function AheadTabs({
         ))}
       </div>
 
-      <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div ref={panelsRef}>
         <div
           role="tabpanel"
           id="ahead-panel-week"
           aria-labelledby="ahead-tab-week"
           hidden={tab !== "week"}
-          className="pt-4"
+          className={`pt-4 ${enterClass("week")}`}
         >
           {weekTop}
           {rows.length > 0 && (
@@ -196,7 +271,7 @@ export function AheadTabs({
           id="ahead-panel-events"
           aria-labelledby="ahead-tab-events"
           hidden={tab !== "events"}
-          className="pt-3.5"
+          className={`pt-3.5 ${enterClass("events")}`}
         >
           {events.length > 0 && (
             <div
@@ -251,7 +326,7 @@ export function AheadTabs({
           id="ahead-panel-numbers"
           aria-labelledby="ahead-tab-numbers"
           hidden={tab !== "numbers"}
-          className="pt-4"
+          className={`pt-4 ${enterClass("numbers")}`}
         >
           {numbers}
         </div>
@@ -260,7 +335,7 @@ export function AheadTabs({
           id="ahead-panel-results"
           aria-labelledby="ahead-tab-results"
           hidden={tab !== "results"}
-          className="pt-4"
+          className={`pt-4 ${enterClass("results")}`}
         >
           {results}
         </div>

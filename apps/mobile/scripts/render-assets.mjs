@@ -59,7 +59,8 @@ const FONTS = resolve("../web/assets/fonts");
 /** 852pt 높이 화면 기준 배치(pt). 화면에선 높이/852배로 늘리고 줄인다. 무리 가운데는 높이의 48% */
 // 표시(104칸)는 화면 정가운데, 크기는 안드로이드 12+ 시스템 아이콘 안 표시와 같은 186.24(= 104 × 0.96 × 97/52). 앱이 켜지는 동안 시스템이 가운데에만
 // 아이콘을 그릴 수 있어서 같은 자리에서 앱이 이어받게 했다(시안은 무리 전체를 48%에 뒀다). 글은 표시 아래 GAP
-const LAUNCH = { REF_H: 852, STAGE: 186.24, GAP: 39, TEXT_W: 280, TEXT_H: 113, NAME_PX: 39, NAME_LH: 43, TAG_GAP: 13, TAG_PX: 19, TAG_LH: 28.5 };
+// GROUP_MID·GROUP_Y: 보이는 무리(잎 끝 ~ 문구 끝)의 가운데를 화면 높이 48%에(2026-12-04 사용자 '아이콘이랑 설명글이 너무 밑에 있어', 예전엔 표시가 정가운데)
+const LAUNCH = { REF_H: 852, STAGE: 186.24, GAP: 39, TEXT_W: 280, TEXT_H: 113, NAME_PX: 39, NAME_LH: 43, TAG_GAP: 13, TAG_PX: 19, TAG_LH: 28.5, GROUP_MID: 177.2, GROUP_Y: 0.48 };
 const NAME = "맹고";
 const TAGS = ["오늘 경제 핵심 요약", "출퇴근길 듣기"];
 /** 글 한 줄을 투명 바탕 PNG로(글자 높이만큼 딱 맞게 잘린다). spacing은 글자 사이(em) */
@@ -92,7 +93,7 @@ async function launchText(k) {
 // 남색 바탕에 가운데 다 솟은 표시와 아래 글 묶음, 앱 화면(LaunchCover.swift)의 첫 모습과 같은 자리
 const PT = 2732 / LAUNCH.REF_H;
 const stagePx = LAUNCH.STAGE * PT;
-const stageTop = 1366 - stagePx / 2;
+const stageTop = (LAUNCH.REF_H * LAUNCH.GROUP_Y - LAUNCH.GROUP_MID) * PT;
 const markSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="2732" height="2732" viewBox="0 0 2732 2732"><rect width="2732" height="2732" fill="${NAVY}"/><g transform="translate(${1366 - stagePx / 2} ${stageTop}) scale(${stagePx / 104}) translate(-8 -9)">${MARK}</g></svg>`;
 const textPng = await launchText(PT);
 const textMeta = await sharp(textPng).metadata();

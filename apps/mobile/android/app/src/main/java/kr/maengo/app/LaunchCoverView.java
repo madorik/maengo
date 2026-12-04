@@ -22,6 +22,9 @@ import android.view.animation.PathInterpolator;
  *   1.2초 쉬었다가 짧게 가라앉고 다시 솟기를 2초마다 되풀이한다(사용자 '한 번 파동 멈췄다가 다시', '아이콘 모션은 지금처럼').
  * - 아래 '맹고'와 대표 문구 두 줄은 그림(drawable-nodpi/launch_text.png, scripts/render-assets.mjs).
  * 크기는 dp(시스템 아이콘 288dp 안 마스크 원에 맞춘 표시 = 104칸이 186.24dp). iOS LaunchCover.swift·render-assets.mjs LAUNCH와 같은 숫자.
+ * 자리(2026-12-04 사용자 '맹고 아이콘이랑 설명글이 너무 밑에 있어'): 표시를 정가운데에 두고 글을 그 아래 붙였더니 무리 전체가 아래로 처졌다.
+ * 시안처럼 보이는 무리(잎 끝 ~ 문구 끝)의 가운데를 창 높이 48%에 둔다. 안드로이드 12+는 시스템이 표시를 정가운데에만 그려서,
+ * 이어받은 뒤 표시가 0.5초 동안 위로 미끄러져 올라가고 글이 따라 나타난다(11 이하는 시스템 표시가 없어 처음부터 그 자리).
  * 움직임을 끈 기기(개발자 옵션 애니메이션 배율 0)는 다 솟은 모습으로 멈춰 둔다.
  */
 public class LaunchCoverView extends View {
@@ -43,11 +46,19 @@ public class LaunchCoverView extends View {
     private static final long LEAF_DELAY = 250;
     /** 처음 그릴 때 주기의 이 지점(ms)부터: 막대·잎이 다 솟아 쉬는 때(시스템 아이콘이 끝난 모습) */
     private static final long START_AT = 800;
+    /** 보이는 무리(잎 끝 16.2dp ~ 문구 끝 STAGE + GAP + TEXT_H)의 가운데가 표시 위끝에서 떨어진 거리(dp) */
+    private static final float GROUP_MID = 177.2f;
+    /** 무리 가운데를 둘 창 높이 비율(시안 48%) */
+    private static final float GROUP_Y = 0.48f;
+    /** 시스템 표시(정가운데)에서 이어받은 뒤 올라가기 시작할 때·걸리는 때(ms) */
+    private static final long LIFT_DELAY = 120;
+    private static final long LIFT_MS = 520;
 
     private static final PathInterpolator RISE = new PathInterpolator(0.2f, 0.8f, 0.3f, 1f);
     private static final PathInterpolator EASE_IN_OUT = new PathInterpolator(0.42f, 0f, 0.58f, 1f);
     private static final PathInterpolator EASE_IN = new PathInterpolator(0.42f, 0f, 1f, 1f);
     private static final PathInterpolator EASE_OUT = new PathInterpolator(0f, 0f, 0.58f, 1f);
+    private static final PathInterpolator GLIDE = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
 
     private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint leafPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -58,6 +69,10 @@ public class LaunchCoverView extends View {
     private final boolean animate;
     private final int[] loc = new int[2];
     private long start = 0;
+    /** 위로 올라가기 시작하는 때(처음 그릴 때 정한다) */
+    private long liftAt = 0;
+    /** 안드로이드 12+만 시스템 표시(정가운데)에서 이어받아 올라간다 */
+    private final boolean lift = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
     private boolean hiding = false;
 
     public LaunchCoverView(Context context) {
@@ -82,16 +97,22 @@ public class LaunchCoverView extends View {
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float u = getResources().getDisplayMetrics().density;
-        // 창(시스템 로딩 화면과 같은 바탕) 정가운데에 표시를 둔다
+        // 창(시스템 로딩 화면과 같은 바탕) 가로 가운데. 세로는 정가운데(시스템 표시 자리)에서 무리 가운데가 48%인 자리로 올라간다
         View root = getRootView();
         getLocationInWindow(loc);
         float cx = root.getWidth() / 2f - loc[0];
-        float cy = root.getHeight() / 2f - loc[1];
         float stage = STAGE * u;
-        float top = cy - stage / 2f;
+        float from = root.getHeight() / 2f - stage / 2f - loc[1];
+        float to = root.getHeight() * GROUP_Y - GROUP_MID * u - loc[1];
+        long now = SystemClock.uptimeMillis();
+        if (start == 0) {
+            start = now - START_AT;
+            liftAt = now + LIFT_DELAY;
+        }
+        long t = animate ? now - start : -1;
+        float rise = !animate || !lift ? 1f : GLIDE.getInterpolation(Math.max(0f, Math.min(1f, (now - liftAt) / (float) LIFT_MS)));
+        float top = from + (to - from) * rise;
         float left = cx - stage / 2f;
-        if (start == 0) start = SystemClock.uptimeMillis() - START_AT;
-        long t = animate ? SystemClock.uptimeMillis() - start : -1;
 
         canvas.save();
         canvas.translate(left, top);
@@ -120,9 +141,14 @@ public class LaunchCoverView extends View {
         }
         canvas.restore();
 
+        // 글은 표시를 따라 올라가며 나타난다(올라가기 30% 지점부터)
         if (text != null) {
-            rect.set(cx - TEXT_W * u / 2f, top + stage + GAP * u, cx + TEXT_W * u / 2f, top + stage + (GAP + TEXT_H) * u);
-            canvas.drawBitmap(text, null, rect, textPaint);
+            float shown = Math.max(0f, Math.min(1f, (rise - 0.3f) / 0.7f));
+            if (shown > 0.001f) {
+                textPaint.setAlpha(Math.round(255 * shown));
+                rect.set(cx - TEXT_W * u / 2f, top + stage + GAP * u, cx + TEXT_W * u / 2f, top + stage + (GAP + TEXT_H) * u);
+                canvas.drawBitmap(text, null, rect, textPaint);
+            }
         }
         if (animate && !hiding) postInvalidateOnAnimation();
     }

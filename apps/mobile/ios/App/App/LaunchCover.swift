@@ -4,7 +4,8 @@ import UIKit
 /**
  * 로딩 화면 F(2026-12-03 사용자, 시안 캔버스 '맹고 로딩 화면 시안' 마지막 안). 실행 그림(LaunchScreen.storyboard의 Splash: 남색 바탕 + 가운데 다 솟은 표시 +
  * 이름·대표 문구)이 걷히면 같은 자리에서 이어받아 웹 첫 화면이 뜰 때까지 덮는다(MainViewController, NativeAuth.swift). 실행 그림과 같은 모습이 되게
- * 주기의 0.8초 지점(다 솟아 쉬는 때)부터 시작한다. 안드로이드와 같이 표시는 화면 정가운데.
+ * 주기의 0.8초 지점(다 솟아 쉬는 때)부터 시작한다. 자리는 보이는 무리(잎 끝 ~ 문구 끝)의 가운데가 화면 높이 48%(시안).
+ * 2026-12-04 사용자 '맹고 아이콘이랑 설명글이 너무 밑에 있어': 예전엔 표시를 정가운데에 두고 글을 그 아래 붙여 무리가 아래로 처졌다.
  * - 소리 막대 망고: 지금처럼 막대 다섯 개가 0.06초씩 차례로 가운데에서 솟아(0.45초, 살짝 넘쳤다 제자리) 잎이 내려앉고,
  *   1.2초 쉬었다가 짧게 가라앉고 다시 솟기를 2초마다 되풀이한다(사용자 '한 번 파동 멈췄다가 다시', '아이콘 모션은 지금처럼').
  * - 아래 '맹고'와 대표 문구 두 줄은 그림(Assets LaunchText, scripts/render-assets.mjs).
@@ -23,6 +24,9 @@ final class LaunchCoverView: UIView {
     private static let viewX: CGFloat = 8
     private static let viewY: CGFloat = 9
     private static let viewSize: CGFloat = 104
+    /** 보이는 무리(잎 끝 16.2 ~ 문구 끝 stage + gap + textH)의 가운데가 표시 위끝에서 떨어진 거리, 그 가운데를 둘 화면 높이 비율 */
+    private static let groupMid: CGFloat = 177.2
+    private static let groupY: CGFloat = 0.48
     /** 막대 x, y, 높이(앱 아이콘과 같은 120칸 좌표, 폭 10·둥근 모서리 5) */
     private static let bars: [(CGFloat, CGFloat, CGFloat)] = [(25, 58.5, 28), (40, 44.5, 54), (55, 37.5, 66), (70, 42.5, 56), (85, 56.5, 30)]
 
@@ -60,7 +64,7 @@ final class LaunchCoverView: UIView {
         guard h > 0 else { return }
         let u = h / Self.refH
         let stage = Self.stage * u
-        let top = h / 2 - stage / 2
+        let top = h * Self.groupY - Self.groupMid * u
         let left = (w - stage) / 2
         let s = stage / Self.viewSize
         let at = { (x: CGFloat, y: CGFloat) in CGPoint(x: left + (x - Self.viewX) * s, y: top + (y - Self.viewY) * s) }
