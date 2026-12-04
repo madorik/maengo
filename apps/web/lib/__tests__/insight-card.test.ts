@@ -11,7 +11,11 @@ test('숫자와 단위는 한 덩어리로(줄바꿈 없는 칸), 나머지 띄�
 });
 
 test('핵심 숫자: 앞의 -는 빼기 기호로', () => {
-  assert.equal(figureText('-4.6%'), '−4.6%');
+  assert.equal(figureText('-4.6%'), '▼4.6%');
+  assert.equal(figureText('+15.5만원'), '▲15.5만 원');
+  assert.equal(figureText('9만3,332명'), '9만 3,332명');
+  assert.equal(figureText('+2만 5,000 원'), '▲2만 5,000원');
+  assert.equal(figureText('820조9000억원'), '820조 9000억 원');
   assert.equal(figureText('97%'), '97%');
   assert.equal(figureText(' 552명 '), '552명');
 });

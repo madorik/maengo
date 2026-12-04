@@ -20,6 +20,7 @@ export type AnalyticsEvent =
   | "topic_edit"
   | "link_edit"
   | "notify_toggle"
+  | "breaking_toggle"
   | "push_open"
   | "widget_open"
   | "review_ask"

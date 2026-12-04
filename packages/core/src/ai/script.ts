@@ -30,7 +30,30 @@ export function closingLine(title: string): string {
   return `정리하면, ${josa(t, '이라는', '라는')} 소식이었습니다.`;
 }
 
-/** 제목, 본문(문장마다 한 줄), '정리하면, (제목)이라는 소식이었습니다.' */
+/** 띄어쓰기를 뺀 글의 두 글자씩 조각 */
+const bigrams = (s: string) => {
+  const t = s.replace(/[\s.,…!?'"“”‘’·]/g, '');
+  const out = new Set<string>();
+  for (let i = 0; i < t.length - 1; i++) out.add(t.slice(i, i + 2));
+  return out;
+};
+
+/** 첫 문장이 제목을 거의 그대로 담았는지(제목 두 글자 조각의 70% 넘게가 첫 문장에 있다) */
+export function repeatsTitle(title: string, first: string | undefined): boolean {
+  if (!first) return false;
+  const t = bigrams(title);
+  if (t.size < 4) return false;
+  const f = bigrams(first);
+  let hit = 0;
+  for (const b of t) if (f.has(b)) hit++;
+  return hit / t.size >= 0.7;
+}
+
+/**
+ * 제목, 본문(문장마다 한 줄). 2026-12-04 사용자 결정으로 마무리 줄('정리하면, (제목)이라는 소식이었습니다', 2026-10-25)을 뺐다:
+ * 소식당 6초, 10개면 1분 45초였고 첫 문장이 제목과 거의 같은 소식(26%)은 같은 말을 세 번 들었다. 첫 문장이 제목을 거의 그대로 담았으면 제목 줄도 읽지 않는다
+ */
 export function templateScript(input: ScriptInput): ScriptLine[] {
-  return [{ text: withPeriod(input.title) }, ...bodyLines(input.body), { text: closingLine(input.title) }];
+  const body = bodyLines(input.body);
+  return repeatsTitle(input.title, body[0]?.text) ? body : [{ text: withPeriod(input.title) }, ...body];
 }

@@ -12,10 +12,11 @@ import { basicTts, ttsEngineFor, type TtsEngine } from './ai';
 import { TtsQuotaError } from './google-tts';
 import { audioStore } from './audio-store';
 import { db, must } from './db';
-import { feedItems, findFeedItem, playlistItems } from './feed';
+import { feedItems, findFeedItem, getTodayData, playlistItems } from './feed';
 import { concatBytes, encodeMp3, mp3DurationMs } from './mp3';
 import { blockTts, recordUse, TtsBusyError, ttsBlockedUntil } from './limits';
-import { entitlements, type Profile } from './profile';
+import { entitlements, loadProfile, type Profile } from './profile';
+import { kstDate } from '@maengo/core/kst';
 
 // 듣기(PLAN.md 8장). 음성은 사용자가 재생을 누를 때만 만든다. 페이지를 열 때는 이미 만든 음성이 있는지만 본다.
 // 세그먼트 = 소식 하나 × 말투 × 목소리. 대본 내용 해시로 키를 만들어 같은 대본이면 누가 듣든 다시 만들지 않는다.
@@ -43,6 +44,8 @@ export interface Episode {
   parts: string[];
   durationMs: number;
   chapters: Chapter[];
+  /** 음성을 이미 만든 소식(플레이어가 기다림 안내를 건너뛴다) */
+  readyIds?: number[];
 }
 
 /**
@@ -266,11 +269,12 @@ async function assemble(items: FeedItem[], persona: Persona, voice: Voice, engin
     items.map((item, i) => ({ rank: item.rank, clusterId: item.clusterId, title: item.title, durationMs: parts[i]!.durationMs, lines: parts[i]!.lines })),
   );
   const durationMs = chapters.at(-1)?.endMs ?? 0;
+  const readyIds = items.filter((_, i) => segs[i]).map((i) => i.clusterId);
   const ready = segs.length > 0 && segs.every((s) => s !== null);
-  if (!ready) return { objectKey: null, parts: [], durationMs, chapters };
+  if (!ready) return { objectKey: null, parts: [], durationMs, chapters, readyIds };
   const keys = (segs as SegmentRow[]).map((s) => s.r2_key);
   const objectKey = keys.length === 1 ? keys[0]! : `audio/ep/${sha(keys.join('|'))}.mp3`;
-  return { objectKey, parts: keys, durationMs, chapters };
+  return { objectKey, parts: keys, durationMs, chapters, readyIds };
 }
 
 /** 이어 붙인 파일이 없으면 만든다(세그먼트 MP3를 바이트 그대로 이어 붙임, 재인코딩 없음) */
@@ -342,4 +346,65 @@ export async function getPlaylistEpisode(
   const engine = await ttsEngineFor(entitlements(profile).audio);
   const items = (await playlistItems(profile, ids)).map((item, i) => ({ ...item, rank: i + 1 }));
   return { items, episode: await assemble(items, persona, voice, engine, generate ? requester(profile) : null) };
+}
+
+// ── 브리핑 첫 소식 음성 미리 만들기(2026-12-04 음성 점검, 사용자 '전체 다 진행해') ──
+// 음성은 재생을 누를 때 만들어(다음 소식 하나만 미리) 첫 재생이 15~19초 걸렸고, Free 첫 대기는 거의 매번 '오늘따라 듣는 분이 많네요'까지 들었다.
+// 배송이 브리핑을 만든 직후(app/api/cron/deliveries) 그 사람 화면의 첫 소식 몇 개를 그 사람의 엔진·목소리로 만들어 둔다.
+// 같은 소식·엔진·목소리는 키가 같아 한 번만 만든다(브리핑 첫 소식은 사람마다 겹쳐 한 번에 5~7개쯤). '느려도 자연스럽게'(한 번에 합성)는 그대로
+
+/** 사람마다 미리 만드는 첫 소식 수 */
+const PREWARM_FIRST = 2;
+/** 브리핑을 만든 지 이 시간 안의 사람만(배송이 5분마다 돌며 같은 사람을 다시 보지 않게) */
+const PREWARM_RECENT_MS = 20 * 60_000;
+/** 한 소식을 만드는 데 드는 시간(여유 포함). 마감까지 이보다 적게 남으면 그만둔다 */
+const PREWARM_ITEM_MS = 25_000;
+
+export async function prewarmFirstAudio(deadline: number): Promise<{ users: number; made: number; had: number; failed: number }> {
+  const out = { users: 0, made: 0, had: 0, failed: 0 };
+  const date = kstDate();
+  const { data: jobs, error } = await db
+    .from('delivery_jobs')
+    .select('user_id,slot')
+    .eq('date', date)
+    .in('status', ['ready', 'sending', 'sent', 'no_device'])
+    .gte('built_at', new Date(Date.now() - PREWARM_RECENT_MS).toISOString());
+  if (error || !jobs?.length) return out;
+  const seen = new Set<string>();
+  const todo: { item: FeedItem; persona: Persona; voice: Voice; engine: TtsEngine; key: string; lines: ScriptLine[] }[] = [];
+  for (const job of jobs as { user_id: string; slot: string | null }[]) {
+    if (deadline - Date.now() < PREWARM_ITEM_MS) break;
+    const profile = await loadProfile(job.user_id, { provider: 'google', email: null, avatarUrl: null, demo: false }).catch(() => null);
+    if (!profile) continue;
+    const data = await getTodayData(profile).catch(() => null);
+    // 지금 보여 줄 브리핑이 그 줄의 브리핑일 때만(지난 브리핑을 보여 주는 중이면 건너뛴다)
+    if (!data || data.carried || (data.slot ?? 'am') !== (job.slot ?? 'am')) continue;
+    out.users++;
+    const engine = await ttsEngineFor(entitlements(profile).audio);
+    for (const item of data.items.slice(0, PREWARM_FIRST)) {
+      const lines = scriptOf(item);
+      const key = segmentKey(lines, profile.persona, profile.voice, engine);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      todo.push({ item, persona: profile.persona, voice: profile.voice, engine, key, lines });
+    }
+  }
+  const found = await findSegments(todo.map((t) => t.key));
+  const need = todo.filter((t) => !found.has(t.key));
+  out.had = todo.length - need.length;
+  // TTS는 한 번에 세 개까지(withTtsSlot). 마감 안에서만
+  await Promise.all(
+    need.map(async (t) => {
+      if (deadline - Date.now() < PREWARM_ITEM_MS) return;
+      try {
+        await generateSegment(t.item, t.persona, t.voice, t.key, t.lines, { userId: null }, t.engine);
+        out.made++;
+      } catch (e) {
+        out.failed++;
+        console.error('[audio-prewarm] 실패', t.item.clusterId, String((e as Error)?.message ?? e).slice(0, 200));
+      }
+    }),
+  );
+  if (todo.length) console.log('[audio-prewarm]', JSON.stringify(out));
+  return out;
 }

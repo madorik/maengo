@@ -131,6 +131,20 @@ export async function setPushEnabled(enabled: boolean): Promise<PushResult> {
   return { enabled: on };
 }
 
+/**
+ * 장중 급변 알림 켜고 끄기(Premium, 2026-12-04 사용자 '장중 속보알림은 따로 설정에 두자. 켜는 사람만' → '프리미엄 기능으로').
+ * 켜려면 Premium이어야 한다(끄기는 언제나). 보내기는 pipeline/src/breaking.ts(알림을 켠 사람에게만)
+ */
+export async function setBreakingPush(on: boolean): Promise<{ on: boolean; error?: string }> {
+  const profile = await requireProfile();
+  const next = on === true;
+  if (next && !entitlements(profile).audio) return { on: false, error: "premium" };
+  const { error } = await db.from("profiles").update({ breaking_push: next }).eq("id", profile.id);
+  if (error) return { on: !next, error: "save_failed" };
+  revalidatePath("/settings");
+  return { on: next };
+}
+
 // ---- 플레이리스트(Premium). 담기는 보관함 '골라 듣기', 고치기는 /playlist ----
 
 /** 담기. 끝나면 플레이리스트 화면으로 간다(담은 결과가 거기 보인다) */

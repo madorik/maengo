@@ -183,7 +183,7 @@ export function ArticleView({
         <h1 className="mt-3 text-[26px] font-black leading-[1.3] tracking-[-0.03em] md:text-[32px]">{item.title}</h1>
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px]">
           <span className="font-extrabold">{item.author}</span>
-          <span className="font-semibold text-faint">{item.publishedLabel}</span>
+          <span className="font-semibold text-sub">{item.publishedLabel}</span>
           <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-extrabold text-sky no-underline hover:underline">
             {sourceLink}
             <IconExternal className="size-4" />

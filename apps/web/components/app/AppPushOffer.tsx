@@ -41,7 +41,11 @@ const dialogOpen = () => document.querySelector("dialog[open]") !== null;
 /** 가려지지 않고 이만큼 보였으면 물은 것으로 남긴다 */
 const SEEN_MS = 3000;
 
-export function AppPushOffer() {
+/**
+ * pushOn: 계정은 알림을 켰는지. 켰으면 이 휴대폰이 등록되지 않았을 때만 '이 휴대폰에서 알림이 꺼져 있어요'로 묻는다(2026-12-04 점검:
+ * 알림을 켠 19명 중 2명이 기기가 없어 한 건도 못 받았는데 설정 화면은 켜짐으로 보였다)
+ */
+export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const { data } = useToday();
@@ -84,7 +88,9 @@ export function AppPushOffer() {
         t = window.setTimeout(check, 1000);
         return;
       }
-      const ok = await import("@/lib/native/push").then((m) => m.canAskPush()).catch(() => false);
+      const ok = await import("@/lib/native/push")
+        .then(async (m) => (!pushOn || !m.thisDeviceRegistered()) && (await m.canAskPush()))
+        .catch(() => false);
       if (!alive || !ok) return;
       if (dialogOpen()) {
         t = window.setTimeout(check, 1000);
@@ -98,7 +104,7 @@ export function AppPushOffer() {
       alive = false;
       window.clearTimeout(t);
     };
-  }, [kind, pathname, waitTour, wake]);
+  }, [kind, pathname, waitTour, wake, pushOn]);
 
   // 가려지지 않고(앱이 앞에 있고 위에 뜬 창 없음) 3초 보였으면 물은 것으로 남긴다
   useEffect(() => {
@@ -133,7 +139,7 @@ export function AppPushOffer() {
         return;
       }
       const res = await setPushEnabled(true);
-      track("notify_toggle", { on: res.enabled, where: kind === "again" ? "today_offer_again" : "today_offer" });
+      track("notify_toggle", { on: res.enabled, where: pushOn ? "today_offer_device" : kind === "again" ? "today_offer_again" : "today_offer" });
       if (res.enabled) {
         setKind(null);
         router.refresh();
@@ -149,7 +155,7 @@ export function AppPushOffer() {
         <div className="flex items-center gap-3">
           <BrandMango className="size-10 shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] font-bold leading-snug text-balance">핵심 요약 브리핑 나오면 알려 드릴까요?</p>
+            <p className="text-[14px] font-bold leading-snug text-balance">{pushOn ? "이 휴대폰에서 알림이 꺼져 있어요. 다시 켜 드릴까요?" : "핵심 요약 브리핑 나오면 알려 드릴까요?"}</p>
             <p className="mt-0.5 text-[12px] font-medium text-sub">
               <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.am)}</span>·<wbr />
               <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.pm)}에 나와요</span>
@@ -157,7 +163,7 @@ export function AppPushOffer() {
           </div>
           <button type="button" disabled={busy} onClick={turnOn} className="btn btn-ink min-h-9 shrink-0 px-3.5 text-[14px]">
             {busy && <Spinner />}
-            네, 받을게요
+            {pushOn ? "네, 켤게요" : "네, 받을게요"}
           </button>
           <button type="button" aria-label="닫기" onClick={close} className="-ml-1 flex size-8 shrink-0 items-center justify-center rounded-full text-sub">
             <IconClose className="size-4" />

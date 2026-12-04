@@ -171,14 +171,14 @@ test('관심사에 한국어 소식이 없으면 해외 소식으로 채운다',
 });
 
 test('큰 소식은 점수가 낮아도 맨 앞에 온다', () => {
-  // 여러 곳에서 다룬 한국어 주식 소식보다, 해외에서 먼저 나온 새 모델 출시가 앞이다
+  // 여러 곳에서 다룬 한국어 주식 소식보다, 한 곳에서 먼저 나온 시장 급변 속보가 앞이다(2026-12-04부터 경제 기준, 예전엔 AI 모델 출시)
   const stock = c(1, 'stock', { lang: 'ko', size: 9 });
-  const model = c(2, 'ai', { lang: 'en', title: 'Anthropic releases Claude Opus 5' });
+  const model = c(2, 'ai', { lang: 'en', title: '코스피 4.8% 급락하며 매도 사이드카 발동' });
   const routine = c(3, 'ai', { lang: 'ko' });
   const out = rankFeed([stock, model, routine], { stock: 1, ai: 1 }, new Set(), { limit: 3 });
   assert.equal(out[0]!.clusterId, 2);
-  // AI가 요약하며 routine으로 매겼으면 제목이 그래 보여도 앞에 두지 않는다
-  const demoted = rankFeed([stock, { ...model, impact: 'routine' }, routine], { stock: 1, ai: 1 }, new Set(), { limit: 3 });
+  // AI가 요약하며 routine으로 매겼으면 제목이 그래 보여도 앞에 두지 않는다(시장 급변 제목은 예외라 다른 제목으로 본다)
+  const demoted = rankFeed([stock, { ...model, title: 'OO카드 고객 정보 유출', impact: 'routine' }, routine], { stock: 1, ai: 1 }, new Set(), { limit: 3 });
   assert.equal(demoted[0]!.clusterId, 1);
 });
 

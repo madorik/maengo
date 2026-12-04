@@ -2,7 +2,7 @@ import { GEMINI_MODELS } from '@maengo/core/ai';
 import { credibilityLabel, itemQuality, linkCap, rankFeed, tidySummary } from '@maengo/core/feed';
 import { GeminiOutputError, GeminiQuotaError, PROMPT_VERSION } from '@maengo/core/gemini';
 import { isNewsSection, NEWS_SECTIONS, TOPIC_BY_ID, whyLead, withParents } from '@maengo/core/topics';
-import { FOCUS_SECTIONS } from '@maengo/core/sections';
+import { FOCUS_SECTIONS, focusFactor } from '@maengo/core/sections';
 import type { SummarizeSource } from '@maengo/core/ai';
 import type { Tier } from '@maengo/core/types';
 import { db, check } from '../lib/db';
@@ -144,7 +144,8 @@ export async function summarizeCluster(
   }
 
   // 짧은 속보를 채운 제도 풀이·막연한 끝맺음 문장은 저장 전에 뺀다(2026-12-04 품질 점검, @maengo/core/feed tidySummary)
-  const tidy = tidySummary({ short: out.short, body: out.body });
+  // 말투(~습니다 → ~요)를 맞추고, 원문에 없는 기간 숫자('약 96주 만에', 원문은 95주) 문장도 뺀다(같은 날 데이터 점검)
+  const tidy = tidySummary({ short: out.short, body: out.body }, sources.map((x) => `${x.title} ${x.text}`).join(' '));
   check(
     await db.from('summaries').upsert(
       {
@@ -166,7 +167,11 @@ export async function summarizeCluster(
     'summaries upsert',
   );
   // 상세 관심사 태그에 큰 분류를 더한다. 큰 분류의 why는 가장 관련 높은 자식의 문구를 쓴다
-  const topics = withParents(out.topics).filter((t) => !isNewsSection(t.topicId));
+  // 범위 밖 분야(사회·생활 등)로 요약된 소식은 관련도를 낮춘다(core/sections focusFactor, 2026-12-04 점검)
+  const focus = focusFactor(out.category);
+  const topics = withParents(out.topics)
+    .filter((t) => !isNewsSection(t.topicId))
+    .map((t) => (focus < 1 ? { ...t, relevance: Math.round(t.relevance * focus * 100) / 100 } : t));
   const whyByTopic = new Map(out.why.map((w) => [w.topicId, w.text]));
   for (const t of [...out.topics].sort((a, b) => b.relevance - a.relevance)) {
     const parent = TOPIC_BY_ID.get(t.topicId)?.parent;
@@ -184,6 +189,10 @@ export async function summarizeCluster(
         await db.from('cluster_topics').insert(topics.map((t) => ({ cluster_id: clusterId, topic_id: t.topicId, relevance: t.relevance }))),
         'cluster_topics insert',
       );
+    }
+    // 언론사 섹션으로 붙은 경제·부동산 헤드라인 표(관련도 1)도 같은 값으로 낮춘다
+    if (focus < 1) {
+      check(await db.from('cluster_topics').update({ relevance: focus }).eq('cluster_id', clusterId).in('topic_id', [...FOCUS_SECTIONS]), 'cluster_topics focus');
     }
   }
   if (whys.length) {

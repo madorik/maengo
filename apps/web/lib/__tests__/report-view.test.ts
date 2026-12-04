@@ -30,7 +30,7 @@ test('이번 주 일정 줄: 날짜 차례, 결과 → 볼 숫자 → 맛보기 
     ['다음 일정', 'D-4'],
   ]);
   assert.equal(rows[0]?.sub, '약정 납입을 시작했어요');
-  assert.equal(rows[3]?.sub, '볼 숫자: 예상 8만 5천 명');
+  assert.equal(rows[3]?.sub, '예상 8만 5천 명');
   assert.equal(rows[4]?.sub, '다음이에요.');
 });
 

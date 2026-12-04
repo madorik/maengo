@@ -9,6 +9,7 @@ import { useCallName, useProfile } from "@/components/providers/ProfileProvider"
 import { useToday } from "@/components/providers/TodayProvider";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { Spinner } from "@/components/ui/Spinner";
+import { plainHeadline } from "@/lib/insight-rules";
 import { PLAYLIST_MAX } from "@/lib/playlist";
 import type { EmptyData, EmptyEvent, EmptyMissed, EmptyReplay } from "@/lib/today-empty";
 import { callName } from "./BriefingInsight";
@@ -81,7 +82,8 @@ function ReplaySection({ replay }: { replay: EmptyReplay }) {
   // 지금 이 브리핑을 듣는 중인지(같은 소식을 같은 차례로 플레이어에 올려 둔 것)
   const mine = !!p.playlist && p.playlist.length === ids.length && p.playlist.every((id, i) => id === ids[i]);
   const playing = mine && p.status === "playing";
-  const text = `소식 ${replay.ids.length}개${replay.headline ? `, ${callName(replay.headline, name)}` : ""}`;
+  // 예전 머리 제목의 '하시는' 같은 꾸밈말은 뺀다(plainHeadline, 2026-12-04 점검)
+  const text = `소식 ${replay.ids.length}개${replay.headline ? `, ${callName(plainHeadline(replay.headline), name)}` : ""}`;
   const face = "flex size-12 shrink-0 items-center justify-center rounded-full bg-ink text-paper";
   const body = (
     <span className="min-w-0 flex-1 text-left">
@@ -89,7 +91,8 @@ function ReplaySection({ replay }: { replay: EmptyReplay }) {
       <span className="mt-[3px] line-clamp-2 block text-[13.5px] font-medium leading-[1.45] text-sub">{text}</span>
     </span>
   );
-  const card = "flex w-full items-center gap-3.5 rounded-[20px] border border-line py-3.5 pl-4 pr-3.5 text-ink no-underline active:bg-snow";
+  // 테두리 상자 없이 줄 + 재생 원(2026-12-04 사용자 '박스 싫다')
+  const card = "flex w-full items-center gap-3.5 py-2.5 text-ink no-underline";
   return (
     <section aria-labelledby="again-title" className="mt-7">
       <SectionHead id="again-title" title="다시 듣기" />
@@ -134,9 +137,9 @@ function WeekSection({ events }: { events: EmptyEvent[] }) {
       <ul aria-label="일정" className="px-1.5">
         {events.map((e) => (
           <li key={`${e.month}-${e.day}-${e.title}`} className="flex items-center gap-3.5 border-t border-line py-3 first:border-t-0">
-            <span aria-hidden="true" className="flex h-[52px] w-12 shrink-0 flex-col items-center justify-center rounded-[14px] bg-snow">
+            <span aria-hidden="true" className="flex h-[52px] w-12 shrink-0 flex-col items-center justify-center">
               <span className="text-[19px] font-extrabold leading-[1.15] tabular-nums">{e.day}</span>
-              <span className="text-[11px] font-semibold text-sub">{e.weekday}</span>
+              <span className="text-[12px] font-semibold text-sub">{e.weekday}</span>
             </span>
             <span className="min-w-0 flex-1">
               <span className="sr-only">{`${e.month}월 ${e.day}일 ${e.weekday}요일, `}</span>

@@ -14,6 +14,7 @@ import { ManageSubscription, TrialLine } from "@/components/premium/StoreParts";
 import { billingNoticeOf } from "@/lib/billing/notice";
 import { subscriptionView } from "@/lib/server/billing";
 import { PushToggle } from "@/components/settings/PushToggle";
+import { BreakingToggle } from "@/components/settings/BreakingToggle";
 import { PersonalInsightToggle } from "@/components/settings/PersonalInsightToggle";
 import { MyContext } from "@/components/settings/MyContext";
 import { personalOn } from "@/lib/context";
@@ -26,7 +27,7 @@ import { ShareApp } from "@/components/settings/ShareApp";
 import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS } from "@/lib/interest-ui";
 import { requireProfile } from "@/lib/server/session";
 import { demoToolsEnabled, isDemoAccount } from "@/lib/server/demo";
-import { webPushTokens } from "@/lib/server/profile";
+import { breakingPushOf, entitlements, webPushTokens } from "@/lib/server/profile";
 import { userTopics } from "@/lib/server/topics";
 import { appInfoOf } from "@/lib/app-client";
 import { appUrl, storeReviewUrl } from "@/lib/site";
@@ -45,11 +46,12 @@ export default async function SettingsPage() {
   const profile = await requireProfile();
   const demoTools = demoToolsEnabled();
   // 2026-11-12 맹고(재화)를 걷어 내서 지갑 칸·지갑 내역은 뺐다(지갑 표와 결제 기록은 남겨 둔다)
-  const [webTokens, received, sub, topics] = await Promise.all([
+  const [webTokens, received, sub, topics, breaking] = await Promise.all([
     webPushTokens(profile.id),
     receivedTotal(profile).catch(() => null),
     subscriptionView(profile.id),
     userTopics(profile).catch(() => []),
+    breakingPushOf(profile.id).catch(() => null),
   ]);
   const view = toProfileView(profile);
   const ctx = await getUserContext(profile.id).catch(() => ({}));
@@ -103,14 +105,13 @@ export default async function SettingsPage() {
           {view.plan !== "free" && <BenefitTourRow />}
           {/* 지금까지 받은 소식(2026-12-03 사용자: 오늘 받은 소식 n/20은 빼고 한도 없이 누적으로, 혜택으로 인지하게) */}
           {received !== null && (
-            <div className="mt-3">
-              <div className="tile p-4">
-                <p className="text-[13px] font-extrabold text-sub">지금까지 받은 소식</p>
-                <p className="font-round text-[26px] font-black leading-tight tabular-nums">
-                  {received.toLocaleString("ko-KR")}
-                  <span className="ml-0.5 text-[16px] text-sub">개</span>
-                </p>
-              </div>
+            // 상자 없이 이름과 큰 숫자 한 줄(2026-12-04 사용자 '박스 싫다')
+            <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-line pt-3">
+              <p className="text-[14px] font-extrabold text-sub">지금까지 받은 소식</p>
+              <p className="font-round text-[26px] font-black leading-tight tabular-nums">
+                {received.toLocaleString("ko-KR")}
+                <span className="ml-0.5 text-[16px] text-sub">개</span>
+              </p>
             </div>
           )}
         </Section>
@@ -144,6 +145,12 @@ export default async function SettingsPage() {
             ))}
           </dl>
           <p className="mt-1 text-[13px] font-medium leading-relaxed text-sub">매일 이 시각에 알림으로 브리핑을 보내 드려요.</p>
+          {/* 장중 급변 알림(Premium, 켠 사람만, 2026-12-04). 칸을 못 읽으면(마이그레이션 전) 숨긴다 */}
+          {breaking !== null && (
+            <div className="mt-3">
+              <BreakingToggle on={breaking} premium={entitlements(profile).audio} />
+            </div>
+          )}
         </Section>
 
         {/* 맞춤 인사이트(2026-11-11): 끄면 내 맞춤 정보·최근 본 소식을 오늘의 흐름에 쓰지 않는다(개인정보 처리방침 5조 국외 이전 거부 방법) */}

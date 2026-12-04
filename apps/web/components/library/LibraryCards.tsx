@@ -55,7 +55,8 @@ export function LibraryViewToggle() {
       aria-pressed={view === v}
       aria-label={label}
       onClick={() => setView(v)}
-      className={`flex h-[30px] w-8 items-center justify-center rounded-full ${view === v ? "bg-paper text-ink shadow-[0_0_0_1px_var(--color-line)]" : "text-sub"}`}
+      // 보이는 크기는 그대로, 누르는 자리만 44px 안팎으로 넓힌다(2026-12-04 점검: 32×30이라 한 손·흔들림에 잘못 눌렸다)
+      className={`relative flex h-[30px] w-8 items-center justify-center rounded-full after:absolute after:-inset-x-[6px] after:-inset-y-[7px] after:content-[''] ${view === v ? "bg-paper text-ink shadow-[0_0_0_1px_var(--color-line)]" : "text-sub"}`}
     >
       {icon}
     </button>
@@ -154,12 +155,12 @@ export function EntryRow({ entry: e }: { entry: LibraryEntry }) {
   return (
     <li className={`group relative flex items-start gap-3.5 border-b border-line py-4 ${picking ? "pl-[38px]" : ""}`}>
       <div className={`flex min-w-0 flex-1 flex-col ${photo ? "min-h-[92px]" : ""}`}>
-        <p className={`text-[12px] font-bold ${done ? "text-faint" : "text-mango-deep"}`}>
+        <p className={`text-[12px] font-bold ${done ? "text-sub" : "text-mango-deep"}`}>
           <span className="sr-only">분야 </span>
           {label}
         </p>
         {/* 제목은 두 줄까지, 넘치면 …(2026-11-10 사용자) */}
-        <h3 className={`mt-1 line-clamp-2 text-[16px] font-bold leading-[1.45] tracking-[-0.03em] ${done ? "text-faint" : "text-ink"}`}>
+        <h3 className={`mt-1 line-clamp-2 text-[16px] font-bold leading-[1.45] tracking-[-0.03em] ${done ? "text-sub" : "text-ink"}`}>
           <Link href={`/article/${e.token}`} className="no-underline after:absolute after:inset-0">
             {e.title}
           </Link>
@@ -177,7 +178,7 @@ export function EntryRow({ entry: e }: { entry: LibraryEntry }) {
         </div>
       </div>
       {photo && (
-        <div className={`relative size-[92px] shrink-0 overflow-hidden rounded-[14px] bg-snow ${done ? "opacity-55" : ""}`}>
+        <div className={`relative size-[92px] shrink-0 overflow-hidden rounded-[14px] bg-snow ${done ? "opacity-75" : ""}`}>
           <Thumb item={{ photo: e.photo, thumbnail: null }} className="absolute inset-0 size-full object-cover" />
           <span aria-hidden="true" className="absolute inset-0 rounded-[14px] ring-1 ring-inset ring-ink/[0.07]" />
         </div>

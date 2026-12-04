@@ -6,14 +6,11 @@ import { linePath } from "@maengo/core/issue";
 import { Crown, IconBell } from "@/components/icons";
 import { UnlockCrown } from "@/components/premium/UnlockCrown";
 import { BELL_OFF, BELL_ON } from "@/components/report/ResultFollowButton";
-import type { Dir, HeadRow } from "@/lib/issue-view";
+import { DIR_STROKE, type Dir, type HeadRow } from "@/lib/issue-view";
 
 // 이슈 분석 형식 21 화면 조각(2026-12-04 시안): 확인할 것 앞 체크 표시, 칸의 작은 선, 머리 근거 그래프.
 // 시장 숫자 색은 오르면 빨강(rise)·내리면 파랑(fall)(사용자 2026-12-04). 박스·회색 면은 쓰지 않는다(사용자 '박스랑 회색 안좋아해').
 
-/** 오름·내림 글자 색 */
-export const DIR_TEXT: Record<Dir, string> = { up: "text-rise", down: "text-fall", flat: "text-ink" };
-const DIR_STROKE: Record<Dir, string> = { up: "var(--color-rise)", down: "var(--color-fall)", flat: "var(--color-ink)" };
 
 /**
  * 확인할 것 앞의 체크(2026-12-04 사용자 '체크해야 되는 거 있으면 체크 아이콘 넣어줘, 회색 카드 쓰지 말라고 했지'): 망고 동그라미 + 남색 체크.
@@ -80,7 +77,7 @@ export function HeadChart({ rows, className = "" }: { rows: HeadRow[]; className
             {r.zero && (
               <>
                 <line x1="4" y1={ys(0)} x2={W - 10} y2={ys(0)} stroke="var(--color-line-dark)" strokeDasharray="4 4" />
-                <text x="4" y={ys(0) - 4} fontSize="10.5" fontWeight="700" fill="var(--color-faint)">
+                <text x="4" y={ys(0) - 4} fontSize="12" fontWeight="700" fill="var(--color-sub)">
                   0
                 </text>
               </>
@@ -90,12 +87,12 @@ export function HeadChart({ rows, className = "" }: { rows: HeadRow[]; className
               r.values.slice(0, -1).map((v, i) => <circle key={i} cx={x(i)} cy={ys(v)} r="4" fill="var(--color-paper)" stroke={stroke} strokeWidth="2" />)}
             <circle cx={end.x} cy={end.y} r="4.5" fill={stroke} />
             {r.first && (
-              <text x={x(0) - 10} y={ys(r.values[0]!) + 4} fontSize="10.5" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
+              <text x={x(0) - 10} y={ys(r.values[0]!) + 4} fontSize="12" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
                 {r.first}
               </text>
             )}
             {r.last && (
-              <text x={end.x - 10} y={Math.min(top + ROW_H + 4, end.y + 16)} fontSize="10.5" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
+              <text x={end.x - 10} y={Math.min(top + ROW_H + 4, end.y + 16)} fontSize="12" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
                 {r.last}
               </text>
             )}

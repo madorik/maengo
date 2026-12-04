@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isPushFrom, pushOpenKind, pushOpenTarget } from '../push-open';
+import { isPushFrom, pushOpenKind, pushOpenSlot, pushOpenTarget } from '../push-open';
 
 test('알림 경로 → 어느 알림인지', () => {
   assert.equal(pushOpenTarget('/today?from=push'), 'briefing');
+  assert.equal(pushOpenTarget('/today?from=push&slot=am&d=2026-12-04&issue=0'), 'briefing');
   assert.equal(pushOpenTarget('/today/?from=push'), 'briefing');
   assert.equal(pushOpenTarget('/today'), 'briefing');
   assert.equal(pushOpenTarget('/report?d=2026-12-07&from=push'), 'report');
@@ -39,4 +40,11 @@ test('알림으로 들어온 from만 센다', () => {
   assert.equal(isPushFrom('inbox'), false);
   assert.equal(isPushFrom('widget'), false);
   assert.equal(isPushFrom(null), false);
+});
+
+test('알림 주소의 브리핑 때(2026-12-04)', () => {
+  assert.equal(pushOpenSlot('/today?from=push&slot=am&d=2026-12-04&issue=0'), 'am');
+  assert.equal(pushOpenSlot('/today?from=push&slot=pm'), 'pm');
+  assert.equal(pushOpenSlot('/today?from=push'), null);
+  assert.equal(pushOpenSlot('/today?slot=night'), null);
 });

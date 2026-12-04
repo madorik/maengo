@@ -108,6 +108,14 @@ export async function canAskPush(): Promise<boolean> {
   }
 }
 
+/**
+ * 이 기기가 알림 받을 기기로 등록돼 있는지(이 기기에 남긴 토큰). 계정은 알림을 켰는데 이 휴대폰은 등록이 안 된 사람에게
+ * 오늘 화면 띠로 다시 묻는다(components/app/AppPushOffer.tsx, 2026-12-04 점검: 19일째 '기기 없음'인데 설정 화면은 켜짐으로 보였다)
+ */
+export function thisDeviceRegistered(): boolean {
+  return !!stored();
+}
+
 /** 알림을 끄면(서버는 그 사람의 토큰을 모두 지운다) 이 기기도 다시 등록하지 않게 잊는다 */
 export function forgetApp() {
   remember(null);
@@ -144,6 +152,12 @@ export function startAppPush(navigate: (path: string) => void): () => void {
     void FirebaseMessaging.checkPermissions()
       .then(async (p) => {
         if (p.receive === "granted") await save((await FirebaseMessaging.getToken()).token);
+        // 휴대폰 설정에서 알림을 껐으면 서버의 이 기기 토큰을 지운다(보내도 안 보이는데 '보냄'으로 셌다, 2026-12-04 점검)
+        else if (p.receive === "denied") {
+          const token = stored();
+          if (token) await fetch(withBase("/api/devices"), { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) }).catch(() => {});
+          remember(null);
+        }
       })
       .catch(() => {});
   }

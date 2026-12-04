@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fillerSentence, tidySummary } from '../feed/tidy';
+import { fillerSentence, haeyo, tidySummary, unsourcedPeriod } from '../feed/tidy';
 
 test('요약 다듬기: 제도 풀이·막연한 끝맺음 문장을 뺀다(2026-12-04 코스피 속보)', () => {
   const out = tidySummary({
@@ -20,4 +20,41 @@ test('사실 문장은 남기고, 다 빠지면 원래대로', () => {
   assert.equal(fillerSentence('시장의 이목이 쏠리고 있어요.'), true);
   const only = { short: '사이드카는 매매를 잠시 멈추는 장치예요.', body: ['앞으로 어떻게 이어질지 확인이 필요해요.'] };
   assert.deepEqual(tidySummary(only), only);
+});
+
+test('말투를 해요체로(2026-12-04: 요약 문장 15%가 ~습니다)', () => {
+  const cases: [string, string][] = [
+    ['시장 신뢰가 흔들리고 있습니다.', '시장 신뢰가 흔들리고 있어요.'],
+    ['코스피가 4.8% 급락했습니다.', '코스피가 4.8% 급락했어요.'],
+    ['지수가 5,000선 위로 올랐습니다.', '지수가 5,000선 위로 올랐어요.'],
+    ['정부는 시장 안정에 나서겠습니다.', '정부는 시장 안정에 나서겠어요.'],
+    ['금융당국이 주의를 당부했답니다.', '금융당국이 주의를 당부했대요.'],
+    ['내년에도 이어질 전망입니다.', '내년에도 이어질 전망이에요.'],
+    ['가장 큰 회사입니다.', '가장 큰 회사예요.'],
+    ['거래량이 크게 늘어납니다.', '거래량이 크게 늘어나요.'],
+    ['부담이 줄어듭니다.', '부담이 줄어들어요.'],
+    ['금리를 내립니다.', '금리를 내려요.'],
+    ['효과가 커집니다.', '효과가 커져요.'],
+    ['영향을 미칩니다.', '영향을 미쳐요.'],
+    ['수요가 많습니다.', '수요가 많아요.'],
+    ['변화가 크지 않습니다.', '변화가 크지 않아요.'],
+    ['회복세가 보입니다.', '회복세가 보여요.'],
+    ['정부가 발표합니다.', '정부가 발표해요.'],
+    ['금리는 3.5%입니다.', '금리는 3.5%입니다.'],
+    ['이미 해요체예요.', '이미 해요체예요.'],
+    ['가격이 어렵습니다.', '가격이 어렵습니다.'],
+  ];
+  for (const [a, b] of cases) assert.equal(haeyo(a), b, a);
+});
+
+test('원문에 없는 기간 숫자 문장은 뺀다(95주 vs 96주)', () => {
+  const src = '서울 아파트값이 95주 만에 하락 전환했다. 2024년 3월 이후 처음이다.';
+  assert.equal(unsourcedPeriod('서울 아파트값이 약 96주 만에 하락했어요.', src), true);
+  assert.equal(unsourcedPeriod('서울 아파트값이 95주 만에 하락했어요.', src), false);
+  assert.equal(unsourcedPeriod('서울 아파트값이 96주 만에 하락했어요.', ''), false);
+  const out = tidySummary({ short: '서울 아파트값이 95주 만에 하락 전환했어요.', body: ['서울 아파트값이 하락 전환했어요. 약 96주 만의 일이에요.', '거래도 줄었습니다.'] }, src);
+  assert.deepEqual(out.body, ['서울 아파트값이 하락 전환했어요.', '거래도 줄었어요.']);
+  assert.equal(fillerSentence('시장의 관심이 쏠리고 있어요.'), true);
+  assert.equal(fillerSentence('금리 결정이 중요한 과제가 될 전망이에요.'), true);
+  assert.equal(fillerSentence('12월 금리 결정이 주요 변수가 될 전망이에요.'), false);
 });

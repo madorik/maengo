@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ownTitle } from "@maengo/core/issue";
 import { kstDate } from "@maengo/core/kst";
@@ -12,11 +13,11 @@ import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { showGains, type GainShow } from "@/lib/gains";
 import { withBase } from "@/lib/base-path";
-import { figureText, keepNumbers } from "@/lib/insight-card";
-import { dDay, figureParts, marketTile, railDate, railItems, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
+import { arrowSign, figureText, keepNumbers } from "@/lib/insight-card";
+import { DIR_TEXT, dDay, figureParts, marketTile, railDate, railItems, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
 import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
-import { CheckMark, DIR_TEXT, WatchBell } from "./parts";
+import { CheckMark, WatchBell } from "./parts";
 import { IssueSheet, type IssueTab } from "./IssueSheet";
 
 /**
@@ -78,6 +79,25 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
     else toast.showError(!on ? "결과 알림을 껐어요" : res.push === "limit" ? "다음 브리핑에서 먼저 알려 드릴게요" : "결과 나오면 알려 드릴게요");
     return !!res?.marks;
   };
+
+  // 출퇴근 알림을 눌러 왔으면 알림에 쓴 이슈(?issue=0, 그날·그 때 브리핑일 때만)를 바로 연다(2026-12-04 점검: 알림을 눌러도 오늘 화면 맨 위로만 갔다).
+  // 연 뒤 주소에서 표시를 지운다(뒤로 가기·새로 고침에 다시 열리지 않게). 주소는 pipeline/src/deliveries.ts messageFor
+  const params = useSearchParams();
+  const want = params.get("issue");
+  useEffect(() => {
+    if (want === null) return;
+    const k = Number(want);
+    const same = params.get("d") === data.date && (params.get("slot") ?? "am") === (data.slot ?? "am");
+    const url = new URL(window.location.href);
+    for (const key of ["issue", "d", "slot"]) url.searchParams.delete(key);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    if (!same || !Number.isInteger(k) || !flows[k]) return;
+    // 화면이 그려진 다음 연다(시트 여는 손짓과 같은 길, 머리를 눌렀을 때의 창 이벤트)
+    const t = setTimeout(() => window.dispatchEvent(new CustomEvent(ISSUE_OPEN_EVENT, { detail: { flow: k, tab: "core" } })), 0);
+    return () => clearTimeout(t);
+    // 알림 표시가 바뀔 때만 다시 본다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want]);
 
   // 머리(제목·근거 그래프)를 누르면 그 흐름을 연다
   useEffect(() => {
@@ -154,7 +174,7 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
                   {k >= 0 && <IconChevronRight className="absolute right-3 top-3.5 size-4 text-white/55 [stroke-width:2.4]" />}
                   <span className="block text-[13px] font-extrabold text-[#FFC23D]">{c.label}</span>
                   <span className="mt-0.5 block text-[26px] font-extrabold leading-[1.2] tracking-[-0.04em] tabular-nums">
-                    {c.value}
+                    {arrowSign(c.value)}
                     <small className="ml-px text-[15px]">{c.unit}</small>
                   </span>
                   <span className="mt-1 block break-keep text-[12.5px] font-semibold leading-[1.45] text-white/78 tabular-nums">{c.note}</span>
@@ -346,7 +366,7 @@ function WeekRail({
             <li key={it.key} className="grid grid-cols-[58px_14px_minmax(0,1fr)_44px] items-start gap-x-2">
               <span className="pt-0.5">
                 <span className={`block text-[15px] font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums ${now ? "text-mango-deep" : "text-ink"}`}>{dDay(it.date, today)}</span>
-                <span className="block text-[11.5px] font-semibold leading-[1.35] text-sub">{railDate(it.date, today)}</span>
+                <span className="block text-[12px] font-semibold leading-[1.35] text-sub">{railDate(it.date, today)}</span>
               </span>
               <span aria-hidden="true" className="relative flex h-full justify-center">
                 <span className={`relative z-[1] mt-[7px] size-2.5 rounded-full ${now ? "bg-mango-dark" : "bg-line-dark"}`} />

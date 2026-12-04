@@ -71,6 +71,20 @@ const CATEGORY_SECTION: Readonly<Record<CategoryId, SectionId | null>> = {
  */
 export const FOCUS_SECTIONS: readonly SectionId[] = ['economy', 'real-estate'];
 
+/**
+ * 요약 분야(category)가 맹고 범위(경제·부동산) 밖일 때 그 소식의 토픽 관련도에 곱할 값(2026-12-04 점검).
+ * 언론사 경제 섹션에 실려 '경제' 헤드라인 표(관련도 1)가 붙은 굿닥 개인정보 유출·식약처 단속·로보택시·백종원 푸드트럭이 브리핑의 17~19%였다.
+ * 생활·연예·스포츠 쪽은 고르지 않게(MIN_RELEVANCE 0.4 아래), 사회는 반으로, IT·과학은 조금 낮게(AI 반도체처럼 시장에 닿는 기술 소식은 남게).
+ * 정치·세계는 그대로(국회 예산·세제, 관세·전쟁은 시장에 닿는다)
+ */
+export function focusFactor(category: CategoryId | null | undefined): number {
+  if (!category) return 1;
+  if (category === 'life' || category === 'food' || category === 'travel' || category === 'beauty' || category === 'design' || category === 'entertainment' || category === 'sports') return 0.3;
+  if (category === 'society') return 0.5;
+  if (category === 'tech' || category === 'ai' || category === 'science') return 0.6;
+  return 1;
+}
+
 /** 이 관심사(분야·관심 분야·상세 관심사)가 맹고가 다루는 분야 안인지. 내 키워드('c-…')·내 관심 링크('s-…')는 회원이 직접 적은 것이라 그대로 둔다 */
 export function inFocus(topicId: string): boolean {
   if (isCustomTopicId(topicId) || isLinkTopicId(topicId)) return true;

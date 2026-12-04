@@ -29,9 +29,9 @@ export function CalendarDate({ date }: { date: string }) {
       <span className="absolute -top-[4px] left-[13px] z-10 h-[9px] w-[4px] rounded-full bg-ink/80" />
       <span className="absolute -top-[4px] right-[13px] z-10 h-[9px] w-[4px] rounded-full bg-ink/80" />
       <span className="flex flex-col overflow-hidden rounded-[13px] border border-line bg-paper text-center">
-        <span className="bg-mango pb-[3px] pt-[5px] text-[11px] font-extrabold leading-[13px] text-[#17181C]">{`${p.month}월`}</span>
+        <span className="bg-mango pb-[3px] pt-[5px] text-[12px] font-extrabold leading-[13px] text-[#17181C]">{`${p.month}월`}</span>
         <span className="pt-[5px] text-[22px] font-extrabold leading-none tracking-[-0.03em] tabular-nums">{p.day}</span>
-        <span className="pb-[6px] pt-[3px] text-[11px] font-semibold leading-tight text-sub">{p.weekday}</span>
+        <span className="pb-[6px] pt-[3px] text-[12px] font-semibold leading-tight text-sub">{p.weekday}</span>
       </span>
     </span>
   );
@@ -61,9 +61,9 @@ export function DateBox({ at }: { at: DateParts | null }) {
     <span aria-hidden="true" className="flex h-[58px] w-[52px] shrink-0 flex-col items-center justify-center rounded-[14px] bg-snow">
       {at ? (
         <>
-          <span className="text-[11px] font-semibold leading-tight text-sub">{`${at.month}월`}</span>
+          <span className="text-[12px] font-semibold leading-tight text-sub">{`${at.month}월`}</span>
           <span className="text-[20px] font-extrabold leading-[1.15] tabular-nums">{at.day}</span>
-          <span className="text-[11px] font-semibold leading-tight text-sub">{at.weekday}</span>
+          <span className="text-[12px] font-semibold leading-tight text-sub">{at.weekday}</span>
         </>
       ) : (
         <IconCalendar className="size-6 text-sub" />

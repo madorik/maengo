@@ -65,10 +65,10 @@ test('TTS 글: 말투 지시문 없이 대본 줄만', async () => {
   assert.deepEqual(text.split('\n'), lines.map((l) => l.text));
 });
 
-test('Gemini 음성 묶음: 문단별로 나누고 제목은 첫 문단에, 마무리는 끝 문단에 붙인다', async () => {
+test('Gemini 음성 묶음: 문단별로 나누고 제목은 첫 문단에 붙인다', async () => {
   const { ttsRuns } = await import('../ai/gemini');
-  // 제목, 문단0 두 줄, 문단1 한 줄, 마무리
-  assert.deepEqual(ttsRuns(templateScript(item)), [[0, 1, 2], [3, 4]]);
+  // 제목, 문단0 두 줄, 문단1 한 줄(마무리 줄은 2026-12-04에 뺐다)
+  assert.deepEqual(ttsRuns(templateScript(item)), [[0, 1, 2], [3]]);
   // 문단 번호가 하나도 없으면 한 번에
   assert.deepEqual(ttsRuns([{}, {}, {}]), [[0, 1, 2]]);
   assert.deepEqual(ttsRuns([{ para: 0 }, { para: 1 }, { para: 1 }, { para: 2 }, {}]), [[0], [1, 2], [3, 4]]);
@@ -80,8 +80,30 @@ test('요약 언어 검사: 원어 이름이 섞인 한국어는 통과, 영어 
   assert.equal(isKoreanSummary(''), false);
 });
 
-test('듣기 마지막 줄(아나운서): 정리하면, 제목이라는 소식이었습니다', () => {
-  assert.equal(templateScript(item).at(-1)!.text, '정리하면, 에이전트 평가, 정답셋 없이 시작하는 법이라는 소식이었습니다.');
+test('대본: 마무리 줄 없이 끝나고, 첫 문장이 제목을 거의 그대로 담으면 제목 줄을 읽지 않는다(2026-12-04)', async () => {
+  assert.equal(templateScript(item).at(-1)!.text, '처음부터 완벽한 정답셋을 만들 필요는 없어요.');
+  assert.equal(templateScript(item)[0]!.text, '에이전트 평가, 정답셋 없이 시작하는 법.');
+  const crash = { model: 'm', title: '코스피 4.8% 급락하며 매도 사이드카 발동', short: '', body: ['4일 오후 2시 15분경 코스피 지수가 4.8% 급락하며 매도 사이드카가 발동됐어요. 프로그램 매매가 5분 멈췄어요.'] };
+  assert.equal(templateScript(crash)[0]!.text, '4일 오후 2시 15분경 코스피 지수가 4.8% 급락하며 매도 사이드카가 발동됐어요.');
+  const { speechText } = await import('../ai/speech');
+  const cases: [string, string][] = [
+    ['인공지능(AI)의 연산 능력이 늘었어요.', '인공지능의 연산 능력이 늘었어요.'],
+    ['국제유가, 美 원유 생산량 최대치에 3% 하락', '국제유가, 미국 원유 생산량 최대치에 3% 하락'],
+    ['비(非)AI 업종도 올랐어요.', '비AI 업종도 올랐어요.'],
+    ['성장률 1.9~2.5% 전망', '성장률 1.9에서 2.5% 전망'],
+    ['예상치는 8만8,000~9만3,000명이에요.', '예상치는 8만8,000에서 9만3,000명이에요.'],
+    ['3.3㎡당 4천만 원', '3.3제곱미터당 4천만 원'],
+    ['수익률은 -14.22%로 떨어졌어요.', '수익률은 마이너스 14.22%로 떨어졌어요.'],
+    ['금리가 약 3bp 올랐어요.', '금리가 약 3베이시스포인트 올랐어요.'],
+    ['0.06%p 올랐어요.', '0.06%포인트 올랐어요.'],
+    ['매출이 늘었어요(전년 대비 12%).', '매출이 늘었어요 전년 대비 12%.'],
+    ['與 "예산안 처리"…野 반발', '여당 예산안 처리, 야당 반발'],
+    ['국내·미국 주식', '국내, 미국 주식'],
+  ];
+  for (const [a, b] of cases) assert.equal(speechText(a), b, a);
+});
+
+test('(예전) 마무리 줄 글: 정리하면, 제목이라는 소식이었습니다', () => {
   assert.equal(closingLine('앤트로픽 2분기 매출 115억 달러 달성, 오픈AI 추월'), '정리하면, 앤트로픽 2분기 매출 115억 달러 달성, 오픈AI 추월이라는 소식이었습니다.');
   assert.equal(closingLine('Next.js, 의존성 보안 취약점 패치 예고'), '정리하면, Next.js, 의존성 보안 취약점 패치 예고라는 소식이었습니다.');
   assert.equal(closingLine('코스피 3.73% 급락…'), '정리하면, 코스피 3.73% 급락이라는 소식이었습니다.');

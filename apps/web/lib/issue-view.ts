@@ -1,12 +1,20 @@
 import { MARKET_SERIES, formatMarket, type InsightMarket, type MarketKey } from "@maengo/core/markets";
 import { monthEdge } from "@maengo/core/issue";
 import { daysBetween } from "@maengo/core/calendar";
+import { tidyAmount } from "./insight-card";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 
 // 오늘의 이슈 분석 형식 21 화면 계산(2026-12-04 시안): 숫자판 칸·머리 근거 그래프·이번 주 일정 줄. 그리기 없이 글과 숫자만(테스트한다).
 
 type Flow = BriefingInsight["flows"][number];
 export type Dir = "up" | "down" | "flat";
+
+// 오름·내림 색(오르면 빨강 rise·내리면 파랑 fall, 사용자 2026-12-04). 'use client' 파일에 두면 서버 컴포넌트(리포트)에서
+// 참조 객체가 되어 DIR_TEXT[dir]가 undefined였다(2026-12-04 점검: 리포트 ▲12.3%가 남색) — 그래서 여기(평범한 모듈)에 둔다
+/** 오름·내림 글자 색 */
+export const DIR_TEXT: Record<Dir, string> = { up: "text-rise", down: "text-fall", flat: "text-ink" };
+/** 오름·내림 선 색 */
+export const DIR_STROKE: Record<Dir, string> = { up: "var(--color-rise)", down: "var(--color-fall)", flat: "var(--color-ink)" };
 
 /** 칸·그래프에 쓰는 짧은 지표 이름 */
 export const SHORT_NAME: Record<MarketKey, string> = {
@@ -25,14 +33,15 @@ export const SHORT_NAME: Record<MarketKey, string> = {
 };
 
 /**
- * 칸의 큰 숫자를 숫자와 작은 단위로: '−62억 달러' → '−62' + '억 달러', '1,326원' → '1,326' + '원', '2.7%'·'3.77%'는 %까지 크게.
- * 부호(+·-·−)가 있으면 오름·내림(시장 색), 없으면 flat(검은 글자)
+ * 칸의 큰 숫자를 숫자와 작은 단위로: '▼62억 달러' → '▼62' + '억 달러', '1,326원' → '1,326' + '원', '2.7%'·'3.77%'는 %까지 크게.
+ * 증감(▲·▼, 예전 +·-·−도)이 있으면 오름·내림(시장 색), 없으면 flat(검은 글자). 부호는 ▲·▼로 바꿔 돌려준다(2026-12-04 표기 통일)
  */
 export function figureParts(value: string): { num: string; unit: string; dir: Dir } {
-  const v = value.trim().replace(/^-/, "−");
-  // 범위('1.9~2.5%')와 '9만3,332명'처럼 만·억 뒤에 숫자가 이어지면 한 덩어리, '−62억 달러'·'9.3만 명'처럼 끝나면 '억 달러'·'만 명'은 작은 단위
-  const m = /^([+−]?(?:[\d,.]+[만억조천](?=\d))*[\d,.]+(?:[~∼][\d,.]+)?%?)\s*(.*)$/.exec(v);
-  const dir: Dir = v.startsWith("+") ? "up" : v.startsWith("−") ? "down" : "flat";
+  const v = value.trim().replace(/^\+\s?/, "▲").replace(/^[−-]\s?/, "▼");
+  // 범위('1.9~2.5%')와 '9만 3,332명'처럼 만·억 뒤에 숫자가 이어지면 한 덩어리, '▼62억 달러'·'9.3만 명'처럼 끝나면 '억 달러'·'만 명'은 작은 단위
+  const NUM = "(?:[\\d,.]+[만억조천]\\s?(?=\\d))*[\\d,.]+";
+  const m = new RegExp(`^([▲▼]?${NUM}(?:[~∼]${NUM})?%?)\\s*(.*)$`).exec(v);
+  const dir: Dir = v.startsWith("▲") ? "up" : v.startsWith("▼") ? "down" : "flat";
   if (!m) return { num: v, unit: "", dir };
   return { num: m[1]!, unit: m[2]!.trim(), dir };
 }
@@ -94,8 +103,8 @@ export interface HeadRow {
 /** 소식 글 속 값 글자: 단위가 %면 부호를 붙인다(+0.01%), 아니면 그대로 */
 function seriesValue(v: number, unit: string): string {
   const n = Number.isInteger(v) ? String(Math.abs(v)) : String(Math.abs(v));
-  if (unit === "%") return `${v > 0 ? "+" : v < 0 ? "−" : ""}${n}%`;
-  return `${v < 0 ? "−" : ""}${Number(n).toLocaleString("ko-KR")}${unit}`;
+  if (unit === "%") return `${v > 0 ? "▲" : v < 0 ? "▼" : ""}${n}%`;
+  return `${v < 0 ? "▼" : ""}${Number(n).toLocaleString("ko-KR")}${unit}`;
 }
 
 /**
@@ -202,7 +211,7 @@ export function railItems(events: WeekEvent[], flows: Flow[], today: string, max
       date: e.date,
       title: e.title,
       // '볼 숫자:' 같은 설명 말 없이 숫자만(2026-12-04 사용자 '설명글은 넣지 마')
-      sub: e.watch?.value ? `${e.watch.label ? `${e.watch.label} ` : ""}${e.watch.value}` : "",
+      sub: e.watch?.value ? `${e.watch.label ? `${e.watch.label} ` : ""}${tidyAmount(e.watch.value)}` : "",
       follow: { kind: "report", start: e.start, index: e.index, on: e.on, open: e.open },
     }));
   const squash = (s: string) => s.replace(/\s+/g, "");

@@ -167,7 +167,7 @@ export function AheadTabs({
                             {d?.day}
                           </b>
                           <span
-                            className={`block text-[11.5px] font-bold ${d?.today ? "text-mango-deep" : "text-sub"}`}
+                            className={`block text-[12px] font-bold ${d?.today ? "text-mango-deep" : "text-sub"}`}
                           >
                             {d?.sub}
                           </span>

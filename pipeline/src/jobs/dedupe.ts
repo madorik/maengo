@@ -66,10 +66,28 @@ export async function dedupe(ctx: Ctx) {
     check(await db.from('summaries').delete().eq('cluster_id', d), 'summaries delete');
     check(await db.from('cluster_why').delete().eq('cluster_id', d), 'cluster_why delete');
     check(await db.from('cluster_topics').delete().eq('cluster_id', d), 'cluster_topics delete');
-    // 이미 피드에 들어갔으면 뺀다(같은 날 남긴 묶음과 겹치지 않게). 보이는 개수는 웹이 다시 맞춘다
-    check(await db.from('feeds').delete().eq('cluster_id', d), 'feeds delete');
+    await repointFeeds(d, k);
     ctx.log(`  중복 합침 #${d} → #${k} (${cos.toFixed(3)}) ${dup.title} ≈ ${keep.title}`);
   }
   ctx.stats.dedupe = { embedded: fresh.length, merged: merges.length };
   ctx.log(`dedupe: 요약 ${fresh.length}개 벡터화 · 중복 ${merges.length}개 합침`);
+}
+
+/**
+ * 합친 묶음을 받은 피드 줄을 남긴 묶음으로 돌린다. 예전엔 지웠는데(2026-12-04 점검) 합치기가 배송 뒤(수집 06·15시)에 돌아
+ * 이미 보낸 브리핑에서 소식이 사라졌다(12-04 아침 48명 중 37명이 9개, 알림·이슈 분석이 가리키던 소식도 빠짐).
+ * 같은 브리핑(회원·날짜·때)에 남긴 묶음이 이미 있으면 그 줄만 지운다(같은 소식 두 번). 이슈 분석은 다시 만들지 않는다(만든 것을 그대로 보인다)
+ */
+async function repointFeeds(dup: number, keep: number): Promise<void> {
+  const { data: rows, error } = await db.from('feeds').select('user_id,date,slot,rank').eq('cluster_id', dup);
+  if (error) throw new Error(`feeds read: ${error.message}`);
+  if (!rows?.length) return;
+  const users = [...new Set(rows.map((r) => r.user_id as string))];
+  const { data: has, error: hasError } = await db.from('feeds').select('user_id,date,slot').eq('cluster_id', keep).in('user_id', users);
+  if (hasError) throw new Error(`feeds keep read: ${hasError.message}`);
+  const same = new Set((has ?? []).map((r) => `${r.user_id}|${r.date}|${r.slot}`));
+  for (const r of rows.filter((x) => same.has(`${x.user_id}|${x.date}|${x.slot}`))) {
+    check(await db.from('feeds').delete().eq('user_id', r.user_id).eq('date', r.date).eq('rank', r.rank), 'feeds dup delete');
+  }
+  check(await db.from('feeds').update({ cluster_id: keep }).eq('cluster_id', dup), 'feeds repoint');
 }

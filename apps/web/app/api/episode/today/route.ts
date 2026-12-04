@@ -34,6 +34,7 @@ export async function GET(request: NextRequest) {
     ready: audio && episode.objectKey !== null,
     durationMs: episode.durationMs,
     chapters: episode.chapters,
+    readyIds: episode.readyIds ?? [],
   };
   return NextResponse.json(body, { headers: { "cache-control": "no-store" } });
 }

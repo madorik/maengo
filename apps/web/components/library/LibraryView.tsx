@@ -145,7 +145,7 @@ function FilterChip({ href: to, active, label, count }: { href: string; active: 
       }`}
     >
       {label}
-      <span className={`text-[14px] ${active ? "text-paper/60" : "text-faint"}`}>{count}</span>
+      <span className={`text-[14px] ${active ? "text-paper/60" : "text-sub"}`}>{count}</span>
     </Link>
   );
 }

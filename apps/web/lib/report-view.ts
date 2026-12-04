@@ -1,4 +1,5 @@
 import { addDays } from "@maengo/core/kst";
+import { tidyAmount } from "./insight-card";
 import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween } from "@maengo/core/calendar";
 import { MARKET_SERIES, formatMarket, type InsightMarket, type MarketKey } from "@maengo/core/markets";
 import type { OutlookEvent } from "@maengo/core/outlook";
@@ -37,7 +38,7 @@ export interface WeekRow {
   k: number;
   date: string;
   title: string;
-  /** 아래 작은 글: 결과 한 문장 → 볼 숫자 → 맛보기 첫 문장 */
+  /** 아래 작은 글: 결과 한 문장 → 볼 숫자(설명 말 없이 숫자만, 2026-12-04 사용자 '설명글은 넣지 마') → 맛보기 첫 문장 */
   sub: string;
   state: RowState;
   /** 오른쪽 끝 글('결과'·'오늘'·'D-3'·'결과 대기') */
@@ -56,10 +57,10 @@ export function weekRows(
     .sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k)
     .map((e) => {
       const r = resultOf(e.k);
-      const watch = e.watch?.value ? `${e.watch.label ? `${e.watch.label} ` : ""}${e.watch.value}` : "";
+      const watch = e.watch?.value ? `${e.watch.label ? `${e.watch.label} ` : ""}${tidyAmount(e.watch.value)}` : "";
       const state: RowState = r ? "done" : e.date === today ? "today" : e.date > today ? "soon" : "wait";
       const status = state === "done" ? "결과" : state === "today" ? "오늘" : state === "soon" ? `D-${daysBetween(today, e.date)}` : "결과 대기";
-      return { k: e.k, date: e.date, title: e.title, sub: r?.headline ?? (watch ? `볼 숫자: ${watch}` : firstSentence(e.teaser)), state, status };
+      return { k: e.k, date: e.date, title: e.title, sub: r?.headline ?? (watch || firstSentence(e.teaser)), state, status };
     });
 }
 

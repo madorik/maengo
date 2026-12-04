@@ -24,7 +24,7 @@ function keyOf(script: readonly string[], voice: Voice, engine: TtsEngine): stri
   return `audio/deep/${hash}.mp3`;
 }
 
-async function synth(script: readonly string[], voice: Voice, engine: TtsEngine, key: string, userId: string): Promise<string> {
+async function synth(script: readonly string[], voice: Voice, engine: TtsEngine, key: string, userId: string | null): Promise<string> {
   const speech = await engine.client.speak({ model: engine.model, persona: PERSONA, voice, lines: script.map((text) => ({ text })) });
   if (speech.bitsPerSample !== 16) throw new Error('16비트 PCM만 MP3로 바꿀 수 있어요');
   const mp3 = encodeMp3(withTrailingSilence(speech.pcm, speech.sampleRate, 16, SEGMENT_TAIL_MS), speech.sampleRate);
@@ -38,7 +38,7 @@ async function synth(script: readonly string[], voice: Voice, engine: TtsEngine,
  * 딥리서치 음성 파일의 저장소 키. 없으면 만든다(Premium 목소리, 실패하면 기본 목소리). 대본이 없으면 null.
  * 같은 파일을 동시에 두 번 만들지 않는다(같은 서버 안)
  */
-export async function deepAudioObject(deep: Pick<OutlookDeep, 'script'>, voice: Voice, userId: string): Promise<string | null> {
+export async function deepAudioObject(deep: Pick<OutlookDeep, 'script'>, voice: Voice, userId: string | null): Promise<string | null> {
   const script = deep.script;
   if (!script?.length) return null;
   const engine = await ttsEngineFor(true);

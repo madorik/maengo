@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { track } from "@/lib/analytics";
 import { flushSync } from "react-dom";
-import { IconChevronDown, IconClose, IconNext, IconPause, IconPlay, IconPrev } from "@/components/icons";
+import { IconChevronDown, IconChevronRight, IconNext, IconPause, IconPlay, IconPrev } from "@/components/icons";
 import { MyMangoIcon } from "@/components/abilities/MyTier";
 import { PlayerMango } from "@/components/premium/PlayerMango";
 import { usePlayer } from "@/components/providers/PlayerProvider";
@@ -195,10 +195,14 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
           onClickCapture={eatClick}
           onClick={(e) => fold(false, e)}
           aria-label={`플레이어 펼치기${playing ? ", 듣는 중" : ""}`}
-          className={`pop tile pointer-events-auto flex touch-pan-y rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)] hover:bg-snow ${playing ? "border-mango" : ""}`}
+          className={`pop tile pointer-events-auto relative flex touch-pan-y rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)] hover:bg-snow ${playing ? "border-mango" : ""}`}
         >
           {/* 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */}
           <MyMangoIcon round className={`size-12 ${playing ? "bob" : ""}`} />
+          {/* 접혀도 듣기 버튼으로 보이게 오른쪽 아래 재생·일시정지 표시(2026-12-04 점검: 접히면 앱 아이콘 동그라미뿐이라 듣기 입구로 안 보였다). 시간 표시는 하지 않는다 */}
+          <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 flex size-[22px] items-center justify-center rounded-full bg-ink text-paper ring-2 ring-paper">
+            {playing ? <IconPause className="size-3" /> : <IconPlay className="ml-px size-3" />}
+          </span>
         </button>
       </div>
     );
@@ -210,9 +214,10 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
       type="button"
       onClick={(e) => fold(true, e)}
       aria-label="플레이어 접기"
-      className="flex size-11 shrink-0 items-center justify-center rounded-full text-faint hover:bg-snow hover:text-sub"
+      className="flex size-11 shrink-0 items-center justify-center rounded-full text-sub hover:bg-snow hover:text-ink"
     >
-      <IconClose className="size-5 [stroke-width:2.4]" />
+      {/* 접는 쪽(오른쪽)을 가리키는 꺾쇠. ×는 '닫기·끄기'로 읽혔다(2026-12-04 점검) */}
+      <IconChevronRight className="size-5 [stroke-width:2.4]" />
     </button>
   );
 

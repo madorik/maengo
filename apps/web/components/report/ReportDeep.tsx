@@ -8,6 +8,7 @@ import { IconChevronRight } from "@/components/icons";
 import { CalendarDate, EventWhen } from "./blocks";
 import { DeepListen, DeepListenLocked } from "./DeepListen";
 import { GhostLines, OutcomeList, ResultNote } from "./Outcome";
+import { figureText, keepNumbers } from "@/lib/insight-card";
 import { ReportSection } from "./parts";
 
 // 이번 주 리포트 '딥리서치' 한 편(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). 위에서부터:
@@ -52,11 +53,12 @@ function Figures({ figures }: { figures: OutlookDeep["figures"] }) {
   if (!figures.length) return null;
   return (
     <ReportSection id="deep-figures" title="숫자로 보기">
-      <ul className="mt-3 grid grid-cols-2 gap-2.5">
-        {figures.map((f) => (
-          <li key={f.label} className="rounded-[18px] bg-snow px-4 pb-3.5 pt-4">
+      {/* 회색 타일 대신 줄로 나눈 두 칸(2026-12-04 사용자 '회색 카드 쓰지 마', 리포트 일정 칸 숫자와 같은 모양) */}
+      <ul className="mt-3 grid grid-cols-2 border-t border-line">
+        {figures.map((f, i) => (
+          <li key={f.label} className={`border-b border-line py-3 ${i % 2 ? "border-l pl-3.5" : "pr-3"}`}>
             <p className="text-[13px] font-bold text-sub">{f.label}</p>
-            <p className="mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.04em] tabular-nums text-balance">{f.value}</p>
+            <p className="mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.04em] tabular-nums text-balance">{keepNumbers(figureText(f.value))}</p>
             {f.note && <p className="mt-1.5 text-[12.5px] font-semibold leading-[1.45] text-sub text-pretty">{f.note}</p>}
           </li>
         ))}

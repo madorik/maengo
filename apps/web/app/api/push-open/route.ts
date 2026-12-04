@@ -1,7 +1,7 @@
 import { kstDate } from "@maengo/core/kst";
 import { NextResponse, type NextRequest } from "next/server";
 import { appInfoOf } from "@/lib/app-client";
-import { pushOpenKind, pushOpenTarget } from "@/lib/push-open";
+import { pushOpenKind, pushOpenSlot, pushOpenTarget } from "@/lib/push-open";
 import { db } from "@/lib/server/db";
 import { currentProfile } from "@/lib/server/session";
 
@@ -18,8 +18,9 @@ export async function POST(request: NextRequest) {
   if (!target) return done();
 
   const date = kstDate();
-  let slot: string | null = null;
-  if (target === "briefing") {
+  // 알림 주소에 브리핑 때가 적혀 있으면 그것(2026-12-04: 아침 알림을 저녁에 누르면 pm으로 잘못 세었다), 없으면 그날 마지막으로 보낸 알림
+  let slot: string | null = target === "briefing" ? pushOpenSlot(body!.path as string) : null;
+  if (target === "briefing" && !slot) {
     // 출퇴근 브리핑: 오늘 이 사람에게 마지막으로 보낸 브리핑 알림의 slot
     const { data, error } = await db
       .from("delivery_jobs")

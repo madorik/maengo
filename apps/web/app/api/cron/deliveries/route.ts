@@ -2,6 +2,7 @@ import { runDeliveryTick } from "@maengo/pipeline/deliveries";
 import * as Sentry from "@sentry/nextjs";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { prewarmInsights, pushInsightFor } from "@/lib/server/insight-prewarm";
+import { prewarmFirstAudio } from "@/lib/server/episode";
 
 // Supabase pg_cron이 5분마다 할 일이 있는지 보고, 있을 때와 매시 정각(살아 있음 확인)에만 부른다
 // (2026-12-04 20261204191100_cron_deliveries_only_when_due.sql. 전엔 5분마다 무조건 불러 7일 2,016번 중 97%가 빈 틱이었다).
@@ -37,7 +38,12 @@ export async function POST(request: NextRequest) {
       const result = hourly ? await Sentry.withMonitor("deliveries", tick, DELIVERIES_MONITOR) : await tick();
       if (result !== "busy" && result.failed > 0) Sentry.captureMessage("배송 실패가 있어요", { level: "warning", extra: { ...result } });
       // 오늘 브리핑을 받은 사람(최근 3일 안에 온 사람만)의 오늘의 흐름을 미리 만든다(열면 바로 보이게, lib/server/insight-prewarm.ts). 남은 시간 안에서만
-      if (result !== "busy") await prewarmInsights(started + 270_000).catch((e) => console.error("[insight-prewarm] 실패", String((e as Error)?.message ?? e).slice(0, 200)));
+      // 같은 때 브리핑 첫 소식 음성도 미리 만든다(첫 재생 15~19초 기다림, lib/server/episode.ts prewarmFirstAudio, 2026-12-04). 둘은 다른 API라 함께 돈다
+      if (result !== "busy")
+        await Promise.all([
+          prewarmInsights(started + 270_000).catch((e) => console.error("[insight-prewarm] 실패", String((e as Error)?.message ?? e).slice(0, 200))),
+          prewarmFirstAudio(started + 270_000).catch((e) => console.error("[audio-prewarm] 실패", String((e as Error)?.message ?? e).slice(0, 200))),
+        ]);
     } catch (e) {
       console.error("[deliveries] 실패", String((e as Error)?.message ?? e).slice(0, 300));
       Sentry.captureException(e, { tags: { where: "cron:deliveries" } });

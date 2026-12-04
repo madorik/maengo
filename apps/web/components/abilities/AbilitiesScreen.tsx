@@ -128,7 +128,8 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
         </section>
       )}
 
-      <details className="mt-6 rounded-2xl border border-line px-4 py-2">
+      {/* 테두리 상자 없이 위 줄로만 나눈다(2026-12-04 사용자 '박스 싫다') */}
+      <details className="mt-6 border-t border-line pt-1">
         <summary className="min-h-11 cursor-pointer content-center text-[14.5px] font-extrabold">점수 매기는 법</summary>
         <ul className="list-disc space-y-1 pb-3 pl-5 text-[13.5px] font-medium leading-[1.6] text-ink/85">
           <li>30점에서 시작, 100점 만점. 80점부터는 절반만 올라요</li>

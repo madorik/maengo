@@ -122,6 +122,16 @@ export async function loadProfile(
 }
 
 /** 이 사람이 웹 푸시로 등록한 토큰(설정 > 알림이 '이 브라우저도 받는지' 비교하는 데 쓴다) */
+/**
+ * 장중 급변 알림을 켰는지(profiles.breaking_push, 마이그레이션 20261204220000). 프로필 읽기(loadProfile)와 따로 읽는다:
+ * 칸이 아직 없는 DB(마이그레이션 전)에서도 앱이 깨지지 않게, 못 읽으면 null(설정 화면은 스위치를 숨긴다)
+ */
+export async function breakingPushOf(userId: string): Promise<boolean | null> {
+  const { data, error } = await db.from('profiles').select('breaking_push').eq('id', userId).maybeSingle();
+  if (error || !data) return null;
+  return !!(data as { breaking_push?: boolean }).breaking_push;
+}
+
 export async function webPushTokens(userId: string): Promise<string[]> {
   const rows = must(await db.from('device_tokens').select('token').eq('user_id', userId).eq('platform', 'web'), 'device_tokens') as { token: string }[];
   return rows.map((r) => r.token);

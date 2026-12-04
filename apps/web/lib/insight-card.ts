@@ -27,9 +27,23 @@ export function whoOf(links: string[] | undefined): string {
   return pick ? shortLabel(pick) : "";
 }
 
-/** 핵심 숫자를 크게 쓸 때: 앞의 '-'는 길이가 맞는 빼기 기호(−)로 */
+/**
+ * 금액·사람 수 띄어쓰기를 하나로(2026-12-04 사용자 '숫자표기는 통일해'): 만·억·조 뒤는 띄우고('9만 3,332명', '15.5만 원'),
+ * 숫자 바로 뒤 원·명은 붙인다('2만 5,000원'). core/deep spaceAmounts와 같은 규칙
+ */
+export function tidyAmount(s: string): string {
+  return s
+    .replace(/(\d)([조억만])(?=\d)/g, "$1$2 ")
+    .replace(/(\d[조억만])(원|명)/g, "$1 $2")
+    .replace(/(\d) (원|명)(?![가-힣])/g, "$1$2");
+}
+
+/** 증감 부호는 어디서나 ▲·▼(2026-12-04 통일: 숫자판의 '+·−'와 그래프·시트·리포트의 '▲·▼'가 섞였다) */
+export const arrowSign = (s: string): string => s.trim().replace(/^\+\s?/, "▲").replace(/^[−-]\s?/, "▼");
+
+/** 핵심 숫자를 크게 쓸 때: 증감은 ▲·▼, 금액 띄어쓰기는 하나로 */
 export function figureText(value: string): string {
-  return value.trim().replace(/^-/, "−");
+  return tidyAmount(arrowSign(value));
 }
 
 /**

@@ -51,10 +51,20 @@ test('알림 본문: 흐름이 없으면 첫 소식 제목과 한 줄 요약, �
     title: '앤트로픽, 상장 4일 만에 공모가 하회',
     body: '상장 첫날 급등했던 주가가 공모가 아래로 내려왔어요.',
   });
-  assert.equal(pushCopy(null, { title: '제목', short: '다'.repeat(100) })!.body.length, BODY_MAX);
+  // 길면 문장 끝까지만, 그 안에 끝나는 문장이 없으면 빈 본문(잘린 '…주거 안정과 …'를 보내지 않는다, 2026-12-04)
+  assert.equal(pushCopy(null, { title: '제목', short: '다'.repeat(100) })!.body, '');
+  assert.equal(
+    pushCopy(null, { title: '제목', short: '정부가 공공매입임대 3만 호를 내놓았어요. 청년과 신혼부부의 주거 안정과 전세 수요 분산을 노린 대책으로 내년 상반기부터 입주자를 모집해요.' })!.body,
+    '정부가 공공매입임대 3만 호를 내놓았어요.',
+  );
+  assert.ok(pushCopy(null, { title: '제목', short: '가'.repeat(100) })!.body.length <= BODY_MAX);
   assert.deepEqual(pushCopy(null, { title: '제목', short: null }), { title: '제목', body: '' });
   assert.equal(pushCopy(null, { title: '  ' }), null);
   assert.equal(pushCopy(null, null), null);
+});
+
+test('첫 소식 제목: 길면 띄어쓰기 자리에서 자른다(2026-12-04 …발행사 비트고…)', () => {
+  assert.equal(fallbackTitle('미국 스테이블코인 발행사 비트고 상장 첫날 공모가 대비 40% 급등 마감'), '미국 스테이블코인 발행사 비트고 상장 첫날 공모가 대비…');
 });
 
 test('첫 소식 제목: 비면 null, 길면 자른다', () => {

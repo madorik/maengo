@@ -1,6 +1,6 @@
 import 'server-only';
 import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
-import { MIN_RELEVANCE } from '@maengo/core/feed';
+import { isMarketShock, MIN_RELEVANCE } from '@maengo/core/feed';
 import type { InsightMarket, MarketKey } from '@maengo/core/markets';
 import { marketKeysFor } from '@maengo/core/markets';
 import { OWN_MARKET, isIssueKind, marketFactLine, ownCells, ownKeysOf, type CheckState, type IssueKind, type OwnCell, type OwnKey } from '@maengo/core/issue';
@@ -1100,7 +1100,11 @@ async function enrich(made: BriefingInsight, items: TodayData['items'], date: st
     prefetch.stories,
     prefetch.releases,
   ]);
-  const ownList = ownCells(own, markets);
+  // 그날 지수가 크게 움직였는데(흐름 제목·소식 제목이 시장 급변) ECOS 마지막 값이 오늘 전이면, 그 지표로 계산한 사정 칸은 뺀다
+  // (2026-12-04 점검: 코스피 -4.8%·사이드카 날 퇴근길에 '국내 주식이라면 +17.1%'(12-03 종가까지 일주일)가 같은 화면에 나왔다)
+  const shock = new Set(made.flows.flatMap((f) => (isMarketShock(textOf(f)) ? marketKeysFor(textOf(f)) : [])));
+  const behind = (key: MarketKey) => (markets.find((m) => m.key === key)?.points.at(-1)?.date ?? date) < date;
+  const ownList = ownCells(own, markets).filter((c) => !(shock.has(c.market) && behind(c.market)));
   const stories = storiesOf(made.flows, textOf, rows);
   const flows = made.flows.map((f, k) => {
     const mine = markets.filter((m) => keysByFlow[k]!.includes(m.key));

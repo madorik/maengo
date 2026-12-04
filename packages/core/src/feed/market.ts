@@ -6,7 +6,7 @@
 export const MARKET_QUOTE_MAX_HOURS = 48;
 
 const KO_MARKET = /(코스피|코스닥|나스닥|다우|S&P\s?500|증시|지수|닛케이|항셍|상하이종합|환율|원[·ㆍ/-]?달러|달러[·ㆍ/-]?원|엔화|비트코인|이더리움|리플|코인 시장|국제유가|유가(?!족|증권)|금값|금 시세|국채 금리|채권 금리|주가)/;
-const KO_MOVE = /(마감|장중|개장|출발|상승|하락|급등|급락|폭등|폭락|반등|반락|약세|강세|혼조|보합|최고치|최저치|신고가|돌파|붕괴|랠리|\d+(\.\d+)?\s?%)/;
+const KO_MOVE = /(마감|장중|개장|출발|상승|하락|급등|급락|폭등|폭락|반등|반락|약세|강세|혼조|보합|최고치|최저치|신고가|돌파|붕괴|랠리|하회|상회|이탈|회복|\d+(\.\d+)?\s?%)/;
 const KO_QUOTE = /(시황|시세|증시 마감|장 마감|마감 시황)/;
 const EN_MARKET = /\b(stocks?|stock market|wall street|dow|nasdaq|s&p 500|futures|treasury yields?|bitcoin|btc|ether(eum)?|crypto market|oil prices?|crude|gold prices?)\b/i;
 const EN_MOVE = /\b(close[sd]?|rall(y|ies)|slides?|slumps?|falls?|jumps?|surges?|soars?|tumbles?|drops?|gains?|rises?|sinks?|record high|today|\d+(\.\d+)?\s?%)/i;

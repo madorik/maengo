@@ -5,8 +5,9 @@ import type { AheadData, AheadPreview, Outlook, OutlookEvent, OutlookPath } from
 import { followable, type OutlookResult } from "@maengo/core/result";
 import { dayName } from "@maengo/core/report";
 import { IconCheck, IconChevronRight } from "@/components/icons";
-import { CheckMark, DIR_TEXT, Spark } from "@/components/today/issue/parts";
-import { keepNumbers } from "@/lib/insight-card";
+import { CheckMark, Spark } from "@/components/today/issue/parts";
+import { DIR_TEXT } from "@/lib/issue-view";
+import { figureText, keepNumbers } from "@/lib/insight-card";
 import { nextWeekNumbers, roundLine, sinceCell, weekDays, weekRows, type SinceCell } from "@/lib/report-view";
 import type { QuizView } from "@/lib/server/quiz";
 import { articleToken } from "@/lib/server/share-token";
@@ -38,9 +39,9 @@ type Ev = Pick<OutlookEvent, "date" | "title" | "teaser" | "watch"> & { k: numbe
 const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 const slash = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 
-/** 줄·고르기 칸 왼쪽 날짜: 숫자 + '11월 월'·'오늘' */
+/** 줄·고르기 칸 왼쪽 날짜: 숫자 + 요일·'오늘'('11월 월'은 오타처럼 읽혔다, 2026-12-04 점검) */
 function dateMap(events: Ev[], today: string) {
-  return Object.fromEntries(events.map((e) => [e.date, { day: Number(e.date.slice(8, 10)), sub: e.date === today ? "오늘" : `${Number(e.date.slice(5, 7))}월 ${dayName(e.date)}`, today: e.date === today }]));
+  return Object.fromEntries(events.map((e) => [e.date, { day: Number(e.date.slice(8, 10)), sub: e.date === today ? "오늘" : dayName(e.date), today: e.date === today }]));
 }
 
 /** 고르기 칸의 짧은 이름: 앞의 '미국'·'11월' 같은 꾸밈을 줄인 제목 */
@@ -156,7 +157,8 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
         rows={weekRows(events, c.today, resultOf)}
         rowDate={dateMap(events, c.today)}
         events={panels}
-        firstEvent={firstOpen(events, c.today)}
+        // Free는 맛보기(결과에 따라 앞부분)가 보이는 일정을 먼저 연다(2026-12-04 점검: 잠긴 일정이 먼저 열려 첫 화면이 빈 줄뿐이었다)
+        firstEvent={events.find((e) => e.peek && e.date >= c.today)?.k ?? firstOpen(events, c.today)}
         numbers={<NumbersPanel {...c} events={events} />}
         results={<ResultsPanel today={c.today} events={events} resultOf={resultOf} />}
       />
@@ -189,7 +191,7 @@ function WeekHead({ start, today, headline, events, hasResult }: { start: string
       <ol aria-label="이번 주 달력" className="-mx-1.5 mt-4 grid grid-cols-7">
         {days.map((d) => (
           <li key={d.date} className="flex flex-col items-center">
-            <span className={`text-[11.5px] font-bold ${d.today ? "text-[#FFC23D]" : "text-white/55"}`}>{d.name}</span>
+            <span className={`text-[12px] font-bold ${d.today ? "text-[#FFC23D]" : "text-white/70"}`}>{d.name}</span>
             <span
               aria-current={d.today ? "date" : undefined}
               className={`mt-1 flex size-[34px] items-center justify-center rounded-full text-[16px] font-extrabold tabular-nums ${d.today ? "bg-[#FFC23D] text-[#1F2340]" : d.past ? "text-white/42" : "text-white/92"}`}
@@ -260,7 +262,7 @@ function KospiSince({ markets, start }: { markets: InsightMarket[]; start: strin
           <>
             <line x1="6" y1={y(line)} x2={W - 6} y2={y(line)} stroke="var(--color-line-dark)" strokeDasharray="4 4" />
             {/* 왼쪽 끝은 지난주 마감 점과 겹치기 쉬워 오른쪽 끝에 단다 */}
-            <text x={W - 8} y={y(line) - 5} fontSize="10.5" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
+            <text x={W - 8} y={y(line) - 5} fontSize="12" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
               {line.toLocaleString("ko-KR")}선
             </text>
           </>
@@ -268,10 +270,10 @@ function KospiSince({ markets, start }: { markets: InsightMarket[]; start: strin
         <path d={d} fill="none" stroke={stroke} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
         <circle cx={x(0)} cy={y(cell.spark[0]!)} r="3.5" fill="var(--color-paper)" stroke={stroke} strokeWidth="2" />
         <circle cx={x(cell.spark.length - 1)} cy={y(cell.spark.at(-1)!)} r="4.5" fill={stroke} />
-        <text x="6" y={H - 2} fontSize="10.5" fontWeight="600" fill="var(--color-sub)">
+        <text x="6" y={H - 2} fontSize="12" fontWeight="600" fill="var(--color-sub)">
           지난주 {cell.from}
         </text>
-        <text x={W - 6} y={H - 2} fontSize="10.5" fontWeight="600" fill="var(--color-sub)" textAnchor="end">
+        <text x={W - 6} y={H - 2} fontSize="12" fontWeight="600" fill="var(--color-sub)" textAnchor="end">
           {monthDay(cell.asOf)}
         </text>
       </svg>
@@ -301,7 +303,7 @@ function Figures({ list }: { list: { label: string; value: string; note: string 
     <div className="mt-3.5 grid border-y border-line" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
       {shown.map((f, i) => (
         <div key={`${f.label}${f.value}`} className={`py-2.5 ${i ? "border-l border-line pl-3" : ""} pr-2`}>
-          <b className="block break-keep text-[18px] font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums">{keepNumbers(f.value)}</b>
+          <b className="block break-keep text-[18px] font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums">{keepNumbers(figureText(f.value))}</b>
           <span className="mt-0.5 block break-keep text-[12px] font-semibold leading-[1.4] text-sub">{f.label}</span>
         </div>
       ))}
@@ -470,11 +472,10 @@ function ResultsPanel({
         const seen = scenarioOf?.(e.k, r as OutlookResult);
         return (
           <section key={e.k} aria-label={`${e.title} 결과`} className="border-t border-line py-4">
-            <p className="flex items-center justify-between gap-2">
-              <b className="break-keep text-[17px] font-extrabold tracking-[-0.035em]">
-                <em className="mr-1.5 text-[12.5px] not-italic text-mango-deep tabular-nums">{slash(e.date)}</em>
-                {e.title}
-              </b>
+            {/* 날짜는 왼쪽 열로(제목 둘째 줄이 날짜 밑으로 감기지 않게, 2026-12-04 점검) */}
+            <p className="grid grid-cols-[40px_minmax(0,1fr)] gap-2">
+              <em className="pt-[3px] text-[12.5px] font-bold not-italic text-mango-deep tabular-nums">{slash(e.date)}</em>
+              <b className="break-keep text-[17px] font-extrabold tracking-[-0.035em] text-pretty">{e.title}</b>
             </p>
             <div className="mt-2.5 grid grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 gap-y-2.5">
               {seen && (
@@ -505,12 +506,12 @@ function ResultsPanel({
       })}
       {waiting.map((e) => (
         <section key={e.k} aria-label={e.title} className="flex items-center justify-between gap-2 border-t border-line py-3.5">
-          <span className="min-w-0">
-            <b className="block break-keep text-[16px] font-extrabold tracking-[-0.03em]">
-              <em className="mr-1.5 text-[12.5px] not-italic text-mango-deep tabular-nums">{slash(e.date)}</em>
-              {e.title}
-            </b>
-            <span className="mt-0.5 block text-[13px] font-semibold text-sub">{e.date === today ? "발표 뒤 여기에 적어요" : "결과 기사를 찾고 있어요"}</span>
+          <span className="grid min-w-0 grid-cols-[40px_minmax(0,1fr)] gap-2">
+            <em className="pt-[3px] text-[12.5px] font-bold not-italic text-mango-deep tabular-nums">{slash(e.date)}</em>
+            <span className="min-w-0">
+              <b className="block break-keep text-[16px] font-extrabold tracking-[-0.03em] text-pretty">{e.title}</b>
+              <span className="mt-0.5 block text-[13px] font-semibold text-sub">{e.date === today ? "발표 뒤 여기에 적어요" : "결과 기사를 찾고 있어요"}</span>
+            </span>
           </span>
           <span className="flex shrink-0 items-center gap-1.5 text-[12.5px] font-extrabold">
             <i aria-hidden="true" className={`block size-[7px] rounded-full ${e.date === today ? "bg-mango-dark" : "bg-line-dark"}`} />

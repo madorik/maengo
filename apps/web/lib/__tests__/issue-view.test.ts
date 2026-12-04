@@ -7,8 +7,11 @@ type Flow = BriefingInsight['flows'][number];
 const flow = (o: Partial<Flow>): Flow => ({ title: '서울 아파트값', text: '', ids: [1], ...o });
 
 test('칸 큰 숫자: 숫자와 작은 단위, 부호로 오름·내림', () => {
-  assert.deepEqual(figureParts('-62억 달러'), { num: '−62', unit: '억 달러', dir: 'down' });
-  assert.deepEqual(figureParts('+0.09%'), { num: '+0.09%', unit: '', dir: 'up' });
+  assert.deepEqual(figureParts('-62억 달러'), { num: '▼62', unit: '억 달러', dir: 'down' });
+  assert.deepEqual(figureParts('+0.09%'), { num: '▲0.09%', unit: '', dir: 'up' });
+  assert.deepEqual(figureParts('▼4.8%'), { num: '▼4.8%', unit: '', dir: 'down' });
+  assert.deepEqual(figureParts('9만 3,332명'), { num: '9만 3,332', unit: '명', dir: 'flat' });
+  assert.deepEqual(figureParts('8만 8,000~9만 3,000명'), { num: '8만 8,000~9만 3,000', unit: '명', dir: 'flat' });
   assert.deepEqual(figureParts('1,326원'), { num: '1,326', unit: '원', dir: 'flat' });
   assert.deepEqual(figureParts('2029년'), { num: '2029', unit: '년', dir: 'flat' });
   assert.deepEqual(figureParts('9.3만 명'), { num: '9.3', unit: '만 명', dir: 'flat' });
@@ -36,8 +39,8 @@ test('머리 근거 그래프: ECOS 한 달 → 소식 속 날짜별 값, 두 �
   assert.equal(rows.length, 2);
   assert.equal(rows[0]?.name, '국고채 3년, 한 달');
   assert.equal(rows[0]?.right, '3.80% 한 달 최고');
-  assert.equal(rows[1]?.right, '−0.01% 이번 주');
-  assert.equal(rows[1]?.first, '지난주 +0.01%');
+  assert.equal(rows[1]?.right, '▼0.01% 이번 주');
+  assert.equal(rows[1]?.first, '지난주 ▲0.01%');
   assert.equal(rows[1]?.zero, true);
   assert.equal(rows[1]?.dir, 'down');
   // 날짜별 숫자가 없으면 그래프 없음(화면은 사진으로)

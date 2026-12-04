@@ -12,7 +12,7 @@ export type PushOpenKind = "am" | "pm" | "report" | "other";
 
 /** 알림이 붙이는 from 값 중 '알림을 눌러 들어왔다'로 셀 것 */
 export function isPushFrom(from: string | null | undefined): boolean {
-  return from === "push" || from === "result";
+  return from === "push" || from === "result" || from === "breaking";
 }
 
 /** 알림이 연 경로가 어느 알림인지: 출퇴근 브리핑(briefing, slot은 서버가 delivery_jobs로 정한다)·리포트·그 밖. 경로가 이상하면 null */
@@ -27,8 +27,19 @@ export function pushOpenTarget(path: string): "briefing" | "report" | "other" | 
   const pathname = url.pathname.replace(/\/+$/, "") || "/";
   if (pathname === "/report" || pathname.startsWith("/report/")) return "report";
   // 결과 알림도 /today로 가지만(?follow=) 브리핑 알림이 아니다
-  if (pathname === "/today" && !url.searchParams.has("follow") && url.searchParams.get("from") !== "result") return "briefing";
+  // 장중 급변 알림(?from=breaking, 2026-12-04)도 /today로 가지만 브리핑 알림이 아니다
+  if (pathname === "/today" && !url.searchParams.has("follow") && url.searchParams.get("from") !== "result" && url.searchParams.get("from") !== "breaking") return "briefing";
   return "other";
+}
+
+/** 알림 경로에 적힌 브리핑 때(?slot=am|pm, 2026-12-04부터). 없거나 이상하면 null(서버가 그날 마지막으로 보낸 알림으로 정한다) */
+export function pushOpenSlot(path: string): "am" | "pm" | null {
+  try {
+    const s = new URL(path, "https://maengo.invalid").searchParams.get("slot");
+    return s === "am" || s === "pm" ? s : null;
+  } catch {
+    return null;
+  }
 }
 
 /** 종류: 브리핑이면 그날 마지막으로 보낸 브리핑 알림의 slot(없으면 other) */

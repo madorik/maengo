@@ -69,7 +69,7 @@ export function InsightHead({
           <p className="pointer-events-none absolute left-5 top-3.5 text-[13.5px] font-bold text-white/90">
             {shortDay} {slotLabel}
           </p>
-          {item?.photo?.source && <p className="pointer-events-none absolute right-3 top-4 max-w-[45%] truncate text-[10px] font-medium text-white/70">사진: {item.photo.source}</p>}
+          {item?.photo?.source && <p className="pointer-events-none absolute right-3 top-4 max-w-[45%] truncate text-[12px] font-semibold text-white/90 [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]">사진: {item.photo.source}</p>}
           <div className="pointer-events-none absolute inset-x-5 bottom-[18px] flex items-end gap-2">
             <h1 id="briefing-title" className="min-w-0 flex-1 break-keep text-[24px] font-extrabold leading-[1.42] tracking-[-0.045em] text-balance [text-shadow:0_1px_8px_rgba(12,13,16,0.35)]">
               <span className="photo-mark">{title}</span>

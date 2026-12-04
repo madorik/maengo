@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { waitFill, waitStageAt } from "@/lib/player/labels";
+import { usePlayer } from "@/components/providers/PlayerProvider";
 
 // 음성을 만드는 동안 보여 주는 진행(2026-11-27 사용자: 만드는 10초 동안 지루하지 않게, 기다릴 수 있는 시간을 알려 주자).
 // 서버는 진행을 알려 주지 않아서 기다린 시간으로 막대를 채운다: 어림 시간(Free 약 12초, Premium 약 6초)까지 곧게 차고 끝을 모르니 다 채우지는 않는다.
@@ -28,9 +29,10 @@ function useElapsed(since?: number | null): number {
 /** 플레이어 창·듣기 화면·글 듣기 막대의 기다림 칸: 무엇을 하는지, 얼마나 걸리는지, 어디까지 왔는지, 취소 */
 export function WaitProgress({ since, onCancel, className = "" }: { since?: number | null; onCancel?: () => void; className?: string }) {
   const { audio: premium } = useProfile();
+  const { waitTip } = usePlayer();
   const elapsed = useElapsed(since);
   if (elapsed < SHOW_AFTER_MS) return null;
-  const stage = waitStageAt(elapsed, premium);
+  const stage = waitStageAt(elapsed, premium, waitTip);
   return (
     <div className={`rounded-2xl bg-snow py-2.5 pl-3.5 pr-2 ${className}`}>
       <div className="flex items-center gap-2">
@@ -83,9 +85,10 @@ export function WaitRing({ since }: { since: number | null }) {
   );
 }
 
-/** 떠 있는 막대의 둘째 줄(좁은 자리): '다듬는 중이에요, 10초쯤' → (Free만) 'Premium 목소리예요' → '듣는 분이 많아 조금 더 걸려요' */
+/** 떠 있는 막대의 둘째 줄(좁은 자리): '다듬는 중이에요, 20초쯤' → (Free만) 'Premium 목소리예요' → '처음이라 만드는 중이에요' → '거의 다 됐어요' */
 export function WaitShort({ since }: { since: number | null }) {
   const { audio: premium } = useProfile();
   const elapsed = useElapsed(since);
-  return <>{waitStageAt(elapsed, premium).short}</>;
+  const { waitTip } = usePlayer();
+  return <>{waitStageAt(elapsed, premium, waitTip).short}</>;
 }

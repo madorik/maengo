@@ -36,6 +36,19 @@ export const BODY_MAX = 60;
 
 const clean = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 const clamp = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+/** 제목 자르기: 낱말 중간(…발행사 비트고…)이 아니라 띄어쓰기 자리에서(2026-12-04 점검) */
+const clampWords = (s: string, max: number) => {
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const at = cut.lastIndexOf(' ');
+  return `${(at >= max * 0.6 ? cut.slice(0, at) : cut).replace(/[,·…\s]+$/, '')}…`;
+};
+/** 본문 자르기: 문장 끝('~요.')까지만. 그 안에 끝나는 문장이 없으면 빈 본문(잘린 '…주거 안정과 …'를 보내지 않는다, 2026-12-04 점검) */
+const firstSentences = (s: string, max: number) => {
+  if (s.length <= max) return s;
+  const ends = [...s.slice(0, max).matchAll(/[.!?](?=\s|$)/g)];
+  return ends.length ? s.slice(0, ends.at(-1)!.index! + 1) : '';
+};
 
 /**
  * 알림 제목 = 오늘의 핵심 이슈 한 줄. 알림 한 줄(hook)이 먼저, 없으면 첫 흐름의 핵심 사실, 그것도 없으면(형식 11 이전) 큰 제목.
@@ -60,13 +73,13 @@ export function pushCopy(insight: PushInsight | null | undefined, first: FirstNe
   const title = fallbackTitle(first?.title);
   if (!title) return null;
   const short = clean(first?.short ?? '');
-  return { title, body: short && short !== clean(first?.title ?? '') ? clamp(short, BODY_MAX) : '' };
+  return { title, body: short && short !== clean(first?.title ?? '') ? firstSentences(short, BODY_MAX) : '' };
 }
 
-/** 흐름이 없을 때 제목으로 쓸 첫 소식 제목(공백 정리·길이 자르기) */
+/** 흐름이 없을 때 제목으로 쓸 첫 소식 제목(공백 정리, 길면 띄어쓰기 자리에서 자르기) */
 export function fallbackTitle(firstNewsTitle: string | null | undefined): string | null {
   const t = clean(firstNewsTitle ?? '');
-  return t ? clamp(t, TITLE_MAX) : null;
+  return t ? clampWords(t, TITLE_MAX) : null;
 }
 
 export type Slot = 'am' | 'pm';

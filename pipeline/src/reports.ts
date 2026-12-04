@@ -415,14 +415,23 @@ async function setPushResult(userId: string, start: string, result: string): Pro
   if (error) console.error('[reports] 알림 결과 기록', error.message);
 }
 
-/** 리포트 알림 한 번. 결과는 그 리포트 줄에 적는다. 보냈으면 true */
+/** 잠깐 실패(retry)면 이만큼 쉬었다가 다시(2026-12-04 점검: 하루 한 번 도는 작업이라 한 번 실패하면 그 주 알림이 사라졌다) */
+const PUSH_RETRY_MS = [3_000, 10_000];
+
+/** 리포트 알림 한 번(잠깐 실패면 두 번 더). 결과는 그 리포트 줄에 적는다. 보냈으면 true */
 async function notify(userId: string, start: string, body: string): Promise<boolean> {
-  let result: string;
-  try {
-    const r = await pushToUser(userId, { title: AHEAD_PUSH_TITLE, body, path: `/report?d=${start}&from=push` });
-    result = 'note' in r ? `${r.status}: ${r.note}` : r.status;
-  } catch (e) {
-    result = `error: ${String((e as Error).message ?? e)}`;
+  let result = '';
+  for (let tries = 0; tries <= PUSH_RETRY_MS.length; tries++) {
+    try {
+      // 하루 안에 못 전하면 버린다(다음 날 '이번 주 리포트' 알림이 뒤늦게 오지 않게)
+      const r = await pushToUser(userId, { title: AHEAD_PUSH_TITLE, body, path: `/report?d=${start}&from=push`, ttlSeconds: 24 * 3600, collapse: `report-${start}` });
+      result = 'note' in r ? `${r.status}: ${r.note}` : r.status;
+      if (r.status !== 'retry') break;
+    } catch (e) {
+      result = `error: ${String((e as Error).message ?? e)}`;
+      break;
+    }
+    if (tries < PUSH_RETRY_MS.length) await new Promise((r) => setTimeout(r, PUSH_RETRY_MS[tries]));
   }
   await setPushResult(userId, start, result);
   return result === 'sent';

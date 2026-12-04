@@ -55,7 +55,7 @@ export function BookmarkButton({
         aria-pressed={on}
         aria-label={`북마크: ${item.title}`}
         onClick={toggle}
-        className={`relative z-[1] -my-3 -mr-2.5 inline-flex size-11 items-center justify-center rounded-xl ${on ? "text-orange" : "text-faint hover:text-sub"}`}
+        className={`relative z-[1] -my-3 -mr-2.5 inline-flex size-11 items-center justify-center rounded-xl ${on ? "text-orange" : "text-sub hover:text-ink"}`}
       >
         <IconBookmark filled={on} className="size-5" />
       </button>

@@ -7,27 +7,37 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { basicTts, premiumTts } from "../lib/server/ai";
 import { encodeMp3 } from "../lib/server/mp3";
-import { SAMPLE_LINES, SAMPLES, samplePath, waitCues, waitPath } from "../lib/voice-samples";
+import { SAMPLE_LINES, SAMPLES, samplePath, waitCues, waitPath, waitTipCount } from "../lib/voice-samples";
 import { composeWait } from "./wait-chime";
 
-/** 기다림 안내 파일 길이. 마지막 말(약 30초) 뒤로 띵 소리가 조금 더 이어지고 조용해진다 */
-const WAIT_TOTAL_MS = 45_000;
+/** 기다림 안내 파일 길이. 마지막 말(Free 약 28초) 뒤로 띵 소리가 조금 더 이어지고 조용해진다 */
+const WAIT_TOTAL_MS = 40_000;
 
 const force = process.argv.includes("--force");
+/** --only=파일이름: 그 파일만 다시 만든다(시험용, 예: --only=wait-tip1.mp3) */
+const only = process.argv.find((a) => a.startsWith("--only="))?.slice("--only=".length);
+/**
+ * 기다림 안내 말투: 목소리 말투(브리핑과 같다)에 덧붙인다. 2026-12-04 사용자 '목소리를 만들고 이써엿! 이런 느낌, 음성 속도가 너무 빠른 듯'
+ * → 천천히, 차분하게, 문장 끝을 올리거나 늘이지 않게
+ */
+const WAIT_STYLE = "For this short in-app waiting notice: speak noticeably slower than usual, calm and gentle, relaxed pace with small natural pauses between sentences. Keep sentence endings soft and natural; do not raise, stretch or exaggerate the final syllables.";
 const waitOnly = process.argv.includes("--wait");
 const pub = path.join(import.meta.dirname, "..", "public");
 /** 안내 파일마다 말이 차지한 구간(ms). 플레이어가 하던 말을 끝낸 뒤 소식을 틀 때 쓴다(lib/voice-samples.ts waitSpeechLeftMs) */
 const spansFile = path.join(import.meta.dirname, "..", "lib", "wait-spans.json");
 const spans: Record<string, [number, number][]> = existsSync(spansFile) ? JSON.parse(readFileSync(spansFile, "utf8")) : {};
 
-const jobs = [basicTts, premiumTts].flatMap((engine) =>
-  SAMPLES.flatMap(({ persona, voice }) => [
-    { engine, persona, voice, file: samplePath(persona, voice, engine.id), lines: SAMPLE_LINES, wait: false },
-    { engine, persona, voice, file: waitPath(voice, engine.id), lines: [], wait: true },
-  ]),
-).filter((job) => !waitOnly || job.wait);
+// 안내는 꿀팁마다 하나, 여자 목소리만(2026-12-04 사용자 '여자 목소리 프리미엄 퀄리티로만', 듣는 목소리와 상관없이 같은 안내)
+const jobs = [
+  ...[basicTts, premiumTts].flatMap((engine) =>
+    SAMPLES.map(({ persona, voice }) => ({ engine, persona, voice, file: samplePath(persona, voice, engine.id), lines: SAMPLE_LINES, wait: false, tip: 0 })),
+  ),
+  ...[basicTts, premiumTts].flatMap((engine) =>
+    Array.from({ length: waitTipCount(engine.id) }, (_, tip) => ({ engine, persona: "announcer" as const, voice: "f" as const, file: waitPath(engine.id, tip), lines: [], wait: true, tip })),
+  ),
+].filter((job) => (!waitOnly || job.wait) && (!only || path.basename(job.file) === only));
 
-for (const { engine, persona, voice, file: rel, lines, wait } of jobs) {
+for (const { engine, persona, voice, file: rel, lines, wait, tip } of jobs) {
   const file = path.join(pub, rel);
   if (existsSync(file) && !force && !waitOnly) {
     console.log(`건너뜀 ${path.basename(file)}(이미 있음)`);
@@ -38,8 +48,8 @@ for (const { engine, persona, voice, file: rel, lines, wait } of jobs) {
     // 목소리는 Free 안내도 Premium(Gemini)으로(2026-12-01 사용자: 기다리는 동안 Premium 목소리로 '더 자연스러운 말투로 들어 보세요'). 말(단계)은 엔진마다 다르다
     const cues = [];
     let rate = 0;
-    for (const { atMs, text } of waitCues(engine.id)) {
-      const speech = await premiumTts.client.speak({ model: premiumTts.model, persona, voice, lines: [{ text }] });
+    for (const { atMs, text } of waitCues(engine.id, tip)) {
+      const speech = await premiumTts.client.speak({ model: premiumTts.model, persona, voice, lines: [{ text }], styleExtra: WAIT_STYLE });
       rate = speech.sampleRate;
       cues.push({ atMs, pcm16: speech.pcm });
     }
@@ -47,6 +57,8 @@ for (const { engine, persona, voice, file: rel, lines, wait } of jobs) {
     const mp3 = encodeMp3(wait.pcm, rate);
     writeFileSync(file, mp3);
     spans[path.basename(file)] = wait.spans;
+    // 예전 목소리별 안내(wait-f.mp3 등) 구간은 지운다
+    for (const old of Object.keys(spans)) if (/wait-[fm]\.mp3$/.test(old)) delete spans[old];
     writeFileSync(spansFile, `{\n${Object.entries(spans).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(",\n")}\n}\n`);
     console.log(`만듦 ${path.basename(file)} 말 ${cues.length}개 ${(WAIT_TOTAL_MS / 1000).toFixed(0)}초 ${(mp3.length / 1024).toFixed(0)}KB`);
     continue;

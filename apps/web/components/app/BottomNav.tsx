@@ -26,7 +26,7 @@ export function BottomNav() {
               key={href}
               href={href}
               aria-current={on ? "page" : undefined}
-              className={`flex min-h-[52px] flex-col items-center justify-center gap-1 text-[11px] tracking-[-0.01em] no-underline ${on ? "font-extrabold text-ink" : "font-semibold text-sub"}`}
+              className={`flex min-h-[52px] flex-col items-center justify-center gap-1 text-[12px] tracking-[-0.01em] no-underline ${on ? "font-extrabold text-ink" : "font-semibold text-sub"}`}
             >
               <span className={`flex h-[30px] w-14 items-center justify-center rounded-full transition-colors duration-150 ${on ? "bg-mango text-[#1F2340]" : ""}`}>
                 <Icon className={`size-[22px] ${on ? "[stroke-width:2.2]" : ""}`} />

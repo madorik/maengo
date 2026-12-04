@@ -127,6 +127,8 @@ export interface EpisodeData {
   ready: boolean;
   durationMs: number;
   chapters: Chapter[];
+  /** 음성을 이미 만든 소식(2026-12-04: 플레이어가 몰라서 이미 만든 소식에도 '다듬고 있어요' 안내가 끼어 2~4초 늦게 시작했다) */
+  readyIds?: number[];
 }
 
 export interface LibraryEntry {

@@ -1,5 +1,5 @@
 // 소식의 무게: 새 기술이나 사회에 영향을 주는 소식을 그냥 소식보다 먼저 준다(2026-10-27 사용자 결정).
-// AI 쪽은 OpenAI·Anthropic 같은 곳의 새 모델 출시와 보안 위협이 맨 앞이다.
+// 2026-12-04부터 경제 기준: 시장 급변(사이드카·3% 넘는 지수 급변)과 금융 보안 사고가 맨 앞이다(아래 titleImpact).
 // 요약한 소식은 AI가 매긴 등급(summaries.impact)을, 요약 전이거나 등급이 없는 소식은 제목 낱말로 본다.
 // 랭킹은 요약 전에 먼저 돌아서(어느 묶음을 요약할지 고른다) 제목 판정이 있어야 큰 소식이 요약 차례에 든다.
 
@@ -40,14 +40,31 @@ export function isSecurityThreat(title: string): boolean {
   return !NOT_SECURITY.test(title) && (SECURITY_KO.test(title) || SECURITY_EN.test(title));
 }
 
-/** 제목으로 본 무게: 새 AI 모델 출시·보안 위협이면 major, 아니면 모른다(null) */
+// 2026-12-04 점검: 맹고가 경제·부동산만 다루게 된 뒤에도(11-29) 테크 시절 규칙 그대로 AI 모델 출시·보안 사고가 major였다.
+// 12-04 오후 34명의 1번 소식이 'AI발 보안 위협', 같은 날 코스피 4.8% 급락·사이드카는 48명 중 24명만 받았다.
+/** 시장 급변(사이드카·서킷브레이커, 지수 3% 넘는 급락·급등) */
+const MARKET_SHOCK = /(사이드카|서킷\s?브레이커)|((코스피|코스닥|나스닥|다우|s&p\s?500|니케이|항셍)[^,.]{0,24}?([3-9]|\d{2})(\.\d+)?\s?%[^,.]{0,6}(급락|급등|폭락|폭등|하락|상승|추락|치솟))/i;
+/** 금융과 엮인 보안 사고(은행·카드·증권·거래소·결제·보험). 이것만 보안 소식 가운데 major */
+const FINANCE = /(은행|카드|증권|거래소|결제|페이\b|보험|금융|코인|가상\s?자산|가상\s?화폐|bank|exchange|payment|crypto)/i;
+
+/** 시장 급변 소식인지(제목만 본다) */
+export const isMarketShock = (title: string): boolean => MARKET_SHOCK.test(title);
+
+/** 국내 장중 급변(코스피·코스닥 사이드카·서킷브레이커, 3% 넘는 급락·급등). 장중 급변 알림(pipeline/src/breaking.ts)이 통신사 제목에서 찾는다 */
+const KR_SHOCK = /((코스피|코스닥|유가증권|증시)[^.]{0,30}?(사이드카|서킷\s?브레이커))|((사이드카|서킷\s?브레이커)[^.]{0,30}?(코스피|코스닥|발동))|((코스피|코스닥)[^,.]{0,24}?([3-9]|\d{2})(\.\d+)?\s?%[^,.]{0,6}(급락|급등|폭락|폭등|추락|치솟))/;
+/** 아직 일어나지 않은 일·해설(가능성·우려·전망·대비, 해외 증시) */
+const KR_SHOCK_NOT = /(가능성|우려|전망|대비|경계|만약|\?|해제|日|일본|대만|중국|홍콩|미국|뉴욕|나스닥)/;
+export const isKoreaMarketShock = (title: string): boolean => KR_SHOCK.test(title) && !KR_SHOCK_NOT.test(title);
+
+/** 제목으로 본 무게: 시장 급변·금융 보안 사고면 major, 아니면 모른다(null). AI 모델 출시는 맹고 범위 밖이라 보지 않는다 */
 export function titleImpact(title: string | null | undefined): Impact | null {
   if (!title) return null;
-  return isAiModelRelease(title) || isSecurityThreat(title) ? 'major' : null;
+  return isMarketShock(title) || (isSecurityThreat(title) && FINANCE.test(title)) ? 'major' : null;
 }
 
-/** 소식의 무게. AI가 매긴 등급이 있으면 그것을, 없으면 제목으로 본다. 둘 다 없으면 null(배수 1) */
+/** 소식의 무게. AI가 매긴 등급이 있으면 그것을, 없으면 제목으로 본다. 둘 다 없으면 null(배수 1). 시장 급변 제목은 AI 등급보다 앞선다 */
 export function impactOf(c: { impact?: Impact | null; title?: string | null }): Impact | null {
+  if (c.title && isMarketShock(c.title)) return 'major';
   return c.impact ?? titleImpact(c.title);
 }
 

@@ -2,6 +2,7 @@ import { runScheduler } from "@maengo/pipeline/scheduler";
 import * as Sentry from "@sentry/nextjs";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { billingConfigured, syncBilling } from "@/lib/server/billing";
+import { deepAudioObject } from "@/lib/server/deep-audio";
 
 // Supabase pg_cron이 5분마다 보고 차례가 된 작업이 있을 때만 부른다(…_scheduler_tasks.sql, 2026-12-04 …_cron_scheduler_only_when_due.sql).
 // 작업 표(scheduler_tasks)에서 차례가 된 것만 돌린다:
@@ -19,6 +20,8 @@ export async function POST(request: NextRequest) {
       // Premium 기한 정리 전에 RevenueCat에서 다시 읽는다(결제를 켰을 때만. 갱신 웹훅보다 먼저 돌아도 결제한 사람을 내리지 않게)
       await runScheduler(new Date(), {
         onTaskError: (task, e) => Sentry.captureException(e, { tags: { where: `scheduler:${task}` } }),
+        // 딥리서치 듣기 음성을 여·남 목소리로 미리 만든다(처음 누른 사람이 1분쯤 기다렸다, 2026-12-04 음성 점검). 사용량은 사람 없이 남긴다
+        onDeepSaved: async (deep) => void (await Promise.all((["f", "m"] as const).map((v) => deepAudioObject(deep, v, null)))),
         ...(billingConfigured() ? { recheckPremium: async (id) => void (await syncBilling(id, "renewal_check")) } : {}),
       });
     } catch (e) {

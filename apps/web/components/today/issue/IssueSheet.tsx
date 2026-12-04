@@ -28,8 +28,9 @@ import { InterestCalculator } from "../InterestCalculator";
 import { track } from "@/lib/analytics";
 import { dueLabel, dueOf } from "@/lib/econ-calendar";
 import { termQuestion, termsIn } from "@/lib/glossary";
-import { figureText, keepNumbers, shortLabel, whoOf } from "@/lib/insight-card";
+import { arrowSign, figureText, keepNumbers, shortLabel, whoOf } from "@/lib/insight-card";
 import {
+  DIR_TEXT,
   dDay,
   figureParts,
   headRows,
@@ -39,7 +40,7 @@ import {
 } from "@/lib/issue-view";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 import type { FeedItem } from "@/lib/types";
-import { CheckMark, DIR_TEXT, HeadChart, Spark, WatchBell } from "./parts";
+import { CheckMark, HeadChart, Spark, WatchBell } from "./parts";
 
 /**
  * 이슈 탭 시트(형식 21, 2026-12-04 시안 TabA1~4, 사용자 '탭으로 나누기 하자, 애널리스트가 작성해서 보여 주자, 보여 줄 수 있는 데이터로'):
@@ -421,7 +422,7 @@ function CoreTab({
             {ownCell.note.split(".")[0]}{" "}
             <b
               className={ownCell.dir === "up" ? "text-rise" : "text-fall"}
-            >{`${ownCell.value}${ownCell.unit}`}</b>
+            >{`${arrowSign(ownCell.value)}${ownCell.unit}`}</b>
           </p>
         </CheckRow>
       ) : personal ? (

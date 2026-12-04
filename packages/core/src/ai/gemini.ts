@@ -6,6 +6,7 @@ import { estimateTimeline } from '../audio/personas';
 import { parseWav, trimSilence } from '../audio/wav';
 import { GEMINI_MODELS } from './models';
 import { templateScript } from './script';
+import { speechText } from './speech';
 import { CLASSIFY_SYSTEM, MAP_TOPICS_SYSTEM, SCREEN_INTEREST_SYSTEM, SCREEN_SITE_SYSTEM, SUMMARIZE_SYSTEM, WHY_SYSTEM } from './prompts';
 import type {
   AiClient, ClassifyInput, MapTopicsInput, ScreenInterestInput, ScreenSiteInput, SiteVerdict, SpeakInput, SpeakOutput, SummarizeInput, SummarizeOutput, UsageEvent, UsageKind, WhyInput,
@@ -57,7 +58,8 @@ export const GEMINI_TTS_VOICES: Record<'f' | 'm', { name: string; style?: string
  * 짧은 대본에서 대본을 버리고 영어로 '아침 인사'를 27초 지어냈다(2026-10-29)
  */
 export function ttsText(lines: { text: string }[]): string {
-  return lines.map((l) => l.text).join('\n');
+  // 소리 내어 읽을 글로(괄호 속 원어·한자 약어·범위 기호, ai/speech.ts). 대본 줄 자체는 그대로
+  return lines.map((l) => speechText(l.text)).join('\n');
 }
 
 /**
@@ -583,7 +585,7 @@ export function createGeminiAi(opts: GeminiOptions): GeminiAi {
           (abortSignal) =>
             client.models.generateContent({
               model: input.model,
-              contents: [{ role: 'user', parts: [{ text: ttsText(lines), ...(voice.style ? { speechMetadata: { style: voice.style } } : {}) }] }],
+              contents: [{ role: 'user', parts: [{ text: ttsText(lines), ...(voice.style || input.styleExtra ? { speechMetadata: { style: [voice.style, input.styleExtra].filter(Boolean).join(' ') } } : {}) }] }],
               config: { responseModalities: [Modality.AUDIO], speechConfig, abortSignal },
             }),
           limitFor(GEMINI_TTS_TIMEOUT_MS),

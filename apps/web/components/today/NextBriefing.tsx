@@ -14,37 +14,25 @@ export const briefingName = (b: Upcoming) => `${b.tomorrow ? "내일 " : ""}${SL
 const CHIPS_MAX = 5;
 
 /**
- * 구분선 아래 '오늘은 이 관심사에서 소식 n개를 골라요'(n은 플랜의 브리핑당 소식 수) + 내 관심사 칩 + '바꾸기'(관심사 화면).
- * 관심사가 많으면 몇 개만 보이고 '외 n개'. 관심사가 하나도 없으면 고르러 가는 링크만
+ * 구분선 아래 한 줄: '경제 · 부동산 · 국내 주식에서 소식 n개'(n은 플랜의 브리핑당 소식 수). 관심사가 많으면 몇 개만 쓰고 '외 n개'.
+ * 2026-12-04 점검: 눌러도 안 되는 관심사 알약이 버튼처럼 보였고 위에 설명 문장이 따로 있었다 → 글 한 줄로. 관심사 칸을 다시 열면(SHOW_INTEREST_PICKERS) '바꾸기' 링크
  */
 export function PickedInterests({ interests, count }: { interests: string[]; count: number }) {
   const shown = interests.slice(0, CHIPS_MAX);
   const rest = interests.length - shown.length;
+  const from = shown.length ? `${shown.join(" · ")}${rest > 0 ? ` 외 ${rest}개` : ""}에서 ` : "";
   return (
-    <>
-      <p className="mt-[18px] border-t border-white/12 pt-4 text-[14px] font-bold">
-        {interests.length > 0 ? `오늘은 이 관심사에서 소식 ${count}개를 골라요` : SHOW_INTEREST_PICKERS ? `관심사를 고르면 소식 ${count}개를 골라 드려요` : `소식 ${count}개를 골라 드려요`}
-      </p>
-      <ul aria-label="내 관심사" className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        {shown.map((name) => (
-          <li key={name} className="inline-flex h-[34px] items-center rounded-full bg-white/12 px-[13px] text-[14px] font-bold text-white">
-            {name}
-          </li>
-        ))}
-        {rest > 0 && <li className="inline-flex h-[34px] items-center px-1 text-[13.5px] font-bold text-white/72">{`외 ${rest}개`}</li>}
-        {/* 관심사 칸을 감추는 동안(lib/interest-ui.ts, 2026-11-29 경제·부동산만) 바꾸러 갈 곳이 없어 링크도 감춘다 */}
-        {SHOW_INTEREST_PICKERS && (
-          <li>
-            <Link
-              href="/keywords"
-              aria-label={interests.length > 0 ? "관심사 바꾸기" : "관심사 고르기"}
-              className="inline-flex h-[34px] items-center px-1.5 text-[13.5px] font-bold text-mango underline underline-offset-[3px]"
-            >
-              {interests.length > 0 ? "바꾸기" : "고르기"}
-            </Link>
-          </li>
-        )}
-      </ul>
-    </>
+    <p className="mt-[18px] border-t border-white/12 pt-4 text-[14px] font-bold text-white">
+      {`${from}소식 ${count}개`}
+      {SHOW_INTEREST_PICKERS && (
+        <Link
+          href="/keywords"
+          aria-label={interests.length > 0 ? "관심사 바꾸기" : "관심사 고르기"}
+          className="ml-2 text-[13.5px] font-bold text-mango underline underline-offset-[3px]"
+        >
+          {interests.length > 0 ? "바꾸기" : "고르기"}
+        </Link>
+      )}
+    </p>
   );
 }

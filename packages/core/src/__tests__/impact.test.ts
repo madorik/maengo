@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { impactOf, isAiModelRelease, isSecurityThreat, titleImpact } from '../feed/impact';
+import { impactOf, isAiModelRelease, isKoreaMarketShock, isSecurityThreat, titleImpact } from '../feed/impact';
 
 test('새 AI 모델 출시는 제목으로 알아본다', () => {
   for (const t of [
@@ -39,11 +39,28 @@ test('보안 위협(취약점·해킹·유출·악성코드)은 제목으로 알
   for (const t of ['서울시 AI 해커톤 개최', '스타트업 그로스 해킹 전략', 'Our first hackathon recap', 'Inside Shopify Hack Days', '보안 업계 채용 늘어']) assert.ok(!isSecurityThreat(t), t);
 });
 
-test('AI가 매긴 무게가 있으면 제목보다 그것을 따른다', () => {
-  assert.equal(titleImpact('Anthropic releases Claude Opus 5'), 'major');
+test('제목 무게는 경제 기준(2026-12-04): 시장 급변·금융 보안 사고만 major, AI 모델 출시·금융 밖 유출은 모른다', () => {
+  assert.equal(titleImpact('Anthropic releases Claude Opus 5'), null);
+  assert.equal(titleImpact('굿닥 9만3천명 개인정보 유출'), null);
+  assert.equal(titleImpact('뉴욕증시, AI발 보안 위협 우려에 하락'), null);
+  assert.equal(titleImpact('OO카드 고객 정보 유출…금감원 검사'), 'major');
+  assert.equal(titleImpact('코스피 4.8% 급락하며 매도 사이드카 발동'), 'major');
+  assert.equal(titleImpact('코스닥 3.2% 급등 마감'), 'major');
+  assert.equal(titleImpact('코스피 0.8% 하락 마감'), null);
   assert.equal(titleImpact('서울 아침 기온 영하'), null);
-  assert.equal(impactOf({ title: 'Anthropic releases Claude Opus 5' }), 'major');
-  assert.equal(impactOf({ impact: 'routine', title: 'Anthropic releases Claude Opus 5' }), 'routine');
+});
+
+test('AI가 매긴 무게가 있으면 제목보다 그것을 따른다(시장 급변 제목은 앞선다)', () => {
+  assert.equal(impactOf({ title: '코스피 5.1% 폭락, 서킷브레이커' }), 'major');
+  assert.equal(impactOf({ impact: 'notable', title: '코스피 4.8% 급락하며 매도 사이드카 발동' }), 'major');
+  assert.equal(impactOf({ impact: 'routine', title: 'OO카드 해킹 피해' }), 'routine');
   assert.equal(impactOf({ impact: 'major', title: '금통위, 기준금리 동결' }), 'major');
   assert.equal(impactOf({ impact: null, title: null }), null);
+});
+
+test('장중 급변 알림 제목(국내, 2026-12-04)', () => {
+  for (const t of ['[속보] 코스피 4.8% 급락…매도 사이드카 발동', '코스피 매도 사이드카 발동', '코스닥 5% 폭락, 서킷브레이커 발동', '사이드카 발동…코스피 급락', '코스피 3.2% 급등'])
+    assert.ok(isKoreaMarketShock(t), t);
+  for (const t of ['코스피 1.2% 하락 마감', '사이드카 발동 가능성 커져', '일본 닛케이 5% 급락에 사이드카', '나스닥 3% 급락', '코스피 사이드카 해제', '코스피 5,000선 회복'])
+    assert.ok(!isKoreaMarketShock(t), t);
 });

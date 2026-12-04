@@ -5,6 +5,8 @@ import type { CSSProperties } from "react";
 import { IconChevronRight } from "@/components/icons";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { UnlockCrown, UnlockCrownInline } from "@/components/premium/UnlockCrown";
+import { CheckMark } from "@/components/today/issue/parts";
+import { tidyAmount } from "@/lib/insight-card";
 
 // 이번 주 일정의 '결과에 따라' 칸(2026-11-29 사용자: '결과에 따라' 정보가 더 유의미하니 '오 이런 것도 알려 주네?' 느낌으로).
 // 같은 날 고친 차례: 오르내림 칩 → 빼고 '결과에 따라 어떻게 되는지'만(가능성으로 2~3문장) → 칩·머리 띠·아이콘은 촌스럽다 → 시안 T1(조건에 망고 형광펜 + 문장, 상자 없이)
@@ -25,7 +27,7 @@ export const deepHref = (start: string, index: number) => `/report/deep?d=${star
 function Head({ watch, deep, locked = false }: { watch?: OutlookEvent["watch"]; deep?: string; locked?: boolean }) {
   const value = watch && (
     <>
-      {watch.label} <span className="font-extrabold tabular-nums text-ink">{watch.value}</span>
+      {watch.label} <span className="font-extrabold tabular-nums text-ink">{tidyAmount(watch.value)}</span>
     </>
   );
   if (deep)
@@ -181,16 +183,20 @@ export function OutcomeLocked({ count, watch, deep }: { count: number; watch?: O
 }
 
 /**
- * 결과 바로 알림으로 찾은 결과(2026-12-01, core/result.ts). 일정 칸과 딥리서치 화면 위에 회색 면으로. 결과는 모두에게 보이고,
- * Free에게는 'Premium은 결과가 나온 그때 알림으로 받아요' 한 줄(결제할 이유가 생기는 순간)
+ * 결과 바로 알림으로 찾은 결과(2026-12-01, core/result.ts). 일정 칸과 딥리서치 화면 위에. 결과는 모두에게 보이고,
+ * Free에게는 'Premium은 결과가 나온 그때 알림으로 받아요' 한 줄(결제할 이유가 생기는 순간).
+ * 2026-12-04: 회색 면 대신 체크 표시 + 글(사용자 '회색 카드 쓰지 말라고 했지', 결과 기록 탭과 같은 모양)
  */
 export function ResultNote({ result, free = false, className = "" }: { result: Pick<OutlookResult, "at" | "headline" | "meaning">; free?: boolean; className?: string }) {
   return (
-    <section aria-label="결과" className={`rounded-[18px] bg-snow px-4 pb-3.5 pt-3 ${className}`}>
-      <p className="text-[12.5px] font-bold text-sub">{`결과 · ${resultTimeLabel(result.at)}`}</p>
-      <p className="mt-1 text-[16px] font-extrabold leading-[1.5] tracking-[-0.03em] text-pretty">{result.headline}</p>
-      {result.meaning && <p className="mt-1.5 text-[14.5px] font-medium leading-[1.62] text-ink/78 text-pretty">{result.meaning}</p>}
-      {free && <p className="mt-2.5 text-[12.5px] font-bold text-mango-deep">Premium은 결과가 나온 그때 알림으로 받아요</p>}
+    <section aria-label="결과" className={`grid grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 ${className}`}>
+      <CheckMark className="mt-px size-[22px]" />
+      <div>
+        <p className="text-[12.5px] font-bold text-mango-deep">{`결과 · ${resultTimeLabel(result.at)}`}</p>
+        <p className="mt-0.5 text-[16px] font-extrabold leading-[1.5] tracking-[-0.03em] text-pretty">{result.headline}</p>
+        {result.meaning && <p className="mt-1.5 text-[14.5px] font-medium leading-[1.62] text-ink/78 text-pretty">{result.meaning}</p>}
+        {free && <p className="mt-2.5 text-[12.5px] font-bold text-mango-deep">Premium은 결과가 나온 그때 알림으로 받아요</p>}
+      </div>
     </section>
   );
 }

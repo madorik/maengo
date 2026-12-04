@@ -66,6 +66,8 @@ export interface SpeakInput {
   persona: Persona;
   voice: Voice;
   lines: ScriptLine[];
+  /** 목소리 말투 지시 뒤에 덧붙일 말(Gemini만, 기다림 안내처럼 따로 천천히 읽힐 때). 없으면 목소리 말투 그대로 */
+  styleExtra?: string;
 }
 
 export interface SpeakOutput {

@@ -61,8 +61,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {!inApp && <ListenAppNudge />}
             {/* 웹 회원에게 다음 날 돌아왔을 때·브리핑을 다 들었을 때 앱을 한 번 권한다(모든 권유 합쳐 하루 한 번, 2026-11-11) */}
             {!inApp && <WebAppNudges pushEnabled={profile.pushEnabled} />}
-            {/* 앱에서 알림을 안 켠 회원에게 오늘 화면에서 한 번 묻는다(1.3.1 안드로이드는 권한 버그로 못 켰다, 2026-11-11) */}
-            {inApp && !profile.pushEnabled && <AppPushOffer />}
+            {/* 앱에서 알림을 안 켠 회원에게 오늘 화면에서 한 번 묻는다(1.3.1 안드로이드는 권한 버그로 못 켰다, 2026-11-11).
+                알림을 켠 계정이어도 이 휴대폰이 등록되지 않았으면 다시 켜기를 묻는다(2026-12-04) */}
+            {inApp && <AppPushOffer pushOn={profile.pushEnabled} />}
             {/* 글 하나 듣기의 잠금 화면 버튼·속도·목소리(화면을 옮겨도 이어지는 소리, lib/player/item-audio.ts) */}
             <ItemAudioHost />
             {/* 핫부스터: 구독한 적 없는 Free에게 뜬 까닭에 맞춘 '2시간 동안 67% 할인' 팝업 한 번(2026-12-01, lib/server/booster.ts) */}

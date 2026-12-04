@@ -65,7 +65,7 @@ export function DeepListen({ start, index }: { start: string; index: number }) {
   const started = state !== "idle";
   const sub =
     state === "loading"
-      ? "음성을 준비하고 있어요. 처음 한 번은 1분쯤 걸려요"
+      ? "음성을 준비하고 있어요. 처음 한 번은 20초쯤 걸려요"
       : state === "error"
         ? "음성을 열지 못했어요. 다시 눌러 주세요"
         : started && dur

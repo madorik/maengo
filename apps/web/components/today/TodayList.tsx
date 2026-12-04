@@ -281,12 +281,12 @@ function NewsRow({
       className={`group relative flex items-start gap-3.5 border-b py-4 ${FOLLOW_MARGIN} ${listening ? "-mx-3 rounded-2xl border-transparent bg-snow px-3" : "border-line"}`}
     >
       <div className={`flex min-w-0 flex-1 flex-col ${photo ? "min-h-[92px]" : ""}`}>
-        <p className={`text-[12px] font-bold ${done ? "text-faint" : "text-mango-deep"}`}>
+        <p className={`text-[12px] font-bold ${done ? "text-sub" : "text-mango-deep"}`}>
           <span className="sr-only">분야 </span>
           {sectionLabel(item)}
         </p>
         {/* 제목은 두 줄까지, 넘치면 …(2026-11-10 사용자) */}
-        <h3 className={`mt-1 line-clamp-2 text-[16px] font-bold leading-[1.45] tracking-[-0.03em] ${done ? "text-faint" : "text-ink"}`}>
+        <h3 className={`mt-1 line-clamp-2 text-[16px] font-bold leading-[1.45] tracking-[-0.03em] ${done ? "text-sub" : "text-ink"}`}>
           <Link href={`/article/${item.token}`} aria-current={listening ? "true" : undefined} className="no-underline after:absolute after:inset-0">
             {item.title}
           </Link>
@@ -307,7 +307,7 @@ function NewsRow({
         </div>
       </div>
       {photo && (
-        <div className={`relative size-[92px] shrink-0 overflow-hidden rounded-[14px] bg-snow ${done ? "opacity-55" : ""}`}>
+        <div className={`relative size-[92px] shrink-0 overflow-hidden rounded-[14px] bg-snow ${done ? "opacity-75" : ""}`}>
           <Thumb item={item} className="absolute inset-0 size-full object-cover" />
           <span aria-hidden="true" className="absolute inset-0 rounded-[14px] ring-1 ring-inset ring-ink/[0.07]" />
         </div>

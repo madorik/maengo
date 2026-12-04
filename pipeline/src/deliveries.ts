@@ -1,11 +1,11 @@
-import { bestTopic, linkCap, rankDistinct, rankFeed, type RankedItem } from '@maengo/core/feed';
+import { bestTopic, cosine, linkCap, rankDistinct, rankFeed, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
-import { kstDate } from '@maengo/core/kst';
+import { addDays, kstDate } from '@maengo/core/kst';
 import { summarizeCluster } from './jobs/summarize';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
 import { clusterTopics, fillCentroids, loadAudience, loadCandidates, loadTopicCandidates, summarizable, summaryImpact, withSimilarExcluded, type Audience, type Candidate } from './lib/audience';
 import { HOUR, type Ctx } from './lib/ctx';
-import { check, db } from './lib/db';
+import { check, db, fromVector, inChunks, selectAll } from './lib/db';
 import { env } from './lib/env';
 import type { PushMessage } from './lib/fcm';
 import { mapLimit } from './lib/limit';
@@ -64,10 +64,12 @@ const BUILD_TRIES = 3;
  * 알림 직전에 오늘의 흐름을 읽거나 만드는 시간(2026-11-19). 이미 만들어 둔 것은 바로 읽고, 없으면 한 사람에 5~15초쯤 걸린다.
  * 사람당·전체 상한을 넘으면 그 사람은 첫 소식 제목으로 보낸다(알림이 늦어지는 것보다 낫다). 전체는 300초 함수 안에서 보내기 시간을 남기도록 INSIGHT_UNTIL_MS 앞에서 끊는다
  */
-const INSIGHT_PER_USER_MS = 20_000;
-const INSIGHT_TOTAL_MS = 60_000;
+// 2026-12-04 점검: 20초·60초·동시 3명이면 60초에 10명쯤이 한계라 12-03~04 알림 67건 중 30건(45%)이 AI 한 줄 대신 첫 소식 제목·잘린 요약으로 나갔다.
+// 사람당 30초(이슈 분석 한 번 40초 안쪽), 전체 150초(300초 함수 안, 보내기 시간을 남긴다), 동시 8명
+const INSIGHT_PER_USER_MS = 30_000;
+const INSIGHT_TOTAL_MS = 150_000;
 const INSIGHT_UNTIL_MS = 250_000;
-const INSIGHT_CONCURRENCY = 3;
+const INSIGHT_CONCURRENCY = 8;
 /** 1분마다 도는데 한 번이 길어져도 겹치지 않게(이보다 오래 붙잡고 있으면 죽은 것으로 보고 넘겨받는다) */
 const TICK_STALE_MS = 5 * 60_000;
 const STALE_NOTE = '날짜가 지나 만들거나 보내지 않음';
@@ -238,6 +240,7 @@ export async function buildFeedsFor(
     for (const id of userIds) if (!result.has(id) && !audience.some((a) => a.id === id)) result.set(id, 'empty');
     if (!audience.length) return { result, errors, summarized };
     const inactive = await inactiveUsers(audience.map((a) => a.id), ctx.now);
+    const recent = await recentlyReceived(audience.map((a) => a.id), ctx);
     if (inactive.size) ctx.log(`일주일 넘게 앱을 안 연 사람 ${inactive.size}명은 이미 요약된 소식으로만`);
 
     let aiBlocked = (await aiBlockedReason()) !== null;
@@ -294,9 +297,16 @@ export async function buildFeedsFor(
       // AI가 막혔거나 오래 안 온 사람이면 이미 요약된 것만 고른다. 요약 안 된 영상은 여기서 요약하지 않으니(videos: 0) 뺀다(summarizable).
       // 고른 관심사에 맞는 것만 고른다. 모자라도 큰 분류로 넓히지 않는다(코스피만 골랐으면 주식 전체는 주지 않는다, 2026-10-22 사용자 결정)
       // 내 관심 링크 글은 하루 소식의 절반까지(D19). 여분(SPARE)에도 같은 상한을 둔다. 같은 사건을 다룬 소식은 뒤로 미룬다(rankDistinct, 2026-10-28)
-      const opts = { limit: want + SPARE, visible: want, maxLinks: linkCap(want), day: ctx.date };
-      const pick = (): Promise<RankedItem[]> => {
+      // 앞서 받은 소식과 같은 사건(2026-12-04 점검: 12-02·03에 받은 공공매입임대 소식이 12-04 아침에 형제 묶음으로 또 갔다): 같은 날 받은 것은
+      // 같은 사건 기준(core/feed sameStory)으로 뒤로 미루고, 지난 사흘에 받은 것은 거의 같은 소식(PAST_SAME_COSINE)만 뺀다(어제 급등·오늘 급락처럼 이어지는 시장 소식은 두다)
+      const mine = recent.get(a.id) ?? { today: [], past: [] };
+      const opts = { limit: want + SPARE, visible: want, maxLinks: linkCap(want), day: ctx.date, prior: mine.today };
+      const pick = async (): Promise<RankedItem[]> => {
         const pool = [...seen.values()].filter((c) => summarizable(c) && (c.summarized || (mayMake && !aiBlocked)));
+        if (mine.past.length) {
+          await fillCentroids(pool);
+          for (const c of pool) if (c.centroid && mine.past.some((v) => cosine(c.centroid!, v) >= PAST_SAME_COSINE)) exclude.add(c.id);
+        }
         return rankDistinct(pool, a.weights, exclude, opts, fillCentroids);
       };
       let ranked = await pick();
@@ -353,7 +363,9 @@ async function messageFor(userId: string, date: string, slot: Slot = 'am', insig
     ? null
     : ((await db.from('summaries').select('title,short').eq('cluster_id', rows[0]!.cluster_id).eq('tier', 'basic').maybeSingle()).data as { title: string; short: string | null } | null);
   const copy = pushCopy(insight, first) ?? { title: slot === 'pm' ? '퇴근길 소식이 도착했어요' : '출근길 소식이 도착했어요', body: '' };
-  return { ...copy, path: '/today?from=push' };
+  // 누르면 그 브리핑, 알림 제목이 핵심 이슈(흐름 한 줄)였으면 그 이슈 시트까지 연다(웹 IssueBoard ?issue=, 2026-12-04 점검). 열기 기록도 slot을 주소에서 읽는다
+  // 4시간 안에 못 전하면 버리고(다음 브리핑과 겹치지 않게), 같은 브리핑 알림은 하나만 남긴다
+  return { ...copy, path: `/today?from=push&slot=${slot}&d=${date}${pushTitle(insight) ? '&issue=0' : ''}`, ttlSeconds: 4 * 3600, collapse: `briefing-${date}-${slot}` };
 }
 
 const setStatus = (job: JobRow, patch: Record<string, unknown>) =>
@@ -495,7 +507,8 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
     }
     try {
       const slot = job.slot ?? 'am';
-      const insight = insights.get(insightKey(job.user_id, slot)) ?? null;
+      // 기다리는 시간 안에 못 받았어도 보내기 직전에 그사이 저장된 것이 있으면 쓴다(12-03~04 대체 30건 중 10건은 알림 뒤에 다 만들어졌다)
+      const insight = insights.get(insightKey(job.user_id, slot)) ?? (await storedPushInsight(job.user_id, job.date, slot as Slot));
       const hook = pushTitle(insight);
       const msg = await messageFor(job.user_id, job.date, slot, insight);
       if (!msg) {
@@ -557,4 +570,46 @@ export async function runDeliveryTick(now = new Date(), hooks: DeliveryHooks = {
     if (error) console.error('[deliveries] 결과 기록 실패', error.message);
     throw e;
   }
+}
+
+/** 지난 며칠에 받은 소식과 이 코사인(묶음 중심 벡터)부터는 같은 소식으로 보고 뺀다. 합치기(jobs/dedupe, 요약 벡터 0.86)와 비슷한 엄격함 */
+const PAST_SAME_COSINE = 0.85;
+/** 같은 소식을 다시 주지 않으려고 견주는 지난 날 수 */
+const PAST_DAYS = 3;
+
+/**
+ * 사람마다 최근 받은 소식: 오늘 받은 것(오후 배송이면 오전 것, 같은 사건 키)과 지난 PAST_DAYS일 받은 것(중심 벡터).
+ * 같은 묶음 id는 loadAudience가 이미 뺀다. 여기는 다른 묶음으로 갈라진 같은 소식을 거른다(2026-12-04)
+ */
+async function recentlyReceived(userIds: string[], ctx: Ctx): Promise<Map<string, { today: SimilarityKey[]; past: number[][] }>> {
+  const out = new Map<string, { today: SimilarityKey[]; past: number[][] }>();
+  if (!userIds.length) return out;
+  const since = addDays(ctx.date, -PAST_DAYS);
+  const rows = await selectAll<{ user_id: string; cluster_id: number; topic_id: string; date: string }>((f, t) =>
+    db.from('feeds').select('user_id,cluster_id,topic_id,date').in('user_id', userIds).gte('date', since).lte('date', ctx.date).range(f, t),
+  );
+  const ids = [...new Set(rows.map((r) => r.cluster_id))];
+  const vec = new Map<number, { centroid: number[] | null; ageHours: number }>();
+  await inChunks(ids, 100, async (chunk) => {
+    const got = check(await db.from('clusters').select('id,centroid,first_seen_at').in('id', chunk), 'recent centroids') as { id: number; centroid: unknown; first_seen_at: string }[];
+    for (const r of got) vec.set(r.id, { centroid: fromVector(r.centroid), ageHours: (ctx.now.getTime() - Date.parse(r.first_seen_at)) / HOUR });
+  });
+  for (const r of rows) {
+    const v = vec.get(r.cluster_id);
+    if (!v?.centroid) continue;
+    const m = out.get(r.user_id) ?? out.set(r.user_id, { today: [], past: [] }).get(r.user_id)!;
+    if (r.date === ctx.date) m.today.push({ centroid: v.centroid, topicId: r.topic_id, ageHours: v.ageHours });
+    else m.past.push(v.centroid);
+  }
+  return out;
+}
+
+/** 저장된 오늘의 흐름에서 알림 문구 재료만(웹 pushInsightFor와 같은 모양). 없거나 읽지 못하면 null */
+async function storedPushInsight(userId: string, date: string, slot: Slot): Promise<PushInsight | null> {
+  const { data, error } = await db.from('briefing_insights').select('data').eq('user_id', userId).eq('date', date).eq('slot', slot).maybeSingle();
+  if (error || !data) return null;
+  const made = data.data as { headline?: string; lead?: { about?: string }; push?: string; pushNote?: string; flows?: { fact?: string }[] } | null;
+  if (!made?.flows?.length || !made.headline) return null;
+  const fact = made.flows[0]?.fact;
+  return { headline: made.headline, about: made.lead?.about ?? '', ...(made.push ? { hook: made.push } : {}), ...(made.pushNote ? { note: made.pushNote } : {}), ...(fact ? { fact } : {}) };
 }

@@ -1,6 +1,6 @@
 import type { Persona, ScriptLine, Voice } from "@maengo/core/types";
 import { withBase } from "./base-path";
-import { WAIT_DELAY_MS, waitStages } from "./player/labels";
+import { WAIT_DELAY_MS, waitStages, waitTips } from "./player/labels";
 import WAIT_SPANS from "./wait-spans.json";
 
 // 설정 > 듣기의 미리 듣기. 음성 엔진·목소리마다 짧은 인사를 한 번만 만들어 public/voice-samples에 두고(scripts/voice-samples.ts),
@@ -30,18 +30,22 @@ export function sampleUrl(persona: Persona, voice: Voice, engine: VoiceEngine): 
 /**
  * 음성을 만드는 동안 틀어 주는 안내(PlayerProvider). 화면의 기다림 칸과 같은 단계(lib/player/labels.ts waitStages)의 말을 같은 때 아나운서 목소리로 한다
  * (2026-11-27 사용자: 음성으로도 알려 줘야지. 전엔 첫 말 하나 뒤로 띵 소리만). 말 사이는 띵 소리로 채운다(scripts/wait-chime.ts).
- * 안내는 기다리기 시작하고 WAIT_DELAY_MS 뒤에 처음부터 나오므로 그만큼 앞당겨 둔다. 엔진·목소리마다 한 번 만들어 public/voice-samples에 둔다(scripts/voice-samples.ts --wait)
+ * 안내는 기다리기 시작하고 WAIT_DELAY_MS 뒤에 처음부터 나오므로 그만큼 앞당겨 둔다.
+ * 2026-12-04: 꿀팁마다 파일 하나(Free 5개·Premium 6개), 목소리는 듣는 목소리와 상관없이 Premium(Gemini) 여자 목소리 하나(사용자 '여자 목소리 프리미엄 퀄리티로만')
  */
-export function waitCues(engine: VoiceEngine): { atMs: number; text: string }[] {
-  return waitStages(engine === "gemini").map((s) => ({ atMs: Math.max(0, s.atMs - WAIT_DELAY_MS), text: s.say }));
+export function waitCues(engine: VoiceEngine, tip = 0): { atMs: number; text: string }[] {
+  return waitStages(engine === "gemini", tip).map((s) => ({ atMs: Math.max(0, s.atMs - WAIT_DELAY_MS), text: s.say }));
 }
 
-export function waitPath(voice: Voice, engine: VoiceEngine): string {
-  return `/voice-samples/${prefix(engine)}wait-${voice}.mp3`;
+/** 엔진마다 꿀팁 수(파일 수) */
+export const waitTipCount = (engine: VoiceEngine) => waitTips(engine === "gemini").length;
+
+export function waitPath(engine: VoiceEngine, tip = 0): string {
+  return `/voice-samples/${prefix(engine)}wait-tip${tip + 1}.mp3`;
 }
 
-export function waitUrl(voice: Voice, engine: VoiceEngine): string {
-  return withBase(waitPath(voice, engine));
+export function waitUrl(engine: VoiceEngine, tip = 0): string {
+  return withBase(waitPath(engine, tip));
 }
 
 /** 하던 말을 끝내려고 소식을 붙잡아 두는 가장 긴 시간(구간 표가 잘못돼도 오래 막지 않게) */
@@ -52,8 +56,8 @@ const HOLD_MAX_MS = 8000;
  * 음성이 다 되어도 하던 말은 끝낸 뒤 소식을 튼다(2026-12-01 사용자: 생성 중이라는 음성이 다 재생된 이후에 플레이되도록).
  * 구간은 안내 파일을 만들 때 함께 적는다(scripts/voice-samples.ts → lib/wait-spans.json)
  */
-export function waitSpeechLeftMs(voice: Voice, engine: VoiceEngine, atMs: number, spans: Record<string, readonly (readonly number[])[]> = WAIT_SPANS): number {
-  const list = spans[waitPath(voice, engine).split("/").pop()!] ?? [];
+export function waitSpeechLeftMs(engine: VoiceEngine, tip: number, atMs: number, spans: Record<string, readonly (readonly number[])[]> = WAIT_SPANS): number {
+  const list = spans[waitPath(engine, tip).split("/").pop()!] ?? [];
   const span = list.find(([a, b]) => atMs >= a! && atMs < b!);
   return span ? Math.min(HOLD_MAX_MS, Math.max(0, span[1]! - atMs)) : 0;
 }

@@ -1,4 +1,5 @@
 import 'server-only';
+import { speechText } from '@maengo/core/ai';
 import type { SpeakInput, SpeakOutput } from '@maengo/core/ai';
 import { alignLines, insertSilence, parseWav, pauseCenterMs, trimSilence } from '@maengo/core/audio';
 import type { Voice } from '@maengo/core/types';
@@ -93,12 +94,14 @@ export function createGoogleTts(opts: { apiKey: string; onChars?: (chars: number
         const line = input.lines[i]!;
         return !(prev?.para !== undefined && prev.para === line.para);
       };
-      const textOf = (run: number[]) => run.map((i, j) => (j ? ' ' : '') + input.lines[i]!.text).join('');
+      // 소리 내어 읽을 글로(괄호 속 원어·한자 약어·범위 기호, core/ai/speech.ts). 화면 대본 줄은 그대로
+      const said = input.lines.map((l) => speechText(l.text));
+      const textOf = (run: number[]) => run.map((i, j) => (j ? ' ' : '') + said[i]!).join('');
       // 요청 한도 안에서 한 요청에 최대한 담는다(소식 하나는 보통 하나). 넘치면 그 줄부터 다음 요청으로
       const runs: number[][] = [];
       input.lines.forEach((line, i) => {
         const run = runs.at(-1);
-        if (run && Buffer.byteLength(textOf(run)) + 1 + Buffer.byteLength(line.text) <= MAX_BYTES) run.push(i);
+        if (run && Buffer.byteLength(textOf(run)) + 1 + Buffer.byteLength(said[i]!) <= MAX_BYTES) run.push(i);
         else runs.push([i]);
       });
       const pcms: Uint8Array[] = new Array(runs.length);
@@ -128,7 +131,7 @@ export function createGoogleTts(opts: { apiKey: string; onChars?: (chars: number
         }
         let pcm = pcms[r]!;
         const base = at / bytesPerMs;
-        let times = run.length > 1 ? alignLines(pcm, SAMPLE_RATE, run.map((i) => input.lines[i]!.text)) : [{ startMs: 0, endMs: pcm.length / bytesPerMs }];
+        let times = run.length > 1 ? alignLines(pcm, SAMPLE_RATE, run.map((i) => said[i]!)) : [{ startMs: 0, endMs: pcm.length / bytesPerMs }];
         // 문단이 바뀌는 쉼(앞 줄 끝~다음 줄 시작) 가장 조용한 가운데에 무음을 더 끼우고, 그 뒤 줄 시각을 민다
         const cuts = run.flatMap((i, j) => {
           if (j === 0 || !newPara(i)) return [];

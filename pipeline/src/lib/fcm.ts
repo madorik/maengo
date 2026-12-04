@@ -51,6 +51,13 @@ export interface PushMessage {
   body: string;
   /** 알림을 누르면 열 앱 안 경로(예: /today?from=push) */
   path: string;
+  /**
+   * 이 시간(초)이 지나도록 못 전하면 버린다(2026-12-04 점검: 없으면 FCM 기본 4주라 꺼졌던 휴대폰이 지난 출근길·퇴근길 알림을 한꺼번에 받았다).
+   * 없으면 FCM 기본
+   */
+  ttlSeconds?: number;
+  /** 같은 값의 알림은 휴대폰에 하나만 남긴다(안드로이드 collapse_key, iOS apns-collapse-id, 64바이트 안) */
+  collapse?: string;
 }
 
 /** 'ok' 보냄, 'dead' 더는 없는 토큰(지운다), 'retry' 잠깐의 실패(잠시 뒤 다시), 'error' 그 밖의 실패(다시 해도 같다, 토큰은 둔다) */
@@ -114,9 +121,19 @@ export async function sendPush(token: string, msg: PushMessage, siteUrl: string)
         token,
         notification: msg.body ? { title: msg.title, body: msg.body } : { title: msg.title },
         data: { path: msg.path },
-        webpush: { fcm_options: { link: `${siteUrl}${msg.path}` } },
-        android: { priority: 'high' },
-        apns: { payload: { aps: { sound: 'default' } } },
+        webpush: { fcm_options: { link: `${siteUrl}${msg.path}` }, ...(msg.ttlSeconds ? { headers: { TTL: String(msg.ttlSeconds) } } : {}) },
+        android: { priority: 'high', ...(msg.ttlSeconds ? { ttl: `${msg.ttlSeconds}s` } : {}), ...(msg.collapse ? { collapse_key: msg.collapse } : {}) },
+        apns: {
+          payload: { aps: { sound: 'default' } },
+          ...(msg.ttlSeconds || msg.collapse
+            ? {
+                headers: {
+                  ...(msg.ttlSeconds ? { 'apns-expiration': String(Math.floor(Date.now() / 1000) + msg.ttlSeconds) } : {}),
+                  ...(msg.collapse ? { 'apns-collapse-id': msg.collapse } : {}),
+                },
+              }
+            : {}),
+        },
       },
     }),
     signal: AbortSignal.timeout(FCM_TIMEOUT_MS),

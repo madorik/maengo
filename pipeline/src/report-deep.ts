@@ -229,7 +229,11 @@ async function saveDeep(start: string, k: number, deep: OutlookDeep | null, now:
  * 서버 스케줄러 작업 report_deep(30분마다). 이번 주 주요 일정의 딥리서치가 없으면 만들고, 일정 전날 21시 뒤엔 다시 만든다.
  * 07~10시(출근길)엔 돌지 않는다. 시간이 모자라면 unfinished로 다음 실행(5분 뒤)이 잇는다
  */
-export async function runReportDeep(now = new Date(), deadline = now.getTime() + 240_000): Promise<{ stats: Record<string, number>; unfinished: boolean }> {
+export async function runReportDeep(
+  now = new Date(),
+  deadline = now.getTime() + 240_000,
+  onSaved?: (deep: OutlookDeep) => Promise<void>,
+): Promise<{ stats: Record<string, number>; unfinished: boolean }> {
   const stats = { targets: 0, made: 0, failed: 0, later: 0, quiz: 0 };
   const hour = kstHour(now);
   if (hour >= 7 && hour < 10) return { stats, unfinished: false };
@@ -252,8 +256,13 @@ export async function runReportDeep(now = new Date(), deadline = now.getTime() +
       break;
     }
     try {
-      await saveDeep(start, k, await composeDeep(outlook, k, new Date()), now);
+      const deep = await composeDeep(outlook, k, new Date());
+      await saveDeep(start, k, deep, now);
       stats.made++;
+      // 듣기 음성을 미리 만든다(웹이 넘긴 훅). 실패해도 딥리서치는 저장됐다(처음 누를 때 만든다)
+      if (onSaved && deep.script?.length && deadline - Date.now() > 60_000) {
+        await onSaved(deep).catch((err: unknown) => console.warn(`[report_deep] 듣기 음성 미리 만들기 실패(일정 ${k}): ${String((err as Error)?.message ?? err).slice(0, 160)}`));
+      }
     } catch (e) {
       stats.failed++;
       console.error(`[report_deep] ${start} 일정 ${k} 실패: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
