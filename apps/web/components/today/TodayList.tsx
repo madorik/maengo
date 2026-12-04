@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { IconPause, IconPlay } from "@/components/icons";
+import { IconPause, IconPlay, IconPlus } from "@/components/icons";
 import { usePlayer, type PlayerApi } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { CATEGORY_LABEL } from "@maengo/core/categories";
-import { FOCUS_SECTIONS, SECTION_LABEL, isSection } from "@maengo/core/sections";
+import { SECTION_LABEL, isSection } from "@maengo/core/sections";
 import { useMoreArrival } from "./arrival";
 import { InsightHead } from "./BriefingInsight";
 import { EmptyToday } from "./EmptyToday";
@@ -19,7 +19,7 @@ import type { FeedItem } from "@/lib/types";
 /**
  * 오늘 화면(2026-11-26 시안 6안 홈): 오전에 열면 출근길, 오후에 열면 퇴근길 브리핑.
  * 위에서부터 ① 머리(작은 줄 '출근길 브리핑, 11월 26일 수요일' + 인사이트 문장이 굵은 제목, 오른쪽에 큰 재생 원 = 브리핑 듣기)
- * ② 오늘의 흐름(사진 카드를 옆으로 넘긴다, BriefingInsight.tsx) ③ 맞춤 소식(분야 칩 + 보관함과 같은 소식 줄).
+ * ② 오늘의 이슈 분석 숫자판(2026-12-04 형식 21: 칸 2×2·사정 칸·이번 주 일정, issue/IssueBoard.tsx) ③ 오늘 소식(다섯 줄 + '+ 더보기', 보관함과 같은 소식 줄).
  * 예전(2026-11-10 G안)의 남색 듣기 막대·출근길 노선·목록/노선 전환·맞춤 체크 칸은 시안에 없어서 뺐다(맞춤 체크는 흐름 상세 시트의 '챙겨 볼 것'으로).
  * 퇴근길이라고 화면을 남색으로 바꾸지 않는다(2026-11-26 사용자): 출근길·퇴근길 모두 사용자가 고른 밝기를 따르고, 제목 글자로만 구분한다.
  * notice는 맨 위 결제 안내 띠, head·flows는 오늘의 인사이트(서버가 Suspense로 끼운다, today/page.tsx).
@@ -150,9 +150,14 @@ function metaOf(item: FeedItem): string {
   return [from, item.publishedLabel].filter(Boolean).join(", ");
 }
 
+/** 처음에 보이는 소식 수. '+ 더보기'를 누르면 나머지를 편다 */
+const NEWS_FIRST = 5;
+
 /**
- * 맞춤 소식(2026-11-26 시안): 제목 + '전체 보기'(보관함) → 분야 칩 줄(최신 + 오늘 받은 소식에 있는 분야, 고르면 남색) → 소식 줄 목록.
- * 칩은 오늘 목록만 거른다(듣기는 거른 것과 관계없이 오늘 브리핑 전체). 소식 줄은 보관함과 같은 모양(library/LibraryCards.tsx EntryRow)
+ * 오늘 소식(2026-12-04 시안 머리 B 화면, 사용자 '오늘소식 오른쪽 옆에 +더보기 추가해줘'): 제목 '오늘 소식' + 오른쪽 '전체 듣기'·'+ 더보기' → 소식 줄 다섯 개.
+ * 위에 숫자판·사정 칸·이번 주 일정이 올라와서 처음엔 다섯 줄만 보이고, '+ 더보기'로 그날 받은 소식을 다 편다(그 뒤 더 받기는 맨 아래 '더 보기').
+ * 듣는 소식이 접힌 줄로 넘어가면 저절로 편다(듣는 줄을 화면 위로 올려야 해서). 예전 분야 칩(최신·경제·부동산)은 시안에 없어 뺐다(다루는 분야가 둘뿐이다).
+ * 소식 줄은 보관함과 같은 모양(library/LibraryCards.tsx EntryRow)
  */
 function NewsSection({
   items,
@@ -166,48 +171,41 @@ function NewsSection({
   /** 줄의 재생·일시정지 버튼. 없으면 버튼을 그리지 않는다 */
   onToggle?: (index: number) => void;
 }) {
-  const [filter, setFilter] = useState<string | null>(null);
-  // 받은 소식에 있는 분야(처음 나온 순서)
-  // 분야 칩은 다루는 분야(경제·부동산)만(2026-11-29). 그 밖 분류의 예전 소식은 '최신'에만 보인다
-  const sections = [...new Set(items.map((i) => i.section).filter((s): s is string => !!s && isSection(s) && FOCUS_SECTIONS.includes(s)))];
-  const active = filter && sections.includes(filter) ? filter : null;
-  const shown = items.map((item, i) => ({ item, i })).filter(({ item }) => !active || item.section === active);
+  const [more, setMore] = useState(false);
+  const all = more || items.length <= NEWS_FIRST || (ride?.index ?? -1) >= NEWS_FIRST;
+  const shown = all ? items : items.slice(0, NEWS_FIRST);
   return (
-    <section aria-labelledby="news-title" className="mt-1.5">
+    <section aria-labelledby="news-title" className="mt-6">
       <div className="flex min-h-11 items-center justify-between gap-2 px-1.5">
-        <h2 id="news-title" className="text-[20px] font-extrabold tracking-[-0.04em]">
-          맞춤 소식
+        <h2 id="news-title" className="text-[19px] font-extrabold tracking-[-0.035em]">
+          오늘 소식
         </h2>
-        {/* '전체 보기'(보관함으로) 자리에 '전체 듣기'(2026-11-27 사용자). 보관함은 아래 메뉴에 있다 */}
-        <ListenAllButton />
+        <span className="flex items-center gap-3">
+          {/* '전체 듣기'(2026-11-27 사용자: 처음부터 오늘 소식 재생) */}
+          <ListenAllButton />
+          {!all && (
+            <button
+              type="button"
+              onClick={() => setMore(true)}
+              aria-expanded={false}
+              aria-controls="today-news"
+              className="inline-flex min-h-11 items-center gap-1 pl-1 text-[14px] font-bold text-sub hover:text-ink"
+            >
+              <IconPlus className="size-4 [stroke-width:2.4]" />
+              더보기
+            </button>
+          )}
+        </span>
       </div>
-      {sections.length > 0 && (
-        <div role="group" aria-label="분야 거르기" className="-mx-4 mt-1 flex gap-2 overflow-x-auto px-[22px] pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {[null, ...sections].map((s) => {
-            const on = s === active;
-            return (
-              <button
-                key={s ?? "latest"}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setFilter(s)}
-                className={`h-9 shrink-0 rounded-full border px-4 text-[14px] tracking-[-0.02em] ${on ? "border-ink bg-ink font-extrabold text-paper" : "border-line-dark font-semibold text-ink"}`}
-              >
-                {s === null ? "최신" : SECTION_LABEL[s as keyof typeof SECTION_LABEL]}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      <ul aria-label="소식" className="mt-1 px-1.5">
-        {shown.map(({ item, i }, k) => {
+      <ul id="today-news" aria-label="소식" className="mt-0.5 px-1.5">
+        {shown.map((item, i) => {
           const listening = ride?.index === i;
           return (
             <NewsRow
               key={item.clusterId}
               item={item}
               index={i}
-              first={k === 0}
+              first={i === 0}
               listening={listening}
               done={consumed(item.clusterId) && !listening}
               playing={listening && !!ride?.playing}
@@ -303,7 +301,7 @@ function ListenAllButton() {
       onClick={() => {
         if (first !== undefined) p.playFrom(first);
       }}
-      className="inline-flex min-h-11 items-center text-[14px] font-semibold text-sub underline underline-offset-[3px]"
+      className="inline-flex min-h-11 items-center text-[14px] font-bold text-sub hover:text-ink"
     >
       전체 듣기
     </button>

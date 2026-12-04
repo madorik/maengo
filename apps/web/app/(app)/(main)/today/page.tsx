@@ -7,6 +7,7 @@ import { EmptyToday } from "@/components/today/EmptyToday";
 import { FollowResultSheet } from "@/components/today/FollowResultSheet";
 import { TodayList } from "@/components/today/TodayList";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
+import { weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
 import { todayEmptyData } from "@/lib/server/today-empty";
 import { getUserContext } from "@/lib/server/user-context";
@@ -71,16 +72,30 @@ const loadInsight = cache(async () => {
   return { insight, failed: !insight && data.items.length >= 2, personalOff: !personalOn(ctx) };
 });
 
-/** 오늘 화면 머리: 인사이트 한 줄이 제목, 그 아래 근거 사실 한 줄. 못 만들면(키 없음·실패·소식이 하나뿐) '출근길 브리핑' 제목만 */
+/**
+ * 오늘 화면 머리(머리 B, 2026-12-04): 인사이트 한 줄이 제목, 그 아래 제목이 짚은 이슈의 근거 그래프(없으면 사진)와 근거 사실 한 줄.
+ * 못 만들면(키 없음·실패·소식이 하나뿐) '출근길 브리핑' 제목만
+ */
 async function TodayHead() {
   const { insight, failed } = await loadInsight();
-  return <InsightHead headline={insight?.headline ?? null} lead={insight?.lead ?? null} failed={failed} />;
+  const flow = insight ? (insight.flows[insight.lead?.flow ?? 0] ?? insight.flows[0] ?? null) : null;
+  return <InsightHead headline={insight?.headline ?? null} lead={insight?.lead ?? null} flow={flow} failed={failed} />;
 }
 
-/** 오늘의 흐름 카드. 인사이트가 없으면 이 자리는 비운다. 내 맞춤 정보 질문은 여기서 대놓고 묻지 않는다(2026-11-11 사용자, components/context/ContextAsk.tsx) */
+/**
+ * 오늘의 이슈 분석 숫자판(칸 2×2·전세·미국 주식으로 보면·이번 주 일정). 인사이트가 없으면 이 자리는 비운다.
+ * 이번 주 일정은 이번 주 리포트 일정(모두에게 같다)을 같이 읽는다(못 읽으면 이슈 확인거리만). 내 맞춤 정보 질문은 여기서 대놓고 묻지 않는다(2026-11-11 사용자)
+ */
 async function TodayFlows() {
-  const { insight, personalOff } = await loadInsight();
-  return insight && <InsightFlows insight={insightForScreen(insight)} personalOff={personalOff} />;
+  const profile = await requireProfile();
+  const [{ insight, personalOff }, week] = await Promise.all([
+    loadInsight(),
+    weekRailEvents(profile).catch((e: unknown) => {
+      console.error("[today] 이번 주 일정 읽기 실패", String((e as Error)?.message ?? e).slice(0, 200));
+      return [];
+    }),
+  ]);
+  return insight && <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} />;
 }
 
 /**

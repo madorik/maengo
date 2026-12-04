@@ -70,11 +70,19 @@ export function flowContext(flow: BriefingInsight['flows'][number], items: FeedI
     flow.points?.length
       ? `핵심 요약 분석:\n${flow.points.map((p, k) => `- ${p}${flow.analysis?.[k] ? `: ${flow.analysis[k]}` : ''}`).join('\n')}`
       : '',
+    // 형식 21 탭 시트(핵심·수치로 보면·다음에 볼 것): 판단 낱말·핵심 한 줄·근거·반대 신호·숫자 줄·결과에 따라·할 일
+    flow.stance && `판단: ${flow.stance}${flow.claim ? `. ${flow.claim}` : ''}`,
+    flow.reasons?.length ? `근거:\n${flow.reasons.map((r) => `- ${r}`).join('\n')}` : '',
+    flow.counter && `반대 신호: ${flow.counter}`,
+    flow.numbers?.length ? `수치로 보면:\n${flow.numbers.map((n) => `- ${n.label} ${n.value}${n.note ? `(${n.note})` : ''}`).join('\n')}` : '',
     judged && `맹고의 판단(나에게 미칠 영향): ${judged}`,
     flow.links?.length ? `닿는 내 관심: ${flow.links.join(', ')}` : '',
     flow.relation && `관심과의 연결: ${flow.relation}`,
     flow.why && `읽던 소식과의 이어짐: ${flow.why}`,
     flow.watch?.length ? `다음에 확인할 것:\n${flow.watch.map((w) => `- ${w}`).join('\n')}` : '',
+    flow.branches?.length ? `결과에 따라:\n${flow.branches.map((b) => `- ${b.when}: ${b.then}`).join('\n')}` : '',
+    flow.checklist?.length ? `할 일·정해진 것:\n${flow.checklist.map((c) => `- ${c.text}`).join('\n')}` : '',
+    flow.numberNote && `숫자 확인: ${flow.numberNote}`,
     // 화면의 '숫자로 보면'(한국은행 ECOS 값)과 '앞서 나온 관련 소식'(형식 20)
     flow.markets?.length ? `숫자로 보면(한국은행 ECOS):\n${flow.markets.map(marketLine).filter(Boolean).join('\n')}` : '',
     flow.story?.length ? `앞서 나온 관련 소식:\n${flow.story.map((x) => `- ${Number(x.date.slice(5, 7))}월 ${Number(x.date.slice(8, 10))}일 ${x.title}`).join('\n')}` : '',

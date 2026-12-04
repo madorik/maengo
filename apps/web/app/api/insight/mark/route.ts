@@ -14,7 +14,7 @@ import { currentProfile } from "@/lib/server/session";
 const KINDS = ["open", "follow", "unfollow"] as const;
 type Kind = (typeof KINDS)[number];
 
-/** POST { date: 'YYYY-MM-DD', slot: 'am'|'pm', kind, flow: 0~2, text?: 확인거리 글(follow·unfollow) } → { marks, push? } */
+/** POST { date: 'YYYY-MM-DD', slot: 'am'|'pm', kind, flow: 0~3(형식 21부터 이슈가 넷까지), text?: 확인거리 글(follow·unfollow) } → { marks, push? } */
 export async function POST(request: NextRequest) {
   const profile = await currentProfile();
   if (!profile) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
   const kind = KINDS.includes(body?.kind as Kind) ? (body!.kind as Kind) : null;
   const flow = Number(body?.flow);
   const text = typeof body?.text === "string" ? body.text.slice(0, 120) : null;
-  if (!date || !slot || !kind || !Number.isInteger(flow) || flow < 0 || flow > 2 || (kind !== "open" && !text)) {
+  if (!date || !slot || !kind || !Number.isInteger(flow) || flow < 0 || flow > 3 || (kind !== "open" && !text)) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
   }
   // 결과 알림 켜기는 Premium만(2026-12-03 사용자 '프리미엄 마크 달아줘', 화면은 Free에게 왕관 버튼). 끄기는 누구나

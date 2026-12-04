@@ -1,11 +1,13 @@
 import 'server-only';
-import { kstDate } from '@maengo/core/kst';
+import { addDays, kstDate } from '@maengo/core/kst';
 import { isOutlookDeep, type OutlookDeep } from '@maengo/core/deep';
-import { isOutlookResult, type OutlookResult } from '@maengo/core/result';
+import { followable, isOutlookResult, type OutlookResult } from '@maengo/core/result';
 import { aheadStart, isAheadData, type AheadData, type Outlook, type OutlookEvent } from '@maengo/core/outlook';
 import type { ReportData, ReportPeriod } from '@maengo/core/report';
 import { db } from './db';
 import type { ScheduleInput } from '../today-empty';
+import type { WeekEvent } from '../issue-view';
+import { eventFollowState } from './result-follows';
 import type { Profile } from './profile';
 
 // 리포트 읽기. 2026-11-29부터 '이번 주 리포트'(앞으로의 일정 미리 보기, reports.data v2 + report_outlooks), 그 전 '지난주 리포트'(v1)는 다시 보기만.
@@ -142,4 +144,32 @@ export async function markReportSeen(profile: Profile, period: ReportPeriod, sta
     .eq('start_date', start)
     .is('seen_at', null);
   if (error) console.error('[report] seen', error.message);
+}
+
+/**
+ * 오늘 화면 '이번 주 일정' 줄기(2026-12-04 시안): 이번 주 리포트 일정(모두에게 같은 report_outlooks) 가운데 오늘부터 앞으로의 것과 결과 알림 상태.
+ * 리포트 줄이 없는 회원(Free 포함)도 일정은 본다. 결과 알림은 Premium만 켜져 보이고(Free는 종 위 왕관), 결과가 나왔거나 지난 일정은 종이 없다.
+ * 읽지 못하면 빈 배열(오늘 화면은 그대로)
+ */
+export async function weekRailEvents(profile: Profile, now = new Date()): Promise<WeekEvent[]> {
+  const today = kstDate(now);
+  const start = aheadStart(today);
+  const outlook = await outlookOf(start).catch(() => null);
+  if (!outlook?.events.length) return [];
+  const premium = profile.plan === 'plus';
+  const state = premium ? await eventFollowState(profile.id, start, outlook, now).catch(() => ({}) as Record<number, boolean>) : {};
+  const hour = (now.getUTCHours() + 9) % 24;
+  return outlook.events
+    .map((e, index) => ({ e, index }))
+    .filter(({ e }) => e.date >= today)
+    .map(({ e, index }) => ({
+      start,
+      index,
+      date: e.date,
+      title: e.title,
+      ...(e.watch?.value ? { watch: { label: e.watch.label, value: e.watch.value } } : {}),
+      on: !!state[index],
+      // 결과가 나왔거나 지난 일정은 종이 없다(Premium은 상태를 읽은 일정만)
+      open: premium ? index in state : followable(e, !!outlook.results?.[String(index)], today, hour, addDays(today, -1)),
+    }));
 }

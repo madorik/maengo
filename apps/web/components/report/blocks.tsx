@@ -4,7 +4,7 @@ import { dayName } from "@maengo/core/report";
 import { IconCalendar } from "@/components/icons";
 import { ReportSection } from "./parts";
 
-// 리포트 화면 조각 중 예전 '지난주 리포트'(ReportBody)와 '이번 주 리포트'(ReportAhead·ReportAheadFree, 2026-11-29)가 같이 쓰는 것: 날짜 칸, 지난주 시장.
+// 리포트 화면 조각 중 예전 '지난주 리포트'(ReportBody)와 '이번 주 리포트'(ahead/AheadReport.tsx, 2026-11-29)가 같이 쓰는 것: 날짜 칸, 지난주 시장.
 
 /** 날짜 칸에 적는 것 */
 export interface DateParts {

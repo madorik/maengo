@@ -5,8 +5,7 @@ import { REPORT_OPENAI_FROM } from "@maengo/core/site";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { IconBack, IconChevronRight, IconTrendUp } from "@/components/icons";
-import { ReportAhead } from "@/components/report/ReportAhead";
-import { ReportAheadFree } from "@/components/report/ReportAheadFree";
+import { AheadReportFree, AheadReportPremium } from "@/components/report/ahead/AheadReport";
 import { ReportBody } from "@/components/report/ReportBody";
 import { ReportFree } from "@/components/report/ReportFree";
 import { ADD_MINE_STEPS, MAKE_STEPS, MakeReport, MINE_STEP, ReportSeen } from "@/components/report/ReportClient";
@@ -17,14 +16,17 @@ import { entitlements } from "@/lib/server/profile";
 import { quizViews } from "@/lib/server/quiz";
 import { eventFollowState } from "@/lib/server/result-follows";
 import { noteBoosterSignal } from "@/lib/server/booster";
+import { insightMarkets } from "@/lib/server/markets";
 import { makeableStart, reportList, reportOf } from "@/lib/server/report";
+import { usReleaseDates } from "@/lib/server/us-releases";
 import { requireProfile } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "이번 주 리포트" };
 
 /**
  * 이번 주 리포트(2026-11-29 사용자: '지난 거 봐서 뭐해? 이번 주에 어떤 이슈들이 있을지 미리 알려 주는 거', 이름 '이번 주 리포트'. 그 전엔 '주간 리포트'로 지난주를 정리했다).
- * 이번 주 리포트는 Premium이 전부(ReportAhead), Free는 이번 주 한 줄과 일정 전부, '결과에 따라'는 첫 일정 앞부분만(ReportAheadFree, 2026-12-01). 예전 지난주 리포트는 그 모양 그대로 다시 볼 수 있다(ReportBody·ReportFree).
+ * 이번 주 리포트는 Premium이 전부, Free는 이번 주 한 줄과 일정 전부, '결과에 따라'는 첫 일정 앞부분만(2026-12-01). 2026-12-04부터 남색 한 줄 + 탭 넷(components/report/ahead/AheadReport.tsx).
+ * 예전 지난주 리포트는 그 모양 그대로 다시 볼 수 있다(ReportBody·ReportFree).
  * 2026-11-10 주간 리포트(월간은 뺐다). ?d=그 주 월요일(없으면 가장 최근 리포트). 예전 알림 주소의 ?p=는 무시한다.
  * 리포트는 아침 작업(08:00 KST)이 만들어 두고, 다 끝난 지난 기간 리포트가 아직 없으면 '지금 만들기'로 바로 만든다.
  * Premium은 전체(ReportBody), Free는 총평·숫자와 맛보기까지(ReportFree, 2026-11-19 사용자: Free에게도 보내고 더 보기는 Premium으로).
@@ -64,6 +66,11 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
   const follows = report?.kind === "ahead" && premium ? await eventFollowState(profile.id, report.start, report.outlook) : {};
   // 결과 맞히기 O/X(2026-12-02): Free·Premium 같이, 일정마다 질문과 고른 것
   const quizzes = report?.kind === "ahead" ? await quizViews(profile.id, report.start, report.outlook) : {};
+  // 탭 '수치로 보면'·'이번 주'(2026-12-04): 지난주 마감 → 지금(ECOS, 30분 캐시)과 다음 주 미국 지표 발표일(FRED, 6시간 캐시). 못 받으면 그 칸만 빠진다
+  const [markets, releases] =
+    report?.kind === "ahead"
+      ? await Promise.all([insightMarkets(["kospi", "usdkrw", "ktb3y", "base"], today).catch(() => []), usReleaseDates(today).catch(() => [])])
+      : [[], []];
   // 이번 주 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입, 지난 7일에 앱을 안 연 Free) 지금 만들 수 있다
   const canMake = !list.some((r) => r.start === makeable);
   // 이번 주 것이 없을 때 지난 리포트로 가는 길(가장 최근 것)
@@ -96,17 +103,14 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
         )}
       </header>
       {report ? (
-        <>
-          {/* 한 주 달력: 일정 있는 날에 점(이번 주 리포트), 누르면 그날 일정으로(2026-12-01부터 Free도 일정을 다 보여 줘서 함께) */}
-          <WeekStrip
-            start={report.start}
-            today={today}
-            marked={report.kind === "ahead" ? report.outlook.events.map((e) => e.date) : []}
-            linked={report.kind === "ahead"}
-          />
-          {/* 2026-11-29 전 리포트는 지난주를 정리한 예전 형식이라 그렇게 적는다 */}
-          {report.kind === "past" && <p className="mt-2 text-[13px] font-semibold text-sub">예전 형식(지난주 정리) 리포트예요</p>}
-        </>
+        // 이번 주 리포트는 남색 '이번 주 한 줄' 안에 한 주 달력이 있다(AheadReport). 예전 지난주 리포트만 위에 한 주 달력
+        report.kind === "past" && (
+          <>
+            <WeekStrip start={report.start} today={today} />
+            {/* 2026-11-29 전 리포트는 지난주를 정리한 예전 형식이라 그렇게 적는다 */}
+            <p className="mt-2 text-[13px] font-semibold text-sub">예전 형식(지난주 정리) 리포트예요</p>
+          </>
+        )
       ) : (
         <p className="mt-1 text-[14px] font-medium leading-relaxed text-sub">이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 월요일 아침에 미리 정리해요</p>
       )}
@@ -146,12 +150,13 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
       {report ? (
         <>
           <ReportSeen period={period} start={report.start} />
-          <div className="mt-[18px]">
+          <div className={report.kind === "ahead" ? "" : "mt-[18px]"}>
+            {/* 이번 주 리포트: 남색 한 줄 + 탭 넷(이번 주·일정 분석·수치로 보면·결과 기록, 2026-12-04 시안 report2). Free는 서버가 추린 것만(aheadPreview) */}
             {report.kind === "ahead" ? (
               premium ? (
-                <ReportAhead start={report.start} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} />
+                <AheadReportPremium start={report.start} today={today} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} markets={markets} releases={releases} />
               ) : (
-                <ReportAheadFree preview={aheadPreview(report.outlook)} quizzes={quizzes} />
+                <AheadReportFree start={report.start} today={today} preview={aheadPreview(report.outlook)} quizzes={quizzes} markets={markets} releases={releases} />
               )
             ) : premium ? (
               <ReportBody period={period} start={report.start} data={report.data} />

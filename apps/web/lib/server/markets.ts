@@ -8,8 +8,11 @@ import { plusDays } from '../econ-calendar';
 
 const TIMEOUT_MS = 6_000;
 const CACHE_MS = 30 * 60 * 1000;
-/** 일별은 거래일 열흘(기준금리는 한 달 치 그대로), 월별은 일곱 달 */
-const DAILY_POINTS = 10;
+/**
+ * 일별은 거래일 한 달(기준금리는 한 달 치 그대로), 월별은 일곱 달.
+ * 2026-12-04 형식 21: 머리 근거 그래프·숫자판 칸이 한 달 흐름과 '한 달 중 가장 높아요'를 보여 줘서 열흘에서 한 달(약 22거래일)로 늘렸다
+ */
+const DAILY_POINTS = 23;
 const MONTHLY_POINTS = 7;
 const cache = new Map<string, { at: number; value: Promise<InsightMarket | null> }>();
 
@@ -18,10 +21,10 @@ const ymd = (date: string) => date.replaceAll('-', '');
 async function fetchSeries(key: MarketKey, date: string, apiKey: string): Promise<InsightMarket | null> {
   const s = MARKET_SERIES[key];
   const monthly = s.cycle === 'M';
-  // 월별은 'YYYYMM'으로 열 달 전부터, 일별은 3주(기준금리는 한 달) 전부터
-  const from = monthly ? plusDays(date, -310).slice(0, 7).replace('-', '') : ymd(plusDays(date, key === 'base' ? -31 : -21));
+  // 월별은 'YYYYMM'으로 열 달 전부터, 일별은 6주(기준금리는 한 달) 전부터(연휴가 끼어도 거래일 한 달이 들어오게)
+  const from = monthly ? plusDays(date, -310).slice(0, 7).replace('-', '') : ymd(plusDays(date, key === 'base' ? -31 : -42));
   const to = monthly ? date.slice(0, 7).replace('-', '') : ymd(date);
-  const url = `https://ecos.bok.or.kr/api/StatisticSearch/${encodeURIComponent(apiKey)}/json/kr/1/40/${s.stat}/${s.cycle}/${from}/${to}/${s.item}`;
+  const url = `https://ecos.bok.or.kr/api/StatisticSearch/${encodeURIComponent(apiKey)}/json/kr/1/60/${s.stat}/${s.cycle}/${from}/${to}/${s.item}`;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

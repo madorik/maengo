@@ -33,6 +33,7 @@
     "./deep": "./src/deep.ts",
     "./result": "./src/result.ts",
     "./money": "./src/money.ts",
+    "./issue": "./src/issue.ts",
     "./abilities": "./src/abilities.ts",
     "./quiz": "./src/quiz.ts"
   },

@@ -3,6 +3,7 @@ import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { MIN_RELEVANCE } from '@maengo/core/feed';
 import type { InsightMarket, MarketKey } from '@maengo/core/markets';
 import { marketKeysFor } from '@maengo/core/markets';
+import { OWN_MARKET, isIssueKind, ownCells, ownKeysOf, type CheckState, type IssueKind, type OwnCell, type OwnKey } from '@maengo/core/issue';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { SECTION_LABEL, isSection, type SectionId } from '@maengo/core/sections';
 import { TOPIC_BY_ID, isCustomTopicId, isLinkTopicId } from '@maengo/core/topics';
@@ -97,7 +98,31 @@ export interface BriefingInsight {
     markets?: InsightMarket[];
     /** 앞서 나온 관련 소식(20): 최근 7일 가까운 소식, 하루 하나, 셋까지 날짜 차례로. token은 화면에 보낼 때 붙인다(insightForScreen) */
     story?: { id: number; date: string; title: string; token?: string }[];
+    /** 이슈 유형(21): 숫자판 칸·탭 '수치로 보면'의 모양이 유형마다 다르다(packages/core/src/issue.ts) */
+    kind?: IssueKind;
+    /** 판단 낱말(21): 탭 '핵심' 맨 위 '숨 고르기'·'하락 전환' */
+    stance?: string;
+    /** 핵심 한 줄(21): 탭 '핵심'의 형광펜 문장 */
+    claim?: string;
+    /** 판단의 근거 두 줄(21) */
+    reasons?: string[];
+    /** 반대 신호 한 줄(21) */
+    counter?: string;
+    /** 숫자판 칸 아래 줄(21): 큰 숫자를 읽는 법 */
+    figureNote?: string;
+    /** 수치로 보면(21): 소식 글에 나온 숫자 줄(무엇·값·언제와 견줘) */
+    numbers?: { label: string; value: string; note: string }[];
+    /** 흐름 그래프(21): 소식 글에 나온 같은 지표의 날짜별 값(오래된 것부터). 머리 근거 그래프·탭에 쓴다 */
+    series?: { name: string; unit: string; points: { label: string; value: number }[] };
+    /** 첫 확인거리의 결과에 따라(21): 조건(형광펜)과 그때 달라지는 것 */
+    branches?: { when: string; then: string }[];
+    /** 할 일(사고·보안)·정해진 것과 아직인 것(정책·제도)(21) */
+    checklist?: { text: string; state: CheckState }[];
+    /** 숫자 확인(21): 소식마다 숫자가 달라 고르거나 뺀 사정 */
+    numberNote?: string;
   }[];
+  /** 전세·미국 주식으로 보면(21): 회원 사정과 ECOS 숫자로 서버가 계산한 칸(AI 없음). 맞춤 인사이트를 끄면 없다 */
+  own?: OwnCell[];
   checks: { text: string; id: number }[];
   /** 맞춤 체크(3: 내 맞춤 정보로, 2026-11-11 사용자: 주식을 한다는 사람에게 '금리가 오르면 주가에 영향이 있어요'처럼) */
   personal?: { id: number; about: string; title: string; text: string; tone?: InsightTone }[];
@@ -107,7 +132,7 @@ export interface BriefingInsight {
    * 큰 제목 아래 줄(13): 제목이 짚은 소식의 사실(숫자·날짜)과 성격, 제목이 닿는 회원 사정의 꼬리표.
    * about이 비면 오늘 소식 가운데 회원 사정에 닿는 게 없다(화면에 '오늘은 OO님 맞춤 소식이 없어요')
    */
-  lead?: { fact: string; tone: InsightTone; about: string };
+  lead?: { fact: string; tone: InsightTone; about: string; flow?: number };
   /**
    * 알림 한 줄(16: 2026-11-26 사용자 '딱 봐도 궁금해할 한줄로 보내야 해'). 출근길·퇴근길 알림의 제목(잠금 화면 굵은 첫 줄).
    * 형식 17부터는 오늘의 핵심 이슈를 사건 그대로('코스피 5000선 붕괴'), 왜 그런지는 앱 안 브리핑이 답한다.
@@ -160,7 +185,15 @@ export interface BriefingInsight {
 // 20: 내일로 이어지는 확인거리(2026-11-28 사용자: 정리한 할 일 다 해) — 지난 브리핑 확인거리 가운데 날짜가 됐거나 회원이 '결과 알림'을 누른 것을
 //     입력('지난 브리핑에서 확인하기로 한 것', W 번호)으로 주고 오늘 소식에 결과가 있으면 followups로 받는다. 확인거리는 날짜를 넣고 막연한 말('업황 개선 여부'·'수급')은
 //     쓰지 않게(운영 11-27~28: 날짜 있는 확인거리 47%). 분석 줄은 비우지 않게. 숫자로 보면(ECOS)·앞서 나온 관련 소식(벡터)·확인거리 날짜는 AI 없이 서버가 붙인다
-const VERSION = 20;
+// 21: 애널리스트가 써서 보여 주는 숫자판(2026-12-04 시안, 사용자 '정해진 시안으로 작업 시작해'). 흐름 3~4개가 메인 숫자판 칸 하나씩이고,
+//     흐름마다 유형(kind 여섯) → 칸 숫자(figure + figureNote) → 판단 낱말(stance)·핵심 한 줄(claim)·근거 둘(reasons)·반대 신호(counter)
+//     → 수치로 보면(numbers·series) → 첫 확인거리의 결과에 따라(branches) → 할 일·정해진 것(checklist) → 숫자 확인(numberNote).
+//     예전 흐름 글(text·why·relation·points·analysis)은 받지 않는다(text는 claim으로 채워 퇴근길·물어보기가 그대로 쓴다).
+//     이유: 운영(11-26~12-04) 이슈 상세를 연 건 9일 동안 5번이라 분석이 상세 안에 묻혀 있었다. 같은 날 같은 사건 숫자가 사람마다 달랐다(95주·96주) → numberNote.
+//     '전세·미국 주식으로 보면' 칸(own)은 AI 없이 서버가 회원 사정과 ECOS로 계산한다
+const VERSION = 21;
+/** AI 시간 제한(21: 흐름이 3~4개로 늘고 탭 내용까지 받아 글이 길어졌다. 브리핑 배송 때 미리 만들어 두니 화면에서 기다리는 일은 드물다) */
+const INSIGHT_TIMEOUT_MS = 40_000;
 /** 회원 기록(흐름을 이 사람에게 잇는 근거). 지어내지 않게 이것만 준다 */
 interface Personal {
   /** 근거(F 사정·R 최근 소식·K 오늘 소식과 이어지는 내 키워드·S 분야). AI는 번호만 고르고 꼬리표는 서버가 붙인다 */
@@ -218,38 +251,38 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
   · 예: push "코스피 5000선 붕괴" → "장 초반 매도 사이드카까지 발동했어요", push "SK하이닉스 하루 11% 급락" → "SK그룹 시가총액도 하루 새 21% 줄었어요".
   · 원인(왜)과 회원에게 주는 의미는 쓰지 않는다(앱 안에서 답한다). push의 말·숫자를 되풀이하지 않는다. 해요체 단정. push의 '하지 않는 것'을 똑같이 지킨다.
   · 더할 사실이 요약에 없으면 빈 문자열.
-- flows: 2~3개. 서로 이어지는 소식들을 묶어 '무슨 일이 벌어지고 있는지'를 짚는다. 서로 상관없는 소식을 한 흐름에 억지로 넣지 않는다.
-  · title: 12자 안팎의 짧은 이름. 예: "AI 쏠림이 흔들려요"
-  · text: 1~2문장(90자 안팎). 묶은 소식들을 이어 왜 함께 봐야 하는지, 앞으로 무엇을 지켜보면 되는지. 소식 제목을 그대로 되풀이하지 않는다.
-  · ids: 이 흐름에 든 소식 id(1개 이상, 입력에 있는 id만). 소식 하나뿐인 흐름은 그 소식이 정말 클 때만.
+- flows: 3~4개. 오늘의 이슈를 하나씩, 애널리스트가 숫자판에 올리듯 정리한다. 화면 숫자판의 칸 하나가 흐름 하나다. 같은 사건을 두 흐름으로 나누지 않고, 서로 상관없는 소식을 한 흐름에 억지로 넣지 않는다.
   · 흐름 차례: 첫 흐름은 오늘의 핵심 이슈(제목·push와 같은 소식). 그다음은 회원 사정(F·K·R)에 닿는 흐름, 그다음 다룬 언론이 많고 경제(기업 실적·금리·환율·집값·대출)에 닿는 것, 그다음 일·생활.
-  · text에는 이 흐름이 경제에 닿는 길(실적·금리·환율·수요·규제 등)이 있으면 한 마디 넣는다. 없으면 억지로 잇지 않는다.
-  · basis: 이 흐름을 회원과 잇는 근거 번호 하나(입력에 있는 F·R·K·S 번호만). '이어지는 이야기'가 이 흐름에 있으면 그 R 번호를 쓴다. 근거가 없으면 빈 문자열.
-  · topic: basis가 R일 때만 그 최근 소식이 다룬 대상 2~8자(예: 엔비디아, 코스피, 제미나이). 아니면 빈 문자열.
-  · why: 왜 중요한지 1문장(60자 안팎, '회원'이라는 말 없이). basis가 있으면 그 근거로 잇는다(예: "오늘 아침 들은 해임 논의가 결국 사임으로 이어졌어요"). 때는 근거에 적힌 때 그대로(오늘 아침·어제·n일 전) 쓰고 '지난주·지난번'처럼 짐작하지 않는다. 근거에 없는 분야·관심·읽은 기록을 지어내지 않는다.
+  · kind: 이슈 유형 하나. 유형에 따라 화면 템플릿이 달라진다.
+    - market: 지수·주가·환율·금리·집값·코인 가격이 움직인 일
+    - indicator: 물가·고용·수출·성장률·집값 통계 같은 지표가 발표된 일
+    - policy: 법·세금·규제·예산·제도가 정해지거나 바뀌는 일
+    - schedule: 아직 나오지 않은 발표·결정·회의·총회를 앞둔 일(결과가 나오기 전)
+    - money: 돈이 들어오고 나간 일(ETF 자금, 외국인·개인 매매, 펀드, 대출 잔액)
+    - incident: 해킹·정보 유출·사고·장애·리콜·소송
+  · title: 칸 위 이름표(12자 안팎, 무엇에 대한 이슈인지 명사로). 예: "서울 아파트값", "11월 소비자물가", "가상자산 과세", "미국 11월 고용", "비트코인 ETF", "굿닥 정보 유출"
+  · ids: 이 흐름에 든 소식 id(1개 이상, 입력에 있는 id만).
+  · figure: 칸에 크게 보일 숫자 하나. value는 부호·단위를 붙인 숫자만(8자 안팎, 예: "-0.01%", "2.7%", "2029년", "9.3만 명", "-62억 달러", "8.5만 명"), label은 무엇의 숫자인지(12자 안팎, 예: "서울 매매 주간", "1년 전보다", "과세 시작", "11월 순유출", "고용 예상"). 이 흐름 소식의 요약에 있는 숫자만 쓰고 계산·반올림하지 않는다. 내린 것은 value 앞에 '-'를 붙인다. value는 크기를 나타내는 숫자(지수·등락률·금액·인원·건수·연도)만 쓴다. '2년 만에'·'96주 만'·'3일째' 같은 기간 말은 value가 아니라 figureNote에 쓴다. 숫자가 없거나 의미가 약하면 둘 다 빈 문자열.
+  · figureNote: 그 숫자를 읽는 법 한 줄(22자 안팎). 견줄 값이나 대비를 넣는다. 예: "멈춤에 가까운 폭, 전세는 +0.09%", "7개월 만에 최저, 근원은 2.9%", "원래 2027년에서 2년 미뤄요", "10월은 16만 5천 명". figure가 없으면 빈 문자열.
+  · stance: 이 이슈에 대한 판단 낱말(2~7자). 예: "숨 고르기", "하락 전환", "오름세 이어짐", "둔화", "2년 유예", "결과 대기", "자금 이탈", "피해 확인 중". 사라·팔라 같은 말은 쓰지 않는다.
+  · claim: 이 이슈의 핵심 한 줄(35자 안팎, 해요체 단정). 대비·원인이 있으면 넣는다. 예: "집값은 멈췄는데, 시장금리는 한 달 중 가장 높아요", "겉은 둔화, 속은 아직 3%에 가까워요", "세금은 2년 미뤘지만, 시장 규칙은 아직이에요".
+  · reasons: 그 판단의 근거 2줄(각 60자 안팎, 해요체 단정). 요약에 있는 숫자·주체·날짜를 넣는다. claim이나 figureNote와 같은 말을 되풀이하지 않는다.
+  · counter: 판단과 반대 방향을 가리키는 사실 1줄(60자 안팎, 해요체). reasons·figureNote에 이미 쓴 사실은 다시 쓰지 않는다. 요약에 그런 사실이 없으면 빈 문자열(지어내지 않는다).
+  · numbers: '수치로 보면'에 보일 숫자 줄 0~4개 {label(무엇, 14자 안팎), value(숫자와 단위, 12자 안팎), note(언제 또는 무엇과 견줘, 18자 안팎)}. 요약에 있는 숫자만, figure의 숫자는 되풀이하지 않는다. 유형별로 고른다.
+    - market: 등락 폭·고점·저점·연속 기간, indicator: 이번 값·지난 값·예상·세부 항목, policy: 바뀌기 전과 뒤(value에 '2027년 → 2029년'처럼), schedule: 시장 예상·지난번 값·예상 범위, money: 나간 돈·들어온 돈·누적, incident: 피해 규모·대상 수·건수.
+  · series: 같은 지표의 날짜별 값이 요약에 둘 이상 있을 때만(예: 지난주 +0.01%와 이번 주 -0.01%, 6~11월 물가). {name(지표 이름 14자), unit('%'·'원'·'만 명' 등), points:[{label('10월'·'지난주'·'11월 3일'), value(숫자만)}]} 오래된 것부터 8개까지. 없으면 name은 빈 문자열, points는 빈 배열.
   · watch: 1~3개. 앞으로 결과가 나오는 일: 발표·결정·회의·조사 결과·공시·시행처럼 언제 무엇이 나오는지 말할 수 있는 것(40자 안팎).
     - 요약에 날짜가 있으면 꼭 'M월 D일'로 앞에 넣는다. 예: "12월 4일 미국 11월 고용보고서", "30일 금융시장안정회의의 증안펀드 논의", "S&P의 90일 이내 신용등급 결정".
     - 날짜가 요약에 없으면 무엇이 나오는지만 구체적으로. 예: "11월 미국 소비자물가 발표", "빗썸의 피해 고객 개별 안내".
     - 이렇게 쓰지 않는다: "반도체 업황 개선 여부", "외국인·개인·기관 수급", "지수 변동성 축소 여부", "가격 흐름"처럼 언제 무엇으로 확인할지 없는 말. 그런 것뿐이면 1개만 쓴다.
+  · branches: 첫 번째 watch의 결과에 따라 달라지는 것 2~3갈래 {when(조건 14자 안팎, 예: "2주 연속 내리면", "보합이면", "10만 명 이상이면"), then(그때 무엇이 달라지는지 한 문장 55자 안팎, 해요체)}. 조건은 요약에 나온 예상치·지난 값·기준으로 나눈다. 지수·가격이 오른다·내린다를 단정하지 않고 '~할 가능성이 커져요'·'~ 신호예요'처럼 쓴다. watch가 없거나 나눌 기준이 요약에 없으면 빈 배열.
+  · checklist: kind가 incident면 피해를 입었을 수 있는 사람이 할 일·확인할 것 1~3개(state: must 꼭 할 일, wait 회사·정부가 준비하는 것), policy면 정해진 것과 아직 정해지지 않은 것 1~3개(state: done 정해짐, wait 아직). 그 밖 유형은 빈 배열. text는 30자 안팎, 요약에 있는 것만.
+  · numberNote: 같은 사건인데 소식마다 숫자가 달라 하나를 고르거나 뺐으면 그 사정 한 문장(예: "몇 주 만의 하락인지 언론마다 95주·96주로 달라서, 기간 대신 하락 폭만 썼어요"). 그런 일이 없으면 빈 문자열.
+  · basis: 이 흐름을 회원과 잇는 근거 번호 하나(입력에 있는 F·R·K·S 번호만). '이어지는 이야기'가 이 흐름에 있으면 그 R 번호를 쓴다. 근거가 없으면 빈 문자열.
+  · topic: basis가 R일 때만 그 최근 소식이 다룬 대상 2~8자(예: 엔비디아, 코스피, 제미나이). 아니면 빈 문자열.
   · links: 이 흐름이 실제로 닿는 회원의 관심 근거 번호 1~3개(입력에 있는 F·K·S·R 번호만). 회원이 고른 관심·직접 적은 키워드·분야 가운데 이 소식과 이어지는 것을 고른다.
-  · relation: 그 관심과 이 흐름이 어떻게 이어지는지 한 문장(40자 안팎, 단정형). 예: "대출 이자를 신경 쓰고 있어 미국 물가 지표가 금리 기대를 거쳐 닿아요", "내 키워드 반도체의 대표 종목이 오늘 가장 크게 내렸어요". 관심 이름을 그대로 넣는다.
   · fact: 이 흐름의 핵심 사실 한 줄(30자 안팎). 요약에 있는 숫자·날짜·주체를 넣어 단정형으로 쓴다. 예: "미국 3분기 노동생산성 3.6% 증가", "코스피 한 달 새 23.4% 하락, 세계 낙폭 1위", "미래에셋증권 고객 3,800명 계좌번호 유출". 숫자가 없으면 주체와 사건만. 해석은 넣지 않는다.
-  · figure: 화면 카드 사진 위에 크게 보여 줄 이 흐름의 핵심 숫자 하나. value는 부호·단위를 붙인 숫자만(8자 안팎, 예: "-4.6%", "97%", "552명", "16개국", "81.91달러"), label은 무엇의 숫자인지(12자 안팎, 예: "코스피 장중", "12월 금리 인상 확률", "유출된 고객 정보"). 이 흐름 소식의 요약에 있는 숫자만 쓰고 계산·반올림하지 않는다. 내린 것은 value 앞에 '-'를 붙인다. 숫자가 없거나 의미가 약하면 둘 다 빈 문자열.
-  · points: 핵심 요약 2줄(각 25자 안팎, 명사형 단정). 사실을 늘어놓지 말고, 이 흐름의 일에서 사람들이 가장 궁금해할 것에 소식 요약으로 답한다.
-    - 지수·주가·환율·금리가 갑자기 오르내렸거나 사고·논란이 터진 일이면 왜 그랬는지: 요약에 나온 원인·배경을 한 줄씩.
-    - 제도·정책·발표·출시면 무엇이 달라지는지와 누가 대상인지.
-    - 요약에 원인이 없으면 짐작하지 말고 무슨 일이 있었는지 서로 다른 사실 두 개로.
-    - 요약에 있는 숫자·날짜·주체를 넣는다. figure에 쓴 숫자는 되풀이하지 않는다. 소식이 하나뿐인 흐름도 두 줄.
-    - 예(figure가 "-4.6% 코스피 장중"일 때): ["외국인 반도체주 대량 순매도", "한국 포함 16개국 추가 관세안 발표 예고"], (figure가 "-8% 엔비디아·AMD 하루"일 때): ["AI 인프라 수익성 의구심 확산", "12월 금리 인상 확률 97%로 높아져"], (제도, figure가 "7,000만 원 보증금 무이자"일 때): ["최대 10년간 무이자 지원", "예비 신혼부부까지 신청 대상 확대"].
-  · analysis: 핵심 요약 분석. points와 같은 차례로 같은 개수, points 한 줄마다 그 줄을 풀어 분석하는 글 1~2문장(각 90자 안팎, 해요체 단정). '자세히 보기' 화면에서 그 요약 줄 바로 아래에 보인다. 어느 줄도 빈 문자열로 두지 않는다.
-    - 첫 문장은 그 줄이 왜 그렇게 됐는지(원인·배경), 둘째 문장은 그래서 무엇이 달라지는지(누구에게·무엇이·얼마나). 소식 요약 속 사실·숫자·주체로 쓴다.
-    - 요약 줄에 이미 나온 숫자·표현으로 시작하거나 그것을 되풀이하지 않는다. 화면에서 바로 위에 그 줄이 보이므로, 그 줄 뒤에 있는 이유와 결과만 쓴다.
-      나쁜 예: 요약 줄 "엑스포에 258개 기업·818개 부스 참여" → "11월 엑스포에는 258개 기업이 참여해 818개 부스를 운영해요."(같은 말), 요약 줄 "비트코인·이더리움 가격 6%대 하락" → "비트코인과 이더리움 가격이 6%대 하락했어요."(같은 말)
-    - 제도·발표·출시면 누가 대상이고 언제부터 무엇이 바뀌는지, 사고·논란이면 무엇이 문제였고 피해·대응이 어디까지인지.
-    - 요약에 없는 원인·숫자·전망은 짐작하지 않는다. 원인이 요약에 없으면 요약에 있는 다른 사실(비교·규모·일정)로 그 줄이 무엇을 뜻하는지 보여 준다.
-    - 회원 사정(관심 이름)과 그 사정에 주는 의미는 effect·relation이 말하니 여기서는 쓰지 않는다. '중요해요·주목돼요·지켜봐야 해요'처럼 무엇이 달라지는지 없이 끝내지 않는다.
-    - 예(points ["외국인 반도체주 대량 순매도", "한국 포함 16개국 추가 관세안 발표 예고"]): ["AI 투자 수익성 의구심이 커지자 외국인이 삼성전자·SK하이닉스를 집중적으로 팔았어요. 지수에서 비중이 큰 두 종목이 빠지며 하락 폭이 커졌어요.", "미국이 한국을 포함한 16개국에 추가 관세를 예고하며 수출 비중이 큰 대형주 전반으로 매도가 번졌어요. 관세 수위가 정해지기 전까지 수출주 부담이 이어져요."]
-  · effect: 이 흐름이 회원에게 갖는 의미 한 문장(35자 안팎). 화면은 effect 바로 위에 '[links의 첫 관심]에 [tone의 이름: 긍정 요인·부담 요인·지켜볼 변수]'를 따로 보여 준다(예: "국내 주식에 부담 요인"). 그래서 effect에는 그 관심 이름과 '요인·변수' 같은 성격 낱말을 되풀이하지 않고, 그 관심에 무엇이 달라지는지만 결과로, 단정적이고 차분하게 쓴다. 예: "관세 수위가 정해질 때까지 흔들림이 커요", "대출 금리가 내려갈 때가 늦어져요", "국내 반도체주 실적 기대가 낮아져요", "미래에셋증권 고객이라면 유출 대상인지 확인이 필요해요". '~수 있어요'로 흐리지 않는다(꼭 필요할 때만). '~경로가 중요해요'·'~에 영향을 줄 수 있어요'·'지켜봐야 해요'처럼 결과를 말하지 않는 문장은 쓰지 않는다. 사라·팔라·수익 장담은 하지 않는다.
+  · effect: 이 흐름이 회원에게 갖는 의미 한 문장(35자 안팎). 화면은 effect 앞에 links의 첫 관심 이름을 따로 보여 준다. 그래서 effect에는 그 관심 이름과 '요인·변수' 같은 성격 낱말을 되풀이하지 않고, 그 관심에 무엇이 달라지는지만 결과로, 단정적이고 차분하게 쓴다. 예: "관세 수위가 정해질 때까지 흔들림이 커요", "대출 금리가 내려갈 때가 늦어져요", "국내 반도체주 실적 기대가 낮아져요", "미래에셋증권 고객이라면 유출 대상인지 확인이 필요해요". '~경로가 중요해요'·'~에 영향을 줄 수 있어요'·'지켜봐야 해요'처럼 결과를 말하지 않는 문장은 쓰지 않는다. 사라·팔라·수익 장담은 하지 않는다.
   · tone: 그 의미가 이 회원에게 plus(긍정 요인) / minus(부담 요인) / watch(방향이 갈리는 변수) 중 하나.
 - checks: 0~2개. 이 소식들 때문에 사람이 실제로 해 볼 만한 생활 속 일이 있을 때만. "증권사 앱을 쓴다면 해킹 공지를 확인하고 비밀번호를 바꿔 보세요"처럼 '~라면 ~해 보세요' 꼴로 50자 안팎. id는 근거 소식 하나. 할 일이 없으면 빈 배열.
   · 되는 것: 보안 공지 확인·비밀번호 변경, 신청·접수 기한, 바뀌는 제도·요금·일정 확인, 리콜·서비스 중단 확인 같은 일.
@@ -305,23 +338,65 @@ const SCHEMA = {
       items: {
         type: 'object',
         properties: {
+          kind: { type: 'string', enum: ['market', 'indicator', 'policy', 'schedule', 'money', 'incident'] },
           title: { type: 'string' },
-          text: { type: 'string' },
           ids: { type: 'array', items: { type: 'integer' } },
+          figure: { type: 'object', properties: { value: { type: 'string' }, label: { type: 'string' } }, required: ['value', 'label'] },
+          figureNote: { type: 'string' },
+          stance: { type: 'string' },
+          claim: { type: 'string' },
+          reasons: { type: 'array', items: { type: 'string' } },
+          counter: { type: 'string' },
+          numbers: {
+            type: 'array',
+            items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' }, note: { type: 'string' } }, required: ['label', 'value', 'note'] },
+          },
+          series: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              unit: { type: 'string' },
+              points: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'number' } }, required: ['label', 'value'] } },
+            },
+            required: ['name', 'unit', 'points'],
+          },
+          watch: { type: 'array', items: { type: 'string' } },
+          branches: { type: 'array', items: { type: 'object', properties: { when: { type: 'string' }, then: { type: 'string' } }, required: ['when', 'then'] } },
+          checklist: {
+            type: 'array',
+            items: { type: 'object', properties: { text: { type: 'string' }, state: { type: 'string', enum: ['must', 'done', 'wait'] } }, required: ['text', 'state'] },
+          },
+          numberNote: { type: 'string' },
           basis: { type: 'string' },
           topic: { type: 'string' },
-          why: { type: 'string' },
-          watch: { type: 'array', items: { type: 'string' } },
-          fact: { type: 'string' },
-          points: { type: 'array', items: { type: 'string' } },
-          analysis: { type: 'array', items: { type: 'string' } },
-          figure: { type: 'object', properties: { value: { type: 'string' }, label: { type: 'string' } }, required: ['value', 'label'] },
           links: { type: 'array', items: { type: 'string' } },
-          relation: { type: 'string' },
+          fact: { type: 'string' },
           effect: { type: 'string' },
           tone: { type: 'string', enum: ['plus', 'minus', 'watch'] },
         },
-        required: ['title', 'text', 'ids', 'basis', 'topic', 'why', 'watch', 'fact', 'points', 'analysis', 'figure', 'links', 'relation', 'effect', 'tone'],
+        required: [
+          'kind',
+          'title',
+          'ids',
+          'figure',
+          'figureNote',
+          'stance',
+          'claim',
+          'reasons',
+          'counter',
+          'numbers',
+          'series',
+          'watch',
+          'branches',
+          'checklist',
+          'numberNote',
+          'basis',
+          'topic',
+          'links',
+          'fact',
+          'effect',
+          'tone',
+        ],
       },
     },
     checks: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, id: { type: 'integer' } }, required: ['text', 'id'] } },
@@ -412,7 +487,9 @@ export async function draftBriefingInsight(profile: Profile, data: TodayData, ct
     personalOn(ctx) ? personalOf(profile, data, items, ctx) : NO_PERSONAL,
     pendingChecks(profile.id, data.date, data.slot ?? 'am'),
   ]);
-  return make(items, personal, pending, data.date, data.slot === 'pm', generate);
+  // 전세·미국 주식으로 보면(21): 맞춤 인사이트를 켠 회원의 사정만(AI에는 보내지 않는다, 서버 계산)
+  const own = personalOn(ctx) ? ownKeysOf(ctx) : [];
+  return make(items, personal, pending, data.date, data.slot === 'pm', generate, own);
 }
 
 /** 지난 브리핑에서 확인하기로 한 것 하나(20). ref는 AI에게 주는 번호(W1) */
@@ -585,7 +662,15 @@ type RawInsight = {
   followups?: unknown;
 };
 
-async function make(items: TodayData['items'], personal: Personal, pending: Pending[], date: string, pm: boolean, generate?: InsightGenerator): Promise<BriefingInsight | null> {
+async function make(
+  items: TodayData['items'],
+  personal: Personal,
+  pending: Pending[],
+  date: string,
+  pm: boolean,
+  generate?: InsightGenerator,
+  own: OwnKey[] = [],
+): Promise<BriefingInsight | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   const openai = generate ? null : openAiKey();
   if (!apiKey && !generate && !openai) return null;
@@ -612,7 +697,7 @@ async function make(items: TodayData['items'], personal: Personal, pending: Pend
       system: SYSTEM,
       turns: [{ role: 'user', text: user }],
       schema: SCHEMA,
-      timeoutMs: 25_000,
+      timeoutMs: INSIGHT_TIMEOUT_MS,
       onUsage: logUsage,
     });
   // 만드는 데 걸린 시간을 남긴다(2026-11-28: 핵심 요약 분석을 더해 글이 길어졌다. 사용 기록 표(usage_log)에는 토큰만 있어
@@ -633,7 +718,16 @@ async function make(items: TodayData['items'], personal: Personal, pending: Pend
     if (generate) out = await generate({ system: SYSTEM, user, schema: SCHEMA });
     else if (openai) {
       try {
-        out = await openaiJson<RawInsight>({ apiKey: openai, model: OPENAI_MODELS.insight, kind: 'insight', system: SYSTEM, user, schema: SCHEMA, name: 'briefing_insight' });
+        out = await openaiJson<RawInsight>({
+          apiKey: openai,
+          model: OPENAI_MODELS.insight,
+          kind: 'insight',
+          system: SYSTEM,
+          user,
+          schema: SCHEMA,
+          name: 'briefing_insight',
+          timeoutMs: INSIGHT_TIMEOUT_MS,
+        });
         via = 'openai';
       } catch (e) {
         // 크레딧 소진·혼잡·시간 초과면 Gemini로(키가 있을 때)
@@ -644,7 +738,7 @@ async function make(items: TodayData['items'], personal: Personal, pending: Pend
     } else out = await gemini();
     if (!generate) console.info('[insight] 만듦', via, `${Date.now() - started}ms`);
     const made = clean(out, items, personal, pending);
-    return made && { ...(await enrich(made, items, date, prefetch)), v: VERSION, basis: { sections: personal.sections, recent: personal.recentCount, seen: personal.seen } };
+    return made && { ...(await enrich(made, items, date, prefetch, own)), v: VERSION, basis: { sections: personal.sections, recent: personal.recentCount, seen: personal.seen } };
   } catch (e) {
     console.error('[insight] 만들기 실패', `${Date.now() - started}ms`, String((e as Error)?.message ?? e).slice(0, 200));
     return null;
@@ -724,12 +818,119 @@ function analysisOf(v: unknown, fix: (t: string) => string): string {
 /**
  * 핵심 숫자(15): 값에 숫자가 있고 짧으며 이름이 있을 때만. 값의 숫자가 그 흐름 소식 글에 없으면(지어냈거나 계산한 숫자) 버린다 → 카드는 제목을 크게
  */
-function figureOf(f: { figure?: unknown }, source: string): { figure?: { value: string; label: string } } {
+function figureOf(f: { figure?: unknown; figureNote?: unknown }, source: string): { figure?: { value: string; label: string }; figureNote?: string } {
   const raw = (f?.figure && typeof f.figure === 'object' ? f.figure : {}) as { value?: unknown; label?: unknown };
   const value = str(raw.value, 16).replace(/\s+/g, '');
   const label = plainWords(str(raw.label, 24));
   if (!value || !label || !/\d/.test(value) || value.length > 12 || unknownNumber(value, source)) return {};
-  return { figure: { value, label } };
+  // '2년만에'·'96주 만'처럼 기간 말은 칸의 큰 숫자가 아니다(21 시험: 비트코인 '2년만에 최저치')
+  if (/만에?$|째$|연속$/.test(value)) return {};
+  // 칸 아래 줄(21): 숫자를 읽는 법. 소식 글에 없는 숫자를 쓰면 버린다
+  const note = plainWords(str(f?.figureNote, 40));
+  return { figure: { value, label }, ...(note && !unknownNumber(note, source) && !ADVICE_TO.test(note) ? { figureNote: note } : {}) };
+}
+
+/** AI가 준 흐름 하나(21) */
+type RawFlow = {
+  kind?: unknown;
+  title?: unknown;
+  ids?: unknown;
+  figure?: unknown;
+  figureNote?: unknown;
+  stance?: unknown;
+  claim?: unknown;
+  reasons?: unknown;
+  counter?: unknown;
+  numbers?: unknown;
+  series?: unknown;
+  watch?: unknown;
+  branches?: unknown;
+  checklist?: unknown;
+  numberNote?: unknown;
+  basis?: unknown;
+  topic?: unknown;
+  links?: unknown;
+  fact?: unknown;
+  effect?: unknown;
+  tone?: unknown;
+  // 20까지의 흐름 글(시험에서 예전 지시로 만든 답을 견줄 때)
+  text?: unknown;
+  points?: unknown;
+  analysis?: unknown;
+  relation?: unknown;
+};
+
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/**
+ * 유형별 템플릿 칸(21). 글은 소식 글에 없는 숫자를 쓰거나 사고팔기를 권하면 버리고, 숫자 줄·그래프 값도 소식 글에 있는 숫자만 남긴다.
+ * 결과에 따라(branches)의 조건(when)은 '10만 명 이상이면'처럼 기준을 세우는 말이라 숫자 확인을 하지 않고, 그때 달라지는 것(then)만 본다.
+ * 갈래가 하나만 남으면 나눈 게 아니라서 버린다. 할 일·정해진 것은 사고·보안·정책 유형에만
+ */
+function issueOf(f: RawFlow, source: string, fix: (t: string) => string, politics: boolean): Partial<BriefingInsight['flows'][number]> {
+  const sentence = (v: unknown, max: number) => {
+    const t = trimVague(fix(str(v, max)));
+    if (!t || ADVICE_TO.test(t) || INVESTING.test(t.replace(/매도세|매수세|순매도|순매수|매도 사이드카|저가 매수세/g, '')) || unknownNumber(t, source)) return '';
+    return politics && politicsToMarket('politics', source, t) ? '' : t;
+  };
+  const kind = isIssueKind(f?.kind) ? f.kind : undefined;
+  const stance = plainWords(str(f?.stance, 14));
+  const claim = sentence(f?.claim, 90);
+  const reasons = list(f?.reasons)
+    .map((r) => sentence(r, 140))
+    .filter(Boolean)
+    .slice(0, 2);
+  const counter = sentence(f?.counter, 140);
+  const figureValue = str((f?.figure as { value?: unknown } | undefined)?.value, 16).replace(/\s+/g, '');
+  const numbers = list(f?.numbers)
+    .map((n) => {
+      const x = (n ?? {}) as { label?: unknown; value?: unknown; note?: unknown };
+      return { label: plainWords(str(x.label, 24)), value: str(x.value, 28), note: plainWords(str(x.note, 36)) };
+    })
+    .filter((n) => n.label && /\d/.test(n.value) && n.value.replace(/\s+/g, '') !== figureValue && !unknownNumber(`${n.value} ${n.note}`, source))
+    .slice(0, 4);
+  const rawSeries = (f?.series ?? {}) as { name?: unknown; unit?: unknown; points?: unknown };
+  const points = list(rawSeries.points)
+    .map((p) => {
+      const x = (p ?? {}) as { label?: unknown; value?: unknown };
+      return { label: str(x.label, 14), value: Number(x.value) };
+    })
+    .filter((p) => p.label && Number.isFinite(p.value) && !unknownNumber(String(Math.abs(p.value)), source))
+    .slice(-8);
+  const seriesName = plainWords(str(rawSeries.name, 24));
+  const series = seriesName && points.length >= 2 ? { name: seriesName, unit: str(rawSeries.unit, 8), points } : undefined;
+  const branches = list(f?.branches)
+    .map((b) => {
+      const x = (b ?? {}) as { when?: unknown; then?: unknown };
+      return { when: plainWords(str(x.when, 30)), then: sentence(x.then, 130) };
+    })
+    .filter((b) => b.when && b.then && !ADVICE_TO.test(b.when))
+    .slice(0, 3);
+  const checklist =
+    kind === 'incident' || kind === 'policy'
+      ? list(f?.checklist)
+          .map((c) => {
+            const x = (c ?? {}) as { text?: unknown; state?: unknown };
+            const state: CheckState = x.state === 'must' || x.state === 'done' ? x.state : 'wait';
+            return { text: sentence(x.text, 60), state };
+          })
+          .filter((c) => c.text)
+          .slice(0, 3)
+      : [];
+  const numberNote = sentence(f?.numberNote, 140);
+  return {
+    ...(kind ? { kind } : {}),
+    ...(stance && !INVESTING.test(stance) ? { stance } : {}),
+    // 핵심 한 줄이 걸러지면 핵심 사실로(흐름 글이 비면 흐름이 통째로 빠진다)
+    ...(claim ? { claim } : {}),
+    ...(reasons.length ? { reasons } : {}),
+    ...(counter ? { counter } : {}),
+    ...(numbers.length ? { numbers } : {}),
+    ...(series ? { series } : {}),
+    ...(branches.length >= 2 ? { branches } : {}),
+    ...(checklist.length ? { checklist } : {}),
+    ...(numberNote ? { numberNote } : {}),
+  };
 }
 
 /**
@@ -748,29 +949,32 @@ function clean(out: RawInsight, items: TodayData['items'], p: Personal, pending:
   };
 
   const flows = (Array.isArray(out.flows) ? out.flows : [])
-    .map((f: { title?: unknown; text?: unknown; ids?: unknown; basis?: unknown; topic?: unknown; why?: unknown; watch?: unknown; fact?: unknown; points?: unknown; analysis?: unknown; figure?: unknown; links?: unknown; relation?: unknown; effect?: unknown; tone?: unknown }) => {
+    .map((f: RawFlow) => {
       const ids = (Array.isArray(f?.ids) ? f.ids : []).map(Number).filter((n: number) => known.has(n));
       const b = bases.get(str(f?.basis, 6).toUpperCase());
-      let why = alignReadClaim(fix(str(f?.why, 120)), b);
-      // 정치 소식만 묶은 흐름을 증시 심리로 잇는 말은 뺀다
-      if (ids.length && ids.every((id: number) => byItem.get(id)?.category === 'politics') && politicsToMarket('politics', ids.map(itemText).join(' '), why)) why = '';
+      const source = ids.map(itemText).join(' ');
+      // 정치 소식만 묶은 흐름을 증시 심리로 잇는 말은 뺀다(예전 why 거르기와 같은 규칙을 핵심 한 줄에)
+      const politics = ids.length > 0 && ids.every((id: number) => byItem.get(id)?.category === 'politics');
+      const issue = issueOf(f, source, fix, politics);
+      const impact = impactOf(f, b, fix);
       return {
         title: plainWords(str(f?.title, 30)),
-        text: alignReadClaim(fix(str(f?.text, 200)), b),
+        // 퇴근길 '아침에 한 말'·물어보기 맥락이 쓰는 흐름 글은 핵심 한 줄로(21부터 따로 받지 않는다). 없으면 핵심 사실, 예전 지시로 만든 답이면 그 글
+        text: issue.claim || impact.fact || alignReadClaim(fix(str(f?.text, 200)), b),
         ids,
         tag: b ? basisLabel(b, str(f?.topic, 12)).slice(0, 24) : '',
-        why,
         // 막연한 확인거리('반도체 업황 개선 여부')는 뺀다(20)
         watch: (Array.isArray(f?.watch) ? f.watch : []).map((w: unknown) => plainWords(str(w, 70))).filter((w: string) => w && !INVESTING.test(w) && !vagueWatch(w)).slice(0, 3),
-        ...impactOf(f, b, fix),
-        ...figureOf(f, ids.map(itemText).join(' ')),
+        ...impact,
+        ...figureOf(f, source),
         ...linksOf(f, b, bases, fix),
+        ...issue,
       };
     })
-    // '왜'는 읽던 소식과 이어질 때만 남긴다(관심과의 연결 문장과 같은 말을 되풀이했다, 형식 12)
-    .map((f) => (f.relation && !b4Recent(f.tag) ? { ...f, why: '' } : f))
+    // 첫 확인거리가 걸러져 없으면 그 갈래(결과에 따라)도 뺀다
+    .map((f) => (f.branches && !f.watch.length ? { ...f, branches: undefined } : f))
     .filter((f) => f.title && f.text && f.ids.length)
-    .slice(0, 3);
+    .slice(0, 4);
   if (!flows.length) return null;
   const checks = (Array.isArray(out.checks) ? out.checks : [])
     .map((c: { text?: unknown; id?: unknown }) => ({ text: plainWords(str(c?.text, 100)), id: Number(c?.id) }))
@@ -849,13 +1053,20 @@ interface Prefetch {
   releases: Promise<{ id: number; date: string }[]>;
 }
 
-async function enrich(made: BriefingInsight, items: TodayData['items'], date: string, prefetch: Prefetch): Promise<BriefingInsight> {
+async function enrich(made: BriefingInsight, items: TodayData['items'], date: string, prefetch: Prefetch, own: OwnKey[] = []): Promise<BriefingInsight> {
   const byItem = new Map(items.map((i) => [i.clusterId, i]));
   const textOf = (f: BriefingInsight['flows'][number]) =>
-    [f.title, f.fact, ...(f.points ?? []), f.figure?.label, f.effect, ...f.ids.map((id) => byItem.get(id)?.title)].filter(Boolean).join(' ');
+    [f.title, f.fact, f.claim, ...(f.points ?? []), f.figure?.label, f.effect, ...f.ids.map((id) => byItem.get(id)?.title)].filter(Boolean).join(' ');
   const taken = new Set<MarketKey>();
   const keysByFlow = made.flows.map((f) => marketKeysFor(textOf(f)).filter((k) => (taken.has(k) ? false : (taken.add(k), true))));
-  const [markets, rows, releases] = await Promise.all([insightMarkets([...taken], date).catch(() => []), prefetch.stories, prefetch.releases]);
+  // 사정 칸(21)에 쓰는 지표도 같이 받는다(같은 날 같은 지표는 30분 동안 다시 쓴다, lib/server/markets.ts)
+  const ownKeys = [...new Set(own.map((k) => OWN_MARKET[k]))];
+  const [markets, rows, releases] = await Promise.all([
+    insightMarkets([...new Set([...taken, ...ownKeys])], date).catch(() => []),
+    prefetch.stories,
+    prefetch.releases,
+  ]);
+  const ownList = ownCells(own, markets);
   const stories = storiesOf(made.flows, textOf, rows);
   const flows = made.flows.map((f, k) => {
     const mine = markets.filter((m) => keysByFlow[k]!.includes(m.key));
@@ -867,7 +1078,7 @@ async function enrich(made: BriefingInsight, items: TodayData['items'], date: st
       ...(stories[k]?.length ? { story: stories[k] } : {}),
     };
   });
-  return { ...made, flows };
+  return { ...made, flows, ...(ownList.length ? { own: ownList } : {}) };
 }
 
 /** 앞서 나온 관련 소식 후보(최근 7일, 오늘 브리핑 소식은 빼고): DB 함수 story_neighbors. 실패하면 던진다 */
@@ -944,8 +1155,9 @@ function leadOf(
   const modelFact = raw && !unknownNumber(raw, source) ? raw : '';
   if (!hit && strong) {
     const headline = plainHeadline(mentionsBasis(strong.title, strong.about) ? strong.title : `${strong.about}, ${strong.title}`);
-    const fact = flows.find((f) => f.ids.includes(strong.id))?.fact || modelFact || first.fact || '';
-    return { headline, lead: { fact, tone: strong.tone, about: strong.about } };
+    const at = flows.findIndex((f) => f.ids.includes(strong.id));
+    const fact = flows[at]?.fact || modelFact || first.fact || '';
+    return { headline, lead: { fact, tone: strong.tone, about: strong.about, flow: Math.max(0, at) } };
   }
   // 맞춤 체크는 없어도 흐름 카드가 회원 사정 꼬리표를 달았으면 그 흐름의 의미를 제목으로('맞춤 소식이 없어요'와 카드 꼬리표가 어긋나지 않게)
   const own = !hit ? flows.find((f) => f.effect && f.tag && (ownTags.has(f.tag) || b4Recent(f.tag))) : undefined;
@@ -953,7 +1165,7 @@ function leadOf(
     const effect = own.effect!.replace(/\.$/, '');
     return {
       headline: plainHeadline(mentionsBasis(effect, own.tag!) ? effect : `${own.tag}, ${effect}`),
-      lead: { fact: own.fact || modelFact || '', tone: own.tone ?? 'watch', about: own.tag! },
+      lead: { fact: own.fact || modelFact || '', tone: own.tone ?? 'watch', about: own.tag!, flow: flows.indexOf(own) },
     };
   }
   const about = hit ? basisLabel(hit, '') : '';
@@ -964,5 +1176,7 @@ function leadOf(
   }
   headline = plainHeadline(headline);
   if (!headline || INVESTING.test(headline) || unknownNumber(headline, source)) headline = first.effect || first.title;
-  return { headline, lead: { fact: modelFact || first.fact || '', tone: toneOf(out.headlineTone), about } };
+  // 제목이 짚은 흐름(21: 머리 근거 그래프·사진을 그 흐름에서 고른다). 근거 꼬리표가 같은 흐름, 없으면 첫 흐름(핵심 이슈)
+  const at = hit ? flows.findIndex((f) => f.tag === about) : -1;
+  return { headline, lead: { fact: modelFact || first.fact || '', tone: toneOf(out.headlineTone), about, flow: Math.max(0, at) } };
 }

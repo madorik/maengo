@@ -19,8 +19,11 @@ const RECENT_MS = 3 * 3600_000;
 /** 한 실행에서 만드는 최대 인원·동시에 만드는 수 */
 const MAX_PER_RUN = 12;
 const PARALLEL = 3;
-/** 한 사람 만드는 데 드는 시간(여유 포함). 마감까지 이보다 적게 남으면 그만둔다 */
-const PER_USER_MS = 15_000;
+/**
+ * 한 사람 만드는 데 드는 시간(여유 포함). 마감까지 이보다 적게 남으면 그만둔다.
+ * 형식 21(2026-12-04)부터 흐름 3~4개와 탭 내용까지 받아 AI 시간 제한이 40초라 그만큼 남아 있을 때만 시작한다
+ */
+const PER_USER_MS = 40_000;
 
 const BUILT = ['ready', 'sending', 'sent', 'no_device'];
 

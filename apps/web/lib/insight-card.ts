@@ -1,9 +1,7 @@
 /**
- * 오늘 화면 '오늘의 흐름' 카드·탭에 쓰는 글 고르기(2026-11-26 시안 E안: 관심 탭 → 사진 위 '국내 주식에 부담 요인' 알약과 핵심 숫자 → 영향 한 문장 → 핵심 요약 두 줄).
- * 화면(components/today/BriefingInsight.tsx)과 떼어 두어 시험한다(lib/__tests__/insight-card.test.ts)
+ * 오늘의 이슈 분석 화면에 쓰는 글 고르기(관심 꼬리표 줄이기·숫자 글 다듬기). 2026-12-04 형식 21 숫자판으로 바꾸며 카드용(핵심 요약 두 줄·두 번째 관심)은 뺐다.
+ * 화면(components/today/issue/)과 떼어 두어 시험한다(lib/__tests__/insight-card.test.ts)
  */
-
-type Tone = "plus" | "minus" | "watch";
 
 /** 분야 꼬리표('고른 경제 분야'·'자주 보는 경제')인지. 회원이 고른 사정·내 키워드보다 뒤로 미룬다 */
 function isSectionLabel(label: string): boolean {
@@ -29,16 +27,6 @@ export function whoOf(links: string[] | undefined): string {
   return pick ? shortLabel(pick) : "";
 }
 
-/**
- * 핵심 요약 두 줄. 형식 14부터는 모델이 준 points, 그 전에 만든 인사이트는 핵심 사실(fact) + 흐름 설명의 첫 문장으로 채운다
- * (형식을 바꿔도 그날 이미 만든 인사이트는 다시 만들지 않아서, 다음 브리핑 전까지는 예전 형식이 보인다)
- */
-export function pointsOf(flow: { points?: string[]; fact?: string; text: string }): string[] {
-  if (flow.points?.length) return flow.points.slice(0, 2);
-  const sentences = flow.text.split(/(?<=[.?!])\s+/).map((s) => s.trim()).filter(Boolean);
-  return [flow.fact, ...sentences].filter((s): s is string => !!s).slice(0, 2);
-}
-
 /** 핵심 숫자를 크게 쓸 때: 앞의 '-'는 길이가 맞는 빼기 기호(−)로 */
 export function figureText(value: string): string {
   return value.trim().replace(/^-/, "−");
@@ -50,20 +38,4 @@ export function figureText(value: string): string {
  */
 export function keepNumbers(s: string): string {
   return s.replace(/(\d[\d,.]*[조억만천]?) (?=[\d,.]+[조억만천]?|원|달러|엔|위안|유로|명|개|건|곳|배|포인트)/g, "$1 ");
-}
-/**
- * 같은 흐름이 닿는 두 번째 관심(맞춤 체크에서): 카드에 '대출 이자에는 지켜볼 변수예요' 한 줄로.
- * 흐름의 소식으로 만든 맞춤 체크 가운데 첫 관심과 다른 것 하나. 없으면 null
- */
-export function alsoOf(
-  flow: { ids: number[] },
-  who: string,
-  personal: { id: number; about: string; tone?: Tone }[] | undefined,
-): { who: string; tone: Tone } | null {
-  for (const x of personal ?? []) {
-    if (!x.tone || !flow.ids.includes(x.id)) continue;
-    const name = shortLabel(x.about);
-    if (name && name !== who) return { who: name, tone: x.tone };
-  }
-  return null;
 }

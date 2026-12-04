@@ -1,0 +1,222 @@
+import { MARKET_SERIES, formatMarket, type InsightMarket, type MarketKey } from "@maengo/core/markets";
+import { monthEdge } from "@maengo/core/issue";
+import { daysBetween } from "@maengo/core/calendar";
+import type { BriefingInsight } from "@/lib/server/briefing-insight";
+
+// 오늘의 이슈 분석 형식 21 화면 계산(2026-12-04 시안): 숫자판 칸·머리 근거 그래프·이번 주 일정 줄. 그리기 없이 글과 숫자만(테스트한다).
+
+type Flow = BriefingInsight["flows"][number];
+export type Dir = "up" | "down" | "flat";
+
+/** 칸·그래프에 쓰는 짧은 지표 이름 */
+export const SHORT_NAME: Record<MarketKey, string> = {
+  kospi: "코스피",
+  kosdaq: "코스닥",
+  usdkrw: "원·달러",
+  ktb3y: "국고채 3년",
+  ktb10y: "국고채 10년",
+  base: "기준금리",
+  jpykrw: "원·엔(100엔)",
+  cnykrw: "원·위안",
+  eurkrw: "원·유로",
+  mortgage: "주택담보대출",
+  jeonse: "전세자금대출",
+  credit: "신용대출",
+};
+
+/**
+ * 칸의 큰 숫자를 숫자와 작은 단위로: '−62억 달러' → '−62' + '억 달러', '1,326원' → '1,326' + '원', '2.7%'·'3.77%'는 %까지 크게.
+ * 부호(+·-·−)가 있으면 오름·내림(시장 색), 없으면 flat(검은 글자)
+ */
+export function figureParts(value: string): { num: string; unit: string; dir: Dir } {
+  const v = value.trim().replace(/^-/, "−");
+  // 범위('1.9~2.5%')와 '9만3,332명'처럼 만·억 뒤에 숫자가 이어지면 한 덩어리, '−62억 달러'·'9.3만 명'처럼 끝나면 '억 달러'·'만 명'은 작은 단위
+  const m = /^([+−]?(?:[\d,.]+[만억조천](?=\d))*[\d,.]+(?:[~∼][\d,.]+)?%?)\s*(.*)$/.exec(v);
+  const dir: Dir = v.startsWith("+") ? "up" : v.startsWith("−") ? "down" : "flat";
+  if (!m) return { num: v, unit: "", dir };
+  return { num: m[1]!, unit: m[2]!.trim(), dir };
+}
+
+/** 일별은 거래일 다섯 날 앞, 월별은 전달 값과 견준다 */
+function before(m: InsightMarket) {
+  const monthly = MARKET_SERIES[m.key].cycle === "M";
+  const p = monthly ? m.points.at(-2) : m.points[Math.max(0, m.points.length - 6)];
+  return { p, versus: monthly ? "전달보다" : "일주일 새" };
+}
+
+/** 등락 글: 금리는 '▲0.14%p', 환율은 '▼17.8원', 지수는 '▲3.2%' */
+export function moveText(key: MarketKey, from: number, to: number): { text: string; dir: Dir } {
+  const unit = MARKET_SERIES[key].unit;
+  const diff = to - from;
+  const dir: Dir = Math.abs(diff) < 1e-9 ? "flat" : diff > 0 ? "up" : "down";
+  const arrow = dir === "up" ? "▲" : dir === "down" ? "▼" : "";
+  if (unit === "%") return { text: dir === "flat" ? "보합" : `${arrow}${Math.abs(diff).toFixed(2)}%p`, dir };
+  if (unit === "원") return { text: dir === "flat" ? "보합" : `${arrow}${Math.abs(diff).toFixed(1)}원`, dir };
+  return { text: dir === "flat" ? "보합" : `${arrow}${Math.abs((diff / from) * 100).toFixed(1)}%`, dir };
+}
+
+/** ECOS 지표로 만든 칸: '국고채 3년' / '3.77%' / '▲0.14%p 일주일 새, 한 달 중 가장 높아요' */
+export function marketTile(m: InsightMarket): { label: string; num: string; unit: string; move: string; dir: Dir; cap: string; spark: number[] } | null {
+  const last = m.points.at(-1);
+  const { p, versus } = before(m);
+  if (!last || !p) return null;
+  const mv = moveText(m.key, p.value, last.value);
+  const shown = formatMarket(m.key, last.value);
+  const unit = MARKET_SERIES[m.key].unit === "원" ? "원" : "";
+  const edge = MARKET_SERIES[m.key].cycle === "D" ? monthEdge(m.points) : null;
+  return {
+    label: SHORT_NAME[m.key],
+    num: unit ? shown.slice(0, -1) : shown,
+    unit,
+    move: mv.text,
+    dir: mv.dir,
+    cap: `${versus}${edge ? `, ${edge}` : ""}`,
+    spark: m.points.map((x) => x.value),
+  };
+}
+
+/** 머리 근거 그래프 한 줄: 왼쪽 이름, 오른쪽 값과 판단, 값들(오래된 것부터), 처음·끝 이름 */
+export interface HeadRow {
+  key: string;
+  name: string;
+  right: string;
+  dir: Dir;
+  values: number[];
+  /** 0을 지나는 값이면 0 점선을 긋는다 */
+  zero: boolean;
+  /** 점이 적은 줄(소식 글 속 값)은 처음과 끝을 글로 단다 */
+  first?: string;
+  last?: string;
+  /** 화면 읽기 글 */
+  label: string;
+}
+
+/** 소식 글 속 값 글자: 단위가 %면 부호를 붙인다(+0.01%), 아니면 그대로 */
+function seriesValue(v: number, unit: string): string {
+  const n = Number.isInteger(v) ? String(Math.abs(v)) : String(Math.abs(v));
+  if (unit === "%") return `${v > 0 ? "+" : v < 0 ? "−" : ""}${n}%`;
+  return `${v < 0 ? "−" : ""}${Number(n).toLocaleString("ko-KR")}${unit}`;
+}
+
+/**
+ * 머리 근거 그래프(머리 B, 2026-12-04 사용자 '근거 그래프가 없으면 이미지로'): 제목이 짚은 흐름의 ECOS 지표(한 달 흐름) → 소식 글 속 같은 지표의 날짜별 값.
+ * 두 줄까지. 날짜별 숫자가 둘보다 적으면 줄을 만들지 않는다(빈 배열이면 화면은 사진으로)
+ */
+export function headRows(flow: Flow | undefined): HeadRow[] {
+  if (!flow) return [];
+  const rows: HeadRow[] = [];
+  for (const m of flow.markets ?? []) {
+    if (rows.length >= 2 || m.points.length < 3) continue;
+    const monthly = MARKET_SERIES[m.key].cycle === "M";
+    const first = m.points[0]!;
+    const last = m.points.at(-1)!;
+    const mv = moveText(m.key, first.value, last.value);
+    const edge = monthly ? null : monthEdge(m.points);
+    const span = monthly ? `${m.points.length - 1}개월` : "한 달";
+    const right = `${formatMarket(m.key, last.value)} ${edge ? edge.replace("한 달 중 가장 높아요", "한 달 최고").replace("한 달 중 가장 낮아요", "한 달 최저") : `${mv.text} ${span}`}`;
+    rows.push({
+      key: m.key,
+      name: `${SHORT_NAME[m.key]}, ${span}`,
+      right,
+      dir: mv.dir,
+      values: m.points.map((p) => p.value),
+      zero: false,
+      label: `${SHORT_NAME[m.key]} ${span} 흐름, ${right}`,
+    });
+  }
+  const s = flow.series;
+  if (s && s.points.length >= 2 && rows.length < 2) {
+    const vals = s.points.map((p) => p.value);
+    const first = s.points[0]!;
+    const last = s.points.at(-1)!;
+    const diff = last.value - first.value;
+    const dir: Dir = diff > 0 ? "up" : diff < 0 ? "down" : "flat";
+    // 0을 사이에 두는 값(지난주 +0.01% → 이번 주 −0.01%)이면 0 점선
+    const crosses = Math.min(...vals) <= 0 && Math.max(...vals) >= 0;
+    rows.push({
+      key: `series:${s.name}`,
+      name: s.name,
+      right: `${seriesValue(last.value, s.unit)} ${last.label}`,
+      dir,
+      values: vals,
+      zero: crosses,
+      first: `${first.label} ${seriesValue(first.value, s.unit)}`,
+      last: last.label,
+      label: `${s.name}, ${s.points.map((p) => `${p.label} ${seriesValue(p.value, s.unit)}`).join(", ")}`,
+    });
+  }
+  return rows;
+}
+
+/** 'D-day'·'D-3' */
+export function dDay(date: string, today: string): string {
+  const n = daysBetween(today, date);
+  return n <= 0 ? "D-day" : `D-${n}`;
+}
+
+/** 일정 줄 아래 날짜 글: 오늘·내일·'12월 10일' */
+export function railDate(date: string, today: string): string {
+  const n = daysBetween(today, date);
+  if (n === 0) return "오늘";
+  if (n === 1) return "내일";
+  return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
+}
+
+/** 이번 주 일정 줄 하나(리포트 일정 또는 이슈의 확인거리) */
+export interface RailItem {
+  key: string;
+  date: string;
+  title: string;
+  /** 아래 작은 글('볼 숫자: 예상 8만 5천 명') */
+  sub: string;
+  follow: { kind: "report"; start: string; index: number; on: boolean; open: boolean } | { kind: "insight"; flow: number; text: string };
+}
+
+/** 리포트 일정(그 주 report_outlooks) 가운데 앞으로의 것: 화면에 보낼 모양 */
+export interface WeekEvent {
+  start: string;
+  index: number;
+  date: string;
+  title: string;
+  watch?: { label: string; value: string };
+  on: boolean;
+  /** 결과 알림을 걸 수 있는지(결과가 아직 안 나왔다) */
+  open: boolean;
+}
+
+/** 확인거리 글 앞의 날짜('12월 10일 ')를 뗀다(날짜는 줄 왼쪽에 따로 보인다) */
+export function withoutDate(text: string): string {
+  return text.replace(/^(\d{1,2}월\s?)?\d{1,2}일(\s?(오전|오후|밤|새벽)\s?\d{1,2}(시|:\d{2}))?\s*/, "").trim() || text;
+}
+
+/**
+ * 이번 주 일정 줄(메인 '이번 주 일정', 2026-12-04 시안): 리포트 일정 중 오늘부터 7일 안 + 이슈 분석 확인거리 중 날짜가 7일 안인 것.
+ * 같은 날 같은 말이 겹치면 리포트 일정만. 날짜 차례로 네 개까지
+ */
+export function railItems(events: WeekEvent[], flows: Flow[], today: string, max = 4): RailItem[] {
+  const until = (d: string) => daysBetween(today, d) >= 0 && daysBetween(today, d) <= 7;
+  const out: RailItem[] = events
+    .filter((e) => until(e.date))
+    .map((e) => ({
+      key: `r${e.start}:${e.index}`,
+      date: e.date,
+      title: e.title,
+      sub: e.watch?.value ? `볼 숫자: ${e.watch.label ? `${e.watch.label} ` : ""}${e.watch.value}` : "",
+      follow: { kind: "report", start: e.start, index: e.index, on: e.on, open: e.open },
+    }));
+  const squash = (s: string) => s.replace(/\s+/g, "");
+  flows.forEach((f, k) =>
+    (f.watch ?? []).forEach((w, j) => {
+      const date = f.watchDates?.[j];
+      if (!date || !until(date)) return;
+      const title = withoutDate(w);
+      const words = title.split(/\s+/).filter((x) => x.length >= 2);
+      // 리포트 일정과 같은 날에 낱말 둘 이상이 겹치면 같은 일정
+      if (out.some((o) => o.date === date && words.filter((x) => squash(o.title).includes(squash(x))).length >= 2)) return;
+      if (out.some((o) => o.follow.kind === "insight" && o.title === title)) return;
+      out.push({ key: `i${k}:${j}`, date, title, sub: f.title, follow: { kind: "insight", flow: k, text: w } });
+    }),
+  );
+  return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, max);
+}
+

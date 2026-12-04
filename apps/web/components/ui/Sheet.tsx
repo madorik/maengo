@@ -24,6 +24,7 @@ export function Sheet({
   open,
   onClose,
   full = false,
+  frame = false,
   children,
 }: {
   title: string;
@@ -31,6 +32,11 @@ export function Sheet({
   onClose: () => void;
   /** 화면을 꽉 채운다(위 안전 영역까지). 기본은 아래에서 85%까지 올라오는 시트 */
   full?: boolean;
+  /**
+   * 높이를 정해 두고(화면의 90%) 안쪽이 자리를 나눠 쓴다: 탭 줄·탭 내용(스크롤)·맨 아래 고정 버튼(이슈 분석 탭 시트, 2026-12-04 시안).
+   * 탭을 바꿔도 시트 높이가 출렁이지 않는다. 스크롤하는 부분은 full처럼 data-no-sheet-drag를 단다
+   */
+  frame?: boolean;
   children: React.ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -347,7 +353,7 @@ export function Sheet({
       <div
         ref={panelRef}
         className={`absolute inset-x-0 bottom-0 mx-auto flex max-w-[640px] flex-col bg-paper after:absolute after:inset-x-0 after:top-full after:h-16 after:bg-paper ${
-          full ? "h-dvh pt-[env(safe-area-inset-top)]" : "max-h-[85dvh] rounded-t-3xl"
+          full ? "h-dvh pt-[env(safe-area-inset-top)]" : frame ? "h-[90dvh] rounded-t-3xl" : "max-h-[85dvh] rounded-t-3xl"
         }`}
       >
         {/* 손잡이·제목 줄. 여기는 늘 끌 수 있다 */}
@@ -361,8 +367,8 @@ export function Sheet({
             </button>
           </div>
         </div>
-        {full ? (
-          // 꽉 찬 시트는 안쪽이 자리를 나눠 쓰고(재생 목록·대본가 따로 스크롤) 아래 여백도 안쪽이 챙긴다
+        {full || frame ? (
+          // 꽉 찬 시트·틀 시트는 안쪽이 자리를 나눠 쓰고(재생 목록·대본, 탭 내용이 따로 스크롤) 아래 여백도 안쪽이 챙긴다
           <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {children}
           </div>

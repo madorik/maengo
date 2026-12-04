@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { dDay, figureParts, headRows, marketTile, railDate, railItems, withoutDate, type WeekEvent } from '../issue-view';
+import type { BriefingInsight } from '../server/briefing-insight';
+
+type Flow = BriefingInsight['flows'][number];
+const flow = (o: Partial<Flow>): Flow => ({ title: '서울 아파트값', text: '', ids: [1], ...o });
+
+test('칸 큰 숫자: 숫자와 작은 단위, 부호로 오름·내림', () => {
+  assert.deepEqual(figureParts('-62억 달러'), { num: '−62', unit: '억 달러', dir: 'down' });
+  assert.deepEqual(figureParts('+0.09%'), { num: '+0.09%', unit: '', dir: 'up' });
+  assert.deepEqual(figureParts('1,326원'), { num: '1,326', unit: '원', dir: 'flat' });
+  assert.deepEqual(figureParts('2029년'), { num: '2029', unit: '년', dir: 'flat' });
+  assert.deepEqual(figureParts('9.3만 명'), { num: '9.3', unit: '만 명', dir: 'flat' });
+  assert.deepEqual(figureParts('1.9~2.5%'), { num: '1.9~2.5%', unit: '', dir: 'flat' });
+  assert.deepEqual(figureParts('9만3,332명'), { num: '9만3,332', unit: '명', dir: 'flat' });
+});
+
+test('ECOS 칸: 일주일 등락과 한 달 끝', () => {
+  const pts = [3.6, 3.58, 3.62, 3.63, 3.65, 3.7, 3.766].map((value, i) => ({ date: `2026-11-${String(25 + i).padStart(2, '0')}`, value }));
+  const t = marketTile({ key: 'ktb3y', points: pts });
+  assert.equal(t?.label, '국고채 3년');
+  assert.equal(t?.num, '3.77%');
+  assert.equal(t?.move, '▲0.19%p');
+  assert.equal(t?.dir, 'up');
+  assert.equal(t?.cap, '일주일 새, 한 달 중 가장 높아요');
+  const usd = marketTile({ key: 'usdkrw', points: [1343.9, 1340, 1335, 1330, 1328, 1326.1].map((value, i) => ({ date: `2026-12-0${i + 1}`, value })) });
+  assert.equal(usd?.num, '1,326.1');
+  assert.equal(usd?.unit, '원');
+  assert.equal(usd?.move, '▼17.8원');
+});
+
+test('머리 근거 그래프: ECOS 한 달 → 소식 속 날짜별 값, 두 줄까지', () => {
+  const pts = Array.from({ length: 22 }, (_, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, value: 3.6 + (i === 21 ? 0.2 : i * 0.005) }));
+  const rows = headRows(flow({ markets: [{ key: 'ktb3y', points: pts }], series: { name: '서울 아파트 주간 변동', unit: '%', points: [{ label: '지난주', value: 0.01 }, { label: '이번 주', value: -0.01 }] } }));
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0]?.name, '국고채 3년, 한 달');
+  assert.equal(rows[0]?.right, '3.80% 한 달 최고');
+  assert.equal(rows[1]?.right, '−0.01% 이번 주');
+  assert.equal(rows[1]?.first, '지난주 +0.01%');
+  assert.equal(rows[1]?.zero, true);
+  assert.equal(rows[1]?.dir, 'down');
+  // 날짜별 숫자가 없으면 그래프 없음(화면은 사진으로)
+  assert.deepEqual(headRows(flow({})), []);
+  assert.deepEqual(headRows(undefined), []);
+});
+
+test('이번 주 일정: 리포트 일정 + 이슈 확인거리, 같은 일정은 한 번, 날짜 차례 네 개까지', () => {
+  const week: WeekEvent[] = [
+    { start: '2026-11-30', index: 4, date: '2026-12-04', title: '미국 11월 고용보고서', watch: { label: '예상', value: '8만 5천 명' }, on: true, open: true },
+    { start: '2026-11-30', index: 5, date: '2026-12-20', title: '먼 일정', on: false, open: true },
+  ];
+  const flows = [
+    flow({ watch: ['12월 4일 미국 11월 고용보고서 발표', '12월 10일 서울 주간 아파트값'], watchDates: ['2026-12-04', '2026-12-10'] }),
+  ];
+  const items = railItems(week, flows, '2026-12-04');
+  assert.deepEqual(items.map((i) => i.title), ['미국 11월 고용보고서', '서울 주간 아파트값']);
+  assert.equal(items[0]?.sub, '볼 숫자: 예상 8만 5천 명');
+  assert.equal(items[1]?.sub, '서울 아파트값');
+  assert.deepEqual(items[1]?.follow, { kind: 'insight', flow: 0, text: '12월 10일 서울 주간 아파트값' });
+});
+
+test('D-day와 날짜 글, 확인거리 앞 날짜 떼기', () => {
+  assert.equal(dDay('2026-12-04', '2026-12-04'), 'D-day');
+  assert.equal(dDay('2026-12-10', '2026-12-04'), 'D-6');
+  assert.equal(railDate('2026-12-05', '2026-12-04'), '내일');
+  assert.equal(railDate('2026-12-10', '2026-12-04'), '12월 10일');
+  assert.equal(withoutDate('12월 10일 서울 주간 아파트값'), '서울 주간 아파트값');
+  assert.equal(withoutDate('30일 금융시장안정회의'), '금융시장안정회의');
+  assert.equal(withoutDate('S&P의 90일 이내 신용등급 결정'), 'S&P의 90일 이내 신용등급 결정');
+});
