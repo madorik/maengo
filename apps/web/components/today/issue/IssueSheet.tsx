@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CHECK_STATE_LABEL, ISSUE_KIND_LABEL } from "@maengo/core/issue";
 import { kstDate } from "@maengo/core/kst";
@@ -74,6 +74,7 @@ export function IssueSheet({
   premium,
   personalOff,
   onClose,
+  next,
 }: {
   insight: BriefingInsight;
   flow: Flow;
@@ -85,11 +86,18 @@ export function IssueSheet({
   premium: boolean;
   personalOff: boolean;
   onClose: () => void;
+  /** 다음 이슈(마지막 탭 끝에서 이어 읽기). 마지막 이슈면 없다 */
+  next?: { title: string; open: () => void };
 }) {
   const { data, listenAccess } = useToday();
   const p = usePlayer();
   /** 물어보기 화면: true면 그냥 열기, 글이면 그 질문을 바로 묻기 */
   const [asking, setAsking] = useState<boolean | string>(false);
+  // 좌우 밀기: 탭 내용 가로 줄·탭 밑줄·탭 버튼(useTabSwipe가 옮기고 칠한다)
+  const trackRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLSpanElement>(null);
+  const tabsRef = useRef<(HTMLButtonElement | null)[]>([]);
+  const { onScroll, go } = useTabSwipe(trackRef, barRef, tabsRef, tab, onTab, asking === false);
   const related = flow.ids
     .map((id) => data.items.find((i) => i.clusterId === id))
     .filter((i): i is FeedItem => !!i);
@@ -145,55 +153,69 @@ export function IssueSheet({
   return (
     <>
       <div className="px-5">
-        <div
-          role="tablist"
-          aria-label="분석 나눠 보기"
-          className="flex gap-5 border-b border-line"
-        >
-          {TABS.map((t) => (
+        {/* 탭 줄: 밑줄은 손가락을 따라 옆 탭으로 미끄러진다(useTabSwipe) */}
+        <div role="tablist" aria-label="분석 나눠 보기" className="relative flex gap-5 border-b border-line">
+          {TABS.map((t, k) => (
             <button
               key={t.key}
+              ref={(el) => {
+                tabsRef.current[k] = el;
+              }}
               type="button"
               role="tab"
               id={`issue-tab-${t.key}`}
               aria-selected={tab === t.key}
-              aria-controls="issue-tabpanel"
-              onClick={() => onTab(t.key)}
-              className={`h-11 shrink-0 text-[15px] tracking-[-0.02em] ${tab === t.key ? "font-extrabold text-ink shadow-[inset_0_-2.5px_0_var(--color-ink)]" : "font-semibold text-sub"}`}
+              aria-controls={`issue-panel-${t.key}`}
+              onClick={() => go(t.key)}
+              className={`h-11 shrink-0 text-[15px] tracking-[-0.02em] transition-colors ${tab === t.key ? "font-extrabold text-ink" : "font-semibold text-sub"}`}
             >
               {t.label}
             </button>
           ))}
+          <span ref={barRef} aria-hidden="true" className="pointer-events-none absolute -bottom-px left-0 h-[2.5px] w-0 rounded-full bg-ink" />
         </div>
       </div>
+      {/* 탭 내용: 네 장을 옆으로 붙여 두고 좌우로 밀어 넘긴다(2026-12-04 사용자 '탭으로 나눴는데 좌우 스와이프가 안 된다').
+          한 장씩 딱 맞게 멈추고(scroll-snap), 장마다 위아래로 따로 스크롤한다. 끌어 내려 닫기와 섞이지 않게 data-no-sheet-drag.
+          장의 overscroll은 위아래만 막는다(가로까지 막으면 옆으로 민 손짓이 이 줄까지 오지 않아 넘어가지 않았다) */}
       <div
-        role="tabpanel"
-        id="issue-tabpanel"
-        aria-labelledby={`issue-tab-${tab}`}
+        ref={trackRef}
+        onScroll={onScroll}
         data-no-sheet-drag
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6 pt-4"
+        className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {tab === "core" && (
-          <CoreTab
-            insight={insight}
-            flow={flow}
-            related={related}
-            personalOff={personalOff}
-            onTab={onTab}
-          />
-        )}
-        {tab === "numbers" && <NumbersTab flow={flow} />}
-        {tab === "next" && (
-          <NextTab
-            flow={flow}
-            followed={followed}
-            onFollow={onFollow}
-            premium={premium}
-          />
-        )}
-        {tab === "story" && (
-          <StoryTab flow={flow} related={related} onClose={onClose} />
-        )}
+        {TABS.map((t, k) => (
+          <div
+            key={t.key}
+            role="tabpanel"
+            id={`issue-panel-${t.key}`}
+            aria-labelledby={`issue-tab-${t.key}`}
+            inert={tab !== t.key}
+            className="h-full w-full shrink-0 snap-start snap-always overflow-y-auto overscroll-y-contain px-5 pb-8 pt-4"
+          >
+            {k === 0 && <CoreTab insight={insight} flow={flow} related={related} personalOff={personalOff} onTab={go} />}
+            {k === 1 && <NumbersTab flow={flow} />}
+            {k === 2 && <NextTab flow={flow} followed={followed} onFollow={onFollow} premium={premium} />}
+            {k === 3 && <StoryTab flow={flow} related={related} onClose={onClose} />}
+            {/* 탭 끝: 다음 탭으로(마지막 탭은 다음 이슈로) 이어 읽기. 옆으로 미는 걸 모르는 사람도 끝까지 읽고 넘어간다 */}
+            {k < TABS.length - 1 ? (
+              <button type="button" onClick={() => go(TABS[k + 1]!.key)} className="mt-6 flex min-h-11 w-full items-center justify-end gap-1 text-[14px] font-bold text-sub hover:text-ink">
+                {TABS[k + 1]!.label}
+                <IconChevronRight className="size-4 [stroke-width:2.4]" />
+              </button>
+            ) : (
+              next && (
+                <button type="button" onClick={next.open} className="mt-6 flex min-h-12 w-full items-center gap-3 border-t border-line pt-4 text-left">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[12.5px] font-bold text-sub">다음 이슈</span>
+                    <span className="mt-0.5 block truncate text-[16px] font-extrabold tracking-[-0.03em] text-ink">{next.title}</span>
+                  </span>
+                  <IconChevronRight className="size-5 shrink-0 text-faint [stroke-width:2.4]" />
+                </button>
+              )
+            )}
+          </div>
+        ))}
       </div>
       <div className="flex gap-2 border-t border-line bg-paper px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
         <button
@@ -241,7 +263,7 @@ function SubHead({
         {title}
       </b>
       {note && (
-        <span className="truncate text-[12px] font-semibold text-sub">
+        <span className="truncate text-[13px] font-semibold text-sub">
           {note}
         </span>
       )}
@@ -499,7 +521,7 @@ function NumbersTab({ flow }: { flow: Flow }) {
                       {n.label}
                     </span>
                     {n.note && (
-                      <span className="mt-px block break-keep text-[12px] font-semibold text-sub">
+                      <span className="mt-px block break-keep text-[13px] font-semibold text-sub">
                         {keepNumbers(n.note)}
                       </span>
                     )}
@@ -565,7 +587,7 @@ function MarketTable({
                 <span className="block text-[14.5px] font-bold text-ink">
                   {SHORT_NAME[m.key]}
                 </span>
-                <span className="mt-px block text-[12px] font-semibold text-sub">
+                <span className="mt-px block text-[13px] font-semibold text-sub">
                   {marketDateLabel(m)}
                   {t.cap.includes(",") ? `, ${t.cap.split(", ")[1]}` : ""}
                 </span>
@@ -580,7 +602,7 @@ function MarketTable({
                   {formatMarket(m.key, m.points.at(-1)!.value)}
                 </span>
                 <span
-                  className={`block text-[12px] font-bold tabular-nums ${DIR_TEXT[t.dir]}`}
+                  className={`block text-[13px] font-bold tabular-nums ${DIR_TEXT[t.dir]}`}
                 >
                   {t.move} {t.cap.split(",")[0]}
                 </span>
@@ -641,7 +663,7 @@ function MoneyCheck({ markets }: { markets: InsightMarket[] }) {
             이자 계산기
           </button>
         </p>
-        <p className="mt-0.5 text-[12px] font-medium text-faint">
+        <p className="mt-0.5 text-[13px] font-medium text-faint">
           실제 이자와 다를 수 있어요
         </p>
       </CheckRow>
@@ -694,7 +716,7 @@ function NextTab({
           >
             {due ? dDay(due, today) : "미정"}
           </span>
-          <span className="block text-[11.5px] font-semibold text-sub">
+          <span className="block text-[12px] font-semibold text-sub">
             {due
               ? `${Number(due.slice(5, 7))}월 ${Number(due.slice(8, 10))}일`
               : "날짜"}
@@ -858,7 +880,7 @@ function StoryTab({
                   >
                     <span className="min-w-0 flex-1">
                       {section && (
-                        <span className="block text-[12px] font-bold text-mango-deep">
+                        <span className="block text-[13px] font-bold text-mango-deep">
                           {section}
                         </span>
                       )}
@@ -897,9 +919,88 @@ function StoryTab({
           </p>
         </CheckRow>
       )}
-      <p className="mt-3 text-[12px] leading-[1.55] text-sub">
+      <p className="mt-3 text-[13px] leading-[1.55] text-sub">
         AI가 공개된 보도와 통계로 정리했어요. 투자 권유가 아니에요.
       </p>
     </>
   );
+}
+
+/**
+ * 탭 시트 좌우 밀기(2026-12-04 사용자 '좌우 스와이프가 안 된다, 기사 보는 사용자 관점으로 편하게'): 탭 내용 네 장이 옆으로 붙은 가로 스크롤(scroll-snap)이라
+ * 손가락으로 밀면 그 자리에서 다음 장으로 딱 멈춘다. 스크롤 자리로 지금 탭을 맞추고, 탭 밑줄은 미는 만큼 옆 탭 쪽으로 따라간다(다시 그리지 않고 스타일만).
+ * 탭을 누르거나 '계산 보기'·'다음 탭' 같은 버튼은 go로 미끄러져 간다. 밖에서 탭이 바뀌면(혜택 보기가 '다음에 볼 것'을 연다) 그 장으로 옮긴다.
+ * 처음 열 때(또는 물어보기에서 돌아올 때)는 움직임 없이 그 탭 자리에서 시작한다
+ */
+function useTabSwipe(
+  trackRef: React.RefObject<HTMLDivElement | null>,
+  barRef: React.RefObject<HTMLSpanElement | null>,
+  tabsRef: React.RefObject<(HTMLButtonElement | null)[]>,
+  tab: IssueTab,
+  onTab: (t: IssueTab) => void,
+  on: boolean,
+) {
+  const at = TABS.findIndex((t) => t.key === tab);
+  const latest = useRef({ tab, onTab });
+  useLayoutEffect(() => {
+    latest.current = { tab, onTab };
+  });
+  const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const paint = (pos: number) => paintBar(barRef.current, tabsRef.current, pos);
+  // 처음(물어보기에서 돌아올 때도)은 고른 탭 자리에서 움직임 없이
+  useLayoutEffect(() => {
+    const el = trackRef.current;
+    if (!on || !el) return;
+    el.scrollLeft = at * el.clientWidth;
+    paintBar(barRef.current, tabsRef.current, at);
+    // 처음 자리만 잡는다(탭이 바뀔 때는 아래 효과가 옮긴다)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
+  // 밖에서 탭이 바뀌었는데 그 장이 아니면 미끄러져 간다
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!on || !el || !el.clientWidth) return;
+    const shown = Math.round(el.scrollLeft / el.clientWidth);
+    if (shown !== at) el.scrollTo({ left: at * el.clientWidth, behavior: reduced() ? "auto" : "smooth" });
+  }, [at, on, trackRef]);
+  // 시트 너비가 바뀌면(화면 돌림) 지금 탭 자리를 다시 잡는다
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!on || !el) return;
+    const ro = new ResizeObserver(() => {
+      const k = TABS.findIndex((t) => t.key === latest.current.tab);
+      el.scrollLeft = k * el.clientWidth;
+      paintBar(barRef.current, tabsRef.current, k);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [on, trackRef, barRef, tabsRef]);
+  const onScroll = () => {
+    const el = trackRef.current;
+    if (!el || !el.clientWidth) return;
+    const pos = el.scrollLeft / el.clientWidth;
+    paint(pos);
+    const k = Math.round(pos);
+    const t = TABS[k]?.key;
+    if (t && t !== latest.current.tab) latest.current.onTab(t);
+  };
+  const go = (t: IssueTab) => {
+    const el = trackRef.current;
+    const k = TABS.findIndex((x) => x.key === t);
+    latest.current.onTab(t);
+    if (el) el.scrollTo({ left: k * el.clientWidth, behavior: reduced() ? "auto" : "smooth" });
+  };
+  return { onScroll, go };
+}
+
+/** 탭 밑줄을 스크롤 자리(0~3 사이 소수)에 맞춘다: 두 탭 사이면 두 탭의 자리·너비 사이로 */
+function paintBar(b: HTMLSpanElement | null, tabs: (HTMLButtonElement | null)[], pos: number) {
+  const i = Math.max(0, Math.min(TABS.length - 1, Math.floor(pos)));
+  const j = Math.min(TABS.length - 1, i + 1);
+  const a = tabs[i];
+  const c = tabs[j];
+  if (!b || !a || !c) return;
+  const f = Math.max(0, Math.min(1, pos - i));
+  b.style.transform = `translateX(${a.offsetLeft + (c.offsetLeft - a.offsetLeft) * f}px)`;
+  b.style.width = `${a.offsetWidth + (c.offsetWidth - a.offsetWidth) * f}px`;
 }

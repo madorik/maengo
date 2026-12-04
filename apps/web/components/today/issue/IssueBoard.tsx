@@ -204,6 +204,7 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
             premium={premium}
             personalOff={personalOff}
             onClose={() => setOpen(null)}
+            next={open < flows.length - 1 ? { title: flows[open + 1]!.title, open: () => openFlow(open + 1) } : undefined}
           />
         )}
       </Sheet>
