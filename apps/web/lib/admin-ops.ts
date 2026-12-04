@@ -32,8 +32,13 @@ export interface OpsInput {
   noDeviceAvg: number;
 }
 
-/** 1분 배송이 이보다 오래 안 끝났으면 멈춘 것으로 본다 */
-export const DELIVERY_STALE_MS = 5 * 60_000;
+/**
+ * 배송이 이보다 오래 안 끝났으면 멈춘 것으로 본다. 2026-12-04부터 pg_cron은 할 일이 있을 때와 매시 정각에만 부른다
+ * (20261204191100_cron_deliveries_only_when_due.sql)라 정각 한 번을 놓친 것(65분)부터 알린다
+ */
+export const DELIVERY_STALE_MS = 65 * 60_000;
+/** 도는 중인 배송이 이보다 오래 붙잡고 있으면 멈춘 것(한 번은 300초 안에 끝난다, pipeline deliveries.ts TICK_STALE_MS와 같다) */
+export const DELIVERY_RUNNING_STALE_MS = 5 * 60_000;
 /** 수집(06:00)이 이 시각(KST)까지 오늘 성공하지 않았으면 알린다(가장 이른 알림이 07시) */
 const INGEST_DUE_HOUR = 7;
 
@@ -79,14 +84,15 @@ export function opsAlerts({ now, deliveries, ingest, today, noDeviceAvg }: OpsIn
 
   if (deliveries) {
     const last = deliveries.lastFinishedAt ? Date.parse(deliveries.lastFinishedAt) : null;
-    const running = deliveries.runningSince !== null && t - Date.parse(deliveries.runningSince) <= DELIVERY_STALE_MS;
-    if (!running && (last === null || t - last > DELIVERY_STALE_MS)) {
+    const running = deliveries.runningSince !== null && t - Date.parse(deliveries.runningSince) <= DELIVERY_RUNNING_STALE_MS;
+    const stuck = deliveries.runningSince !== null && !running;
+    if (stuck || (!running && (last === null || t - last > DELIVERY_STALE_MS))) {
       out.push({
-        title: '소식 지급·알림이 5분 넘게 돌지 않았어요',
-        detail: `${last === null ? '끝난 기록이 없어요' : `마지막으로 끝난 때 ${kstTime(deliveries.lastFinishedAt!)}(${ago(t - last)} 전)`}. 1분마다 돌아야 해요. Supabase pg_cron(maengo-deliveries, cron_status())과 Vercel 로그(/api/cron/deliveries)를 보세요.`,
+        title: '소식 지급·알림이 한 시간 넘게 돌지 않았어요',
+        detail: `${last === null ? '끝난 기록이 없어요' : `마지막으로 끝난 때 ${kstTime(deliveries.lastFinishedAt!)}(${ago(t - last)} 전)`}. 할 일이 있을 때와 매시 정각에 돌아야 해요. Supabase pg_cron(maengo-deliveries, cron_status())과 Vercel 로그(/api/cron/deliveries)를 보세요.`,
       });
     } else if (deliveries.lastStatus === 'failed') {
-      out.push({ title: '소식 지급·알림 마지막 실행이 실패했어요', detail: `${deliveries.lastError ?? '이유 없음'}. 다음 실행(1분 뒤)이 이어 해요. 계속 뜨면 Vercel 로그를 보세요.` });
+      out.push({ title: '소식 지급·알림 마지막 실행이 실패했어요', detail: `${deliveries.lastError ?? '이유 없음'}. 다음 실행(5분 뒤)이 이어 해요. 계속 뜨면 Vercel 로그를 보세요.` });
     }
   }
 

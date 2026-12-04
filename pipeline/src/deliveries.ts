@@ -15,7 +15,9 @@ import { DELIVERY_BUILT_BY, existingFeedResult, isInactive, SEND_RETRY_MINUTES, 
 import { flushUsage, recordUsage } from './lib/usage';
 
 // 알림 시각에 소식을 지급하고 알린다(2026-10-15 사용자 결정: 소식 만들기와 따로, 요약은 이때 만든다).
-// Supabase pg_cron이 1분마다 /api/cron/deliveries를 부른다(runDeliveryTick). 서버 스케줄러는 하루 한 번(06:00 KST) 수집·임베딩·묶기·태그만 해 둔다.
+// Supabase pg_cron이 5분마다 보고 할 일이 있을 때와 매시 정각에만 /api/cron/deliveries를 부른다(runDeliveryTick,
+// 2026-12-04 20261204191100_cron_deliveries_only_when_due.sql: 아래 1~4의 조건을 DB에서 먼저 본다. 여기서 차례를 고치면 그 파일도 같이).
+// 서버 스케줄러는 하루 두 번(06:00·15:00 KST) 수집·임베딩·묶기·태그만 해 둔다.
 // 할 일은 delivery_jobs 표(사람·날짜마다 한 줄):
 //   1. 오늘 줄 채우기(plan_deliveries) — 만들 시각 = 알림 시각. 알림 시각을 바꿨으면 대기 중인 줄의 시각도 맞춘다
 //   2. 10분 넘게 멈춘 줄 되돌리기(reclaim_stuck_deliveries). 날짜가 지난 대기·보낼 차례 줄은 접는다(failed)

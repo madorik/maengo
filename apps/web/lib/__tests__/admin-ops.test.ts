@@ -32,11 +32,13 @@ test('다 잘 돌면 빨간 줄이 없다', () => {
   assert.deepEqual(titles(base()), []);
 });
 
-test('배송이 5분 넘게 안 끝났으면(돌고 있지도 않으면) 알린다', () => {
-  assert.deepEqual(titles(base({ deliveries: task({ lastFinishedAt: iso('2026-10-18T08:54:00') }) })), ['소식 지급·알림이 5분 넘게 돌지 않았어요']);
+test('배송이 한 시간 넘게 안 끝났으면(돌고 있지도 않으면) 알린다', () => {
+  // 할 일이 있을 때와 매시 정각에만 돌아서(2026-12-04) 정각 하나를 놓친 65분부터
+  assert.deepEqual(titles(base({ deliveries: task({ lastFinishedAt: iso('2026-10-18T07:54:00') }) })), ['소식 지급·알림이 한 시간 넘게 돌지 않았어요']);
+  assert.deepEqual(titles(base({ deliveries: task({ lastFinishedAt: iso('2026-10-18T08:00:20') }) })), []);
   // 지금 도는 중(5분 안에 시작)이면 기다린다
-  assert.deepEqual(titles(base({ deliveries: task({ lastFinishedAt: iso('2026-10-18T08:54:00'), runningSince: iso('2026-10-18T08:57:00') }) })), []);
-  // 5분 넘게 붙잡고 있으면 멈춘 것
+  assert.deepEqual(titles(base({ deliveries: task({ lastFinishedAt: iso('2026-10-18T07:54:00'), runningSince: iso('2026-10-18T08:57:00') }) })), []);
+  // 5분 넘게 붙잡고 있으면 멈춘 것(마지막으로 끝난 지 한 시간이 안 됐어도)
   assert.equal(titles(base({ deliveries: task({ lastFinishedAt: iso('2026-10-18T08:40:00'), runningSince: iso('2026-10-18T08:41:00') }) })).length, 1);
   assert.equal(titles(base({ deliveries: task({ lastFinishedAt: null }) })).length, 1);
   assert.deepEqual(titles(base({ deliveries: task({ lastStatus: 'failed', lastError: 'x' }) })), ['소식 지급·알림 마지막 실행이 실패했어요']);

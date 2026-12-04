@@ -7,6 +7,9 @@
 // 2026-10-11: K-Pop·K-뷰티·K-푸드 출처는 뺐다(DB에서는 …_news_sections.sql이 끈다).
 // 2026-11-29: 경제·부동산만 다루게 되어 스포츠·연예·생활/문화 출처 17곳을 뺐다(DB에서는 …20261129160000_sources_off_non_economy.sql이 끈다).
 //   정치·사회·세계·IT 출처는 남긴다: 지난 7일 보낸 경제 소식의 11%(국제유가·중국 증시·신용등급·관세·예산안)가 그 출처에서만 왔다
+// 2026-12-04: 개발·AI·클라우드·보안·로봇·전기차 블로그와 해외 테크 매체 80곳을 뺐다(사용자 '개발 블로그 등 다 해', DB에서는 …20261204190000_sources_off_tech.sql이 끈다).
+//   11-30~12-04 그 출처 글이 든 소식을 한 번도 보내지 않았다(그 관심사를 고른 회원이 없다). 긱뉴스·Hacker News·OpenAI·EE Times(반도체 기술지)도 같이 뺐다.
+//   남은 것: 뉴스 분야(section) 출처, 주식·코인 출처, 디일렉(IT 분야·반도체)
 
 export interface SourceSeed {
   kind: 'rss' | 'youtube' | 'hn';
@@ -25,98 +28,11 @@ export interface SourceSeed {
 export type NewsSectionId = 'politics' | 'economy' | 'society' | 'life-culture' | 'it-science' | 'world' | 'sports' | 'entertainment' | 'real-estate';
 
 export const SOURCES: SourceSeed[] = [
-  // 국내 큐레이션·매체
-  { kind: 'rss', url: 'https://news.hada.io/rss/news', name: '긱뉴스', weight: 1.2, lang: 'ko' },
+  // 국내 IT 매체(IT/과학 분야로 센다)
   { kind: 'rss', url: 'https://byline.network/feed/', name: '바이라인네트워크', weight: 0.9, lang: 'ko', section: 'it-science' },
   { kind: 'rss', url: 'https://www.aitimes.com/rss/allArticle.xml', name: 'AI타임스', weight: 0.8, lang: 'ko', section: 'it-science' },
   { kind: 'rss', url: 'https://feeds.feedburner.com/zdkorea', name: 'ZDNet Korea', weight: 0.8, lang: 'ko', section: 'it-science' },
   { kind: 'rss', url: 'https://www.bloter.net/rss/allArticle.xml', name: '블로터', weight: 0.8, lang: 'ko', section: 'it-science' },
-  // 파이토치 한국 사용자 모임 '읽을거리&정보공유'(2026-10-23 추가). 논문·뉴스 요약에 SPRi 'AI Brief'(월간, RSS 없음)도 올라온다
-  { kind: 'rss', url: 'https://discuss.pytorch.kr/c/news/14.rss', name: '파이토치 한국 사용자 모임', weight: 1.0, lang: 'ko', topic: 'ai' },
-  // 국내 기술 블로그
-  { kind: 'rss', url: 'https://toss.tech/rss.xml', name: '토스 기술 블로그', weight: 1.1, lang: 'ko', topic: 'dev' },
-  { kind: 'rss', url: 'https://tech.kakao.com/feed/', name: '카카오 기술 블로그', weight: 1.1, lang: 'ko', topic: 'dev' },
-  { kind: 'rss', url: 'https://d2.naver.com/d2.atom', name: '네이버 D2', weight: 1.1, lang: 'ko', topic: 'dev' },
-  { kind: 'rss', url: 'https://techblog.lycorp.co.jp/ko/feed/index.xml', name: 'LY Corp 기술 블로그', weight: 1.0, lang: 'ko', topic: 'dev' },
-  { kind: 'rss', url: 'https://medium.com/feed/daangn', name: '당근 테크 블로그', weight: 1.0, lang: 'ko', topic: 'dev' },
-  { kind: 'rss', url: 'https://medium.com/feed/musinsa-tech', name: '무신사 테크', weight: 1.0, lang: 'ko', topic: 'dev' },
-  { kind: 'rss', url: 'https://tech.devsisters.com/rss.xml', name: '데브시스터즈 기술 블로그', weight: 1.0, lang: 'ko', topic: 'dev' },
-  { kind: 'rss', url: 'https://oliveyoung.tech/rss.xml', name: '올리브영 테크 블로그', weight: 1.0, lang: 'ko', topic: 'dev' },
-  { kind: 'rss', url: 'https://meetup.nhncloud.com/rss', name: 'NHN Cloud Meetup', weight: 1.0, lang: 'ko', topic: 'dev' },
-  { kind: 'rss', url: 'https://devocean.sk.com/blog/rss.do', name: 'SK devocean', weight: 0.9, lang: 'ko', topic: 'dev' },
-  // 해외 큐레이션·매체
-  { kind: 'hn', url: 'https://hnrss.org/frontpage?points=200', name: 'Hacker News', weight: 1.1, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml', name: 'The Verge', weight: 0.9, lang: 'en', topic: 'ai' },
-  { kind: 'rss', url: 'https://techcrunch.com/category/artificial-intelligence/feed/', name: 'TechCrunch', weight: 0.9, lang: 'en', topic: 'ai' },
-  { kind: 'rss', url: 'https://feed.infoq.com/', name: 'InfoQ', weight: 0.9, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://feeds.feedburner.com/TheHackersNews', name: 'The Hacker News', weight: 0.8, lang: 'en', topic: 'security' },
-  { kind: 'rss', url: 'https://krebsonsecurity.com/feed/', name: 'Krebs on Security', weight: 1.0, lang: 'en', topic: 'security' },
-  // 미국 테크 매체·보안(2026-10-23 추가). 편집 기준이 있는 큰 매체만, 하루 글이 많은 종합 피드(TechCrunch·Wired·The Verge 전체) 대신 분야 피드로.
-  // 본문을 읽을 수 있는지 확인했다. Medium(Netflix·Airbnb 기술 블로그)·LWN은 본문이 막혀서, Techmeme은 글이 모음 페이지라 뺐다
-  { kind: 'rss', url: 'https://www.technologyreview.com/feed/', name: 'MIT Technology Review', weight: 1.1, lang: 'en' },
-  { kind: 'rss', url: 'https://spectrum.ieee.org/feeds/feed.rss', name: 'IEEE Spectrum', weight: 1.1, lang: 'en' },
-  { kind: 'rss', url: 'https://feeds.arstechnica.com/arstechnica/technology-lab', name: 'Ars Technica', weight: 1.0, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://stackoverflow.blog/feed/', name: 'Stack Overflow 블로그', weight: 0.9, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://thenewstack.io/feed/', name: 'The New Stack', weight: 0.8, lang: 'en', topic: 'cloud' },
-  { kind: 'rss', url: 'https://www.wired.com/feed/category/security/latest/rss', name: 'Wired 보안', weight: 1.0, lang: 'en', topic: 'security' },
-  { kind: 'rss', url: 'https://techcrunch.com/category/security/feed/', name: 'TechCrunch 보안', weight: 1.0, lang: 'en', topic: 'security' },
-  { kind: 'rss', url: 'https://www.bleepingcomputer.com/feed/', name: 'BleepingComputer', weight: 0.9, lang: 'en', topic: 'security' },
-  { kind: 'rss', url: 'https://www.schneier.com/feed/atom/', name: 'Schneier on Security', weight: 1.0, lang: 'en', topic: 'security' },
-  // 미국 빅테크 기술 블로그(2026-10-23 추가)
-  { kind: 'rss', url: 'https://engineering.fb.com/feed/', name: 'Meta Engineering', weight: 1.1, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://shopify.engineering/blog.atom', name: 'Shopify Engineering', weight: 1.0, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://engineering.atspotify.com/feed/', name: 'Spotify Engineering', weight: 1.0, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://dropbox.tech/feed', name: 'Dropbox Tech', weight: 1.0, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://stripe.com/blog/feed.rss', name: 'Stripe 블로그', weight: 1.0, lang: 'en', topic: 'dev' },
-  // 해외 공식 블로그
-  { kind: 'rss', url: 'https://openai.com/news/rss.xml', name: 'OpenAI', weight: 1.2, lang: 'en', topic: 'ai' },
-  { kind: 'rss', url: 'https://blog.google/technology/ai/rss/', name: 'Google AI 블로그', weight: 1.1, lang: 'en', topic: 'ai' },
-  { kind: 'rss', url: 'https://huggingface.co/blog/feed.xml', name: 'Hugging Face', weight: 1.0, lang: 'en', topic: 'ai' },
-  { kind: 'rss', url: 'https://github.blog/feed/', name: 'GitHub 블로그', weight: 1.0, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://blog.cloudflare.com/rss/', name: 'Cloudflare 블로그', weight: 1.0, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://vercel.com/atom', name: 'Vercel', weight: 1.0, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://react.dev/rss.xml', name: 'React 블로그', weight: 1.2, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://nextjs.org/feed.xml', name: 'Next.js 블로그', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://www.postgresql.org/news.rss', name: 'PostgreSQL', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://planet.postgresql.org/rss20.xml', name: 'Planet PostgreSQL', weight: 0.8, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://kubernetes.io/feed.xml', name: 'Kubernetes 블로그', weight: 1.0, lang: 'en', topic: 'cloud' },
-  { kind: 'rss', url: 'https://www.cncf.io/feed/', name: 'CNCF', weight: 0.8, lang: 'en', topic: 'cloud' },
-  { kind: 'rss', url: 'https://android-developers.googleblog.com/feeds/posts/default', name: 'Android Developers', weight: 1.0, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://www.figma.com/blog/feed/atom.xml', name: 'Figma 블로그', weight: 1.0, lang: 'en' },
-  // 공식 블로그·릴리스(언어·프레임워크·클라우드, 2026-10-10 추가). 새 버전 소식을 여기서 받는다
-  { kind: 'rss', url: 'https://spring.io/blog.atom', name: 'Spring 블로그', weight: 1.2, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://github.com/fastapi/fastapi/releases.atom', name: 'FastAPI 릴리스', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://inside.java/feed.xml', name: 'Inside Java', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://blog.jetbrains.com/kotlin/feed/', name: 'Kotlin 블로그', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://blog.python.org/feeds/posts/default', name: 'Python Insider', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://aws.amazon.com/blogs/aws/feed/', name: 'AWS News Blog', weight: 1.1, lang: 'en', topic: 'cloud' },
-  { kind: 'rss', url: 'https://www.microsoft.com/releasecommunications/api/v2/azure/rss', name: 'Azure 업데이트', weight: 0.9, lang: 'en', topic: 'cloud' },
-  { kind: 'rss', url: 'https://azure.microsoft.com/en-us/blog/feed/', name: 'Azure 블로그', weight: 1.0, lang: 'en', topic: 'cloud' },
-  { kind: 'rss', url: 'https://cloudblog.withgoogle.com/rss/', name: 'Google Cloud 블로그', weight: 1.0, lang: 'en', topic: 'cloud' },
-  { kind: 'rss', url: 'https://blog.vuejs.org/feed.rss', name: 'Vue 블로그', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://devblogs.microsoft.com/typescript/feed/', name: 'TypeScript 블로그', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  // 언어·플랫폼 공식 블로그(2026-10-23 추가)
-  { kind: 'rss', url: 'https://go.dev/blog/feed.atom', name: 'Go 블로그', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://blog.rust-lang.org/feed.xml', name: 'Rust 블로그', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://nodejs.org/en/feed/blog.xml', name: 'Node.js 블로그', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://www.swift.org/atom.xml', name: 'Swift 블로그', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://devblogs.microsoft.com/dotnet/feed/', name: '.NET 블로그', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://developer.apple.com/news/rss/news.rss', name: 'Apple Developer 뉴스', weight: 1.1, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://developer.chrome.com/static/blog/feed.xml', name: 'Chrome for Developers', weight: 1.0, lang: 'en', topic: 'dev-release' },
-  { kind: 'rss', url: 'https://www.docker.com/blog/feed/', name: 'Docker 블로그', weight: 0.9, lang: 'en', topic: 'cloud' },
-  { kind: 'rss', url: 'https://deepmind.google/blog/rss.xml', name: 'Google DeepMind', weight: 1.1, lang: 'en', topic: 'ai' },
-  // 해외 개인·뉴스레터
-  { kind: 'rss', url: 'https://simonwillison.net/atom/everything/', name: 'Simon Willison', weight: 1.0, lang: 'en' },
-  { kind: 'rss', url: 'https://newsletter.pragmaticengineer.com/feed', name: 'The Pragmatic Engineer', weight: 1.1, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://martinfowler.com/feed.atom', name: 'Martin Fowler', weight: 1.0, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://www.smashingmagazine.com/feed/', name: 'Smashing Magazine', weight: 0.9, lang: 'en', topic: 'dev' },
-  { kind: 'rss', url: 'https://www.lennysnewsletter.com/feed', name: "Lenny's Newsletter", weight: 1.0, lang: 'en' },
-  { kind: 'rss', url: 'https://www.latent.space/feed', name: 'Latent Space', weight: 1.0, lang: 'en', topic: 'ai' },
-  // AI 주간 정리 뉴스레터(2026-10-23 추가). The Batch(DeepLearning.AI)는 RSS가 없어 못 넣었다.
-  // Import AI는 Anthropic 공동창업자 Jack Clark가 쓴다. Turing Post 한국어판(turingpost.co.kr)은 RSS가 없어 영문판을 받는다(요약은 늘 한국어)
-  { kind: 'rss', url: 'https://importai.substack.com/feed', name: 'Import AI', weight: 1.0, lang: 'en', topic: 'ai' },
-  { kind: 'rss', url: 'https://lastweekin.ai/feed', name: 'Last Week in AI', weight: 1.0, lang: 'en', topic: 'ai' },
-  { kind: 'rss', url: 'https://turingpost.substack.com/feed', name: 'Turing Post', weight: 1.0, lang: 'en', topic: 'ai' },
   // 주식·금리(2026-10-10 추가)
   { kind: 'rss', url: 'https://www.hankyung.com/feed/finance', name: '한국경제 증권', weight: 1.0, lang: 'ko', topic: 'stock' },
   { kind: 'rss', url: 'https://www.mk.co.kr/rss/50200011/', name: '매일경제 증권', weight: 0.9, lang: 'ko', topic: 'stock' },
@@ -129,13 +45,8 @@ export const SOURCES: SourceSeed[] = [
   { kind: 'rss', url: 'https://www.tokenpost.kr/rss', name: '토큰포스트', weight: 0.8, lang: 'ko', topic: 'coin' },
   { kind: 'rss', url: 'https://www.coindesk.com/arc/outboundfeeds/rss/', name: 'CoinDesk', weight: 1.0, lang: 'en', topic: 'coin' },
   { kind: 'rss', url: 'https://cointelegraph.com/rss', name: 'Cointelegraph', weight: 0.8, lang: 'en', topic: 'coin' },
-  // 반도체·로봇·전기차(2026-10-10 추가)
+  // 반도체(2026-10-10 추가)
   { kind: 'rss', url: 'https://www.thelec.kr/rss/allArticle.xml', name: '디일렉', weight: 1.0, lang: 'ko', section: 'it-science', topic: 'semiconductor' },
-  { kind: 'rss', url: 'https://www.irobotnews.com/rss/allArticle.xml', name: '로봇신문', weight: 1.0, lang: 'ko', topic: 'robot' },
-  { kind: 'rss', url: 'https://www.therobotreport.com/feed/', name: 'The Robot Report', weight: 0.9, lang: 'en', topic: 'robot' },
-  { kind: 'rss', url: 'https://spectrum.ieee.org/feeds/topic/robotics.rss', name: 'IEEE Spectrum 로봇', weight: 0.9, lang: 'en', topic: 'robot' },
-  { kind: 'rss', url: 'https://www.eetimes.com/feed/', name: 'EE Times', weight: 0.8, lang: 'en', topic: 'semiconductor' },
-  { kind: 'rss', url: 'https://electrek.co/feed/', name: 'Electrek', weight: 0.8, lang: 'en', topic: 'ev-battery' },
   // 뉴스 분야 헤드라인(2026-10-11). 네이버 뉴스처럼 여러 언론사가 같이 다룬 소식만 헤드라인으로 고른다(tag.ts의 tagHeadlines).
   // 네이버 뉴스는 robots.txt로 모든 봇을 막고 AI·RAG 수집을 금지해서, 언론사가 직접 내는 섹션 RSS를 받는다.
   // 2026-10-11에 모두 열어 보고 넣었다(JTBC RSS는 2024년에 멈춰 뺐다. 조선일보 경제·문화 RSS는 하루 1~2개라 뺐다).
