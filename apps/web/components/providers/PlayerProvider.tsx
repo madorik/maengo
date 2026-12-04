@@ -18,7 +18,8 @@ import { withBase } from "@/lib/base-path";
 import { hideMedia, showMedia, type MediaAction } from "@/lib/native/media";
 import { PLAYLIST_MAX, playlistAudioUrl, playlistQuery } from "@/lib/playlist";
 import { engineOf, waitSpeechLeftMs, waitUrl } from "@/lib/voice-samples";
-import { peekWaitTip, takeWaitTip } from "@/lib/player/wait-tip";
+import { advanceWaitTip, peekWaitTip } from "@/lib/player/wait-tip";
+import { waitTipAt } from "@/lib/player/labels";
 import type { EpisodeData, ProfileView } from "@/lib/types";
 import { reinsert } from "@/lib/undo";
 import { useToast } from "@/components/ui/Toast";
@@ -163,6 +164,8 @@ export interface PlayerApi {
 const LOAD_ERROR = "소식을 불러오지 못했어요";
 /** 다 만든 음성 파일을 못 열었을 때 */
 const FILE_ERROR = "음성을 불러오지 못했어요";
+/** 끊긴 파일을 다시 거는 간격(망이 돌아오면 바로). 세 번 다 실패하면 멈추고 알린다 */
+const RETRY_DELAYS_MS = [1500, 4000, 10_000];
 const PLAY_ERROR = "재생하지 못했어요";
 const UNDO_ERROR = "되돌리지 못했어요";
 /** 음성을 이어 붙이는 동안 눌린 되돌리기를 기다려 주는 시간 */
@@ -201,7 +204,10 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   /** 지금 음성을 기다리기 시작한 시각(기다리는 중이 아니면 null). 떠 있는 막대·플레이어 창·듣기 화면의 진행이 같은 시각에서 센다(components/listen/WaitProgress.tsx) */
   const [waitSince, setWaitSince] = useState<number | null>(null);
   /** 이번 기다림의 꿀팁 번호. 기다림을 시작할 때 이 기기의 다음 번호를 꺼낸다 */
-  const [waitTip, setWaitTip] = useState(0);
+  // 처음엔 이 기기의 다음 번호(글 하나 듣기 막대도 같은 번호를 본다). 서버에선 0이지만 기다림 칸은 기다릴 때만 그려져 어긋나지 않는다
+  const [waitTip, setWaitTip] = useState(() => (typeof window === "undefined" ? 0 : peekWaitTip(profile.audio)));
+  /** 이번 기다림을 시작한 때(꿀팁 단계까지 갔으면 다음 번호로 넘긴다) */
+  const waitStartedRef = useRef(0);
   const waitTipRef = useRef(0);
   /** 음성을 기다리는지 바꾼다. 새 파일을 기다리기 시작하면(다시 true여도) 그때부터 센다 */
   const setPreparing = useCallback((on: boolean) => {
@@ -244,8 +250,19 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
    * (2026-11-08 내 관심 링크 소식 하루 3개 몫을 없애며 '건너뜀'도 없앴다)
    */
   const warmedItemsRef = useRef(new Map<string, "pending" | "done">());
-  /** 잠깐 끊겨 한 번 다시 건 파일(같은 파일은 한 번만 다시 건다, 2026-12-04) */
-  const retriedSrcRef = useRef<string | null>(null);
+  /**
+   * 끊겨서 다시 거는 중인 파일과 횟수(2026-12-04 리뷰 뒤: 터널은 1.5초로는 못 살려 1.5·4·10초로 세 번, 망이 돌아오면 바로).
+   * 소리가 다시 나면(playing) 지운다. 위치를 되돌리는 리스너는 실패·파일 바뀜에 떼어 낸다
+   */
+  const retryRef = useRef<{ src: string; tries: number; timer?: number; seek?: () => void; online?: () => void } | null>(null);
+  const clearRetry = useCallback((audio: HTMLAudioElement | null) => {
+    const r = retryRef.current;
+    if (!r) return;
+    window.clearTimeout(r.timer);
+    if (r.seek) audio?.removeEventListener("loadedmetadata", r.seek);
+    if (r.online) window.removeEventListener("online", r.online);
+    retryRef.current = null;
+  }, []);
   // 플랜이 바뀌면(결제·체험·만료) 엔진이 바뀌어 같은 소식도 음성이 다르다: 미리 만든 기록을 비워 새 엔진으로 다시 만들게 한다
   const plan = profile.plan;
   useEffect(() => {
@@ -300,8 +317,14 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     const res = await fetch(withBase(list ? `/api/episode/playlist?${playlistQuery(list, v)}` : today), { cache: "no-store" });
     if (!res.ok) throw new Error(String(res.status));
     const ep = (await res.json()) as EpisodeData;
-    // 이미 만든 소식은 미리 만든 것과 같게 본다: 넘어가거나 처음 틀 때 기다림 안내를 틀지 않는다(startLead)
-    for (const id of ep.readyIds ?? []) warmedItemsRef.current.set(itemQuery(id, ep.persona, ep.voice), "done");
+    // 이미 만든 소식은 미리 만든 것과 같게 본다: 넘어가거나 처음 틀 때 기다림 안내를 틀지 않는다(startLead).
+    // 목록에 있는데 이번엔 없다고 온 소식은 'done'을 지운다(엔진이 바뀌면 다시 만들어야 해서, 2026-12-04 리뷰). 만드는 중(pending)은 둔다
+    const ready = new Set(ep.readyIds ?? []);
+    for (const c of ep.chapters ?? []) {
+      const q = itemQuery(c.clusterId, ep.persona, ep.voice);
+      if (ready.has(c.clusterId)) warmedItemsRef.current.set(q, "done");
+      else if (warmedItemsRef.current.get(q) === "done") warmedItemsRef.current.delete(q);
+    }
     return ep;
   }, []);
 
@@ -338,8 +361,9 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   const startWait = useCallback(() => {
     const w = waitRef.current;
     if (!w) return;
-    // 이번 꿀팁(차례대로, 2026-12-04). 미리 받아 둔 파일과 같으면 그대로, 다르면 바꿔 건다
-    const tip = takeWaitTip(profile.audio);
+    // 이번 꿀팁(차례대로, 2026-12-04). 번호는 꿀팁을 들을 만큼 기다렸을 때만 넘긴다(stopWait). 미리 받아 둔 파일과 같으면 그대로, 다르면 바꿔 건다
+    const tip = peekWaitTip(profile.audio);
+    waitStartedRef.current = Date.now();
     waitTipRef.current = tip;
     setWaitTip(tip);
     const url = waitUrl(engineOf(profile.audio), tip);
@@ -365,6 +389,9 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     window.clearTimeout(waitTimerRef.current);
     const w = waitRef.current;
     if (w && !w.paused) w.pause();
+    // 꿀팁 단계까지 기다렸으면 다음 번호로(그 전에 끝난 기다림은 같은 팁을 다음에 다시, 2026-12-04 리뷰)
+    if (waitStartedRef.current && Date.now() - waitStartedRef.current >= waitTipAt(profile.audio)) advanceWaitTip(profile.audio);
+    waitStartedRef.current = 0;
     // 다음 기다림의 꿀팁 파일을 미리 받아 둔다(탭하자마자 나오게)
     if (w && enabled) {
       const next = waitUrl(engineOf(profile.audio), peekWaitTip(profile.audio));
@@ -1556,6 +1583,8 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
         // 새 파일의 길이가 정해지면 잠금 화면 진행 표시를 다시 건다(소식마다 파일이 바뀌는데 재생 상태는 그대로라 앞 소식 길이가 남았다, 2026-12-04)
         onDurationChange={() => setSeeks((n) => n + 1)}
         onTimeUpdate={onTimeUpdate}
+        // 소리가 다시 나면 끊김 다시 걸기 횟수를 지운다(같은 파일에서 또 끊겨도 다시 세 번)
+        onPlaying={(e) => clearRetry(e.currentTarget)}
         onPlay={() => {
           setStatus("playing");
           // 글 하나 듣기가 돌고 있으면 멈춘다(두 소리가 겹치지 않게)
@@ -1591,25 +1620,31 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
           const audio = e.currentTarget;
           const src = audio.getAttribute("src");
           if (!src) return;
-          // 망이 잠깐 끊겼으면(지하철 터널 등) 같은 파일을 1.5초 뒤 한 번 더 걸고 듣던 자리부터 잇는다(2026-12-04 점검: 끊기면 멈춘 채
-          // 손으로 다시 눌러야 했고 잠금 화면에선 누를 수도 없었다). 두 번째 실패부터는 아래처럼 멈추고 알린다
-          if (audio.error?.code === MediaError.MEDIA_ERR_NETWORK && retriedSrcRef.current !== src) {
-            retriedSrcRef.current = src;
+          // 망이 끊겼으면(지하철 터널 등) 같은 파일을 1.5·4·10초 뒤(망이 돌아오면 바로) 다시 걸고 듣던 자리부터 잇는다(2026-12-04 점검: 끊기면 멈춘 채
+          // 손으로 다시 눌러야 했고 잠금 화면에선 누를 수도 없었다). 듣던 중이었을 때만 다시 튼다(멈춰 둔 것·미리 걸어 둔 파일은 틀지 않는다). 세 번 다 실패하면 아래처럼 멈추고 알린다
+          const prev = retryRef.current?.src === src ? retryRef.current : null;
+          const tries = prev ? prev.tries : 0;
+          if (audio.error?.code === MediaError.MEDIA_ERR_NETWORK && tries < RETRY_DELAYS_MS.length) {
+            clearRetry(audio);
             const at = audio.currentTime;
-            window.setTimeout(() => {
-              if (audio.getAttribute("src") !== src) return;
-              audio.addEventListener(
-                "loadedmetadata",
-                () => {
-                  if (at > 0) audio.currentTime = at;
-                },
-                { once: true },
-              );
+            const wasPlaying = status === "playing" || preparing;
+            const seek = () => {
+              if (at > 0) audio.currentTime = at;
+            };
+            const go = () => {
+              const r = retryRef.current;
+              if (!r || r.src !== src || audio.getAttribute("src") !== src) return;
+              window.clearTimeout(r.timer);
+              if (r.online) window.removeEventListener("online", r.online);
+              audio.addEventListener("loadedmetadata", seek, { once: true });
               audio.load();
-              audio.play().catch(() => {});
-            }, 1500);
+              if (wasPlaying) audio.play().catch(() => {});
+            };
+            retryRef.current = { src, tries: tries + 1, seek, online: go, timer: window.setTimeout(go, RETRY_DELAYS_MS[tries]) };
+            window.addEventListener("online", go);
             return;
           }
+          clearRetry(audio);
           stopWait();
           if (preparing) void ttsErrorMessage().then(setError);
           else setError(FILE_ERROR);

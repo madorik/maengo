@@ -20,7 +20,8 @@ const CHIPS_MAX = 5;
 export function PickedInterests({ interests, count }: { interests: string[]; count: number }) {
   const shown = interests.slice(0, CHIPS_MAX);
   const rest = interests.length - shown.length;
-  const from = shown.length ? `${shown.join(" · ")}${rest > 0 ? ` 외 ${rest}개` : ""}에서 ` : "";
+  // 이름 속 가운뎃점('세금·정책')과 섞이지 않게 쉼표로 잇는다(2026-12-04 리뷰)
+  const from = shown.length ? `${shown.join(", ")}${rest > 0 ? ` 외 ${rest}개` : ""}에서 ` : "";
   return (
     <p className="mt-[18px] border-t border-white/12 pt-4 text-[14px] font-bold text-white">
       {`${from}소식 ${count}개`}

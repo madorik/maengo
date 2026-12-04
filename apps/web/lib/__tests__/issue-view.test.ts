@@ -72,3 +72,22 @@ test('D-day와 날짜 글, 확인거리 앞 날짜 떼기', () => {
   assert.equal(withoutDate('30일 금융시장안정회의'), '금융시장안정회의');
   assert.equal(withoutDate('S&P의 90일 이내 신용등급 결정'), 'S&P의 90일 이내 신용등급 결정');
 });
+
+test('숫자 쪼개기·부호(2026-12-04 리뷰): 범위는 부호를 안 바꾸고, %p·천은 숫자와 함께, 0은 부호 없이', async () => {
+  assert.deepEqual(figureParts('-1.9~2.5%'), { num: '−1.9~2.5%', unit: '', dir: 'flat' });
+  assert.deepEqual(figureParts('+0.5%p'), { num: '▲0.5%p', unit: '', dir: 'up' });
+  assert.deepEqual(figureParts('1억 5천만 원'), { num: '1억 5천', unit: '만 원', dir: 'flat' });
+  assert.deepEqual(figureParts('8만 5천 명'), { num: '8만 5천', unit: '명', dir: 'flat' });
+  assert.deepEqual(figureParts('1천억 원'), { num: '1천', unit: '억 원', dir: 'flat' });
+  assert.deepEqual(figureParts('+0.00%'), { num: '0.00%', unit: '', dir: 'flat' });
+  const { tidyAmount } = await import('../insight-card');
+  assert.equal(tidyAmount('5천만원'), '5천만 원');
+  assert.equal(tidyAmount('100억엔'), '100억 엔');
+  assert.equal(tidyAmount('-2억4,500만달러'), '-2억 4,500만 달러');
+});
+
+test('소식 속 값이 수준(물가 2.4%)이면 부호 없이, 증감(음수 있음)이면 ▲▼', () => {
+  const level = headRows({ title: 't', series: { name: '소비자물가', unit: '%', points: [{ label: '9월', value: 2.4 }, { label: '12월', value: 2.3 }] } } as never);
+  assert.equal(level[0]?.right, '2.3% 12월');
+  assert.equal(level[0]?.first, '9월 2.4%');
+});

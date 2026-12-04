@@ -22,6 +22,8 @@ export interface OutlookResult {
   sources: DeepSource[];
   /** Premium 알림을 보낸 수와 때 */
   pushed?: { count: number; at: string };
+  /** 밤(22:30~07:30)에 찾아 알림을 아침으로 미뤘다(2026-12-04). 아침 실행이 보내고 pushed를 적는다 */
+  deferred?: boolean;
   model: string;
 }
 
@@ -92,7 +94,8 @@ export function titleHits(title: string, keywords: readonly string[]): boolean {
  */
 export function keywordOr(keyword: string, column = 'title'): string | null {
   const chars = [...squash(keyword).replace(/[%_"\\]/g, '')];
-  if (chars.length < 2) return null;
+  // 세 글자 아래는 제목 색인(trigram)을 못 타 표 전체를 훑는다(8초 끊김, 2026-12-04 리뷰) → 찾지 않는다
+  if (chars.length < 3) return null;
   const forms = [chars.join('')];
   if (chars.length <= 12) for (let i = 1; i < chars.length; i++) forms.push(`${chars.slice(0, i).join('')} ${chars.slice(i).join('')}`);
   return forms.map((f) => `${column}.ilike."%${f}%"`).join(',');
@@ -104,7 +107,8 @@ const RESULT_WORDS = /통과|처리|가결|부결|의결|확정|발표|결정|�
 const NOT_YET = /앞두고|전망|예정|D-\d|관심|주목|촉각|임박|협상 중|막판|협상 이어|협상 계속|계속 협상|진통|난항|공방|줄다리기/;
 // 2026-12-04 품질 점검: 증안펀드 일정이 블로터 [디깅노트] 칼럼 하나로 '확대하기로 했어요'가 됐다(의미 문장엔 '증액 규모는 확정되지 않았어요').
 // 의견을 쓴 꼭지(사설·칼럼·기고·노트·기자수첩 등 제목 앞 대괄호)는 결과의 근거로 치지 않는다.
-const OPINION = /^\s*[\[［【<〈][^\]］】>〉]*(?:사설|칼럼|기고|시론|논단|기자수첩|노트|오피니언|데스크|광장|포럼|아침을 열며|횡설수설|만물상)[^\]］】>〉]*[\]］】>〉]/;
+// '포럼'·'광장'은 행사 보도가 많아 뺐고 '취재수첩'·'기자의 눈'을 더했다(2026-12-04 리뷰)
+const OPINION = /^\s*[\[［【<〈][^\]］】>〉]*(?:사설|칼럼|기고|시론|논단|기자수첩|취재수첩|기자의\s?눈|노트|오피니언|데스크|아침을 열며|횡설수설|만물상)[^\]］】>〉]*[\]］】>〉]/;
 /** 제목이 의견 꼭지(사설·칼럼·노트…)인지 */
 export const opinionPiece = (title: string) => OPINION.test(title);
 

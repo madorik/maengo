@@ -39,9 +39,8 @@ export interface ImpactView {
   chart: ImpactChart | null;
 }
 
-/** 등락 숫자 색(오름 빨강 계열 text-minus, 내림 파랑 text-plus가 증권 관례. 지금 화면 규칙) */
-// 지표 등락은 색 없이 ▲▼만(판단 색과 섞이지 않게, 지난주 시장 칸과 같은 규칙)
-const DIR_COLOR = { up: "text-ink/80", down: "text-ink/80", flat: "text-sub" } as const;
+/** 등락 숫자 색: 오르면 빨강·내리면 파랑(2026-12-04 사용자 '시장 숫자는 오르면 빨강, 내리면 파랑', 예전엔 색 없이 ▲▼만) */
+const DIR_COLOR = { up: "text-rise", down: "text-fall", flat: "text-sub" } as const;
 
 export function ReportImpact({ headline, interests, footnote }: { headline: string; interests: ImpactView[]; footnote?: React.ReactNode }) {
   const [at, setAt] = useState(0);

@@ -274,7 +274,7 @@ export function BoosterPopup() {
 function PriceStep({ label, delay, last = false, children }: { label: string; delay: number; last?: boolean; children: React.ReactNode }) {
   return (
     <span className={`price-step flex flex-col ${last ? "price-step-last" : ""}`} style={{ "--d": `${delay}ms` } as React.CSSProperties}>
-      <span className={`mb-1 text-[11.5px] font-bold ${last ? "text-[#FFC23D]" : "text-white/40"}`}>{label}</span>
+      <span className={`mb-1 text-[12px] font-bold ${last ? "text-[#FFC23D]" : "text-white/60"}`}>{label}</span>
       {/* 이름은 위에 한 줄로 맞추고, 가격은 가장 큰 할인가 높이 안에서 아래로 맞춘다 */}
       <span className="flex h-[min(30px,7.8vw)] items-end">{children}</span>
     </span>

@@ -34,12 +34,20 @@ export function whoOf(links: string[] | undefined): string {
 export function tidyAmount(s: string): string {
   return s
     .replace(/(\d)([조억만])(?=\d)/g, "$1$2 ")
-    .replace(/(\d[조억만])(원|명)/g, "$1 $2")
+    .replace(/(\d[조억만천]*[조억만천])(원|명|달러|엔|위안|유로|가구)/g, "$1 $2")
     .replace(/(\d) (원|명)(?![가-힣])/g, "$1$2");
 }
 
-/** 증감 부호는 어디서나 ▲·▼(2026-12-04 통일: 숫자판의 '+·−'와 그래프·시트·리포트의 '▲·▼'가 섞였다) */
-export const arrowSign = (s: string): string => s.trim().replace(/^\+\s?/, "▲").replace(/^[−-]\s?/, "▼");
+/**
+ * 증감 부호는 어디서나 ▲·▼(2026-12-04 통일: 숫자판의 '+·−'와 그래프·시트·리포트의 '▲·▼'가 섞였다).
+ * 범위('-1.9~2.5%')는 부호를 바꾸지 않고(▼1.9~2.5%는 '그만큼 내렸다'로 읽혔다), 0이면 부호를 뗀다(▲0.00%, 2026-12-04 리뷰)
+ */
+export const arrowSign = (s: string): string => {
+  const t = s.trim();
+  if (/[~∼]/.test(t)) return t.replace(/^-/, "−");
+  if (/^[+−-]\s?0+(?:\.0+)?(?!\.?\d*[1-9])/.test(t)) return t.replace(/^[+−-]\s?/, "");
+  return t.replace(/^\+\s?/, "▲").replace(/^[−-]\s?/, "▼");
+};
 
 /** 핵심 숫자를 크게 쓸 때: 증감은 ▲·▼, 금액 띄어쓰기는 하나로 */
 export function figureText(value: string): string {

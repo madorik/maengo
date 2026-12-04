@@ -636,9 +636,10 @@ function MoneyCheck({ markets }: { markets: InsightMarket[] }) {
         ? "기준금리만큼 움직였다면"
         : "변동금리라면, 계산해 보면";
   const delta = Math.abs(line.delta);
+  // 표기 통일(2026-12-04): 만 뒤는 띄우고 숫자 바로 뒤 원은 붙인다('6만 2,500원', '16만 원'), 증감은 ▲▼
   const won =
     delta >= 10_000
-      ? `${Math.floor(delta / 10_000)}만${delta % 10_000 ? ` ${(delta % 10_000).toLocaleString("ko-KR")}` : ""} 원`
+      ? `${Math.floor(delta / 10_000)}만${delta % 10_000 ? ` ${(delta % 10_000).toLocaleString("ko-KR")}원` : " 원"}`
       : `${delta.toLocaleString("ko-KR")}원`;
   return (
     <>
@@ -647,7 +648,7 @@ function MoneyCheck({ markets }: { markets: InsightMarket[] }) {
           {amountText(MONEY_EXAMPLE.loan)} × {Math.abs(move.diff).toFixed(2)}%p
           ÷ 12 = 월{" "}
           <span className={line.delta > 0 ? "text-rise" : "text-fall"}>
-            {line.delta > 0 ? "+" : "−"}
+            {line.delta > 0 ? "▲" : "▼"}
             {won}
           </span>
         </p>
@@ -664,7 +665,7 @@ function MoneyCheck({ markets }: { markets: InsightMarket[] }) {
             이자 계산기
           </button>
         </p>
-        <p className="mt-0.5 text-[13px] font-medium text-faint">
+        <p className="mt-0.5 text-[13px] font-medium text-sub">
           실제 이자와 다를 수 있어요
         </p>
       </CheckRow>

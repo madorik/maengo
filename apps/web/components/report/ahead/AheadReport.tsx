@@ -6,7 +6,7 @@ import { followable, type OutlookResult } from "@maengo/core/result";
 import { dayName } from "@maengo/core/report";
 import { IconCheck, IconChevronRight } from "@/components/icons";
 import { CheckMark, Spark } from "@/components/today/issue/parts";
-import { DIR_TEXT } from "@/lib/issue-view";
+import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 import { figureText, keepNumbers } from "@/lib/insight-card";
 import { nextWeekNumbers, roundLine, sinceCell, weekDays, weekRows, type SinceCell } from "@/lib/report-view";
 import type { QuizView } from "@/lib/server/quiz";
@@ -158,7 +158,8 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
         rowDate={dateMap(events, c.today)}
         events={panels}
         // Free는 맛보기(결과에 따라 앞부분)가 보이는 일정을 먼저 연다(2026-12-04 점검: 잠긴 일정이 먼저 열려 첫 화면이 빈 줄뿐이었다)
-        firstEvent={events.find((e) => e.peek && e.date >= c.today)?.k ?? firstOpen(events, c.today)}
+        // 날짜와 상관없이(맛보기는 보통 지난 월요일 일정이라 날짜 조건이면 화~일엔 늘 잠긴 일정이 열렸다, 2026-12-04 리뷰)
+        firstEvent={events.find((e) => e.peek)?.k ?? firstOpen(events, c.today)}
         numbers={<NumbersPanel {...c} events={events} />}
         results={<ResultsPanel today={c.today} events={events} resultOf={resultOf} />}
       />
@@ -262,7 +263,7 @@ function KospiSince({ markets, start }: { markets: InsightMarket[]; start: strin
           <>
             <line x1="6" y1={y(line)} x2={W - 6} y2={y(line)} stroke="var(--color-line-dark)" strokeDasharray="4 4" />
             {/* 왼쪽 끝은 지난주 마감 점과 겹치기 쉬워 오른쪽 끝에 단다 */}
-            <text x={W - 8} y={y(line) - 5} fontSize="12" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
+            <text x={W - 8} y={y(line) - 5} fontSize="13" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
               {line.toLocaleString("ko-KR")}선
             </text>
           </>
@@ -270,10 +271,10 @@ function KospiSince({ markets, start }: { markets: InsightMarket[]; start: strin
         <path d={d} fill="none" stroke={stroke} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />
         <circle cx={x(0)} cy={y(cell.spark[0]!)} r="3.5" fill="var(--color-paper)" stroke={stroke} strokeWidth="2" />
         <circle cx={x(cell.spark.length - 1)} cy={y(cell.spark.at(-1)!)} r="4.5" fill={stroke} />
-        <text x="6" y={H - 2} fontSize="12" fontWeight="600" fill="var(--color-sub)">
+        <text x="6" y={H - 2} fontSize="13" fontWeight="600" fill="var(--color-sub)">
           지난주 {cell.from}
         </text>
-        <text x={W - 6} y={H - 2} fontSize="12" fontWeight="600" fill="var(--color-sub)" textAnchor="end">
+        <text x={W - 6} y={H - 2} fontSize="13" fontWeight="600" fill="var(--color-sub)" textAnchor="end">
           {monthDay(cell.asOf)}
         </text>
       </svg>
@@ -303,7 +304,7 @@ function Figures({ list }: { list: { label: string; value: string; note: string 
     <div className="mt-3.5 grid border-y border-line" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
       {shown.map((f, i) => (
         <div key={`${f.label}${f.value}`} className={`py-2.5 ${i ? "border-l border-line pl-3" : ""} pr-2`}>
-          <b className="block break-keep text-[18px] font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums">{keepNumbers(figureText(f.value))}</b>
+          <b className={`block break-keep text-[18px] font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums ${DIR_TEXT[figureParts(f.value).dir]}`}>{keepNumbers(figureText(f.value))}</b>
           <span className="mt-0.5 block break-keep text-[12px] font-semibold leading-[1.4] text-sub">{f.label}</span>
         </div>
       ))}
@@ -413,7 +414,7 @@ function NumbersPanel({ start, today, markets, releases, events }: Common & { ev
                   <span className="block break-keep text-[14.5px] font-extrabold leading-[1.35]">{e.title}</span>
                   {e.watch!.label && <span className="block text-[12px] font-semibold text-sub">{e.watch!.label}</span>}
                 </span>
-                <b className="text-right text-[16px] font-extrabold tracking-[-0.03em] tabular-nums">{keepNumbers(e.watch!.value)}</b>
+                <b className="text-right text-[16px] font-extrabold tracking-[-0.03em] tabular-nums">{keepNumbers(figureText(e.watch!.value))}</b>
               </li>
             ))}
           </ul>

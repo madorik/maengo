@@ -26,7 +26,7 @@ export function WeekStrip({ start, today, marked = [], linked = false }: { start
           const dot = has.has(d);
           const cell = (
             <>
-              <span className={`h-4 text-[11px] font-bold leading-4 ${showMonth ? "text-mango-deep" : "text-transparent"}`}>{`${month(d)}월`}</span>
+              <span className={`h-4 text-[12px] font-bold leading-4 ${showMonth ? "text-mango-deep" : "text-transparent"}`}>{`${month(d)}월`}</span>
               <span className={`text-[12px] font-semibold ${weekend ? "text-faint" : "text-sub"}`}>{dayName(d)}</span>
               <span
                 className={`mt-1 flex size-9 items-center justify-center rounded-full text-[16px] font-extrabold tabular-nums tracking-[-0.02em] ${

@@ -65,7 +65,7 @@ export function DeepListen({ start, index }: { start: string; index: number }) {
   const started = state !== "idle";
   const sub =
     state === "loading"
-      ? "음성을 준비하고 있어요. 처음 한 번은 20초쯤 걸려요"
+      ? "음성을 준비하고 있어요"
       : state === "error"
         ? "음성을 열지 못했어요. 다시 눌러 주세요"
         : started && dur
@@ -98,8 +98,8 @@ export function DeepListen({ start, index }: { start: string; index: number }) {
 /** Free: 딥리서치 듣기는 Premium(왕관과 함께 Premium 안내로) */
 export function DeepListenLocked() {
   return (
-    <Link href="/premium" className="flex items-center gap-3 rounded-[18px] bg-snow px-4 py-3.5 no-underline">
-      <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-paper">
+    <Link href="/premium" className="flex items-center gap-3 border-y border-line py-3.5 no-underline">
+      <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-snow">
         <IconPlay className="size-5 text-faint" />
       </span>
       <span className="min-w-0 flex-1">

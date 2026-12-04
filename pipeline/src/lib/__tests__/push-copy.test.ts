@@ -156,3 +156,11 @@ test('흐름 모으기: 전체 시간을 다 쓰면 남은 사람은 null(첫 �
   assert.equal(got.get(insightKey('b', 'am')), null);
   assert.equal(got.get(insightKey('c', 'am')), null);
 });
+
+test('알림 제목이 핵심 사실로 내려가도 낱말 끝에서, 본문은 문장 끝에서(소수점은 문장 끝이 아니다, 2026-12-04 리뷰)', () => {
+  const fact = '코스피가 4.8% 급락하며 매도 사이드카가 발동됐고 외국인이 1조 원 넘게 팔았어요';
+  const t = pushTitle({ headline: '큰 제목', about: '', fact })!;
+  assert.ok(t.length <= TITLE_MAX && t.endsWith('…') && !/외국…$/.test(t), t);
+  const body = pushCopy(null, { title: '제목', short: `${'가'.repeat(56)} 3.5% 올랐어요. 다음 문장이에요.` })!.body;
+  assert.equal(body, '');
+});

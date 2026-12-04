@@ -58,3 +58,14 @@ test('원문에 없는 기간 숫자 문장은 뺀다(95주 vs 96주)', () => {
   assert.equal(fillerSentence('금리 결정이 중요한 과제가 될 전망이에요.'), true);
   assert.equal(fillerSentence('12월 금리 결정이 주요 변수가 될 전망이에요.'), false);
 });
+
+test('리뷰 사례(2026-12-04): 규모입니다·숫자 든 막연한 문장·기간 숫자 경계', () => {
+  assert.equal(haeyo('서울시의 내년 예산안을 웃도는 규모입니다.'), '서울시의 내년 예산안을 웃도는 규모예요.');
+  assert.equal(haeyo('재원 확보입니다.'), '재원 확보예요.');
+  assert.equal(haeyo('비용을 줄입니다.'), '비용을 줄여요.');
+  assert.equal(fillerSentence('코스피가 4.8% 급락해 이목이 쏠리고 있어요.'), false);
+  assert.equal(fillerSentence('정부가 DSR 규제를 강화해 가계대출을 연 2%로 묶는 조치예요.'), false);
+  assert.equal(unsourcedPeriod('5주 만에 하락했어요.', '서울 아파트값이 95주 만에 하락'), true);
+  assert.equal(unsourcedPeriod('3달 연속 올랐어요.', '3개월 연속 상승'), false);
+  assert.equal(unsourcedPeriod('1000일째 이어졌어요.', '1,000일째 이어진'), false);
+});

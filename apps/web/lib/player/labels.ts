@@ -42,6 +42,11 @@ export const WAIT_TIPS: readonly WaitTip[] = [
   { title: "딥리서치도 귀로 들을 수 있어요", note: "이번 주 리포트에서 눌러 보세요", short: "딥리서치도 들어요", say: "이번 주 딥리서치도 귀로 들을 수 있어요. 리포트에서 눌러 보세요.", premiumOnly: true },
 ];
 
+/**
+ * 꿀팁이 나오는 때(기다리기 시작하고). 천천히 읽게 바꾼 뒤(2026-12-04) 첫 말 약 4.3초·Premium 알림 약 6.7초라 그 끝에 맞춰 둔다(화면이 음성보다 먼저 바뀌지 않게)
+ */
+export const waitTipAt = (premium: boolean) => (premium ? 5800 : 13_200);
+
 /** 이 플랜이 듣는 꿀팁(Premium만인 팁은 Premium에게만) */
 export const waitTips = (premium: boolean): readonly WaitTip[] => WAIT_TIPS.filter((t) => premium || !t.premiumOnly);
 
@@ -53,8 +58,7 @@ export const waitTips = (premium: boolean): readonly WaitTip[] => WAIT_TIPS.filt
 export function waitStages(premium: boolean, tip = 0): WaitStage[] {
   const tips = waitTips(premium);
   const t = tips[((tip % tips.length) + tips.length) % tips.length]!;
-  // 천천히 읽게 바꾼 뒤(2026-12-04) 첫 말 약 4.3초·Premium 알림 약 6.7초라 그 끝에 맞춰 둔다(화면이 음성보다 먼저 바뀌지 않게)
-  const tipAt = premium ? 5800 : 13_200;
+  const tipAt = waitTipAt(premium);
   return [
     { atMs: 0, title: WAIT.title, note: "조금만 기다려 주세요", short: "음성으로 다듬는 중이에요", say: `${WAIT.title}. 조금만 기다려 주세요.` },
     // Free만: 지금 들리는 안내가 Premium 목소리라고 알린다. TTS가 영어로 읽지 않게 말은 '프리미엄'으로 쓴다.

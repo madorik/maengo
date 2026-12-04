@@ -155,8 +155,9 @@ export function startAppPush(navigate: (path: string) => void): () => void {
         // 휴대폰 설정에서 알림을 껐으면 서버의 이 기기 토큰을 지운다(보내도 안 보이는데 '보냄'으로 셌다, 2026-12-04 점검)
         else if (p.receive === "denied") {
           const token = stored();
-          if (token) await fetch(withBase("/api/devices"), { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) }).catch(() => {});
-          remember(null);
+          // 서버에서 지워졌을 때만 이 기기 기억도 지운다(로그인이 풀려 401이면 다음에 앱을 열 때 다시 한다, 2026-12-04 리뷰)
+          const res = token ? await fetch(withBase("/api/devices"), { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) }).catch(() => null) : null;
+          if (!token || res?.ok) remember(null);
         }
       })
       .catch(() => {});

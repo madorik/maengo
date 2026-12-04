@@ -15,11 +15,10 @@ export function peekWaitTip(premium: boolean): number {
   }
 }
 
-/** 이번 기다림의 팁 번호를 꺼내고 다음 번호로 넘긴다 */
-export function takeWaitTip(premium: boolean): number {
+/** 다음 번호로 넘긴다(꿀팁을 들을 만큼 기다렸을 때, PlayerProvider stopWait) */
+export function advanceWaitTip(premium: boolean): void {
   const n = peekWaitTip(premium);
   try {
     localStorage.setItem(key(premium), String((n + 1) % waitTips(premium).length));
   } catch {}
-  return n;
 }

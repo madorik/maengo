@@ -1,7 +1,7 @@
 import { GEMINI_MODELS } from '@maengo/core/ai';
 import { credibilityLabel, itemQuality, linkCap, rankFeed, tidySummary } from '@maengo/core/feed';
 import { GeminiOutputError, GeminiQuotaError, PROMPT_VERSION } from '@maengo/core/gemini';
-import { isNewsSection, NEWS_SECTIONS, TOPIC_BY_ID, whyLead, withParents } from '@maengo/core/topics';
+import { isCustomTopicId, isLinkTopicId, isNewsSection, NEWS_SECTIONS, TOPIC_BY_ID, whyLead, withParents } from '@maengo/core/topics';
 import { FOCUS_SECTIONS, focusFactor } from '@maengo/core/sections';
 import type { SummarizeSource } from '@maengo/core/ai';
 import type { Tier } from '@maengo/core/types';
@@ -171,7 +171,8 @@ export async function summarizeCluster(
   const focus = focusFactor(out.category);
   const topics = withParents(out.topics)
     .filter((t) => !isNewsSection(t.topicId))
-    .map((t) => (focus < 1 ? { ...t, relevance: Math.round(t.relevance * focus * 100) / 100 } : t));
+    // 회원이 직접 적은 키워드('c-')·관심 링크('s-')는 그대로(core/sections inFocus와 같게)
+    .map((t) => (focus < 1 && !isCustomTopicId(t.topicId) && !isLinkTopicId(t.topicId) ? { ...t, relevance: Math.round(t.relevance * focus * 100) / 100 } : t));
   const whyByTopic = new Map(out.why.map((w) => [w.topicId, w.text]));
   for (const t of [...out.topics].sort((a, b) => b.relevance - a.relevance)) {
     const parent = TOPIC_BY_ID.get(t.topicId)?.parent;

@@ -1,6 +1,6 @@
 import { isKoreaMarketShock } from '@maengo/core/feed';
 import { kstDate } from '@maengo/core/kst';
-import { check, db, selectAll } from './lib/db';
+import { db, selectAll } from './lib/db';
 import { parseFeed } from './lib/feed';
 import { fetchText } from './lib/http';
 import { mapLimit } from './lib/limit';
@@ -79,7 +79,18 @@ export async function runBreaking(now = new Date()): Promise<{ stats: Record<str
     .select('date');
   if (claimError) throw new Error(`breaking_alerts 잡기: ${claimError.message}`);
   if (!claimed?.length) return { stats: { ...stats, already: true }, nextRunAt: nextOpen(now) };
-  const users = await recipients(now);
+  // 잡은 뒤 보내다 실패하면(대상 읽기 실패·하나도 못 보냄) 오늘 줄을 놓아 다음 실행(10분 뒤)이 다시 하게 한다(2026-12-04 리뷰: 그날 알림이 영영 없었다)
+  const release = async (why: string) => {
+    const { error: delError } = await db.from('breaking_alerts').delete().eq('date', date);
+    console.warn(`[breaking] ${date} 보내기 실패(${why}) → 다음 실행이 다시${delError ? `, 놓기도 실패: ${delError.message}` : ''}`);
+  };
+  let users: string[];
+  try {
+    users = await recipients(now);
+  } catch (e) {
+    await release(String((e as Error)?.message ?? e).slice(0, 120));
+    throw e;
+  }
   let sent = 0;
   await mapLimit(users, 5, async (id) => {
     const r = await pushToUser(id, {
@@ -91,7 +102,12 @@ export async function runBreaking(now = new Date()): Promise<{ stats: Record<str
     }).catch(() => null);
     if (r?.status === 'sent') sent++;
   });
-  check(await db.from('breaking_alerts').update({ sent }).eq('date', date), 'breaking_alerts sent');
+  if (users.length && !sent) {
+    await release('한 명도 못 보냄');
+    return { stats: { ...stats, found: found.title, sent, users: users.length } };
+  }
+  const { error: sentError } = await db.from('breaking_alerts').update({ sent }).eq('date', date);
+  if (sentError) console.warn(`[breaking] 보낸 수 기록 실패: ${sentError.message}`);
   console.log(`[breaking] ${date} ${found.title} (알림 ${sent}/${users.length})`);
   return { stats: { ...stats, found: found.title, sent, users: users.length }, nextRunAt: nextOpen(now) };
 }

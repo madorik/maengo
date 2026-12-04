@@ -198,10 +198,12 @@ async function pushEventResult(
   const path = hasDeep ? `/report/deep?d=${start}&e=${k}&from=result` : `/report?d=${start}&from=result`;
   let sent = 0;
   await mapLimit(users, 5, async (id) => {
-    const r = await pushToUser(id, { title, body, path, ttlSeconds: RESULT_TTL_S, collapse: `result-${start}-${k}` }).catch(() => null);
+    // 서로 다른 결과라 합치지 않는다(collapse 없음, 안드로이드는 서로 다른 열쇠 4개까지만 보장, 2026-12-04 리뷰)
+    const r = await pushToUser(id, { title, body, path, ttlSeconds: RESULT_TTL_S }).catch(() => null);
     if (r?.status === 'sent') sent++;
   });
-  await saveResult(start, k, { watch, result: { ...result, pushed: { count: sent, at: new Date().toISOString() } } });
+  const { deferred: _deferred, ...plain } = result;
+  await saveResult(start, k, { watch, result: { ...plain, pushed: { count: sent, at: new Date().toISOString() } } });
   console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline} (알림 ${sent}/${users.length})`);
   return sent;
 }
@@ -294,6 +296,8 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
         stats.found++;
         foundHere = true;
         if (quietHours(new Date())) {
+          // 미뤘다는 표시를 남긴다(찾은 때(at)로 추정하면 22:30 직전에 찾기 시작한 결과가 낮으로 보여 영영 안 갔다, 2026-12-04 리뷰)
+          await saveResult(start, k, { watch, result: { ...result, deferred: true } });
           console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline} (밤이라 알림은 07:30 뒤에)`);
           continue;
         }
@@ -307,8 +311,8 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
     if (!quietHours(new Date())) {
       const fresh = (await outlookOf(start)) ?? outlook;
       for (const [key, r] of Object.entries(fresh.results ?? {})) {
-        // 밤에 찾은 것만(낮에 찾은 결과는 그때 보냈다. 손으로 고친 결과처럼 pushed가 없는 낮 결과는 보내지 않는다)
-        if (r.pushed || !quietHours(new Date(r.at)) || Date.now() - Date.parse(r.at) > DEFERRED_MAX_MS) continue;
+        // 밤에 미뤄 둔 것만(낮에 찾은 결과는 그때 보냈다. 손으로 고친 결과처럼 표시가 없는 결과는 보내지 않는다)
+        if (r.pushed || !r.deferred || Date.now() - Date.parse(r.at) > DEFERRED_MAX_MS) continue;
         try {
           stats.pushed += await pushEventResult(start, fresh, Number(key), r, follows.get(Number(key)), fresh.resultWatch?.[key] ?? { keywords: [], seen: [], checkedAt: new Date().toISOString() }, now);
         } catch (e) {
@@ -337,7 +341,7 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
 
 /** 확인거리 결과 알림 한 번(그 사람에게). 보냈으면 true. 보낸 때를 적는다 */
 async function pushWatchResult(id: number, userId: string, text: string, result: Parameters<typeof resultPushBody>[0]): Promise<boolean> {
-  const sent = await pushToUser(userId, { title: resultPushTitle(text), body: resultPushBody(result), path: `/today?follow=${id}&from=result`, ttlSeconds: RESULT_TTL_S, collapse: `watch-${id}` }).catch(() => null);
+  const sent = await pushToUser(userId, { title: resultPushTitle(text), body: resultPushBody(result), path: `/today?follow=${id}&from=result`, ttlSeconds: RESULT_TTL_S }).catch(() => null);
   await db.from('result_follows').update({ pushed_at: new Date().toISOString() }).eq('id', id);
   console.log(`[report_result] 확인거리 #${id} 결과 알림 ${sent?.status ?? '실패'}`);
   return sent?.status === 'sent';
@@ -388,7 +392,9 @@ export async function runWatchFollows(now = new Date(), deadline = now.getTime()
         .limit(60),
       'result_follows deferred',
     ) as { id: number; user_id: string; text: string; result: Parameters<typeof resultPushBody>[0]; checked_at: string }[];
-    for (const r of late) if (await pushWatchResult(r.id, r.user_id, r.text, r.result)) stats.watchPushed++;
+    // 그사이 Premium이 끝났거나 알림을 끈 사람은 빼고(아침에 다시 본다)
+    const still = late.length ? new Set(await premiumPushUsers(now)) : new Set<string>();
+    for (const r of late) if (still.has(r.user_id) && (await pushWatchResult(r.id, r.user_id, r.text, r.result))) stats.watchPushed++;
   }
   if (!rows.length) return { stats, unfinished: false };
   const premium = new Set(await premiumPushUsers(now));

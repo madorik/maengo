@@ -112,15 +112,15 @@ export function MarketBlock({ markets, start, economy }: { markets: ReportMarket
           <li key={m.key} className="border-t border-line py-4 first:border-t-0">
             <div className="flex items-center gap-3">
               <span className="min-w-0 flex-1 text-[16px] font-bold">{m.name}</span>
-              <svg viewBox={`0 0 ${SW} ${SH}`} className="h-[26px] w-[72px] shrink-0 text-ink" role="img" aria-label={`${m.name} 2주 흐름, 지난주 ${formatMarket(m.key, change.to)}, ${c.spoken}`}>
+              {/* 등락 색은 오르면 빨강·내리면 파랑(2026-12-04 사용자, 예전 0061d01의 '색 없이 ▲▼만'을 바꿈) */}
+              <svg viewBox={`0 0 ${SW} ${SH}`} className={`h-[26px] w-[72px] shrink-0 ${c.arrow === "▲" ? "text-rise" : c.arrow === "▼" ? "text-fall" : "text-ink"}`} role="img" aria-label={`${m.name} 2주 흐름, 지난주 ${formatMarket(m.key, change.to)}, ${c.spoken}`}>
                 {before && <path d={before} fill="none" stroke="var(--color-line-dark)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
                 <path d={now} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                 <circle cx={end.x} cy={end.y} r="3" fill="currentColor" />
               </svg>
               <span className="min-w-[5.75rem] text-right">
                 <span className="block text-[18px] font-extrabold tracking-[-0.03em] tabular-nums">{formatMarket(m.key, change.to)}</span>
-                {/* 등락은 색 없이 ▲▼만(증권 관례 빨강·파랑이 판단 색 — 긍정 파랑·부담 주황 — 과 섞이지 않게, 0061d01 결정) */}
-                <span className="mt-px block text-[13px] font-bold tabular-nums text-ink/80">{c.text}</span>
+                <span className={`mt-px block text-[13px] font-bold tabular-nums ${c.arrow === "▲" ? "text-rise" : c.arrow === "▼" ? "text-fall" : "text-sub"}`}>{c.text}</span>
               </span>
             </div>
             {note && <p className="mt-1.5 text-[14px] font-medium leading-[1.6] text-ink/80">{note}</p>}

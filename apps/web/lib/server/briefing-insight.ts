@@ -460,7 +460,7 @@ export async function briefingInsight(profile: Profile, data: TodayData, ctx: Us
   const ids = `${items.map((i) => i.clusterId).join(',')}${facts.length ? `|${facts.join(';')}` : ''}${allowed ? '' : '|off'}`;
   const { data: row, error } = await db.from('briefing_insights').select('ids,data').eq('user_id', userId).eq('date', data.date).eq('slot', slot).maybeSingle();
   if (error) console.error('[insight] 읽기 실패', error.message);
-  if ((row?.data as BriefingInsight | undefined)?.flows?.length) return row!.data as BriefingInsight;
+  if ((row?.data as BriefingInsight | undefined)?.flows?.length) return remapMerged(row!.data as BriefingInsight, items);
   // 다시 만들다 실패하면(키 없음·Gemini 오류·시간 초과) 직전에 만든 것을 그대로 보인다(2026-11-11: 맞춤 정보에 답했더니 인사이트가 사라졌다)
   const previous = (row?.data as BriefingInsight | undefined)?.flows?.length ? (row!.data as BriefingInsight) : null;
 
@@ -1102,8 +1102,16 @@ async function enrich(made: BriefingInsight, items: TodayData['items'], date: st
   ]);
   // 그날 지수가 크게 움직였는데(흐름 제목·소식 제목이 시장 급변) ECOS 마지막 값이 오늘 전이면, 그 지표로 계산한 사정 칸은 뺀다
   // (2026-12-04 점검: 코스피 -4.8%·사이드카 날 퇴근길에 '국내 주식이라면 +17.1%'(12-03 종가까지 일주일)가 같은 화면에 나왔다)
-  const shock = new Set(made.flows.flatMap((f) => (isMarketShock(textOf(f)) ? marketKeysFor(textOf(f)) : [])));
-  const behind = (key: MarketKey) => (markets.find((m) => m.key === key)?.points.at(-1)?.date ?? date) < date;
+  // 급변 지수(코스피·코스닥)만 본다. 장 마감(16시) 전이면 급변은 어제 일이라 어제 종가가 있으면 최신이다. 월별 지표는 보지 않는다(2026-12-04 리뷰:
+  // 아침 브리핑마다 켜졌고 '2026-11' < '2026-12-04'라 월별 칸도 빠졌다)
+  const SHOCK_KEYS: MarketKey[] = ['kospi', 'kosdaq'];
+  const shock = new Set(made.flows.flatMap((f) => (isMarketShock(textOf(f)) ? marketKeysFor(textOf(f)).filter((k) => SHOCK_KEYS.includes(k)) : [])));
+  const kstHour = (new Date().getUTCHours() + 9) % 24;
+  const asOf = kstHour >= 16 ? date : plusDays(date, -1);
+  const behind = (key: MarketKey) => {
+    const last = markets.find((m) => m.key === key)?.points.at(-1)?.date ?? date;
+    return last.length === 10 && last < asOf;
+  };
   const ownList = ownCells(own, markets).filter((c) => !(shock.has(c.market) && behind(c.market)));
   const stories = storiesOf(made.flows, textOf, rows);
   const flows = made.flows.map((f, k) => {
@@ -1117,6 +1125,32 @@ async function enrich(made: BriefingInsight, items: TodayData['items'], date: st
     };
   });
   return { ...made, flows, ...(ownList.length ? { own: ownList } : {}) };
+}
+
+/**
+ * 합쳐진 묶음(clusters.skip_reason '중복 #K')을 가리키는 소식 id를 남긴 묶음으로 바꾼다(2026-12-04 리뷰: 합치기가 피드 줄은 돌리지만 저장된 분석은 옛 id를 가리켜
+ * 이슈 시트의 관련 소식·듣기와 물어보기 맥락이 비었다. 최근 7일 흐름의 약 10%). 오늘 소식에 없는 id가 있을 때만 한 번 읽는다
+ */
+async function remapMerged(insight: BriefingInsight, items: TodayData['items']): Promise<BriefingInsight> {
+  const have = new Set(items.map((i) => i.clusterId));
+  const ids = [...insight.flows.flatMap((f) => f.ids), ...(insight.checks ?? []).map((c) => c.id), ...(insight.personal ?? []).map((p) => p.id)];
+  const missing = [...new Set(ids.filter((id) => !have.has(id)))];
+  if (!missing.length) return insight;
+  const { data, error } = await db.from('clusters').select('id,skip_reason').in('id', missing);
+  if (error) return insight;
+  const to = new Map<number, number>();
+  for (const r of (data ?? []) as { id: number; skip_reason: string | null }[]) {
+    const m = /^중복 #(\d+)/.exec(r.skip_reason ?? '');
+    if (m) to.set(r.id, Number(m[1]));
+  }
+  if (!to.size) return insight;
+  const map = (id: number) => to.get(id) ?? id;
+  return {
+    ...insight,
+    flows: insight.flows.map((f) => ({ ...f, ids: [...new Set(f.ids.map(map))] })),
+    checks: (insight.checks ?? []).map((c) => ({ ...c, id: map(c.id) })),
+    ...(insight.personal ? { personal: insight.personal.map((p) => ({ ...p, id: map(p.id) })) } : {}),
+  };
 }
 
 // ── 이슈 카드(같은 날 같은 소식은 같은 분석, 마이그레이션 20261204200000_issue_cards) ──
@@ -1148,6 +1182,9 @@ async function withCards(made: BriefingInsight, items: TodayData['items'], date:
       .map((i) => `${i!.title} ${i!.short} ${i!.body.join(' ')}`)
       .join(' ');
   const fresh: { date: string; cluster_id: number; data: Card }[] = [];
+  // AI가 도는 사이(10~40초) 다른 회원이 먼저 적은 카드가 있으면 그것을 쓴다(알림 전 8명이 동시에 처음 만들면 모두 '카드 없음'으로 보고 각자 썼다, 2026-12-04 리뷰)
+  const missing = made.flows.map((f) => f.ids[0]).filter((id): id is number => id !== undefined && !cards.has(id));
+  if (missing.length) for (const [id, card] of await readCards(date, missing)) cards.set(id, card);
   const flows = made.flows.map((f) => {
     const primary = f.ids[0];
     if (primary === undefined) return f;
@@ -1163,7 +1200,10 @@ async function withCards(made: BriefingInsight, items: TodayData['items'], date:
     const { error } = await db.from('issue_cards').upsert(fresh, { onConflict: 'date,cluster_id', ignoreDuplicates: true });
     if (error) console.warn('[insight] 이슈 카드 저장 실패', error.message);
   }
-  return { ...made, flows };
+  // 큰 제목 아래 사실 줄(lead.fact)이 가리키는 흐름이 카드로 바뀌었으면 그 흐름의 사실 줄로 맞춘다(같은 화면에서 사실 한 줄·숫자가 엇갈리지 않게)
+  const at = made.lead?.flow;
+  const lead = made.lead && at !== undefined && flows[at] !== made.flows[at] && flows[at]!.fact ? { ...made.lead, fact: flows[at]!.fact! } : made.lead;
+  return { ...made, flows, ...(lead ? { lead } : {}) };
 }
 
 /** AI에 먼저 주는 시장 숫자: 소식마다 제목·요약에 나온 지표(소식 하나에 둘까지, 모두 넷까지)의 사실 줄. 키가 없거나 실패하면 빈 배열 */

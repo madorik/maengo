@@ -59,6 +59,8 @@ export async function dedupe(ctx: Ctx) {
   for (const { dup, keep, cos } of merges) {
     const d = dup.cluster_id;
     const k = keep.cluster_id;
+    // 받은 피드 줄을 먼저 돌린다(뒤의 지우기 다음에 실패하면 요약 없는 피드 줄이 남았다, 2026-12-04 리뷰)
+    await repointFeeds(d, k);
     check(await db.from('items').update({ cluster_id: k }).eq('cluster_id', d), 'items move');
     check(await db.from('clusters').update({ size: keep.clusters.size + dup.clusters.size }).eq('id', k), 'clusters size');
     keep.clusters.size += dup.clusters.size;
@@ -66,7 +68,6 @@ export async function dedupe(ctx: Ctx) {
     check(await db.from('summaries').delete().eq('cluster_id', d), 'summaries delete');
     check(await db.from('cluster_why').delete().eq('cluster_id', d), 'cluster_why delete');
     check(await db.from('cluster_topics').delete().eq('cluster_id', d), 'cluster_topics delete');
-    await repointFeeds(d, k);
     ctx.log(`  중복 합침 #${d} → #${k} (${cos.toFixed(3)}) ${dup.title} ≈ ${keep.title}`);
   }
   ctx.stats.dedupe = { embedded: fresh.length, merged: merges.length };

@@ -1,4 +1,4 @@
-import { bestTopic, cosine, linkCap, rankDistinct, rankFeed, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
+import { bestTopic, cosine, isMarketQuote, isMarketShock, linkCap, rankDistinct, rankFeed, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { summarizeCluster } from './jobs/summarize';
@@ -305,7 +305,7 @@ export async function buildFeedsFor(
         const pool = [...seen.values()].filter((c) => summarizable(c) && (c.summarized || (mayMake && !aiBlocked)));
         if (mine.past.length) {
           await fillCentroids(pool);
-          for (const c of pool) if (c.centroid && mine.past.some((v) => cosine(c.centroid!, v) >= PAST_SAME_COSINE)) exclude.add(c.id);
+          for (const c of pool) if (sameAsPast(c, mine.past)) exclude.add(c.id);
         }
         return rankDistinct(pool, a.weights, exclude, opts, fillCentroids);
       };
@@ -572,8 +572,38 @@ export async function runDeliveryTick(now = new Date(), hooks: DeliveryHooks = {
   }
 }
 
-/** 지난 며칠에 받은 소식과 이 코사인(묶음 중심 벡터)부터는 같은 소식으로 보고 뺀다. 합치기(jobs/dedupe, 요약 벡터 0.86)와 비슷한 엄격함 */
-const PAST_SAME_COSINE = 0.85;
+/**
+ * 지난 며칠에 받은 소식과 같은 소식인지: 묶음 중심 벡터가 이만큼 가깝고(PAST_SAME_COSINE) 제목 낱말도 절반 넘게 겹칠 때만.
+ * 시세·급변 제목은 보지 않는다(이어지는 시장 소식, 이틀 지나면 어차피 안 준다). 2026-12-04 리뷰: 벡터 0.85만 보니 '젠슨 황 랠리 일단락'과
+ * 'S&P 엔비디아 신용등급 검토'처럼 이어지는 증시 소식(63%)을 막고 같은 사건 근사 중복(0.83)은 못 막았다
+ */
+const PAST_SAME_COSINE = 0.8;
+const PAST_SAME_TITLE = 0.5;
+
+/** 띄어쓰기·기호를 뺀 제목의 두 글자 조각 */
+const titleGrams = (t: string) => {
+  const s = t.replace(/[\s.,…·'"“”‘’\[\]()<>!?-]/g, '');
+  const out = new Set<string>();
+  for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2));
+  return out;
+};
+
+/** 짧은 쪽 제목 조각 가운데 다른 제목에도 있는 몫 */
+function titleOverlap(a: string, b: string): number {
+  const x = titleGrams(a);
+  const y = titleGrams(b);
+  const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+  if (small.size < 3) return 0;
+  let hit = 0;
+  for (const g of small) if (big.has(g)) hit++;
+  return hit / small.size;
+}
+
+function sameAsPast(c: Candidate, past: { centroid: number[]; title: string }[]): boolean {
+  const title = c.title ?? '';
+  if (!c.centroid || !title || isMarketQuote(title) || isMarketShock(title)) return false;
+  return past.some((p) => cosine(c.centroid!, p.centroid) >= PAST_SAME_COSINE && titleOverlap(title, p.title) >= PAST_SAME_TITLE);
+}
 /** 같은 소식을 다시 주지 않으려고 견주는 지난 날 수 */
 const PAST_DAYS = 3;
 
@@ -581,25 +611,42 @@ const PAST_DAYS = 3;
  * 사람마다 최근 받은 소식: 오늘 받은 것(오후 배송이면 오전 것, 같은 사건 키)과 지난 PAST_DAYS일 받은 것(중심 벡터).
  * 같은 묶음 id는 loadAudience가 이미 뺀다. 여기는 다른 묶음으로 갈라진 같은 소식을 거른다(2026-12-04)
  */
-async function recentlyReceived(userIds: string[], ctx: Ctx): Promise<Map<string, { today: SimilarityKey[]; past: number[][] }>> {
-  const out = new Map<string, { today: SimilarityKey[]; past: number[][] }>();
+async function recentlyReceived(userIds: string[], ctx: Ctx): Promise<Map<string, { today: SimilarityKey[]; past: { centroid: number[]; title: string }[] }>> {
+  const out = new Map<string, { today: SimilarityKey[]; past: { centroid: number[]; title: string }[] }>();
   if (!userIds.length) return out;
+  // 읽다 실패하면 거르지 않고 보낸다(배송 전체가 실패하지 않게, 2026-12-04 리뷰)
+  try {
+    return await readRecent(userIds, ctx, out);
+  } catch (e) {
+    ctx.log(`최근 받은 소식 읽기 실패(같은 소식 거르기 없이): ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+    return new Map();
+  }
+}
+
+async function readRecent(
+  userIds: string[],
+  ctx: Ctx,
+  out: Map<string, { today: SimilarityKey[]; past: { centroid: number[]; title: string }[] }>,
+): Promise<Map<string, { today: SimilarityKey[]; past: { centroid: number[]; title: string }[] }>> {
   const since = addDays(ctx.date, -PAST_DAYS);
   const rows = await selectAll<{ user_id: string; cluster_id: number; topic_id: string; date: string }>((f, t) =>
-    db.from('feeds').select('user_id,cluster_id,topic_id,date').in('user_id', userIds).gte('date', since).lte('date', ctx.date).range(f, t),
+    db.from('feeds').select('user_id,cluster_id,topic_id,date').in('user_id', userIds).gte('date', since).lte('date', ctx.date).order('user_id').order('date').order('rank').range(f, t),
   );
   const ids = [...new Set(rows.map((r) => r.cluster_id))];
   const vec = new Map<number, { centroid: number[] | null; ageHours: number }>();
+  const titles = new Map<number, string>();
   await inChunks(ids, 100, async (chunk) => {
     const got = check(await db.from('clusters').select('id,centroid,first_seen_at').in('id', chunk), 'recent centroids') as { id: number; centroid: unknown; first_seen_at: string }[];
     for (const r of got) vec.set(r.id, { centroid: fromVector(r.centroid), ageHours: (ctx.now.getTime() - Date.parse(r.first_seen_at)) / HOUR });
+    const sums = check(await db.from('summaries').select('cluster_id,title').eq('tier', 'basic').in('cluster_id', chunk), 'recent titles') as { cluster_id: number; title: string }[];
+    for (const r of sums) titles.set(r.cluster_id, r.title);
   });
   for (const r of rows) {
     const v = vec.get(r.cluster_id);
     if (!v?.centroid) continue;
     const m = out.get(r.user_id) ?? out.set(r.user_id, { today: [], past: [] }).get(r.user_id)!;
     if (r.date === ctx.date) m.today.push({ centroid: v.centroid, topicId: r.topic_id, ageHours: v.ageHours });
-    else m.past.push(v.centroid);
+    else if (titles.has(r.cluster_id)) m.past.push({ centroid: v.centroid, title: titles.get(r.cluster_id)! });
   }
   return out;
 }

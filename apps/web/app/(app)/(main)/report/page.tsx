@@ -8,7 +8,8 @@ import { IconBack, IconChevronRight, IconTrendUp } from "@/components/icons";
 import { AheadReportFree, AheadReportPremium } from "@/components/report/ahead/AheadReport";
 import { ReportBody } from "@/components/report/ReportBody";
 import { ReportFree } from "@/components/report/ReportFree";
-import { ADD_MINE_STEPS, MAKE_STEPS, MakeReport, MINE_STEP, ReportSeen } from "@/components/report/ReportClient";
+import { MakeReport, ReportSeen } from "@/components/report/ReportClient";
+import { ADD_MINE_STEPS, MAKE_STEPS, MINE_STEP } from "@/lib/report-steps";
 import { ReportTeaser } from "@/components/report/ReportTeaser";
 import { WeekStrip } from "@/components/report/WeekStrip";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
@@ -116,7 +117,7 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
       )}
 
       {canMake && (
-        <section aria-labelledby="report-make" className="mt-5 rounded-[22px] border border-line p-5">
+        <section aria-labelledby="report-make" className="mt-5 border-y border-line py-5">
           <p className="text-[13px] font-extrabold text-mango-deep">이번 주 리포트</p>
           <h2 id="report-make" className="mt-1.5 text-[19px] font-extrabold leading-snug tracking-[-0.04em]">
             이번 주 리포트를 지금 만들 수 있어요
@@ -136,7 +137,7 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
       )}
 
       {canAddMine && (
-        <section aria-labelledby="report-mine" className="mt-5 rounded-[22px] border border-line p-5">
+        <section aria-labelledby="report-mine" className="mt-5 border-y border-line py-5">
           <h2 id="report-mine" className="text-[19px] font-extrabold leading-snug tracking-[-0.04em]">
             관심사별로 보면을 더할 수 있어요
           </h2>
@@ -168,7 +169,7 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
       ) : (
         !canMake && (
           <>
-            <div className="mt-6 flex items-center gap-3.5 rounded-[22px] border border-line p-5">
+            <div className="mt-6 flex items-center gap-3.5 border-y border-line py-5">
               <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-mango text-[#17181C]">
                 <IconTrendUp className="size-5" />
               </span>

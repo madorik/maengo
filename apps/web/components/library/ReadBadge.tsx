@@ -15,6 +15,6 @@ export function ReadBadge({ clusterId, read }: { clusterId: number; read: boolea
       읽음
     </span>
   ) : (
-    <span className="text-faint">안 읽음</span>
+    <span className="text-sub">안 읽음</span>
   );
 }

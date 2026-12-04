@@ -15,6 +15,8 @@ export function trialEndMessage(endsAt: string, price: string | null): PushMessa
     title: '내일 무료 체험이 끝나요',
     body: price ? `${m}월 ${d}일에 Premium 첫 결제(${price})가 진행돼요` : `${m}월 ${d}일에 Premium 첫 결제가 진행돼요`,
     path: '/settings#plan',
+    // 하루 안에 못 전하면 버린다(꺼졌던 폰이 결제가 끝난 뒤 '내일 끝나요'를 받지 않게, 2026-12-04 리뷰)
+    ttlSeconds: 20 * 3600,
   };
 }
 

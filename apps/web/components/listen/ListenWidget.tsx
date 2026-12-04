@@ -331,7 +331,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
             setTab(id);
             if (id === "script") track("script_tab_open", { mode: p.playlist ? "playlist" : "today" });
           }}
-          className={`-mb-px border-b-2 py-2.5 text-[14px] font-bold ${tab === id ? "border-ink text-ink" : "border-transparent text-faint hover:text-sub"}`}
+          className={`-mb-px border-b-2 py-2.5 text-[14px] font-bold ${tab === id ? "border-ink text-ink" : "border-transparent text-sub hover:text-sub"}`}
         >
           {label}
         </button>

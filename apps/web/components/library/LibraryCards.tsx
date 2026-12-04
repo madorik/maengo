@@ -103,7 +103,7 @@ export function DayGroups({ groups, skipFirstCount = false, skipLastCount = fals
             <h2 className="flex items-baseline gap-1.5 text-[18px] font-extrabold tracking-[-0.035em]">
               {g.label}
               {!open && (
-                <span className="text-[15px] font-bold text-faint">
+                <span className="text-[15px] font-bold text-sub">
                   {g.entries.length}
                   <span className="sr-only">개</span>
                 </span>

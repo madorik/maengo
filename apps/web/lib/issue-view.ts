@@ -1,7 +1,7 @@
 import { MARKET_SERIES, formatMarket, type InsightMarket, type MarketKey } from "@maengo/core/markets";
 import { monthEdge } from "@maengo/core/issue";
 import { daysBetween } from "@maengo/core/calendar";
-import { tidyAmount } from "./insight-card";
+import { arrowSign, tidyAmount } from "./insight-card";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 
 // 오늘의 이슈 분석 형식 21 화면 계산(2026-12-04 시안): 숫자판 칸·머리 근거 그래프·이번 주 일정 줄. 그리기 없이 글과 숫자만(테스트한다).
@@ -37,10 +37,11 @@ export const SHORT_NAME: Record<MarketKey, string> = {
  * 증감(▲·▼, 예전 +·-·−도)이 있으면 오름·내림(시장 색), 없으면 flat(검은 글자). 부호는 ▲·▼로 바꿔 돌려준다(2026-12-04 표기 통일)
  */
 export function figureParts(value: string): { num: string; unit: string; dir: Dir } {
-  const v = value.trim().replace(/^\+\s?/, "▲").replace(/^[−-]\s?/, "▼");
-  // 범위('1.9~2.5%')와 '9만 3,332명'처럼 만·억 뒤에 숫자가 이어지면 한 덩어리, '▼62억 달러'·'9.3만 명'처럼 끝나면 '억 달러'·'만 명'은 작은 단위
-  const NUM = "(?:[\\d,.]+[만억조천]\\s?(?=\\d))*[\\d,.]+";
-  const m = new RegExp(`^([▲▼]?${NUM}(?:[~∼]${NUM})?%?)\\s*(.*)$`).exec(v);
+  const v = arrowSign(value);
+  // 범위('1.9~2.5%')와 '9만 3,332명'·'1억 5천만 원'처럼 만·억·천 뒤에 숫자가 이어지면 한 덩어리, '▼62억 달러'·'9.3만 명'처럼 끝나면 '억 달러'·'만 명'은 작은 단위.
+  // '천'은 뒤에 만·억·조나 단위가 오면 숫자에 붙인다('5천' + '만 원', '8만 5천' + '명'), %p는 숫자와 함께 크게(2026-12-04 리뷰)
+  const NUM = "(?:[\\d,.]+[만억조]\\s?(?=\\d))*[\\d,.]+(?:천(?=[만억조]|\\s?[명원개가구]|$))?";
+  const m = new RegExp(`^([▲▼−-]?${NUM}(?:[~∼]−?${NUM})?(?:%p|%)?)\\s*(.*)$`).exec(v);
   const dir: Dir = v.startsWith("▲") ? "up" : v.startsWith("▼") ? "down" : "flat";
   if (!m) return { num: v, unit: "", dir };
   return { num: m[1]!, unit: m[2]!.trim(), dir };
@@ -100,11 +101,15 @@ export interface HeadRow {
   label: string;
 }
 
-/** 소식 글 속 값 글자: 단위가 %면 부호를 붙인다(+0.01%), 아니면 그대로 */
-function seriesValue(v: number, unit: string): string {
-  const n = Number.isInteger(v) ? String(Math.abs(v)) : String(Math.abs(v));
-  if (unit === "%") return `${v > 0 ? "▲" : v < 0 ? "▼" : ""}${n}%`;
-  return `${v < 0 ? "▼" : ""}${Number(n).toLocaleString("ko-KR")}${unit}`;
+/**
+ * 소식 글 속 값 글자. 값이 증감(0을 사이에 두거나 음수가 있는 줄, '지난주 +0.01% → 이번 주 −0.01%')이면 ▲·▼, 수준(물가 2.4%·실업률 4.2%)이면 부호 없이.
+ * 2026-12-04 리뷰: 모든 양수 %에 ▲가 붙어 물가 2.3%(내림)가 '파랑 ▲2.3%'가 됐다
+ */
+function seriesValue(v: number, unit: string, change: boolean): string {
+  const n = Math.abs(v);
+  const num = unit === "%" ? String(n) : n.toLocaleString("ko-KR");
+  const sign = change ? (v > 0 ? "▲" : v < 0 ? "▼" : "") : v < 0 ? "−" : "";
+  return `${sign}${num}${unit}`;
 }
 
 /**
@@ -140,18 +145,19 @@ export function headRows(flow: Flow | undefined): HeadRow[] {
     const last = s.points.at(-1)!;
     const diff = last.value - first.value;
     const dir: Dir = diff > 0 ? "up" : diff < 0 ? "down" : "flat";
-    // 0을 사이에 두는 값(지난주 +0.01% → 이번 주 −0.01%)이면 0 점선
+    // 0을 사이에 두는 값(지난주 +0.01% → 이번 주 −0.01%)이면 0 점선. 음수가 있으면 증감 줄로 본다(▲▼)
     const crosses = Math.min(...vals) <= 0 && Math.max(...vals) >= 0;
+    const change = Math.min(...vals) < 0;
     rows.push({
       key: `series:${s.name}`,
       name: s.name,
-      right: `${seriesValue(last.value, s.unit)} ${last.label}`,
+      right: `${seriesValue(last.value, s.unit, change)} ${last.label}`,
       dir,
       values: vals,
       zero: crosses,
-      first: `${first.label} ${seriesValue(first.value, s.unit)}`,
+      first: `${first.label} ${seriesValue(first.value, s.unit, change)}`,
       last: last.label,
-      label: `${s.name}, ${s.points.map((p) => `${p.label} ${seriesValue(p.value, s.unit)}`).join(", ")}`,
+      label: `${s.name}, ${s.points.map((p) => `${p.label} ${seriesValue(p.value, s.unit, change)}`).join(", ")}`,
     });
   }
   return rows;

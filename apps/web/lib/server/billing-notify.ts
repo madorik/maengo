@@ -46,7 +46,8 @@ export async function notifyAdminsOfBilling(e: RcEvent, userId: string | null): 
       return;
     }
     const { pushToUser } = await import('@maengo/pipeline/push');
-    const msg = { title: notice.title, body: notice.body, path: '/admin?tab=sales' };
+    // 관리자 결제 알림도 하루 안에 못 전하면 버린다(2026-12-04 리뷰)
+    const msg = { title: notice.title, body: notice.body, path: '/admin?tab=sales', ttlSeconds: 24 * 3600 };
     for (const id of ids) {
       let r = await pushToUser(id, msg);
       if (r.status === 'retry') {

@@ -102,7 +102,7 @@ export function AbilityHexagon({
             x={x.toFixed(1)}
             y={y.toFixed(1)}
             textAnchor={anchor}
-            fontSize="13.5"
+            fontSize="15"
             fontWeight={on ? 800 : 700}
             className="fill-ink transition-opacity duration-150"
             fillOpacity={sel === null ? 0.82 : on ? 1 : 0.35}
@@ -114,7 +114,7 @@ export function AbilityHexagon({
                   {shownScore(scores[ab])}
                 </tspan>
                 {delta !== 0 && (
-                  <tspan dx="3" fontSize="11" fontWeight="800" className={delta > 0 ? "fill-mango-deep" : "fill-sub"}>
+                  <tspan dx="3" fontSize="14" fontWeight="800" className={delta > 0 ? "fill-mango-deep" : "fill-sub"}>
                     {delta > 0 ? `+${delta}` : `−${-delta}`}
                   </tspan>
                 )}

@@ -9,6 +9,7 @@ import { CalendarDate, EventWhen } from "./blocks";
 import { DeepListen, DeepListenLocked } from "./DeepListen";
 import { GhostLines, OutcomeList, ResultNote } from "./Outcome";
 import { figureText, keepNumbers } from "@/lib/insight-card";
+import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 import { ReportSection } from "./parts";
 
 // 이번 주 리포트 '딥리서치' 한 편(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). 위에서부터:
@@ -55,10 +56,11 @@ function Figures({ figures }: { figures: OutlookDeep["figures"] }) {
     <ReportSection id="deep-figures" title="숫자로 보기">
       {/* 회색 타일 대신 줄로 나눈 두 칸(2026-12-04 사용자 '회색 카드 쓰지 마', 리포트 일정 칸 숫자와 같은 모양) */}
       <ul className="mt-3 grid grid-cols-2 border-t border-line">
-        {figures.map((f, i) => (
+        {/* 칸 수가 홀수면 빈 칸을 하나 더 그려 마지막 줄 밑줄이 반만 그어지지 않게(2026-12-04 리뷰) */}
+        {[...figures, ...(figures.length % 2 ? [null] : [])].map((f, i) => f === null ? <li key="blank" aria-hidden="true" className="border-b border-l border-line" /> : (
           <li key={f.label} className={`border-b border-line py-3 ${i % 2 ? "border-l pl-3.5" : "pr-3"}`}>
             <p className="text-[13px] font-bold text-sub">{f.label}</p>
-            <p className="mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.04em] tabular-nums text-balance">{keepNumbers(figureText(f.value))}</p>
+            <p className={`mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.04em] tabular-nums text-balance ${DIR_TEXT[figureParts(f.value).dir]}`}>{keepNumbers(figureText(f.value))}</p>
             {f.note && <p className="mt-1.5 text-[12.5px] font-semibold leading-[1.45] text-sub text-pretty">{f.note}</p>}
           </li>
         ))}
@@ -196,7 +198,7 @@ export function ReportDeepFree({ start, event, preview, result, followOpen = fal
       <Figures figures={preview.figures} />
 
       {preview.locked.length > 0 && (
-        <section aria-labelledby="deep-locked" className="rounded-[22px] bg-snow px-5 pb-5 pt-[22px]">
+        <section aria-labelledby="deep-locked" className="border-y border-line pb-5 pt-[22px]">
           <h2 id="deep-locked" className="text-[19px] font-extrabold leading-[1.45] tracking-[-0.04em]">
             쟁점과 시나리오까지 Premium에서
           </h2>
@@ -224,7 +226,7 @@ export function ReportDeepFree({ start, event, preview, result, followOpen = fal
 /** 결과 알림 한 줄(2026-12-01 사용자 '이번 주 일정 리서치에서도 결과 알림 받기'): Premium은 켜고 끄고, Free는 왕관 버튼(Premium 안내) */
 function FollowRow({ start, index, on, premium }: { start: string; index: number; on: boolean; premium: boolean }) {
   return (
-    <div className="-mt-4 flex items-center justify-between gap-3 rounded-2xl bg-snow px-4 py-2.5">
+    <div className="-mt-4 flex items-center justify-between gap-3 border-y border-line py-2.5">
       <p className="min-w-0 text-[14px] font-semibold leading-snug text-ink/80">{premium ? "결과가 나오면 바로 알림으로 받아요" : "결과가 나오면 바로 알림은 Premium이에요"}</p>
       <ResultFollowButton start={start} index={index} initialOn={on} premium={premium} />
     </div>

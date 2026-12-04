@@ -635,7 +635,8 @@ export function createGeminiAi(opts: GeminiOptions): GeminiAi {
           at += gap.length;
         }
         const base = at / bytesPerMs;
-        const times = alignLines(pcm, sampleRate, run.map((i) => input.lines[i]!.text));
+        // 합성한 글(읽기용으로 다듬은 글, ttsText)과 같은 글로 줄 시각을 맞춘다(2026-12-04 리뷰: 원래 글로 맞춰 대본 줄 강조가 어긋날 수 있었다)
+        const times = alignLines(pcm, sampleRate, run.map((i) => speechText(input.lines[i]!.text)));
         run.forEach((i, j) => (lineTimesMs[i] = { startMs: Math.round(base + times[j]!.startMs), endMs: Math.round(base + times[j]!.endMs) }));
         pieces.push(pcm);
         at += pcm.length;

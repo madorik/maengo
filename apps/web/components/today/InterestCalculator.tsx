@@ -157,7 +157,7 @@ export function InterestCalculator({ move }: { move: RateMove }) {
 
       <div aria-live="polite">
         {shown && name && (
-          <section aria-label="계산 결과" className="mt-5 rounded-[18px] bg-snow px-4 pb-4 pt-1.5">
+          <section aria-label="계산 결과" className="mt-5 border-y border-line pb-4 pt-1.5">
             <dl>
               {shown.result.graceMonthly != null && (
                 <div className="flex items-baseline justify-between gap-3 border-b border-line py-3">

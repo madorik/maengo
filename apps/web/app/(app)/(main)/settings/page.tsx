@@ -148,7 +148,7 @@ export default async function SettingsPage() {
           {/* 장중 급변 알림(Premium, 켠 사람만, 2026-12-04). 칸을 못 읽으면(마이그레이션 전) 숨긴다 */}
           {breaking !== null && (
             <div className="mt-3">
-              <BreakingToggle on={breaking} premium={entitlements(profile).audio} />
+              <BreakingToggle on={breaking} premium={entitlements(profile).audio} pushOn={profile.pushEnabled} />
             </div>
           )}
         </Section>

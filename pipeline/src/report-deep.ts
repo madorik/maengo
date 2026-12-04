@@ -261,7 +261,19 @@ export async function runReportDeep(
       stats.made++;
       // 듣기 음성을 미리 만든다(웹이 넘긴 훅). 실패해도 딥리서치는 저장됐다(처음 누를 때 만든다)
       if (onSaved && deep.script?.length && deadline - Date.now() > 60_000) {
-        await onSaved(deep).catch((err: unknown) => console.warn(`[report_deep] 듣기 음성 미리 만들기 실패(일정 ${k}): ${String((err as Error)?.message ?? err).slice(0, 160)}`));
+        // 오래 걸려도(느린 Gemini·다시 시도) 스케줄러 시간 안에서만 기다린다(2026-12-04 리뷰: 시간 제한이 없어 함수가 끊기면 작업 잠금이 10분 남았다)
+        const limit = Math.min(60_000, deadline - Date.now() - 20_000);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<'late'>((resolve) => (timer = setTimeout(() => resolve('late'), limit)));
+        const done = await Promise.race([
+          onSaved(deep).then(
+            () => 'ok' as const,
+            (err: unknown) => console.warn(`[report_deep] 듣기 음성 미리 만들기 실패(일정 ${k}): ${String((err as Error)?.message ?? err).slice(0, 160)}`),
+          ),
+          late,
+        ]);
+        clearTimeout(timer);
+        if (done === 'late') console.warn(`[report_deep] 듣기 음성 미리 만들기가 길어 기다리지 않음(일정 ${k}, 처음 누를 때 만든다)`);
       }
     } catch (e) {
       stats.failed++;

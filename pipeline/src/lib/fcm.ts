@@ -122,7 +122,8 @@ export async function sendPush(token: string, msg: PushMessage, siteUrl: string)
         notification: msg.body ? { title: msg.title, body: msg.body } : { title: msg.title },
         data: { path: msg.path },
         webpush: { fcm_options: { link: `${siteUrl}${msg.path}` }, ...(msg.ttlSeconds ? { headers: { TTL: String(msg.ttlSeconds) } } : {}) },
-        android: { priority: 'high', ...(msg.ttlSeconds ? { ttl: `${msg.ttlSeconds}s` } : {}), ...(msg.collapse ? { collapse_key: msg.collapse } : {}) },
+        // collapse는 쌓인 것만 합치므로 이미 떠 있는 알림도 바꾸게 tag를 같이 단다(2026-12-04 리뷰)
+        android: { priority: 'high', ...(msg.ttlSeconds ? { ttl: `${msg.ttlSeconds}s` } : {}), ...(msg.collapse ? { collapse_key: msg.collapse, notification: { tag: msg.collapse } } : {}) },
         apns: {
           payload: { aps: { sound: 'default' } },
           ...(msg.ttlSeconds || msg.collapse

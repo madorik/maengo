@@ -42,24 +42,53 @@ export function isSecurityThreat(title: string): boolean {
 
 // 2026-12-04 점검: 맹고가 경제·부동산만 다루게 된 뒤에도(11-29) 테크 시절 규칙 그대로 AI 모델 출시·보안 사고가 major였다.
 // 12-04 오후 34명의 1번 소식이 'AI발 보안 위협', 같은 날 코스피 4.8% 급락·사이드카는 48명 중 24명만 받았다.
-/** 시장 급변(사이드카·서킷브레이커, 지수 3% 넘는 급락·급등) */
-const MARKET_SHOCK = /(사이드카|서킷\s?브레이커)|((코스피|코스닥|나스닥|다우|s&p\s?500|니케이|항셍)[^,.]{0,24}?([3-9]|\d{2})(\.\d+)?\s?%[^,.]{0,6}(급락|급등|폭락|폭등|하락|상승|추락|치솟))/i;
+/** 지수 이름(국내·해외) */
+const INDEX = /(코스피|코스닥|나스닥|다우존스|다우지수|다우\s?\d|s&p\s?500|니케이|닛케이|항셍|상하이종합|유가증권시장|국내 증시)/i;
+const KR_INDEX = /(코스피|코스닥|유가증권시장|국내 증시)/;
+const HALT = /(사이드카|서킷\s?브레이커)/;
+const SHOCK_MOVE = /(급락|급등|폭락|폭등|추락|치솟|하락|상승)/;
+const KR_SHOCK_MOVE = /(급락|급등|폭락|폭등|추락|치솟)/;
+/**
+ * 지수 이름 바로 뒤 같은 절(다음 쉼표 전, 이름 바로 뒤 쉼표는 넘는다)의 첫 퍼센트가 3 이상 30 미만인지.
+ * '코스피 0.5% 상승…삼성전자 5% 급등'·'코스피 소폭 하락, SK하이닉스 7% 급락'처럼 종목 등락을 지수 급변으로 보지 않게(2026-12-04 리뷰). '5,000선'은 퍼센트가 아니다
+ */
+function bigPercentAfter(title: string, index: RegExp): boolean {
+  const m = index.exec(title);
+  if (!m) return false;
+  const rest = title.slice(m.index + m[0].length).replace(/^\s*,/, '');
+  const clause = rest.split(/,(?!\d)/)[0]!;
+  const first = /(?<![\d.,])(\d+(?:\.\d+)?)\s?%/.exec(clause);
+  const n = first ? Number(first[1]) : 0;
+  return n >= 3 && n < 30;
+}
+/** 아직 일어나지 않은 일·지난 일·기간 등락·해설·종목 등락(그날 지수 급변이 아니다) */
+const NOT_SHOCK = /(가능성|우려|전망|대비해|대비책|경계|만약|\?|해제|사례|기준|요건|당시|발동할|할 듯|지난달|지난주|작년|지난해|과거|한 달|한달|주간|1주일|일주일|올해|연초|누적|월간|연간|상장|공모|따블|그래픽|해설|Q&A)/;
+
+/** 시장 급변 소식인지(제목만 본다): 지수 이름 + 사이드카·서킷브레이커, 또는 지수 이름 뒤 3% 넘는 급락·급등 */
+export function isMarketShock(title: string): boolean {
+  if (!INDEX.test(title) || NOT_SHOCK.test(title)) return false;
+  return HALT.test(title) || (SHOCK_MOVE.test(title) && bigPercentAfter(title, INDEX));
+}
+
 /** 금융과 엮인 보안 사고(은행·카드·증권·거래소·결제·보험). 이것만 보안 소식 가운데 major */
-const FINANCE = /(은행|카드|증권|거래소|결제|페이\b|보험|금융|코인|가상\s?자산|가상\s?화폐|bank|exchange|payment|crypto)/i;
+const FINANCE = /(은행|카드|증권|거래소|결제|페이|보험|금융|코인|가상\s?자산|가상\s?화폐|bank|exchange|payment|crypto)/i;
+/** 피싱·스미싱 예방 같은 소식은 금융 보안 사고(큰 소식)로 보지 않는다(2026-12-04 리뷰: '보이스피싱 예방 캠페인'이 major) */
+const PHISHING = /(피싱|스미싱)/;
 
-/** 시장 급변 소식인지(제목만 본다) */
-export const isMarketShock = (title: string): boolean => MARKET_SHOCK.test(title);
-
-/** 국내 장중 급변(코스피·코스닥 사이드카·서킷브레이커, 3% 넘는 급락·급등). 장중 급변 알림(pipeline/src/breaking.ts)이 통신사 제목에서 찾는다 */
-const KR_SHOCK = /((코스피|코스닥|유가증권|증시)[^.]{0,30}?(사이드카|서킷\s?브레이커))|((사이드카|서킷\s?브레이커)[^.]{0,30}?(코스피|코스닥|발동))|((코스피|코스닥)[^,.]{0,24}?([3-9]|\d{2})(\.\d+)?\s?%[^,.]{0,6}(급락|급등|폭락|폭등|추락|치솟))/;
-/** 아직 일어나지 않은 일·해설(가능성·우려·전망·대비, 해외 증시) */
-const KR_SHOCK_NOT = /(가능성|우려|전망|대비|경계|만약|\?|해제|日|일본|대만|중국|홍콩|미국|뉴욕|나스닥)/;
-export const isKoreaMarketShock = (title: string): boolean => KR_SHOCK.test(title) && !KR_SHOCK_NOT.test(title);
+/**
+ * 국내 장중 급변(코스피·코스닥 사이드카·서킷브레이커, 3% 넘는 급락·급등). 장중 급변 알림(pipeline/src/breaking.ts)이 통신사 제목에서 찾는다.
+ * 2026-12-04 리뷰: '코스피, 4.8% 급락'(쉼표)을 놓치고 '인도 증시 사이드카'·'지난달 코스피 10% 급락'·'따블 200% 급등'을 잡았다 → 숫자를 따로 보고 제외어를 늘렸다
+ */
+export function isKoreaMarketShock(title: string): boolean {
+  // 국내 지수 이름이 있어야 한다(해외 증시 사이드카는 여기서 걸러진다). '뉴욕증시 급락에 코스피 사이드카'처럼 원인으로 나온 해외는 괜찮다
+  if (!KR_INDEX.test(title) || NOT_SHOCK.test(title)) return false;
+  return (HALT.test(title) && /발동/.test(title)) || (KR_SHOCK_MOVE.test(title) && bigPercentAfter(title, KR_INDEX));
+}
 
 /** 제목으로 본 무게: 시장 급변·금융 보안 사고면 major, 아니면 모른다(null). AI 모델 출시는 맹고 범위 밖이라 보지 않는다 */
 export function titleImpact(title: string | null | undefined): Impact | null {
   if (!title) return null;
-  return isMarketShock(title) || (isSecurityThreat(title) && FINANCE.test(title)) ? 'major' : null;
+  return isMarketShock(title) || (isSecurityThreat(title) && FINANCE.test(title) && !PHISHING.test(title)) ? 'major' : null;
 }
 
 /** 소식의 무게. AI가 매긴 등급이 있으면 그것을, 없으면 제목으로 본다. 둘 다 없으면 null(배수 1). 시장 급변 제목은 AI 등급보다 앞선다 */

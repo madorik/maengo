@@ -35,7 +35,6 @@ export const TITLE_MAX = 32;
 export const BODY_MAX = 60;
 
 const clean = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
-const clamp = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 /** 제목 자르기: 낱말 중간(…발행사 비트고…)이 아니라 띄어쓰기 자리에서(2026-12-04 점검) */
 const clampWords = (s: string, max: number) => {
   if (s.length <= max) return s;
@@ -43,10 +42,13 @@ const clampWords = (s: string, max: number) => {
   const at = cut.lastIndexOf(' ');
   return `${(at >= max * 0.6 ? cut.slice(0, at) : cut).replace(/[,·…\s]+$/, '')}…`;
 };
-/** 본문 자르기: 문장 끝('~요.')까지만. 그 안에 끝나는 문장이 없으면 빈 본문(잘린 '…주거 안정과 …'를 보내지 않는다, 2026-12-04 점검) */
+/**
+ * 본문 자르기: 문장 끝('~요.')까지만. 그 안에 끝나는 문장이 없으면 빈 본문(잘린 '…주거 안정과 …'를 보내지 않는다, 2026-12-04 점검).
+ * 문장 끝은 원래 글에서 본다(자른 끝의 '3.'처럼 소수점을 문장 끝으로 보지 않게)
+ */
 const firstSentences = (s: string, max: number) => {
   if (s.length <= max) return s;
-  const ends = [...s.slice(0, max).matchAll(/[.!?](?=\s|$)/g)];
+  const ends = [...s.matchAll(/[.!?](?=\s|$)/g)].filter((m) => m.index! < max);
   return ends.length ? s.slice(0, ends.at(-1)!.index! + 1) : '';
 };
 
@@ -57,7 +59,8 @@ const firstSentences = (s: string, max: number) => {
 export function pushTitle(insight: PushInsight | null | undefined): string | null {
   if (!insight) return null;
   const line = clean(insight.hook) || clean(insight.fact) || clean(insight.headline);
-  return line ? clamp(line, TITLE_MAX) : null;
+  // 알림 한 줄이 걸러져 핵심 사실·큰 제목으로 내려가도 낱말 중간에서 자르지 않는다(2026-12-04 리뷰: '…발동됐고 외국…')
+  return line ? clampWords(line, TITLE_MAX) : null;
 }
 
 /**
@@ -68,7 +71,7 @@ export function pushCopy(insight: PushInsight | null | undefined, first: FirstNe
   const fromInsight = pushTitle(insight);
   if (fromInsight) {
     const note = clean(insight!.hook) ? clean(insight!.note) : '';
-    return { title: fromInsight, body: note && note !== fromInsight ? clamp(note, BODY_MAX) : '' };
+    return { title: fromInsight, body: note && note !== fromInsight ? firstSentences(note, BODY_MAX) : '' };
   }
   const title = fallbackTitle(first?.title);
   if (!title) return null;

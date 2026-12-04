@@ -5,7 +5,8 @@
 // 원문에 없는 기간 숫자('약 96주 만에', 원문은 95주)를 쓴 문장은 뺀다.
 
 /** 제도·용어를 풀이하는 문장 */
-const DEFINITION = /(?:제도|장치|조치|용어|절차)(?:이에요|예요)\.?$|(?:위해|위한)\s?(?:운용|마련|도입)(?:돼요|됐어요|되고 있어요)\.?$|(?:위해|위한)\s(?:마련된|도입된)\s(?:제도|장치)/;
+// '조치예요'는 정책 사실 문장('가계대출을 연 2%로 묶는 조치예요')이 많아 뺐다(2026-12-04 리뷰)
+const DEFINITION = /(?:제도|장치|용어|절차)(?:이에요|예요)\.?$|(?:위해|위한)\s?(?:운용|마련|도입)(?:돼요|됐어요|되고 있어요)\.?$|(?:위해|위한)\s(?:마련된|도입된)\s(?:제도|장치)/;
 
 /** 무엇이 달라지는지 없이 끝나는 막연한 문장 */
 const VAGUE = /(?:이목이 쏠리고 있어요|이목이 쏠려요|이목이 집중되고 있어요|관심이 쏠리고 있어요|관심이 쏠려요|귀추가 주목돼요|주목돼요|주목됩니다|주목받고 있어요|주목받을 전망이에요|지켜봐야 해요|지켜볼 필요가 있어요|관심이 모아지고 있어요|관심이 모아져요|확인이 필요해요|확인할 필요가 있어요|어떻게 이어질지[^.]*|어떤 흐름을 보일지[^.]*|얼마나 진정될지[^.]*)\.?$/;
@@ -15,7 +16,8 @@ const VAGUE_OUTLOOK = /(?:중요한 과제|주요 변수|관전 포인트|핵심
 const sentences = (text: string) => text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
 
 /** 문장 하나가 빼야 할 문장인지(풀이·막연한 끝맺음) */
-export const fillerSentence = (s: string) => DEFINITION.test(s) || VAGUE.test(s) || (VAGUE_OUTLOOK.test(s) && !/\d/.test(s));
+// 막연한 끝맺음은 숫자가 든 문장이면 남긴다('코스피가 4.8% 급락해 이목이 쏠리고 있어요'에서 4.8%가 사라졌다, 2026-12-04 리뷰)
+export const fillerSentence = (s: string) => DEFINITION.test(s) || ((VAGUE.test(s) || VAGUE_OUTLOOK.test(s)) && !/\d/.test(s));
 
 // ---- 말투: 합쇼체 → 해요체 ----
 
@@ -25,8 +27,8 @@ const POLITE: [RegExp, string][] = [
   [/한답니다$/, '한대요'],
   [/된답니다$/, '된대요'],
   [/있답니다$/, '있대요'],
-  // '~이다' 동사(보이다·줄이다…)는 '입니다'(이에요·예요)보다 먼저
-  [/(보|줄|높|늘|쌓|모|붙|먹|섞|녹)입니다$/, '$1여요'],
+  // '~이다' 동사(보이다·줄이다…)는 '입니다'(이에요·예요)보다 먼저. 낱말 전체일 때만('규모입니다'가 '규모여요'가 됐다, 2026-12-04 리뷰)
+  [/(?<![가-힣])(보|줄|높|늘|쌓|모|붙|먹|섞|녹)입니다$/, '$1여요'],
   [/(없|않|같|많|좋|높|낮|작|적|남|받|맞|찾|읽|먹|겪|늦|넓|좁)습니다$/, '$1어요'],
   [/합니다$/, '해요'],
   [/됩니다$/, '돼요'],
@@ -77,13 +79,20 @@ export function haeyo(sentence: string): string {
 /** 'N주 만에'·'N개월 연속'·'N거래일째' 같은 기간 숫자 */
 const PERIOD = /(\d[\d,.]*)\s?(주|개월|달|년|일|거래일|분기)\s?(?:만에|만의|연속|째)/g;
 
-/** 문장 속 기간 숫자가 원문(sourceText)에 없으면 true. 원문이 없으면 보지 않는다 */
+/** 같은 기간 말(달=개월) */
+const PERIOD_UNIT: Record<string, string> = { 달: '(?:달|개월)', 개월: '(?:달|개월)' };
+
+/**
+ * 문장 속 기간 숫자가 원문(sourceText)에 없으면 true. 원문이 없으면 보지 않는다.
+ * 숫자 앞 경계를 본다('5주'가 원문 '95주'에 걸리지 않게), 쉼표는 빼고 견준다('1,000일'), 달·개월은 같게(2026-12-04 리뷰)
+ */
 export function unsourcedPeriod(sentence: string, sourceText: string): boolean {
   if (!sourceText) return false;
-  const src = sourceText.replace(/\s+/g, '');
+  const src = sourceText.replace(/\s+/g, '').replace(/(?<=\d),(?=\d)/g, '');
   for (const m of sentence.matchAll(PERIOD)) {
     const n = m[1]!.replace(/,/g, '');
-    if (!src.includes(`${n}${m[2]}`)) return true;
+    const unit = PERIOD_UNIT[m[2]!] ?? m[2]!;
+    if (!new RegExp(`(?<![\\d.])${n.replace('.', '\\.')}${unit}`).test(src)) return true;
   }
   return false;
 }

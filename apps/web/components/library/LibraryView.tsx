@@ -71,8 +71,8 @@ export function LibraryView({ lib, infinite }: { lib: LibraryData; /** 앱이면
         <PickSummary pickIds={lib.pickIds} />
 
         {lib.groups.length === 0 ? (
-          // 회색 둥근 상자에 안내 한 줄(시안, 2026-11-26)
-          <div className="mt-7 rounded-[18px] bg-snow px-[18px] py-[26px] text-center">
+          // 안내 한 줄(시안 2026-11-26의 회색 상자는 걷어냈다, 2026-12-04 사용자 '회색 카드 쓰지 마')
+          <div className="mt-10 px-[18px] text-center">
             <p className="text-[15px] font-semibold leading-relaxed text-sub">{emptyMessage(lib)}</p>
             {lib.bookmark && lib.bookmarkCount === 0 && (
               <p className="mt-1 text-[14px] font-medium leading-relaxed text-sub">소식 카드나 글 화면에서 북마크를 누르면 여기에 모여요.</p>

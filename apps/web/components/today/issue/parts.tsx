@@ -68,7 +68,7 @@ export function HeadChart({ rows, className = "" }: { rows: HeadRow[]; className
         return (
           <g key={r.key}>
             {k > 0 && <line x1="0" y1={top - 6} x2={W} y2={top - 6} stroke="var(--color-line)" />}
-            <text x="0" y={top + 11} fontSize="12" fontWeight="700" fill="var(--color-sub)">
+            <text x="0" y={top + 11} fontSize="13" fontWeight="700" fill="var(--color-sub)">
               {r.name}
             </text>
             <text x={W} y={top + 11} fontSize="12.5" fontWeight="800" fill={stroke} textAnchor="end">
@@ -77,7 +77,7 @@ export function HeadChart({ rows, className = "" }: { rows: HeadRow[]; className
             {r.zero && (
               <>
                 <line x1="4" y1={ys(0)} x2={W - 10} y2={ys(0)} stroke="var(--color-line-dark)" strokeDasharray="4 4" />
-                <text x="4" y={ys(0) - 4} fontSize="12" fontWeight="700" fill="var(--color-sub)">
+                <text x="4" y={ys(0) - 4} fontSize="13" fontWeight="700" fill="var(--color-sub)">
                   0
                 </text>
               </>
@@ -87,12 +87,12 @@ export function HeadChart({ rows, className = "" }: { rows: HeadRow[]; className
               r.values.slice(0, -1).map((v, i) => <circle key={i} cx={x(i)} cy={ys(v)} r="4" fill="var(--color-paper)" stroke={stroke} strokeWidth="2" />)}
             <circle cx={end.x} cy={end.y} r="4.5" fill={stroke} />
             {r.first && (
-              <text x={x(0) - 10} y={ys(r.values[0]!) + 4} fontSize="12" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
+              <text x={x(0) - 10} y={ys(r.values[0]!) + 4} fontSize="13" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
                 {r.first}
               </text>
             )}
             {r.last && (
-              <text x={end.x - 10} y={Math.min(top + ROW_H + 4, end.y + 16)} fontSize="12" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
+              <text x={end.x - 10} y={Math.min(top + ROW_H + 4, end.y + 16)} fontSize="13" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
                 {r.last}
               </text>
             )}

@@ -370,41 +370,43 @@ export async function prewarmFirstAudio(deadline: number): Promise<{ users: numb
     .in('status', ['ready', 'sending', 'sent', 'no_device'])
     .gte('built_at', new Date(Date.now() - PREWARM_RECENT_MS).toISOString());
   if (error || !jobs?.length) return out;
+  // 사람을 읽으면서 바로 만든다(일꾼 셋, TTS 한도와 같은 수). 한 소식마다 마감을 다시 본다(2026-12-04 리뷰: 모으다 마감에 걸리면 하나도 못 만들었고,
+  // 기다리다 마감 뒤에 돈 합성이 함수 끝에 잘려 음성 잠금이 3분 남았다)
   const seen = new Set<string>();
-  const todo: { item: FeedItem; persona: Persona; voice: Voice; engine: TtsEngine; key: string; lines: ScriptLine[] }[] = [];
-  for (const job of jobs as { user_id: string; slot: string | null }[]) {
-    if (deadline - Date.now() < PREWARM_ITEM_MS) break;
-    const profile = await loadProfile(job.user_id, { provider: 'google', email: null, avatarUrl: null, demo: false }).catch(() => null);
-    if (!profile) continue;
-    const data = await getTodayData(profile).catch(() => null);
-    // 지금 보여 줄 브리핑이 그 줄의 브리핑일 때만(지난 브리핑을 보여 주는 중이면 건너뛴다)
-    if (!data || data.carried || (data.slot ?? 'am') !== (job.slot ?? 'am')) continue;
-    out.users++;
-    const engine = await ttsEngineFor(entitlements(profile).audio);
-    for (const item of data.items.slice(0, PREWARM_FIRST)) {
-      const lines = scriptOf(item);
-      const key = segmentKey(lines, profile.persona, profile.voice, engine);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      todo.push({ item, persona: profile.persona, voice: profile.voice, engine, key, lines });
-    }
-  }
-  const found = await findSegments(todo.map((t) => t.key));
-  const need = todo.filter((t) => !found.has(t.key));
-  out.had = todo.length - need.length;
-  // TTS는 한 번에 세 개까지(withTtsSlot). 마감 안에서만
-  await Promise.all(
-    need.map(async (t) => {
-      if (deadline - Date.now() < PREWARM_ITEM_MS) return;
-      try {
-        await generateSegment(t.item, t.persona, t.voice, t.key, t.lines, { userId: null }, t.engine);
-        out.made++;
-      } catch (e) {
-        out.failed++;
-        console.error('[audio-prewarm] 실패', t.item.clusterId, String((e as Error)?.message ?? e).slice(0, 200));
+  const rows = jobs as { user_id: string; slot: string | null }[];
+  let next = 0;
+  const left = () => deadline - Date.now() >= PREWARM_ITEM_MS;
+  const worker = async () => {
+    while (next < rows.length && left()) {
+      const job = rows[next++]!;
+      const profile = await loadProfile(job.user_id, { provider: 'google', email: null, avatarUrl: null, demo: false }).catch(() => null);
+      if (!profile) continue;
+      const data = await getTodayData(profile).catch(() => null);
+      // 지금 보여 줄 브리핑이 그 줄의 브리핑일 때만(지난 브리핑을 보여 주는 중이면 건너뛴다)
+      if (!data || data.carried || (data.slot ?? 'am') !== (job.slot ?? 'am')) continue;
+      out.users++;
+      const engine = await ttsEngineFor(entitlements(profile).audio);
+      for (const item of data.items.slice(0, PREWARM_FIRST)) {
+        if (!left()) return;
+        const lines = scriptOf(item);
+        const key = segmentKey(lines, profile.persona, profile.voice, engine);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if ((await findSegments([key])).has(key)) {
+          out.had++;
+          continue;
+        }
+        try {
+          await generateSegment(item, profile.persona, profile.voice, key, lines, { userId: null }, engine);
+          out.made++;
+        } catch (e) {
+          out.failed++;
+          console.error('[audio-prewarm] 실패', item.clusterId, String((e as Error)?.message ?? e).slice(0, 200));
+        }
       }
-    }),
-  );
-  if (todo.length) console.log('[audio-prewarm]', JSON.stringify(out));
+    }
+  };
+  await Promise.all(Array.from({ length: TTS_CONCURRENCY }, worker));
+  if (out.users) console.log('[audio-prewarm]', JSON.stringify(out));
   return out;
 }

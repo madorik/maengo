@@ -31,6 +31,9 @@ import { IssueSheet, type IssueTab } from "./IssueSheet";
 
 /** 머리 근거 그래프·사진을 누르면 보내는 창 이벤트(detail: { flow, tab }) */
 export const ISSUE_OPEN_EVENT = "maengo:open-issue";
+/** 알림이 열어 달라고 한 이슈(이 탭 sessionStorage)와 기다리는 시간 */
+const OPEN_ISSUE_KEY = "maengo_open_issue";
+const OPEN_ISSUE_MS = 120_000;
 
 export function IssueBoard({ insight, week, personalOff }: { insight: BriefingInsight; week: WeekEvent[]; personalOff: boolean }) {
   const { data } = useToday();
@@ -81,23 +84,42 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
   };
 
   // 출퇴근 알림을 눌러 왔으면 알림에 쓴 이슈(?issue=0, 그날·그 때 브리핑일 때만)를 바로 연다(2026-12-04 점검: 알림을 눌러도 오늘 화면 맨 위로만 갔다).
-  // 연 뒤 주소에서 표시를 지운다(뒤로 가기·새로 고침에 다시 열리지 않게). 주소는 pipeline/src/deliveries.ts messageFor
+  // 앱이 켜져 있던 채로 누르면 주소가 먼저 바뀌고 화면 소식(TodayProvider)은 뒤이어 새로 온다(lib/native/shell.ts go: push 뒤 refresh).
+  // 그래서 표시는 이 탭의 sessionStorage에 옮겨 두고(이 판이 새로 그려져도 남게) 주소에서는 바로 지운 뒤, 화면 소식이 그 브리핑이 되면 연다(2분 지나면 버린다).
+  // 주소는 pipeline/src/deliveries.ts messageFor
   const params = useSearchParams();
   const want = params.get("issue");
   useEffect(() => {
     if (want === null) return;
-    const k = Number(want);
-    const same = params.get("d") === data.date && (params.get("slot") ?? "am") === (data.slot ?? "am");
+    try {
+      sessionStorage.setItem(OPEN_ISSUE_KEY, JSON.stringify({ k: Number(want), d: params.get("d"), slot: params.get("slot") ?? "am", at: Date.now() }));
+    } catch {}
     const url = new URL(window.location.href);
     for (const key of ["issue", "d", "slot"]) url.searchParams.delete(key);
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    if (!same || !Number.isInteger(k) || !flows[k]) return;
-    // 화면이 그려진 다음 연다(시트 여는 손짓과 같은 길, 머리를 눌렀을 때의 창 이벤트)
-    const t = setTimeout(() => window.dispatchEvent(new CustomEvent(ISSUE_OPEN_EVENT, { detail: { flow: k, tab: "core" } })), 0);
-    return () => clearTimeout(t);
     // 알림 표시가 바뀔 때만 다시 본다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [want]);
+  useEffect(() => {
+    let pending: { k: number; d: string | null; slot: string; at: number } | null = null;
+    try {
+      pending = JSON.parse(sessionStorage.getItem(OPEN_ISSUE_KEY) ?? "null");
+    } catch {}
+    if (!pending) return;
+    const drop = () => {
+      try {
+        sessionStorage.removeItem(OPEN_ISSUE_KEY);
+      } catch {}
+    };
+    if (Date.now() - pending.at > OPEN_ISSUE_MS) return drop();
+    // 아직 앞 브리핑의 화면이면 새 소식이 올 때까지 기다린다(이 효과는 다시 그려질 때마다 본다)
+    if (pending.d !== data.date || pending.slot !== (data.slot ?? "am")) return;
+    drop();
+    const k = pending.k;
+    if (!Number.isInteger(k) || !flows[k]) return;
+    // 화면이 그려진 다음 연다(머리를 눌렀을 때와 같은 창 이벤트). 지우지 않는다(다시 그려져도 한 번은 열리게)
+    window.setTimeout(() => window.dispatchEvent(new CustomEvent(ISSUE_OPEN_EVENT, { detail: { flow: k, tab: "core" } })), 0);
+  });
 
   // 머리(제목·근거 그래프)를 누르면 그 흐름을 연다
   useEffect(() => {
