@@ -111,5 +111,17 @@ function tidyText(text: string, sourceText: string): string {
  */
 export function tidySummary(s: { short: string; body: string[] }, sourceText = ''): { short: string; body: string[] } {
   const body = s.body.map((p) => sentences(p).map(haeyo).filter((x) => !fillerSentence(x) && !unsourcedPeriod(x, sourceText)).join(' ')).filter(Boolean);
-  return { short: tidyText(s.short, sourceText), body: body.length ? body : s.body.map((p) => sentences(p).map(haeyo).join(' ')) };
+  const out = { short: tidyText(s.short, sourceText), body: body.length ? body : s.body.map((p) => sentences(p).map(haeyo).join(' ')) };
+  return { short: spaceAmount(out.short), body: out.body.map(spaceAmount) };
+}
+
+/**
+ * 금액 띄어쓰기를 하나로(2026-12-04 요약을 gpt-6-luna로 옮기며: '2조619억원'·'103조6000억원'처럼 붙여 썼다).
+ * 조·억 뒤에 숫자가 이어지면 띄우고, 네 자리 수에 쉼표, 조·억·만 바로 뒤 원은 띄운다(core/deep spaceAmounts와 같은 규칙)
+ */
+export function spaceAmount(s: string): string {
+  return s
+    .replace(/(\d)([조억])(?=\d)/g, '$1$2 ')
+    .replace(/(?<![\d,.])(\d)(\d{3})(?=\s*[억만])/g, '$1,$2')
+    .replace(/(\d\s*[조억만])원/g, '$1 원');
 }

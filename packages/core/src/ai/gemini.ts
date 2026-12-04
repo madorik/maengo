@@ -270,7 +270,52 @@ function normalize(v: number[]): number[] {
 
 const str = { type: 'string' } as const;
 
-function summarizeSchema(topicIds: string[], video: boolean) {
+/** 요약 모델 응답(JSON) */
+export interface RawSummary {
+  skip: string;
+  title: string;
+  short: string;
+  body: string[];
+  category: string;
+  impact: string;
+  author: string;
+  topics: { id: string; relevance: number }[];
+  why: { topicId: string; text: string }[];
+  scenes?: { t: string; label: string }[];
+}
+
+/**
+ * 요약 응답 다듬기(Gemini·OpenAI가 같이 쓴다, 2026-12-04 요약을 gpt-6-luna로 옮기며 뺐다): 사전에 있는 토픽만 셋까지, 분류·무게 확인,
+ * 영어로 답하면 GeminiOutputError(요약 실패로 세어 다시 시도된다)
+ */
+export function summaryFrom(data: RawSummary, topicIds: readonly string[], video: boolean, model: string): SummarizeOutput & { model: string } {
+  const known = new Set(topicIds);
+  const topics = (data.topics ?? [])
+    .filter((t) => known.has(t.id))
+    .map((t) => ({ topicId: t.id, relevance: Math.min(1, Math.max(0, Number(t.relevance) || 0)) }))
+    .slice(0, 3);
+  const picked = new Set(topics.map((t) => t.topicId));
+  const skip = data.skip?.trim() ? data.skip.trim() : null;
+  // 영문 글을 요약하다 영어로 답하면 저장하지 않는다(요약 실패로 세어 다시 시도된다)
+  if (!skip && !isKoreanSummary([data.title ?? '', data.short ?? '', ...(data.body ?? [])].join(' '))) {
+    throw new GeminiOutputError(model, `한국어가 아닌 요약: ${(data.title ?? '').slice(0, 60)}`);
+  }
+  return {
+    model,
+    skip,
+    title: data.title?.trim() ?? '',
+    short: data.short?.trim() ?? '',
+    body: (data.body ?? []).map((p) => p.trim()).filter(Boolean),
+    category: isCategory(data.category) ? data.category : 'etc',
+    impact: isImpact(data.impact) ? data.impact : null,
+    author: data.author?.trim() ?? '',
+    topics,
+    why: (data.why ?? []).filter((w) => picked.has(w.topicId) && w.text?.trim()).map((w) => ({ topicId: w.topicId, text: w.text.trim() })),
+    scenes: video ? (data.scenes ?? []).filter((s) => s.t && s.label) : undefined,
+  };
+}
+
+export function summarizeSchema(topicIds: string[], video: boolean) {
   return {
     type: 'object',
     properties: {
@@ -305,7 +350,7 @@ function summarizeSchema(topicIds: string[], video: boolean) {
   };
 }
 
-function sourceBlock(input: SummarizeInput): string {
+export function sourceBlock(input: SummarizeInput): string {
   return input.sources
     .map((s, i) => {
       const signals = [
@@ -324,7 +369,7 @@ function sourceBlock(input: SummarizeInput): string {
     .join('\n\n');
 }
 
-function dictionaryBlock(input: SummarizeInput): string {
+export function dictionaryBlock(input: SummarizeInput): string {
   return input.dictionary.map((t) => `- ${t.id}: ${t.name}${t.aliases.length ? ` (${t.aliases.join(', ')})` : ''}`).join('\n');
 }
 
@@ -444,30 +489,7 @@ export function createGeminiAi(opts: GeminiOptions): GeminiAi {
         thinking: SUMMARY_THINKING,
         video,
       });
-      const known = new Set(topicIds);
-      const topics = (data.topics ?? [])
-        .filter((t) => known.has(t.id))
-        .map((t) => ({ topicId: t.id, relevance: Math.min(1, Math.max(0, Number(t.relevance) || 0)) }))
-        .slice(0, 3);
-      const picked = new Set(topics.map((t) => t.topicId));
-      const skip = data.skip?.trim() ? data.skip.trim() : null;
-      // 영문 글을 요약하다 영어로 답하면 저장하지 않는다(요약 실패로 세어 다시 시도된다)
-      if (!skip && !isKoreanSummary([data.title ?? '', data.short ?? '', ...(data.body ?? [])].join(' '))) {
-        throw new GeminiOutputError(model, `한국어가 아닌 요약: ${(data.title ?? '').slice(0, 60)}`);
-      }
-      return {
-        model,
-        skip,
-        title: data.title?.trim() ?? '',
-        short: data.short?.trim() ?? '',
-        body: (data.body ?? []).map((p) => p.trim()).filter(Boolean),
-        category: isCategory(data.category) ? data.category : 'etc',
-        impact: isImpact(data.impact) ? data.impact : null,
-        author: data.author?.trim() ?? '',
-        topics,
-        why: (data.why ?? []).filter((w) => picked.has(w.topicId) && w.text?.trim()).map((w) => ({ topicId: w.topicId, text: w.text.trim() })),
-        scenes: video ? (data.scenes ?? []).filter((s) => s.t && s.label) : undefined,
-      };
+      return summaryFrom(data, topicIds, video, model);
     },
 
     async embed(texts) {

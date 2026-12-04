@@ -7,13 +7,16 @@ import { NEWS_SECTIONS, TOPIC_GROUPS } from '../topics/dictionary';
 // 11(2026-12-04 점검 이어서): 중요도(impact) 예시가 테크 시절 그대로라(AI 모델 출시·보안 사고가 major) 배송 줄의 47%가 major였다 → 경제 기준 예시,
 //    회사 자체 홍보(점검·MOU·조직개편)는 routine. 입력 글끼리 숫자가 다르면 가장 많은 글의 값('95주' 8곳 vs '140주' 1곳).
 //    같은 날 마지막(사용자 '듣기용 문장은 다 개선하고 나서 마지막에'): 귀로 듣는 글이라 한 문장 100자 안쪽·숫자 3개까지(음성 점검: 숫자 4개 넘는 문장 6.5%, 최대 8개)
-export const PROMPT_VERSION = 11;
+// 12(2026-12-04 이어서): 글 요약 모델을 gpt-6-luna로(OPENAI_MODELS.summary). 분류 풀이에 부동산(주거 지원·교통망 개발 포함)·기업을 넣었다
+//    (gpt-6-luna가 청년 월세·국가철도망을 society로 골라 범위 밖 깎기(sections focusFactor)에 걸렸다)
+export const PROMPT_VERSION = 12;
 
 const categoryList = CATEGORIES.map((c) => `${c.id}(${c.label})`).join(', ');
 const groupList = TOPIC_GROUPS.map((g) => g.name).join('·');
 const newsList = NEWS_SECTIONS.map((g) => g.name).join('·');
 const CATEGORY_HINT =
   'AI 모델·도구 이야기면 ai, 그 밖의 개발·인프라·보안과 반도체·로봇·전기차는 tech, 주식·증시·금리와 경제 전반은 finance, 코인·가상자산은 crypto, ' +
+  '집값·전월세·청약·재건축·주택 공급과 청년 월세 같은 주거 지원, 철도·GTX 같은 교통망 개발처럼 집과 주거에 닿는 소식은 realestate, 기업 실적·경영·인수합병은 business, ' +
   '국회·정부·정당·선거는 politics, 사건·사고·법원·교육·노동 같은 국내 사회 소식은 society, 다른 나라 정세·외교·전쟁은 world, ' +
   '가수·배우·방송·공연은 entertainment, 경기·선수·구단 같은 스포츠는 sports, 건강·여행·음식·생활 정보는 life, 과학 연구는 science';
 

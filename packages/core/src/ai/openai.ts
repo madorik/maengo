@@ -1,4 +1,7 @@
-import { OPENAI_PRICE } from './models';
+import { dictionaryBlock, sourceBlock, summarizeSchema, summaryFrom, type RawSummary } from './gemini';
+import { OPENAI_MODELS, OPENAI_PRICE } from './models';
+import { SUMMARIZE_SYSTEM } from './prompts';
+import type { SummarizeInput, SummarizeOutput } from './types';
 
 // OpenAI Responses API로 JSON 한 번 받기(웹·파이프라인 공용, 2026-11-25에 apps/web/lib/server/openai.ts에서 옮김).
 // - 오늘의 흐름·맞춤 체크(웹)와 주간 리포트(pipeline/src/reports.ts, 2026-12-02 처리방침 시행부터)가 쓴다.
@@ -114,4 +117,25 @@ export async function openaiChatJson<T>(input: OpenAiJsonInput): Promise<T> {
     }
   }
   throw new Error(lastError || 'openai 실패');
+}
+
+/**
+ * 소식 요약(글)을 OpenAI gpt-6-luna로(2026-12-04 사용자 '요약 gpt-6-luna로 옮겨'). 같은 기사·같은 지시로 견주니 Gemini 3.1 Flash-Lite보다
+ * 2.7배 싸고('~습니다' 섞임·제도 풀이·원문에 없는 상식이 없었다) 1.5배쯤 느렸다. 지시·입력·출력 모양은 Gemini 요약과 같다(core/ai/gemini.ts summarizeSchema·sourceBlock·summaryFrom).
+ * 영상은 여기서 하지 않는다(Gemini만 영상을 직접 본다). 실패하면 던진다(부르는 쪽이 Gemini로 다시 한다)
+ */
+export async function openaiSummarize(apiKey: string, input: SummarizeInput, onUsage?: (u: OpenAiUsage) => void): Promise<SummarizeOutput & { model: string }> {
+  const topicIds = input.dictionary.map((t) => t.id);
+  const data = await openaiChatJson<RawSummary>({
+    apiKey,
+    model: OPENAI_MODELS.summary,
+    kind: 'summary',
+    system: SUMMARIZE_SYSTEM,
+    user: `토픽 사전\n${dictionaryBlock(input)}\n\n${sourceBlock(input)}`,
+    schema: summarizeSchema(topicIds, false),
+    name: 'summary',
+    timeoutMs: 60_000,
+    onUsage,
+  });
+  return summaryFrom(data, topicIds, false, OPENAI_MODELS.summary);
 }

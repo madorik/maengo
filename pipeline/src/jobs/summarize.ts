@@ -1,11 +1,13 @@
 import { GEMINI_MODELS } from '@maengo/core/ai';
 import { credibilityLabel, itemQuality, linkCap, rankFeed, tidySummary } from '@maengo/core/feed';
 import { GeminiOutputError, GeminiQuotaError, PROMPT_VERSION } from '@maengo/core/gemini';
+import { openaiSummarize } from '@maengo/core/openai';
 import { isCustomTopicId, isLinkTopicId, isNewsSection, NEWS_SECTIONS, TOPIC_BY_ID, whyLead, withParents } from '@maengo/core/topics';
 import { FOCUS_SECTIONS, focusFactor } from '@maengo/core/sections';
 import type { SummarizeSource } from '@maengo/core/ai';
 import type { Tier } from '@maengo/core/types';
 import { db, check } from '../lib/db';
+import { recordOpenAiUsage } from '../lib/usage';
 import { env } from '../lib/env';
 import { articleImage, extractArticle, youtubeSeconds } from '../lib/extract';
 import { mapLimit } from '../lib/limit';
@@ -132,8 +134,19 @@ export async function summarizeCluster(
   const topicDict = (await dictionary(ctx)).filter((t) => !isNewsSection(t.id) || sections.has(t.id));
   const nameOf = new Map(topicDict.map((t) => [t.id, t.name]));
   let out: Awaited<ReturnType<Ctx['ai']['summarize']>>;
+  const input = { model: GEMINI_MODELS.summary, kind: rep.kind, sources, videoUrl, dictionary: topicDict };
+  // 글 요약은 OpenAI gpt-6-luna(2026-12-04 사용자 '요약 gpt-6-luna로 옮겨', core/ai/openai.ts openaiSummarize). 영상(Gemini만 영상을 본다)과
+  // OpenAI가 실패하면 Gemini로 다시 한다
+  const viaOpenAi = async () => {
+    try {
+      return await openaiSummarize(env.openaiKey, input, (u) => void recordOpenAiUsage(u));
+    } catch (e) {
+      ctx.log(`OpenAI 요약 실패 #${clusterId} → Gemini로: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+      return null;
+    }
+  };
   try {
-    out = await ctx.ai.summarize({ model: GEMINI_MODELS.summary, kind: rep.kind, sources, videoUrl, dictionary: topicDict });
+    out = (!videoUrl && env.openaiKey ? await viaOpenAi() : null) ?? (await ctx.ai.summarize(input));
   } catch (e) {
     if (e instanceof GeminiOutputError && tier === 'basic') await noteSummaryFailure(clusterId, e.message);
     throw e;

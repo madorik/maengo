@@ -4,6 +4,7 @@
 // 단가(100만 토큰당, 2026-10-14 https://ai.google.dev/gemini-api/docs/pricing)는 각 줄에 적는다.
 export const GEMINI_MODELS = {
   /** 요약(생각 최소, gemini.ts SUMMARY_THINKING). 입력 $0.25 / 출력 $1.50, 한 건 약 ₩3 */
+  /** 영상 요약과 OpenAI(gpt-6-luna, OPENAI_MODELS.summary)가 실패할 때의 대신(2026-12-04부터 글 요약은 OpenAI) */
   summary: 'gemini-3.1-flash-lite',
   /** 요약 모델이 혼잡(503·500)할 때 대신. 입력 $0.30 / 출력 $2.50 */
   fallback: 'gemini-3.5-flash-lite',
@@ -33,6 +34,11 @@ export const OPENAI_MODELS = {
   ask: 'gpt-6-luna',
   /** 이번 주 리포트 정리(2026-11-25 '주간 리포트도 루나로', 2026-11-29 'gemini 쓰지 말고 gpt luna 써': 대신 모델 없음, pipeline/src/reports.ts). 회원 정보를 보내는 '관심사별로 보면'은 처리방침 시행일(core/site.ts REPORT_OPENAI_FROM)부터 */
   report: 'gpt-6-luna',
+  /**
+   * 소식 요약(글, 2026-12-04 사용자 '요약 gpt-6-luna로 옮겨'). 같은 기사 6개를 같은 지시(v11)로 견주니 Gemini 3.1 Flash-Lite 대비 2.7배 싸고($0.0049 vs $0.0130)
+   * '~습니다'·제도 풀이·원문에 없는 상식이 없었다. 1.5배쯤 느리다(2.6~5초). 영상 요약과 OpenAI가 실패할 때는 Gemini(GEMINI_MODELS.summary)
+   */
+  summary: 'gpt-6-luna',
 } as const;
 
 /** OpenAI 추정 단가(100만 토큰당 달러). 모델을 바꾸면 같이 고친다 */

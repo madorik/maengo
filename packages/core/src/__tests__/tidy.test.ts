@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fillerSentence, haeyo, tidySummary, unsourcedPeriod } from '../feed/tidy';
+import { fillerSentence, haeyo, spaceAmount, tidySummary, unsourcedPeriod } from '../feed/tidy';
 
 test('요약 다듬기: 제도 풀이·막연한 끝맺음 문장을 뺀다(2026-12-04 코스피 속보)', () => {
   const out = tidySummary({
@@ -68,4 +68,11 @@ test('리뷰 사례(2026-12-04): 규모입니다·숫자 든 막연한 문장·�
   assert.equal(unsourcedPeriod('5주 만에 하락했어요.', '서울 아파트값이 95주 만에 하락'), true);
   assert.equal(unsourcedPeriod('3달 연속 올랐어요.', '3개월 연속 상승'), false);
   assert.equal(unsourcedPeriod('1000일째 이어졌어요.', '1,000일째 이어진'), false);
+});
+
+test('금액 띄어쓰기(gpt-6-luna 요약이 붙여 썼다, 2026-12-04)', () => {
+  assert.equal(spaceAmount('순이익은 2조619억원이에요.'), '순이익은 2조 619억 원이에요.');
+  assert.equal(spaceAmount('103조6000억원을 투입해요.'), '103조 6,000억 원을 투입해요.');
+  assert.equal(spaceAmount('1,300억 원에서 2,694억 원으로'), '1,300억 원에서 2,694억 원으로');
+  assert.equal(spaceAmount('3조1,295억원'), '3조 1,295억 원');
 });
