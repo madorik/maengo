@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clockText, floorToMinute, kstMinuteOfDay, minuteText, remainingText, upcomingBriefings } from '../briefing-clock';
+import { floorToMinute, kstMinuteOfDay, remainingText, upcomingBriefings } from '../briefing-clock';
 import { eventsOf } from '../today-empty';
 
 /** KST 시각 → ms */
@@ -39,10 +39,6 @@ test('남은 시간 글: 분·시간·곧', () => {
   assert.equal(remainingText(60), '1시간 뒤에 와요');
   assert.equal(remainingText(75), '1시간 15분 뒤에 와요');
   assert.equal(remainingText(0), '곧 와요');
-  assert.equal(clockText('07:30'), '7:30');
-  assert.equal(clockText('18:00'), '18:00');
-  assert.equal(minuteText(6 * 60 + 40), '6:40');
-  assert.equal(minuteText(9), '0:09');
 });
 
 test('이번 주 일정: 날짜를 읽은 앞으로의 것만 날짜 순으로 둘, 관심사는 근거 소식이 닿은 것', () => {

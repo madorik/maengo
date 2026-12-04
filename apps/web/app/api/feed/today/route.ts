@@ -7,7 +7,7 @@ import { recordUse, usesToday } from "@/lib/server/limits";
 import { entitlements } from "@/lib/server/profile";
 import { currentProfile } from "@/lib/server/session";
 
-// "오늘 소식 받기": 오늘 화면이 비었을 때(처음·알림 시각 전·배송이 못 만든 날·보일 소식이 없어진 날) 이 사람 것을 지금 만든다. 진행 상황을 한 줄에 하나씩(NDJSON) 흘려보낸다.
+// "오늘 소식 받기": 오늘 화면이 비었을 때(처음·배송이 못 만든 날·보일 소식이 없어진 날) 이 사람 것을 지금 만든다. 알림 시각 전에는 받지 않는다(지금 받기는 2026-12-04 없앴다). 진행 상황을 한 줄에 하나씩(NDJSON) 흘려보낸다.
 // 요약이 필요하면 소식당 10~20초, 최대 5개라 1분 안쪽이다. 고를 소식이 없으면 최근 글 처리(수집·임베딩·묶기·태그)가 1~2분 더 걸린다.
 // 만들기(buildTodayFeedNow)는 오늘 피드를 지우고 다시 만들어서, 오늘 화면에 보일 소식이 있으면 막는다(읽고 다시 눌러 새 소식을 공짜로 받지 않게).
 // 줄은 있어도 보일 소식이 없으면(묶음이 합쳐지거나 지워짐) 다시 만든다. 맹고로 더 받은 개수(extra)는 다시 만들어도 지킨다.
@@ -22,7 +22,7 @@ export async function POST() {
   const profile = await currentProfile();
   if (!profile) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!profile.onboarded) return NextResponse.json({ error: "not_onboarded" }, { status: 400 });
-  // 하루 소식은 알림 시각에 배송이 지급하고, 그 전에는 여기서 먼저 받을 수 있다. 배송이 만들 때(알림 6분 전 ~ 10분 뒤)만 기다린다
+  // 하루 소식은 알림 시각에 배송이 지급한다. 전에 받은 적 있는 사람은 알림 10분 뒤까지 기다린다(그동안 오늘 화면은 지난 브리핑을 그대로 보여 준다)
   if (await waitingForDelivery(profile)) return NextResponse.json({ error: "scheduled" }, { status: 409 });
   const token = await lockInstant(profile.id);
   if (!token) return NextResponse.json({ error: "already_running" }, { status: 409 });

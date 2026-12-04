@@ -21,10 +21,14 @@ export const BRIEFING_TIMES = { am: '08:10', pm: '17:10' } as const;
  * 그래서 now의 KST 날짜에 알림 시각을 붙인 절대 시각과 비교한다(23:55 알림이면 다음 날 00:05까지 기다린다)
  */
 export function beforeNotify(notifyAt: string, now: Date = new Date(), graceMs = 0): boolean {
+  return now.getTime() < notifyTimeMs(notifyAt, now) + graceMs;
+}
+
+/** now의 KST 날짜에 알림 시각('08:10')을 붙인 절대 시각(ms) */
+export function notifyTimeMs(notifyAt: string, now: Date = new Date()): number {
   const [h = 0, m = 0] = notifyAt.split(':').map(Number);
   const k = kstParts(now);
-  const notifyMs = Date.UTC(k.y, k.m - 1, k.d, h, m) - KST_OFFSET_MS;
-  return now.getTime() < notifyMs + graceMs;
+  return Date.UTC(k.y, k.m - 1, k.d, h, m) - KST_OFFSET_MS;
 }
 
 /** 'YYYY-MM-DD'에 n일을 더한다(KST 날짜 문자열 그대로 계산) */
@@ -70,6 +74,11 @@ export function kstDayLabel(date: string, now: Date = new Date()): string {
   const today = kstDate(now);
   if (date === today) return '오늘';
   if (date === kstDate(new Date(now.getTime() - 24 * 60 * 60 * 1000))) return '어제';
+  return kstDateLabel(date);
+}
+
+/** 'YYYY-MM-DD' → '12월 3일 목요일'(오늘·어제로 바꾸지 않는다) */
+export function kstDateLabel(date: string): string {
   const d = new Date(`${date}T00:00:00Z`);
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${WEEKDAYS[d.getUTCDay()]}요일`;
 }

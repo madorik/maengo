@@ -6,7 +6,7 @@ import { isCategory, type CategoryId } from '@maengo/core/categories';
 import { excludesCluster, feedbackDelta, linkCap, popularityBoost, rankDistinct, WEIGHT_MAX, WEIGHT_MIN, type Impact, type RankCandidate, type SimilarityKey } from '@maengo/core/feed';
 import { assembleClusterInfo, partsOfEmbedded, TIERS, type ClusterInfo, type EmbeddedCluster, type ItemRow, type RepRow, type SummaryRow, type WhyRow } from '../cluster-info';
 import { libraryTerms } from '../library-search';
-import { beforeNotify, kstDate, kstDayLabel, kstGreetingDate, notifyTimeLabel, publishedLabel } from '@maengo/core/kst';
+import { beforeNotify, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, notifyTimeLabel, notifyTimeMs, publishedLabel } from '@maengo/core/kst';
 import { daysBefore } from '@maengo/core/plans';
 import { isLinkTopicId, rankingWeights, whyLead } from '@maengo/core/topics';
 import { briefingSlot, FOCUS_SECTIONS, isSection, SECTIONS, sectionOf, sectionOfTopic, type BriefingSlot, type SectionId } from '@maengo/core/sections';
@@ -524,21 +524,53 @@ async function readsAndFeedback(userId: string) {
 const DELIVERY_GRACE_MS = 10 * 60_000;
 
 /**
- * '오늘 소식 지금 받기'를 막는 앞쪽 여유. 지금 받기는 최대 5분(maxDuration) 걸리므로 알림 시각에 도는 배송과 같은 피드를 함께 만들지 않게
- * 알림 6분 전부터는 배송을 기다린다
+ * 알림 몇 분 전부터 '배송이 만드는 중'으로 보는지. 대신 보여 줄 지난 브리핑이 없을 때 남색 카드가 그 전엔 '다음 브리핑 n분 뒤에 와요',
+ * 그 뒤엔 '브리핑을 준비하고 있어요'를 보인다
  */
 const DELIVERY_LEAD_MS = 6 * 60_000;
 
-/** 알림 시각 전이라 하루 소식이 아직 안 왔는지(배송을 기다리는 구간 전). 이때는 '오늘 소식 지금 받기'로 먼저 받을 수 있다 */
+/** 알림 6분 전보다 앞인지(배송이 아직 오늘 피드를 만들기 전) */
 const beforeDelivery = (profile: Profile, now = new Date()) => beforeNotify(profile.notifyAt, now, -DELIVERY_LEAD_MS);
 
 /**
- * 배송이 이 사람 오늘 피드를 만들 때인지(알림 6분 전 ~ 알림 10분 뒤). 그동안은 화면에서 따로 만들지 않고 배송을 기다린다.
- * 전에 받은 적 있는 사람만(처음 받는 사람은 바로 만든다). 그 전(알림 시각 전)에는 지금 받기로 먼저 받을 수 있다(2026-10-18 사용자 결정)
+ * 오늘 브리핑을 배송이 지급할 때까지 기다리는지(알림 시각 + 10분 전). 그동안은 화면에서 따로 만들지 않는다(오늘 소식 받기·더 받기 모두).
+ * 2026-12-04 사용자 '8시 10분 전이면 퇴근시간에 받은 거 그대로 보여 줘, 지금 받기 이런 건 없어야 해': 그 전엔 지난 브리핑을 그대로 보여 준다(carriedBriefing).
+ * 전에 받은 적 있는 사람만(처음 받는 사람은 바로 만든다)
  */
 export async function waitingForDelivery(profile: Profile): Promise<boolean> {
-  const now = new Date();
-  return !beforeDelivery(profile, now) && beforeNotify(profile.notifyAt, now, DELIVERY_GRACE_MS) && (await hadFeedBefore(profile.id, kstDate()));
+  return beforeNotify(profile.notifyAt, new Date(), DELIVERY_GRACE_MS) && (await hadFeedBefore(profile.id, kstDate()));
+}
+
+/** 오늘 브리핑 대신 보여 주는 지난 브리핑: 그날 피드(소식 내용까지)와 어느 브리핑인지 */
+interface CarriedBriefing {
+  day: FeedDay;
+  slot: BriefingSlot;
+}
+
+/**
+ * 오늘 브리핑이 오기 전(알림 시각 + 배송 기다림 10분 전)에 오늘 화면이 대신 보여 줄 지난 브리핑(2026-12-04 사용자 '8시 10분 전이면 퇴근시간에 받은 거 그대로').
+ * 보여 준 소식이 있는 가장 가까운 지난 날의 퇴근길(없으면 출근길), 보관함이 보여 주는 기간 안에서만. 오늘 피드가 이미 있거나 알림 시각이 지났거나
+ * 받은 브리핑이 없으면(처음 받는 사람) null. 같은 요청 안에서 오늘 화면·플레이어·듣기 권한이 같이 쓴다(react cache)
+ */
+const carriedBriefing = cache(async (profile: Profile): Promise<CarriedBriefing | null> => {
+  const today = await todayFeed(profile);
+  if (visibleRows(today).length || !beforeNotify(profile.notifyAt, new Date(), DELIVERY_GRACE_MS)) return null;
+  const from = archiveFrom(profile, today.date);
+  let dayQuery = db.from('feed_days').select('date').eq('user_id', profile.id).lt('date', today.date).gt('visible', 0);
+  if (from) dayQuery = dayQuery.gte('date', from);
+  const last = must(await dayQuery.order('date', { ascending: false }).limit(1).maybeSingle(), 'feed_days carried') as { date: string } | null;
+  const day = last && (await readDay(profile.id, last.date, { withInfo: true }));
+  if (!day) return null;
+  const slot: BriefingSlot = visibleRows(day).some((r) => r.slot === 'pm') ? 'pm' : 'am';
+  return carriedIds({ day, slot }).length ? { day, slot } : null;
+});
+
+/** 지난 브리핑의 소식(보여 준 것만, 피드 차례) */
+const carriedIds = (c: CarriedBriefing) => visibleRows(c.day).filter((r) => (r.slot ?? 'am') === c.slot).map((r) => r.clusterId);
+
+/** 오늘 화면 브리핑의 날짜: 오늘, 오늘 브리핑이 오기 전이면 대신 보여 주는 지난 브리핑의 날. 플레이어 '전체 듣기'가 이 날 소식으로 만든다 */
+export async function briefingDate(profile: Profile): Promise<string> {
+  return (await carriedBriefing(profile))?.day.date ?? kstDate();
 }
 
 /** 오늘 날짜로 배치가 성공한 적이 있는지(없으면 아직 오늘 소식을 고르기 전) */
@@ -560,41 +592,48 @@ function headlineFirst(items: FeedItem[]): FeedItem[] {
 }
 
 export async function getTodayData(profile: Profile): Promise<TodayData> {
-  const day = await todayFeed(profile);
+  const [today, carried] = await Promise.all([todayFeed(profile), carriedBriefing(profile)]);
+  // 오늘 브리핑이 오기 전이면 가장 최근에 받은 지난 브리핑을 그대로 보여 준다(2026-12-04 사용자)
+  const day = carried?.day ?? today;
   // 가입 선물은 지갑을 처음 만들 때 들어가므로 지갑을 읽은 뒤에 본다
   const walletAndGift = syncWallet(profile.id).then(async (w) => [w, await recentSignupGift(profile.id, profile.createdAt)] as const);
   const [allItems, { reads, feedback }, [wallet, signupGift]] = await Promise.all([itemsFor(profile, visibleRows(day), day.date, day.info), readsAndFeedback(profile.id), walletAndGift]);
   // 지금 브리핑(출근길·퇴근길)의 소식만 보여 준다. 다른 브리핑 소식은 보관함에 있다
-  const slot = displaySlot(day.rows);
+  const slot = carried?.slot ?? displaySlot(day.rows);
   const items = headlineFirst(allItems.filter((i) => (i.slot ?? 'am') === slot));
-  // 오늘 받은 브리핑(출근길·퇴근길 둘 다). 지금 브리핑이 아닌 쪽은 보관함에 보이지만 오늘 것이라 같이 무료로 듣는다
-  const briefing = new Set(visibleRows(day).map((r) => r.clusterId));
+  // 지난 브리핑의 소식이 다 사라졌으면(묶음이 합쳐지거나 지워짐) 대신 보여 주지 않고 오늘 화면을 비운다
+  const shown = carried && items.length ? carried : null;
+  const date = shown ? shown.day.date : today.date;
+  // 브리핑 소식(Free도 제한 없이 듣는다): 오늘 받은 출근길·퇴근길 둘 다. 지금 브리핑이 아닌 쪽은 보관함에 보이지만 오늘 것이라 같이 무료로 듣는다.
+  // 지난 브리핑을 보여 주는 동안은 그 브리핑만
+  const briefing = new Set(shown ? carriedIds(shown) : visibleRows(today).map((r) => r.clusterId));
   const dailyLimit = entitlements(profile).dailyItems;
   // 비었는데 '오늘 소식 받기'가 돌고 있으면(다른 탭·기기, 만드는 중에 화면을 옮겼다 돌아옴) 받기 버튼 대신 만드는 중으로
   const emptyReason = items.length
     ? null
     : (await instantBuilding(profile.id))
       ? 'building'
-      : !(await hadFeedBefore(profile.id, day.date))
+      : !(await hadFeedBefore(profile.id, today.date))
         ? 'first'
         : beforeDelivery(profile)
           ? 'scheduled'
           : beforeNotify(profile.notifyAt, new Date(), DELIVERY_GRACE_MS)
             ? 'arriving'
-            : (await batchRanToday(day.date))
+            : (await batchRanToday(today.date))
               ? 'exhausted'
               : 'waiting';
   const topicNames = [...new Set(items.map((i) => i.topicName))].slice(0, 3);
   return {
-    date: day.date,
-    signature: `${day.date}:${items.map((i) => i.clusterId).join(',')}`,
+    date,
+    signature: `${date}:${items.map((i) => i.clusterId).join(',')}`,
+    ...(shown ? { carried: { day: kstDateLabel(shown.day.date), nextAt: notifyTimeMs(profile.notifyAt) } } : {}),
     greetingDate: kstGreetingDate(),
     nowSlot: briefingSlot(),
     topicNames,
     readMinutes: readMinutes(items),
     notifyLabel: notifyTimeLabel(profile.notifyAt),
     dailyLimit,
-    moreCost: day.visible >= dailyLimit ? 1 : 0,
+    moreCost: today.visible >= dailyLimit ? 1 : 0,
     wallet,
     emptyReason,
     signupGift,
@@ -611,19 +650,21 @@ export async function getTodayData(profile: Profile): Promise<TodayData> {
 }
 
 /**
- * 오늘 피드에 보여 줄 줄이 하나라도 있는지. 오늘 화면이 비었을 때만 읽는 곁가지('기다리는 동안' 칸)가 먼저 본다.
- * 오늘 피드는 레이아웃이 이미 읽었고(todayFeed 캐시) 같은 요청 안에서는 다시 읽지 않는다
+ * 오늘 화면에 보여 줄 브리핑 줄이 하나라도 있는지(오늘 피드, 오늘 브리핑이 오기 전이면 대신 보여 주는 지난 브리핑). 오늘 화면이 비었을 때만 읽는 곁가지('기다리는 동안' 칸)가 먼저 본다.
+ * 오늘 피드는 레이아웃이 이미 읽었고(todayFeed·carriedBriefing 캐시) 같은 요청 안에서는 다시 읽지 않는다
  */
-export async function todayHasRows(profile: Profile): Promise<boolean> {
-  return visibleRows(await todayFeed(profile)).length > 0;
+export async function todayHasBriefing(profile: Profile): Promise<boolean> {
+  return visibleRows(await todayFeed(profile)).length > 0 || (await carriedBriefing(profile)) !== null;
 }
 
 /**
  * 오늘(KST) 받은 브리핑 소식(출근길·퇴근길, 보여 준 것만). Free도 이 소식은 제한 없이 끝까지 듣는다(2026-11-26 사용자 결정,
- * 출퇴근에 듣는 습관을 무료에서 만든다). 지난 소식(보관함)은 하루 듣기 몫(plans.daily_listens) 안에서만. lib/server/listen-access.ts
+ * 출퇴근에 듣는 습관을 무료에서 만든다). 오늘 브리핑이 오기 전이면 오늘 화면이 대신 보여 주는 지난 브리핑의 소식(2026-12-04).
+ * 지난 소식(보관함)은 하루 듣기 몫(plans.daily_listens) 안에서만. lib/server/listen-access.ts
  */
 export async function todayBriefingIds(profile: Profile): Promise<Set<number>> {
-  return new Set(visibleRows(await todayFeed(profile)).map((r) => r.clusterId));
+  const carried = await carriedBriefing(profile);
+  return new Set(carried ? carriedIds(carried) : visibleRows(await todayFeed(profile)).map((r) => r.clusterId));
 }
 
 /** 오늘 바로 앞에 받은 브리핑(출근길·퇴근길 한 번). 다시 듣기 줄이 쓴다 */

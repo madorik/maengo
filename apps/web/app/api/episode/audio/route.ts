@@ -1,6 +1,6 @@
-import { kstDate } from "@maengo/core/kst";
 import { NextResponse, type NextRequest } from "next/server";
 import { episodeFileUrl, getEpisode } from "@/lib/server/episode";
+import { briefingDate } from "@/lib/server/feed";
 import { currentProfile } from "@/lib/server/session";
 import { entitlements } from "@/lib/server/profile";
 import { redirectToFile, ttsFailure } from "@/lib/server/file-response";
@@ -17,8 +17,10 @@ export async function GET(request: NextRequest) {
   if (!entitlements(profile).audio) return new NextResponse(null, { status: 403 });
   const params = parseEpisodeParams(request.nextUrl.searchParams);
   if (!params) return new NextResponse(null, { status: 400 });
-  const date = request.nextUrl.searchParams.get("date") ?? kstDate();
-  if (date !== kstDate()) return new NextResponse(null, { status: 404 });
+  // 오늘 화면 브리핑의 날만(오늘, 오늘 브리핑 전이면 대신 보여 주는 지난 브리핑의 날)
+  const shown = await briefingDate(profile);
+  const date = request.nextUrl.searchParams.get("date") ?? shown;
+  if (date !== shown) return new NextResponse(null, { status: 404 });
 
   try {
     const ids = parseTodayIds(request.nextUrl.searchParams.get("ids"));

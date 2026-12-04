@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   const profile = await currentProfile();
   if (!profile) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!profile.onboarded) return NextResponse.json({ error: "not_onboarded" }, { status: 400 });
-  // 배송이 만들 때(알림 6분 전 ~ 10분 뒤)는 기다린다
+  // 오늘 브리핑이 오기 전(알림 10분 뒤까지)은 기다린다: 오늘 소식을 알림 전에 만들지 않는다(2026-12-04)
   if (await waitingForDelivery(profile)) return NextResponse.json({ error: "scheduled" }, { status: 409 });
   const token = await lockInstant(profile.id);
   if (!token) return NextResponse.json({ error: "already_running" }, { status: 409 });

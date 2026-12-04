@@ -102,8 +102,9 @@ export async function loadProfile(
     displayName: row.display_name,
     ...who,
     onboarded: row.onboarded_at !== null,
-    // 브리핑 알림 시각은 모두 같다(2026-12-01 사용자: 출퇴근 시간 설정 빼고 고정, core/util/kst.ts BRIEFING_TIMES)
-    notifyAt: BRIEFING_TIMES.am,
+    // 브리핑 알림 시각은 모두 같다(2026-12-01 사용자: 출퇴근 시간 설정 빼고 고정, core/util/kst.ts BRIEFING_TIMES).
+    // 로컬 확인용: 개발 서버에서만 DEV_NOTIFY_AT('HH:MM')으로 출근길 시각을 늦춰 알림 전 화면(지난 브리핑 그대로)을 본다
+    notifyAt: (process.env.NODE_ENV !== 'production' && process.env.DEV_NOTIFY_AT?.match(/^\d{2}:\d{2}$/)?.[0]) || BRIEFING_TIMES.am,
     notifyAtPm: BRIEFING_TIMES.pm,
     pushEnabled: row.push_enabled,
     plan,

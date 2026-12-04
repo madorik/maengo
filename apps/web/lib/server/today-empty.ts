@@ -3,7 +3,7 @@ import { addDays, kstDate } from '@maengo/core/kst';
 import { SLOT_LABEL } from '@maengo/core/sections';
 import { floorToMinute } from '../briefing-clock';
 import { eventsOf, type EmptyData, type EmptyMissed } from '../today-empty';
-import { getLibrary, lastBriefing, todayHasRows } from './feed';
+import { getLibrary, lastBriefing, todayHasBriefing } from './feed';
 import { entitlements, type Profile } from './profile';
 import { latestSchedule } from './report';
 import { userTopics } from './topics';
@@ -32,11 +32,11 @@ const MISSED_MAX = 3;
 const EVENTS_MAX = 2;
 
 /**
- * 오늘 화면이 비어 있을 때만 읽는다(보여 줄 소식이 있으면 null: 아무것도 읽지 않는다).
+ * 오늘 화면이 비어 있을 때만 읽는다(보여 줄 브리핑이 있으면 null: 아무것도 읽지 않는다. 오늘 브리핑 전에 대신 보여 주는 지난 브리핑도 브리핑이다).
  * 못 본 소식·다시 듣기는 직전 브리핑을 받은 날 기준이고, 일정은 Premium 가장 최근 주간 리포트에서 날짜를 읽을 수 있는 앞으로의 것만
  */
 export async function todayEmptyData(profile: Profile): Promise<EmptyData | null> {
-  if (await todayHasRows(profile)) return null;
+  if (await todayHasBriefing(profile)) return null;
   return loadEmptyData(profile);
 }
 

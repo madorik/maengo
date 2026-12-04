@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addDays, beforeNotify, kstDate, kstDayLabel, kstGreetingDate, notifyTimeLabel, publishedLabel, toClock12 } from '../util/kst';
+import { addDays, beforeNotify, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, notifyTimeLabel, notifyTimeMs, publishedLabel, toClock12 } from '../util/kst';
 
 test('KST 날짜는 UTC 15시에 넘어간다', () => {
   assert.equal(kstDate(new Date('2026-10-08T14:59:00Z')), '2026-10-08');
@@ -72,4 +72,13 @@ test('배송을 기다리는 10분도 같은 KST 날짜의 알림 시각으로 �
 test('날짜 더하기는 월말·연말을 넘는다', () => {
   assert.equal(addDays('2026-10-31', 1), '2026-11-01');
   assert.equal(addDays('2027-01-01', -1), '2026-12-31');
+});
+
+test('오늘(KST) 알림 시각과 받은 날 이름(오늘 브리핑 전 지난 브리핑 보여 주기)', () => {
+  // KST 12월 4일 07:30에 본 오늘 출근길 알림 시각은 12월 4일 08:10 KST(= 12월 3일 23:10 UTC)
+  assert.equal(notifyTimeMs('08:10', new Date('2026-12-03T22:30:00Z')), Date.parse('2026-12-03T23:10:00Z'));
+  // KST 00:05(UTC 전날 15:05)도 그 KST 날짜의 알림 시각
+  assert.equal(notifyTimeMs('08:10', new Date('2026-12-03T15:05:00Z')), Date.parse('2026-12-03T23:10:00Z'));
+  // 어제여도 '어제'로 바꾸지 않는다
+  assert.equal(kstDateLabel('2026-12-03'), '12월 3일 목요일');
 });

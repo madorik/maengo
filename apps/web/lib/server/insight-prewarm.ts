@@ -35,8 +35,8 @@ export async function insightFor(userId: string, slot: 'am' | 'pm'): Promise<Bri
   const profile = await loadProfile(userId, { provider: 'google', email: null, avatarUrl: null, demo: false });
   if (!profile) return 'skipped';
   const data = await getTodayData(profile);
-  // 지금 보여 줄 브리핑이 그 줄의 브리핑일 때만(오전 줄인데 이미 퇴근길 시간이면 열 때 만든다)
-  if (data.slot !== slot || data.items.length < 2) return 'skipped';
+  // 지금 보여 줄 브리핑이 그 줄의 브리핑일 때만(오전 줄인데 이미 퇴근길 시간이면 열 때 만든다). 오늘 피드가 없어 지난 브리핑을 보여 주는 중이면 건너뛴다
+  if (data.carried || data.slot !== slot || data.items.length < 2) return 'skipped';
   const ctx = await getUserContext(profile.id).catch(() => ({}));
   return briefingInsight(profile, data, ctx);
 }

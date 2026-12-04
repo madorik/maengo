@@ -39,10 +39,11 @@ export function InsightHead({
 }) {
   const { data } = useToday();
   const name = useCallName();
-  // 출근길·퇴근길은 지금 시각으로(정오 전 출근길, 뒤 퇴근길, 2026-12-04 사용자). 예전 데이터엔 없어서 보여 주는 브리핑으로
-  const slotLabel = SLOT_LABEL[data.nowSlot ?? data.slot ?? "am"];
+  // 출근길·퇴근길은 지금 시각으로(정오 전 출근길, 뒤 퇴근길, 2026-12-04 사용자). 예전 데이터엔 없어서 보여 주는 브리핑으로.
+  // 오늘 브리핑 전이라 지난 브리핑을 그대로 보여 주면 받은 날·받은 브리핑('12월 3일 퇴근길', 2026-12-04 시안)
+  const slotLabel = SLOT_LABEL[(data.carried ? data.slot : data.nowSlot) ?? data.slot ?? "am"];
   // 인사 날짜 끝의 때(아침·저녁 등)는 떼고 출근길·퇴근길을 붙인다(저녁에 출근길 브리핑을 보면 "저녁 출근길"이 되지 않게)
-  const day = data.greetingDate.replace(/\s*(오전|오후|새벽|아침|점심|낮|저녁|밤)$/, "");
+  const day = data.carried?.day ?? data.greetingDate.replace(/\s*(오전|오후|새벽|아침|점심|낮|저녁|밤)$/, "");
   // 머리 B 작은 줄은 '12월 4일 출근길'(시안): 요일은 뺀다
   const shortDay = day.replace(/\s*[월화수목금토일]요일$/, "");
   if (headline) {

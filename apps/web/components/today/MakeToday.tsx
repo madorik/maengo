@@ -11,7 +11,7 @@ import { requestPlayerOpenWhenReady } from "@/lib/float-dock";
 import type { EmptyPlan } from "@/lib/today-empty";
 import type { TodayData } from "@/lib/types";
 import { useCreep, useTick } from "./making";
-import { briefingName, PickedInterests, Timetable } from "./NextBriefing";
+import { briefingName, PickedInterests } from "./NextBriefing";
 
 type Progress =
   | { stage: "finding" }
@@ -196,9 +196,10 @@ function useMinuteClock(serverNow: number): number {
 const ARRIVAL_LEAD_MIN = 6;
 
 /**
- * 오늘의 맹고가 비었을 때(가입 직후 첫 방문은 늘, 그 뒤엔 새벽 배치 전): "오늘 소식 받기"를 누르면 이미 요약된 소식을 가져오고 없으면 지금 만든다.
- * 화면은 남색 카드 하나(2026-11-26 시안 '오늘 소식 오기 전'): 알림 시각 전(scheduled)이면 '다음 브리핑 n분 뒤에 와요' + 하루 시간표 + 내 관심사 + 주 버튼 '기다리지 않고 지금 받기'.
- * 다른 상태(첫 방문·배송 중·만드는 중·배치 전·다 봄)도 같은 카드 틀에 그 상태의 문구와 동작을 담고, 시간표는 시각이 정해진 알림 전에만 둔다.
+ * 오늘의 맹고가 비었을 때(가입 직후 첫 방문은 늘, 그 뒤엔 배송이 못 만든 날 등): "오늘 소식 받기"를 누르면 이미 요약된 소식을 가져오고 없으면 지금 만든다.
+ * 화면은 남색 카드 하나(2026-11-26 시안 '오늘 소식 오기 전'). 알림 시각 전에는 보통 이 카드 대신 지난 브리핑을 그대로 보여 준다(TodayData.carried, 2026-12-04 사용자).
+ * 보여 줄 지난 브리핑도 없을 때만(scheduled) '다음 브리핑 n분 뒤에 와요' + 내 관심사이고, 받기 버튼·하루 시간표는 없다(2026-12-04 사용자 '지금 받기 이런 건 없어야 해, 출근·지금·퇴근 시간대 제거').
+ * 다른 상태(첫 방문·배송 중·만드는 중·배치 전·다 봄)도 같은 카드 틀에 그 상태의 문구와 동작을 담는다.
  * plan은 서버가 읽은 알림 시각·관심사(없으면 아직 읽는 중이라 시간표·관심사 없이 그린다).
  * 서버가 보내는 진행 상황(찾기 → (고를 게 없으면) 새 소식 모으기 → 요약 n/N → 담기)에 맞춰 진행 바와 말을 바꾸고, 끝나면 화면을 새로 그린다.
  * 다른 탭·기기에서 만드는 중이거나(409 already_running) 만드는 중에 화면을 옮겼다 돌아오면(서버 emptyReason 'building') 받기 버튼 대신
@@ -353,7 +354,7 @@ export function MakeToday({ reason, notifyLabel, plan }: { reason: TodayData["em
   }
 
   const failed = state.kind === "limit" || state.kind === "empty" || state.kind === "blocked" || state.kind === "error";
-  // 받기 버튼 앞에 놓는 시간표·관심사는 아직 아무것도 누르지 않았을 때만(결과 문구가 나오면 그 문구가 자리를 쓴다)
+  // 받기 버튼 앞에 놓는 관심사는 아직 아무것도 누르지 않았을 때만(결과 문구가 나오면 그 문구가 자리를 쓴다)
   const resting = !failed;
   const showInterests = resting && (reason === "scheduled" || reason === "first" || reason === "waiting");
   // 이름표: 출근길 시각 전이면 '다음 브리핑', 그 뒤라면 어느 브리핑인지('다음 브리핑 · 퇴근길')
@@ -401,13 +402,14 @@ export function MakeToday({ reason, notifyLabel, plan }: { reason: TodayData["em
     sub = "지금 바로 만들어 드릴까요?";
   }
 
+  // 알림 시각 전(scheduled)에는 받기 버튼이 없다: 오늘 소식은 알림 시각에 온다(서버도 막는다, api/feed/today)
+  const canStart = reason !== "scheduled" && state.kind !== "limit" && state.kind !== "empty";
   return (
     <Card label={label} title={title} sub={sub} big={resting && reason === "scheduled" && !!upcoming}>
-      {resting && upcoming && <Timetable nowMs={nowMs} next={upcoming[0]} after={upcoming[1]} />}
       {showInterests && plan && <PickedInterests interests={plan.interests} count={plan.perBriefing} />}
-      {state.kind !== "limit" && state.kind !== "empty" && (
+      {canStart && (
         <button type="button" onClick={start} className="btn mt-[18px] h-[54px] w-full font-extrabold">
-          {state.kind === "error" || state.kind === "blocked" ? "다시 받기" : reason === "scheduled" ? "기다리지 않고 지금 받기" : "오늘 소식 받기"}
+          {state.kind === "error" || state.kind === "blocked" ? "다시 받기" : "오늘 소식 받기"}
         </button>
       )}
     </Card>

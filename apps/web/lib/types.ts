@@ -51,6 +51,11 @@ export interface TodayData {
   date: string;
   /** 피드가 바뀌면 클라이언트 상태를 새로 시작하기 위한 키 */
   signature: string;
+  /**
+   * 오늘 브리핑이 오기 전(알림 시각 전)이라 대신 보여 주는 지난 브리핑(2026-12-04 사용자 '8시 10분 전이면 퇴근시간에 받은 거 그대로'). 오늘 것을 보여 주면 없다.
+   * 이때 date·slot·items는 그 브리핑의 것이다. day는 받은 날('12월 3일 목요일'), nextAt은 오늘 브리핑 알림 시각(ms, 그 무렵부터 화면을 새로 그려 오늘 것으로 바꾼다)
+   */
+  carried?: { day: string; nextAt: number };
   greetingDate: string;
   /**
    * 지금 시각의 출근길·퇴근길(2026-12-04 사용자 '출근, 퇴근은 오전/오후로 나눠서 자동으로'): 정오 전 am, 뒤 pm.
@@ -70,7 +75,7 @@ export interface TodayData {
   signupGift: { amount: number; at: string } | null;
   /**
    * 오늘 소식이 비었을 때 왜 비었는지. first = 가입하고 아직 한 번도 안 받았다(눌러야 받는다), waiting = 오늘 배치가 아직 안 돌았다,
-   * exhausted = 토픽에서 안 본 소식을 다 썼다, scheduled = 알림 시각 전(지금 받기로 먼저 받을 수 있다), arriving = 알림 시각이 돼 배송이 만드는 중,
+   * exhausted = 토픽에서 안 본 소식을 다 썼다, scheduled = 알림 시각 전인데 대신 보여 줄 지난 브리핑도 없다(지금 받기는 2026-12-04 없앴다), arriving = 알림 시각이 돼 배송이 만드는 중,
    * building = '오늘 소식 받기'가 만드는 중(다른 탭·기기에서 눌렀거나 만드는 중에 화면을 옮겼다 돌아옴)
    */
   emptyReason: 'first' | 'scheduled' | 'arriving' | 'waiting' | 'exhausted' | 'building' | null;

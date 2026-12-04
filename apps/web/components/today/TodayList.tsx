@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconPause, IconPlay, IconPlus } from "@/components/icons";
 import { usePlayer, type PlayerApi } from "@/components/providers/PlayerProvider";
@@ -23,7 +24,9 @@ import type { FeedItem } from "@/lib/types";
  * 예전(2026-11-10 G안)의 남색 듣기 막대·출근길 노선·목록/노선 전환·맞춤 체크 칸은 시안에 없어서 뺐다(맞춤 체크는 흐름 상세 시트의 '챙겨 볼 것'으로).
  * 퇴근길이라고 화면을 남색으로 바꾸지 않는다(2026-11-26 사용자): 출근길·퇴근길 모두 사용자가 고른 밝기를 따르고, 제목 글자로만 구분한다.
  * notice는 맨 위 결제 안내 띠, head·flows는 오늘의 인사이트(서버가 Suspense로 끼운다, today/page.tsx).
- * 오늘 소식이 아직 없으면 ②③ 대신 empty(EmptyToday: 남색 카드 + 어제 못 본 소식·다시 듣기·이번 주 일정, 2026-11-26 시안 '오늘 소식 오기 전')
+ * 오늘 소식이 아직 없으면 ②③ 대신 empty(EmptyToday: 남색 카드 + 어제 못 본 소식·다시 듣기·이번 주 일정, 2026-11-26 시안 '오늘 소식 오기 전').
+ * 오늘 브리핑이 오기 전(아침 8:10 전)엔 지난 브리핑(보통 어제 퇴근길)을 같은 모양 그대로 보여 준다(data.carried, 2026-12-04 사용자).
+ * 이때 더 받기·더 보기는 없고(오늘 소식을 알림 전에 만들지 않는다), 알림 무렵부터 화면을 새로 그려 오늘 브리핑이 오면 바꾼다
  */
 export function TodayList({
   notice,
@@ -50,6 +53,9 @@ export function TodayList({
     if (newMember && game.total > 0 && !tourSeen) startTour();
   }, [newMember, game.total, tourSeen]);
   const items = data.items;
+  // 오늘 브리핑 전이라 지난 브리핑을 보여 주는 중이면 더 받기·더 보기를 숨긴다
+  const carried = !!data.carried;
+  useBriefingArrival(data.carried?.nextAt ?? null);
   // 브리핑을 듣는 동안(멈춤 포함) 듣는 소식 줄을 회색으로 표시하고 화면 위로 올린다(2026-11-11 사용자)
   const ride = rideOf(player, items);
   useFollowListening(ride);
@@ -74,7 +80,7 @@ export function TodayList({
         {game.total > 0 ? head : <InsightHead headline={null} />}
       </section>
 
-      {game.total > 0 && remaining > 0 && <FillToday remaining={remaining} onExpect={expect} onSettle={settle} />}
+      {!carried && game.total > 0 && remaining > 0 && <FillToday remaining={remaining} onExpect={expect} onSettle={settle} />}
 
       {game.total > 0 ? (
         <>
@@ -86,7 +92,7 @@ export function TodayList({
       )}
 
       {/* 브리핑을 다 받은 뒤 '더 보기'(10개씩, 2026-11-12 사용자). 2026-12-02부터 상한 없이 그날 나온 소식을 다 볼 때까지(lib/more.ts) */}
-      {game.total > 0 && remaining === 0 && (
+      {!carried && game.total > 0 && remaining === 0 && (
         <FillToday
           mode="more"
           remaining={0}
@@ -97,6 +103,31 @@ export function TodayList({
       )}
     </div>
   );
+}
+
+/** 알림 시각 이만큼 전부터 오늘 브리핑이 왔는지 본다(배송이 알림 6분 전부터 만든다, lib/server/feed.ts DELIVERY_LEAD_MS) */
+const ARRIVAL_LEAD_MS = 6 * 60_000;
+/** 그동안 화면을 새로 그리는 간격(보통 1~2분 안에 온다) */
+const ARRIVAL_POLL_MS = 20_000;
+
+/**
+ * 지난 브리핑을 보여 주는 동안(nextAt = 오늘 브리핑 알림 시각): 알림 6분 전부터 20초마다 화면을 새로 그려 오늘 브리핑이 오면 바꾼다.
+ * 오늘 것이 오면 서버가 carried를 빼서 멈춘다. 앱이 뒤에 있다 돌아오면 TodayProvider가 새로 그린다(보여 주는 날이 오늘이 아니면)
+ */
+function useBriefingArrival(nextAt: number | null) {
+  const router = useRouter();
+  useEffect(() => {
+    if (nextAt === null) return;
+    let poll: ReturnType<typeof setInterval> | undefined;
+    const wait = setTimeout(() => {
+      router.refresh();
+      poll = setInterval(() => router.refresh(), ARRIVAL_POLL_MS);
+    }, Math.max(0, nextAt - ARRIVAL_LEAD_MS - Date.now()));
+    return () => {
+      clearTimeout(wait);
+      clearInterval(poll);
+    };
+  }, [nextAt, router]);
 }
 
 /** 브리핑 듣는 자리: 오늘 소식 중 몇 번째를 듣는지, 그 소식을 얼마나 들었는지(0~1), 지금 소리가 나는지 */

@@ -54,17 +54,6 @@ export function upcomingBriefings(amAt: string, pmAt: string, nowMs: number): [U
   return [up(first!), up(second!)];
 }
 
-/** 'HH:MM' → '7:30', '18:00' (시는 두 자리로 채우지 않는다. 시간표 글자) */
-export function clockText(hhmm: string): string {
-  const [h = 0, m = 0] = hhmm.split(":").map(Number);
-  return `${h}:${String(m).padStart(2, "0")}`;
-}
-
-/** 하루의 몇 번째 분 → '6:40' */
-export function minuteText(min: number): string {
-  return clockText(`${Math.floor(min / 60)}:${min % 60}`);
-}
-
 /** 남은 분 → '50분 뒤에 와요' · '1시간 5분 뒤에 와요' · '3시간 뒤에 와요'. 0분이면 '곧 와요' */
 export function remainingText(inMin: number): string {
   if (inMin <= 0) return "곧 와요";
