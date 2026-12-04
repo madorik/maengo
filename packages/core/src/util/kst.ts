@@ -90,8 +90,3 @@ export function notifyTimeLabel(hhmm: string): string {
   const hour = h === 0 ? 12 : h <= 12 ? h : h - 12;
   return `${part} ${hour}시${m ? ` ${m}분` : ''}`;
 }
-/** 'HH:MM' → 오전/오후·시(1~12)·분. 00시는 오전 12시, 12시는 오후 12시 */
-export function toClock12(hhmm: string): { pm: boolean; hour: number; minute: number } {
-  const [h = 0, m = 0] = hhmm.split(':').map(Number);
-  return { pm: h >= 12, hour: h % 12 === 0 ? 12 : h % 12, minute: m };
-}

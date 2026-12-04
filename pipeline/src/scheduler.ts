@@ -4,7 +4,7 @@ import { cluster } from './jobs/cluster';
 import { collect } from './jobs/collect';
 import { dedupe } from './jobs/dedupe';
 import { embed } from './jobs/embed';
-import { summarize, summarizeSectionShowcase } from './jobs/summarize';
+import { summarize } from './jobs/summarize';
 import { tag } from './jobs/tag';
 import type { Ctx } from './lib/ctx';
 import { check, db, selectAll } from './lib/db';
@@ -170,12 +170,8 @@ async function runTask(task: Task, now: Date, deadline: number, hooks: Scheduler
       await embed(ctx);
       await cluster(ctx);
       await tag(ctx);
-      // 받는 회원이 없는 분야도 요약된 소식이 하나는 있게(온보딩 고르기, 2026-11-11). 실패해도 수집은 성공으로 둔다
-      try {
-        await summarizeSectionShowcase(ctx);
-      } catch (e) {
-        ctx.log(`showcase 실패: ${String((e as Error).message ?? e).slice(0, 200)}`);
-      }
+      // 수집 끝의 분야 몫 요약(온보딩 고르기용, 2026-11-11)은 2026-12-04에 뺐다: 온보딩이 11-29에 없어졌고,
+      // 경제·부동산은 배송이 날마다 요약해 매번 0개를 고르면서 후보만 한 번 더 읽었다
       // 배송이 그사이 만든 요약으로 같은 소식 묶음을 합친다(요약 임베딩이 드는 몇 건만)
       await dedupe(ctx);
     } else if (task.name === 'summarize') {

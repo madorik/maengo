@@ -217,27 +217,6 @@ function showcasePicks(candidates: Awaited<ReturnType<typeof loadCandidates>>, d
   return out;
 }
 
-/**
- * 수집(ingest·ingest_pm) 끝에 분야 몫만 요약한다(2026-11-11). summarize 작업은 꺼 두어서(scheduler.ts) 위 몫이 돌지 않았다.
- * 하루 많아야 분야 수 × 수집 횟수(8 × 2)번이고, 요약된 소식이 이미 있는 분야는 건너뛴다
- */
-export async function summarizeSectionShowcase(ctx: Ctx): Promise<void> {
-  const candidates = await loadCandidates(ctx);
-  const picks = showcasePicks(candidates, ctx.date);
-  let ok = 0;
-  for (const id of picks) {
-    if (ctx.budget?.deadline && Date.now() > ctx.budget.deadline) break;
-    try {
-      if ((await summarizeCluster(ctx, id, 'basic', { videos: 0 })) === 'ok') ok++;
-    } catch (e) {
-      if (e instanceof GeminiQuotaError) break;
-      ctx.log(`  분야 몫 요약 실패 #${id}: ${String((e as Error).message ?? e).slice(0, 160)}`);
-    }
-  }
-  ctx.stats.showcase = { picked: picks.length, ok };
-  ctx.log(`showcase: 분야 몫 ${picks.length}개 중 ${ok}개 요약`);
-}
-
 export async function summarize(ctx: Ctx) {
   const audience = await loadAudience(ctx);
   // 내 관심 링크의 유튜브 채널 영상을 먼저(채널당 하루 1편·1시간·한 사람 90분·하루 상한). 실패해도 글 요약은 이어 간다

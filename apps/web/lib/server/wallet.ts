@@ -15,10 +15,13 @@ const GIFT_NOTICE_DAYS = 7;
 
 /**
  * 최근에 가입해서 받은 가입 선물(금액은 실제로 들어간 값). 오늘 화면의 가입 이벤트 팝업용.
- * 가입일도 본다: 지갑이 생긴 날(2026-10-14) 기존 회원에게도 가입 선물이 들어갔는데, 그들에게 '가입 이벤트'를 띄우면 안 된다
+ * 가입일도 본다: 지갑이 생긴 날(2026-10-14) 기존 회원에게도 가입 선물이 들어갔는데, 그들에게 '가입 이벤트'를 띄우면 안 된다.
+ * 가입 선물은 지갑을 처음 만들 때 들어가므로 가입 7일 안이면 지갑을 먼저 맞춘다. 그보다 오래된 회원은 DB를 읽지 않는다
+ * (2026-12-04 비용 정리: 오늘 화면은 지갑 잔액을 쓰지 않는데 열 때마다 wallet_sync를 불렀다)
  */
 export async function recentSignupGift(userId: string, signedUpAt: number): Promise<{ amount: number; at: string } | null> {
   if (Date.now() - signedUpAt > GIFT_NOTICE_DAYS * 86_400_000) return null;
+  await syncWallet(userId);
   const { data } = await db.from('wallet_ledger').select('delta,at').eq('user_id', userId).eq('reason', 'signup').maybeSingle();
   if (!data || data.delta <= 0 || Date.now() - Date.parse(data.at) > GIFT_NOTICE_DAYS * 86_400_000) return null;
   return { amount: data.delta, at: data.at };
@@ -39,5 +42,3 @@ export async function creditMaengo(userId: string, n: number, ref: string, store
 export async function chargebackMaengo(userId: string, storeTx: string, ref: string | null): Promise<number | null> {
   return must(await db.rpc('wallet_chargeback', { p_user: userId, p_store_tx: storeTx, p_ref: ref }), 'wallet_chargeback') as number | null;
 }
-
-export type WalletReason = 'signup' | 'purchase' | 'more' | 'refund' | 'admin' | 'chargeback';

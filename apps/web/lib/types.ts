@@ -67,10 +67,6 @@ export interface TodayData {
   notifyLabel: string;
   /** 하루 맹고(플랜의 하루 소식 수, plans 표) */
   dailyLimit: number;
-  /** 하나 더 받을 때 쓰는 맹고(기본 개수를 다 채우기 전이면 0) */
-  moreCost: number;
-  /** 지갑 맹고(가입 선물·추가 구매한 맹고, 사라지지 않음). 하루 맹고보다 더 받을 때 1맹고씩 쓴다 */
-  wallet: number;
   /** 최근 가입 선물(가입 이벤트 팝업, 이 기기에서 한 번). 가입한 지 오래됐으면 null */
   signupGift: { amount: number; at: string } | null;
   /**
