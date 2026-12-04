@@ -25,7 +25,7 @@ import { SeekBar, SKIP_MS, SkipButton } from "./SeekBar";
  * 오른쪽 아래에 떠 있는 "오늘 소식 전체 듣기". 챗봇 창처럼 누르면 플레이어(듣기 창)가 펼쳐진다.
  * 재생·멈춤은 펼치지 않고 버튼에서 바로 할 수 있다. 플레이어는 (app) 레이아웃에 있어 화면을 옮겨도 이어진다.
  * 플레이리스트를 듣는 동안은 "플레이리스트"로 바뀌고, 맨 아래 버튼으로 오늘 소식 듣기로 돌아온다.
- * ✕로 작은 망고 버튼으로 접고, 그 버튼을 누르면 다시 편다. 접어 둔 상태는 쿠키에 두어 다음에 열어도 그대로다.
+ * ✕로 작은 망고 버튼으로 접고, 그 버튼을 누르면 다시 편다. 막대를 오른쪽으로 밀어도 접히고, 망고를 왼쪽으로 밀어도 펴진다(2026-12-04). 접어 둔 상태는 쿠키에 두어 다음에 열어도 그대로다.
  * 글 화면에는 띄우지 않는다(2026-11-11, 예전엔 플레이어가 돌 때만 띄웠다). 그 자리는 물어보기 버튼(components/article/AskDock.tsx)이 쓴다
  * (2026-11-03 사용자 결정). 띄웠는지는 lib/float-dock.ts로 알려 맹고 AI 버튼이 그 위로 올라가게 하고, 두 창은 한 번에 하나만 편다.
  * 앱(inApp)에서는 창 대신 화면을 꽉 채우는 시트(components/ui/Sheet.tsx full)로 연다(2026-10-19 사용자 결정): 끌어 내리기·안드로이드 뒤로 가기로 닫힌다.
@@ -45,6 +45,9 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
   const launcherRef = useRef<HTMLButtonElement>(null);
   const foldRef = useRef<HTMLButtonElement>(null);
   const bubbleRef = useRef<HTMLButtonElement>(null);
+  /** 좌우로 미는 중인 손가락(막대 접기·망고 펴기)과 민 직후 눌림을 삼킬지 */
+  const swipe = useRef<{ x: number; y: number; dx: number; moved: boolean } | null>(null);
+  const swallowClick = useRef(false);
   // 로그인한 화면 어디서나 뜬다((app) 레이아웃). 전체 화면 듣기(/listen)에서는 숨긴다.
   // 글 화면은 아래 '이 글 듣기' 막대 바로 위로. 막대 높이는 상태(오류·준비 중)와 안전 영역에 따라 달라서 막대가 남긴 값(--listen-bar-h)을 쓴다
   const pathname = usePathname();
@@ -114,13 +117,68 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
 
   // 접기·펴기. 쿠키는 서버 레이아웃이 읽어 첫 화면부터 맞게 그린다.
   // 키보드로 눌렀으면(click detail 0) 포커스를 바뀐 자리의 버튼으로 옮긴다. 터치·마우스는 옮기지 않는다(포커스 테두리가 남지 않게)
-  const fold = (v: boolean, e: React.MouseEvent) => {
+  const fold = (v: boolean, e?: { detail: number }) => {
     document.cookie = `${LISTEN_COLLAPSED_COOKIE}=${v ? "1; max-age=31536000" : "; max-age=0"}; path=/; samesite=lax`;
     flushSync(() => {
       setOpen(false);
       setCollapsed(v);
     });
-    if (e.detail === 0) (v ? bubbleRef.current : (launcherRef.current ?? foldRef.current))?.focus();
+    if (e?.detail === 0) (v ? bubbleRef.current : (launcherRef.current ?? foldRef.current))?.focus();
+  };
+  // 막대를 오른쪽으로 밀면 접고, 접힌 망고를 왼쪽으로 밀면 편다(2026-12-04 사용자 '펼쳐져 있을 때 좌우로 밀어 열고 닫을 수 있게, 지금은 ✕를 눌러야 접혀').
+  // 막대는 손가락을 따라 오른쪽으로 밀리고, 넉넉히 밀면 오른쪽으로 빠지며 접힌다. 덜 밀면 제자리로. 민 뒤에는 그 손짓의 누름(재생·창 열기)을 삼킨다
+  const startSwipe = (e: React.TouchEvent<HTMLElement>) => {
+    const t = e.touches[0];
+    swipe.current = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, dx: 0, moved: false } : null;
+  };
+  /** follow: 손가락을 따라 막대를 민다(접기). 망고 펴기는 따라가지 않는다 */
+  const moveSwipe = (e: React.TouchEvent<HTMLElement>, follow: boolean) => {
+    const s = swipe.current;
+    const t = e.touches[0];
+    if (!s || !t) return;
+    const dx = t.clientX - s.x;
+    const dy = t.clientY - s.y;
+    if (!s.moved && Math.abs(dx) < 8) return;
+    if (!s.moved && Math.abs(dy) > Math.abs(dx)) {
+      swipe.current = null;
+      return;
+    }
+    s.moved = true;
+    s.dx = dx;
+    if (!follow) return;
+    const el = e.currentTarget;
+    el.style.transition = "none";
+    el.style.transform = `translateX(${dx > 0 ? dx : dx / 4}px)`;
+    el.style.opacity = String(Math.max(0.35, 1 - Math.max(0, dx) / 260));
+  };
+  /** collapse: 막대를 접는 손짓(오른쪽으로 70px 넘게), 아니면 망고를 펴는 손짓(왼쪽으로 40px 넘게) */
+  const endSwipe = (e: React.TouchEvent<HTMLElement>, collapse: boolean) => {
+    const s = swipe.current;
+    swipe.current = null;
+    if (!s?.moved) return;
+    swallowClick.current = true;
+    window.setTimeout(() => (swallowClick.current = false), 350);
+    if (!collapse) {
+      if (s.dx < -40) fold(false);
+      return;
+    }
+    const el = e.currentTarget;
+    el.style.transition = "transform 180ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms";
+    if (s.dx <= 70) {
+      el.style.transform = "";
+      el.style.opacity = "";
+      return;
+    }
+    el.style.transform = "translateX(110%)";
+    el.style.opacity = "0";
+    window.setTimeout(() => fold(true), 170);
+  };
+  /** 민 직후의 누름(재생·창 열기·펴기)은 삼킨다 */
+  const eatClick = (e: React.MouseEvent) => {
+    if (!swallowClick.current) return;
+    swallowClick.current = false;
+    e.preventDefault();
+    e.stopPropagation();
   };
 
   if (collapsed) {
@@ -130,9 +188,14 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
           ref={bubbleRef}
           type="button"
           data-tour="player"
+          data-no-swipe
+          onTouchStart={startSwipe}
+          onTouchMove={(e) => moveSwipe(e, false)}
+          onTouchEnd={(e) => endSwipe(e, false)}
+          onClickCapture={eatClick}
           onClick={(e) => fold(false, e)}
           aria-label={`플레이어 펼치기${playing ? ", 듣는 중" : ""}`}
-          className={`pop tile pointer-events-auto flex rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)] hover:bg-snow ${playing ? "border-mango" : ""}`}
+          className={`pop tile pointer-events-auto flex touch-pan-y rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)] hover:bg-snow ${playing ? "border-mango" : ""}`}
         >
           {/* 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */}
           <MyMangoIcon round className={`size-12 ${playing ? "bob" : ""}`} />
@@ -302,7 +365,15 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
   );
 
   const launcher = (
-    <div data-tour="player" className="rise tile pointer-events-auto flex max-w-[calc(100vw-24px)] items-center gap-1 rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)]">
+    <div
+      data-tour="player"
+      data-no-swipe
+      onTouchStart={startSwipe}
+      onTouchMove={(e) => moveSwipe(e, true)}
+      onTouchEnd={(e) => endSwipe(e, true)}
+      onClickCapture={eatClick}
+      className="rise tile pointer-events-auto flex max-w-[calc(100vw-24px)] touch-pan-y items-center gap-1 rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)]"
+    >
       <button
         ref={launcherRef}
         type="button"

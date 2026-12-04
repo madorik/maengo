@@ -195,11 +195,15 @@ export function ArticleView({
         {item.kind === "article" && <ArticlePhoto item={item} />}
 
         {/* 핵심 요약(2026-11-25 사용자: 맹고 말풍선 대신 '핵심 요약'이라고만) */}
-        <section aria-labelledby="summary-title" className="mt-6 rounded-2xl bg-snow px-5 py-4">
-          <h2 id="summary-title" className="text-[14px] font-extrabold text-mango-deep">
-            핵심 요약
-          </h2>
-          <p className="mt-1.5 text-[17px] font-bold leading-[1.65]">{item.short}</p>
+        {/* 회색 상자 대신 왼쪽 망고 세로 줄(2026-12-04 사용자: 박스·회색 금지, 오늘 화면 머리 한 줄과 같은 표시) */}
+        <section aria-labelledby="summary-title" className="mt-6 flex gap-3.5">
+          <span aria-hidden="true" className="w-[3px] shrink-0 self-stretch rounded-full bg-[#FFC23D]" />
+          <div className="min-w-0 py-0.5">
+            <h2 id="summary-title" className="text-[14px] font-extrabold text-mango-deep">
+              핵심 요약
+            </h2>
+            <p className="mt-1.5 text-[17px] font-bold leading-[1.65]">{item.short}</p>
+          </div>
         </section>
 
         <article aria-label="전체 글" className="mt-8 flex flex-col gap-4">
