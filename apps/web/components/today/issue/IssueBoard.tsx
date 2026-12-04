@@ -16,15 +16,15 @@ import { figureText, keepNumbers } from "@/lib/insight-card";
 import { dDay, figureParts, marketTile, railDate, railItems, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
 import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
-import { CheckMark, DIR_TEXT, Spark, WatchBell } from "./parts";
+import { CheckMark, DIR_TEXT, WatchBell } from "./parts";
 import { IssueSheet, type IssueTab } from "./IssueSheet";
 
 /**
  * 오늘의 이슈 분석 숫자판(형식 21, 2026-12-04 시안 '머리 B' 화면). 머리(제목 + 근거 그래프) 아래에서
- * ① '오늘의 이슈 분석' 칸 2×2(흐름 하나가 칸 하나: 이름표·큰 숫자·읽는 법, 흰 칸) → ② '전세·미국 주식으로 보면' 남색 칸(큰 숫자 흰색)
+ * ① '오늘의 이슈 분석' 줄(흐름 하나가 줄 하나: 왼쪽 이름·핵심 한 줄, 오른쪽 숫자. 2026-12-04 사용자 '가독성 좋게, 카드 형태가 아니어도 돼' → 1안) → ② '전세·미국 주식으로 보면' 남색 칸(큰 숫자 흰색)
  * → ③ 이번 주 일정 D-day 줄기(결과 알림 종). 칸·머리를 누르면 탭 시트(핵심·수치로 보면·다음에 볼 것·관련 소식).
  * 사용자: 'A안은 스크롤이 너무 길어 오늘 소식을 안 보게 된다, 시각적으로·수치적으로·핵심만', '한 페이지에 다 나오는 건 가독성·사용성이 없다 → 탭으로'.
- * 예전 형식(20까지)으로 만든 인사이트도 같은 칸으로 보인다(유형·판단이 없으면 큰 숫자 또는 제목).
+ * 예전 형식(20까지)으로 만든 인사이트도 같은 줄로 보인다(숫자·판단이 없으면 오른쪽 없이 이름과 한 줄만).
  * 머리(InsightHead)는 다른 Suspense 자리라서 머리를 누르면 창 이벤트(ISSUE_OPEN_EVENT)로 여기에 연다
  */
 
@@ -133,10 +133,9 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
       <h2 id="flows-title" className="text-[17px] font-extrabold tracking-[-0.035em]">
         오늘의 이슈 분석
       </h2>
-      <ul aria-label="오늘의 이슈 분석 칸" className="mt-2.5 grid grid-cols-2 gap-2">
+      <ul aria-label="오늘의 이슈 분석" className="mt-1 divide-y divide-line">
         {flows.map((f, k) => (
-          // 이슈가 홀수면 마지막 칸은 가로로 길게(2026-12-04 사용자 'ui 균형이 안 맞잖아')
-          <IssueTile key={`${k}:${f.title}`} flow={f} today={today} wide={flows.length % 2 === 1 && k === flows.length - 1} onOpen={() => openFlow(k)} />
+          <IssueRow key={`${k}:${f.title}`} flow={f} today={today} onOpen={() => openFlow(k)} />
         ))}
       </ul>
 
@@ -213,72 +212,62 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
 }
 
 /**
- * 숫자판 칸 하나(2026-12-04 시안 TplTiles): 이름표(+ 한 달 작은 선) → 큰 숫자(오르면 빨강·내리면 파랑, 부호 없는 숫자는 검정) → 읽는 법 한 줄.
- * 큰 숫자는 소식 글 속 숫자(figure) → ECOS 지표 → 다가올 일정이면 D-day → 판단 낱말 차례. 칸 전체가 탭 시트 버튼
+ * 이슈 한 줄(2026-12-04 사용자 '이 영역 가독성 좋게, 카드 형태가 아니어도 돼' → 시안 1안 '이름 먼저, 숫자는 오른쪽'): 상자 없이 얇은 선으로 나눈 줄.
+ * 왼쪽은 이슈 이름(16.5px 굵게, 한 번만)과 핵심 한 줄(14px, 잘리지 않게 폭을 다 쓴다), 오른쪽은 숫자 기둥(주식 목록처럼 줄마다 오른쪽 끝에 세운다):
+ * 다가올 일정은 D-day(망고)와 날짜, 숫자(figure)는 오르면 빨강·내리면 파랑과 무엇의 숫자인지, 시장 지표는 값과 움직임(빨강·파랑),
+ * 숫자가 없으면 판단 낱말(stance), 그것도 없으면(예전 형식) 오른쪽 없이. 끝에 누르면 열린다는 꺾쇠(누름 표시 1)
  */
-function IssueTile({ flow, today, wide = false, onOpen }: { flow: BriefingInsight["flows"][number]; today: string; wide?: boolean; onOpen: () => void }) {
+function IssueRow({ flow, today, onOpen }: { flow: BriefingInsight["flows"][number]; today: string; onOpen: () => void }) {
   const due = flow.kind === "schedule" ? flow.watchDates?.find(Boolean) : undefined;
   const fig = flow.figure ? figureParts(figureText(flow.figure.value)) : null;
   const mt = !fig && flow.markets?.[0] ? marketTile(flow.markets[0]) : null;
-  let big: React.ReactNode;
-  let cap: React.ReactNode;
-  let spark: React.ReactNode = null;
+  let big: React.ReactNode = null;
+  let small: React.ReactNode = null;
   if (due && daysAhead(due, today)) {
     big = <span className="text-mango-deep">{dDay(due, today)}</span>;
-    cap = flow.figure ? `${flow.figure.label} ${figureText(flow.figure.value)}` : withoutDate(flow.watch?.[0] ?? flow.claim ?? "");
+    small = railDate(due, today);
   } else if (fig) {
     big = (
       <span className={DIR_TEXT[fig.dir]}>
         {fig.num}
-        {fig.unit && <small className="ml-px text-[15px]">{fig.unit}</small>}
+        {fig.unit && <small className="ml-px text-[13px]">{fig.unit}</small>}
       </span>
     );
-    cap = flow.figureNote || flow.figure!.label;
+    small = flow.figure!.label;
   } else if (mt) {
     big = (
       <>
         {mt.num}
-        {mt.unit && <small className="ml-px text-[15px]">{mt.unit}</small>}
+        {mt.unit && <small className="ml-px text-[13px]">{mt.unit}</small>}
       </>
     );
-    cap = (
-      <>
-        <b className={`font-extrabold ${DIR_TEXT[mt.dir]}`}>{mt.move}</b> {mt.cap}
-      </>
-    );
-    spark = <Spark values={mt.spark} dir={mt.dir} label={`${mt.label} 한 달 흐름`} />;
-  } else {
-    big = <span className="text-[19px]">{flow.stance || flow.title}</span>;
-    cap = flow.claim || flow.fact || "";
+    small = <span className={DIR_TEXT[mt.dir]}>{mt.move}</span>;
+  } else if (flow.stance) {
+    big = <span className="text-[15px] tracking-[-0.03em]">{flow.stance}</span>;
   }
-  const bigNode = <span className={`block text-[24px] font-extrabold leading-[1.25] tracking-[-0.04em] tabular-nums text-ink ${wide ? "shrink-0" : "mt-px"}`}>{big}</span>;
-  const capNode = <span className={`line-clamp-2 break-keep text-[12.5px] font-semibold leading-[1.45] text-ink/80 tabular-nums ${wide ? "min-w-0" : "mt-0.5"}`}>{typeof cap === "string" ? keepNumbers(cap) : cap}</span>;
+  // 핵심 한 줄: 형식 21은 claim, 예전 형식은 핵심 사실·의미
+  const read = flow.claim || flow.fact || flow.effect || flow.figureNote || "";
   return (
-    <li className={`flex ${wide ? "col-span-2" : ""}`}>
+    <li>
       <button
         type="button"
         aria-haspopup="dialog"
         onClick={onOpen}
-        className="flex w-full flex-col rounded-2xl border border-line bg-paper px-3 pb-3 pt-2.5 text-left active:scale-[0.99] motion-reduce:active:scale-100"
+        className="grid w-full grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-3 py-[15px] text-left active:bg-snow motion-reduce:active:bg-transparent"
       >
-        {/* 이름표 줄: 이름 + 한 달 작은 선, 오른쪽 끝에 누르면 열린다는 꺾쇠(2026-12-04 사용자가 고른 누름 표시 1) */}
-        <span className="flex min-h-4 items-center gap-1.5 text-[12px] font-bold text-sub">
-          <span className="truncate">{flow.title}</span>
-          {spark}
-          <IconChevronRight className="ml-auto size-4 shrink-0 text-faint [stroke-width:2.4]" />
+        <span className="min-w-0">
+          <span className="block break-keep text-[16.5px] font-extrabold leading-[1.35] tracking-[-0.035em] text-ink">{flow.title}</span>
+          {read && <span className="mt-[3px] block break-keep text-[14px] font-medium leading-[1.5] text-ink/72 tabular-nums">{keepNumbers(read)}</span>}
         </span>
-        {/* 가로로 긴 칸(이슈가 홀수일 때 마지막)은 큰 숫자와 읽는 법을 나란히, 위아래 가운데로(사용자: 균형이 안 맞는다) */}
-        {wide ? (
-          <span className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5">
-            {bigNode}
-            {capNode}
+        {big ? (
+          <span className="max-w-[9.5rem] text-right tabular-nums">
+            <span className="block whitespace-nowrap text-[20px] font-extrabold leading-[1.2] tracking-[-0.035em] text-ink">{big}</span>
+            {small && <span className="mt-0.5 block truncate text-[12px] font-bold text-sub">{small}</span>}
           </span>
         ) : (
-          <>
-            {bigNode}
-            {capNode}
-          </>
+          <span />
         )}
+        <IconChevronRight className="size-4 shrink-0 text-faint [stroke-width:2.4]" />
       </button>
     </li>
   );

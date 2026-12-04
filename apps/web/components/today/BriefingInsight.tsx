@@ -26,14 +26,17 @@ export function InsightHead({
   headline,
   lead = null,
   flow = null,
+  photoId = null,
   failed = false,
 }: {
   /** 인사이트 한 줄. 없으면(못 만들었거나 만드는 중) 제목만 */
   headline: string | null;
   /** 제목 아래 줄: 제목의 근거 사실(형식 13부터), 제목이 짚은 흐름 번호(21) */
   lead?: BriefingInsight["lead"] | null;
-  /** 제목이 짚은 흐름(근거 그래프·사진을 여기서 고른다) */
+  /** 제목이 짚은 흐름(근거 그래프를 여기서 고른다) */
   flow?: BriefingInsight["flows"][number] | null;
+  /** 머리에 깔 사진 소식(제목 글과 맞춰 서버가 고른다, lib/head-match.ts pickHead). 없으면 사진 없이 */
+  photoId?: number | null;
   /** 소식은 있는데 만들지 못했다(모델 오류·키 없음). 다시 열면 다시 만든다 */
   failed?: boolean;
 }) {
@@ -48,7 +51,8 @@ export function InsightHead({
   const shortDay = day.replace(/\s*[월화수목금토일]요일$/, "");
   if (headline) {
     const rows = headRows(flow ?? undefined);
-    const item = !rows.length && flow ? flow.ids.map((id) => data.items.find((i) => i.clusterId === id)).find((i) => i?.photo?.url ?? i?.thumbnail) : undefined;
+    // 그래프가 없으면 제목에 맞춘 사진 소식(맞는 사진이 없으면 사진 없이 제목과 근거 줄만: 다른 사건의 사진을 깔지 않는다)
+    const item = !rows.length && photoId !== null ? data.items.find((i) => i.clusterId === photoId) : undefined;
     const photo = item?.photo?.url ?? item?.thumbnail ?? "";
     const openLead = () => window.dispatchEvent(new CustomEvent(ISSUE_OPEN_EVENT, { detail: { flow: lead?.flow ?? 0, tab: "core" } }));
     const title = callName(headline, name);

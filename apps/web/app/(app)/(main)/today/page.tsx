@@ -9,6 +9,7 @@ import { TodayList } from "@/components/today/TodayList";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
+import { pickHead } from "@/lib/head-match";
 import { todayEmptyData } from "@/lib/server/today-empty";
 import { getUserContext } from "@/lib/server/user-context";
 import { personalOn } from "@/lib/context";
@@ -69,17 +70,25 @@ const loadInsight = cache(async () => {
     return null;
   });
   // 소식이 둘 이상인데 못 만들었으면 '만들지 못했어요'를 보인다(2026-11-13 사용자: 분석 중이 뜨다 말없이 사라지면 왜인지 알려 줘야 한다)
-  return { insight, failed: !insight && data.items.length >= 2, personalOff: !personalOn(ctx) };
+  return { insight, items: data.items, failed: !insight && data.items.length >= 2, personalOff: !personalOn(ctx) };
 });
 
 /**
  * 오늘 화면 머리(머리 B, 2026-12-04): 인사이트 한 줄이 제목, 그 아래 제목이 짚은 이슈의 근거 그래프(없으면 사진)와 근거 사실 한 줄.
+ * 제목이 짚은 흐름과 머리 사진은 제목 글에 맞춰 다시 고른다(lib/head-match.ts, 2026-12-04 사용자 '타이틀에 안 맞는 이미지가 나온다'):
+ * 저장된 흐름 번호가 첫 흐름으로 남아 다른 사건의 그래프·사진이 깔리던 것을 이미 만든 인사이트까지 바로잡는다. 흐름을 바꾸면 근거 줄도 그 흐름의 핵심 사실로.
  * 못 만들면(키 없음·실패·소식이 하나뿐) '출근길 브리핑' 제목만
  */
 async function TodayHead() {
-  const { insight, failed } = await loadInsight();
-  const flow = insight ? (insight.flows[insight.lead?.flow ?? 0] ?? insight.flows[0] ?? null) : null;
-  return <InsightHead headline={insight?.headline ?? null} lead={insight?.lead ?? null} flow={flow} failed={failed} />;
+  const { insight, items, failed } = await loadInsight();
+  if (!insight) return <InsightHead headline={null} failed={failed} />;
+  const pick = pickHead(insight.headline, insight.lead, insight.flows, items, (i) => !!(i.photo?.url ?? i.thumbnail));
+  const flow = insight.flows[pick.flow] ?? insight.flows[0] ?? null;
+  const was = insight.lead?.flow ?? 0;
+  // 근거 줄이 원래 흐름의 핵심 사실(제목 근거를 못 받아 채운 것)이었으면 바꾼 흐름의 핵심 사실로
+  const fact = insight.lead && pick.flow !== was && insight.lead.fact === insight.flows[was]?.fact ? (flow?.fact ?? insight.lead.fact) : insight.lead?.fact;
+  const lead = insight.lead ? { ...insight.lead, flow: pick.flow, fact: fact ?? "" } : null;
+  return <InsightHead headline={insight.headline} lead={lead} flow={flow} photoId={pick.photoId} failed={failed} />;
 }
 
 /**
