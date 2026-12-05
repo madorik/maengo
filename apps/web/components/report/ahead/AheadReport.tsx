@@ -304,15 +304,20 @@ function EventHead({ e, today, bell }: { e: Pick<OutlookEvent, "date" | "title">
   );
 }
 
-/** 숫자 칸(시안 RptB2): 큰 값 + 무엇의 숫자인지, 칸 사이는 세로 선. 셋까지 */
+/**
+ * 숫자 칸(시안 RptB2): 큰 값 + 무엇의 숫자인지, 칸 사이는 세로 선. 셋까지.
+ * 2026-12-05 '텍스트 겹침': 긴 값('8만 8,000~9만 3,000명')이 옆 칸으로 넘쳤다 → 범위는 '~' 뒤에서 줄바꿈(keepNumbers),
+ * 세 칸 중 하나라도 길면 글자를 조금 줄이고, 그래도 안 들어가면 칸 안에서 꺾는다(옆 칸 위로는 절대 넘치지 않게)
+ */
 function Figures({ list }: { list: { label: string; value: string; note: string }[] }) {
   const shown = list.slice(0, 3);
   if (!shown.length) return null;
+  const long = shown.length === 3 && shown.some((f) => figureText(f.value).length > 8);
   return (
     <div className="mt-3.5 grid border-y border-line" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
       {shown.map((f, i) => (
-        <div key={`${f.label}${f.value}`} className={`py-2.5 ${i ? "border-l border-line pl-3" : ""} pr-2`}>
-          <b className={`block break-keep text-[18px] font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums ${DIR_TEXT[figureParts(f.value).dir]}`}>
+        <div key={`${f.label}${f.value}`} className={`min-w-0 py-2.5 ${i ? "border-l border-line pl-3" : ""} pr-2`}>
+          <b className={`block break-keep [overflow-wrap:anywhere] ${long ? "text-[16px]" : "text-[18px]"} font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums ${DIR_TEXT[figureParts(f.value).dir]}`}>
             <Signed text={keepNumbers(figureText(f.value))} tone="inherit" />
           </b>
           <span className="mt-0.5 block break-keep text-[12px] font-semibold leading-[1.4] text-sub">{f.label}</span>

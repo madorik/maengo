@@ -114,7 +114,8 @@ function seriesValue(v: number, unit: string, change: boolean): string {
 
 /**
  * 머리 근거 그래프(머리 B, 2026-12-04 사용자 '근거 그래프가 없으면 이미지로'): 제목이 짚은 흐름의 ECOS 지표(한 달 흐름) → 소식 글 속 같은 지표의 날짜별 값.
- * 두 줄까지. 날짜별 숫자가 둘보다 적으면 줄을 만들지 않는다(빈 배열이면 화면은 사진으로)
+ * 두 줄까지. 날짜별 숫자가 셋보다 적으면 줄을 만들지 않는다(빈 배열이면 화면은 사진으로).
+ * 2026-12-05 사용자 '직선으로 하지 말고 꺾은선으로 해': 점 둘(11월 27일 → 12월 4일)은 어떻게 그려도 곧은 선 하나라 그래프로 치지 않는다
  */
 export function headRows(flow: Flow | undefined): HeadRow[] {
   if (!flow) return [];
@@ -139,7 +140,12 @@ export function headRows(flow: Flow | undefined): HeadRow[] {
     });
   }
   const s = flow.series;
-  if (s && s.points.length >= 2 && rows.length < 2) {
+  // 위에서 한 달 흐름으로 그린 지표를 소식 글 속 값으로 또 그리지 않는다(2026-12-05 사용자 '차트 위치도 이상해':
+  // '코스피, 한 달' 아래 '코스피 11월 27일 → 12월 4일' 두 점 선이 또 나와, 급락 제목 옆에 빨간 오름선이 섰다)
+  const norm = (t: string) => t.replace(/\s|지수/g, "");
+  const drawn = (flow.markets ?? []).filter((m) => rows.some((r) => r.key === m.key)).map((m) => norm(SHORT_NAME[m.key]));
+  const dup = !!s && drawn.some((n) => norm(s.name).includes(n) || n.includes(norm(s.name)));
+  if (s && !dup && s.points.length >= 3 && rows.length < 2) {
     const vals = s.points.map((p) => p.value);
     const first = s.points[0]!;
     const last = s.points.at(-1)!;
@@ -151,7 +157,8 @@ export function headRows(flow: Flow | undefined): HeadRow[] {
     rows.push({
       key: `series:${s.name}`,
       name: s.name,
-      right: `${seriesValue(last.value, s.unit, change)} ${last.label}`,
+      // 끝 날짜는 그래프 아래 끝 점 밑에 단다(오른쪽 값 옆에 또 쓰지 않게)
+      right: seriesValue(last.value, s.unit, change),
       dir,
       values: vals,
       zero: crosses,

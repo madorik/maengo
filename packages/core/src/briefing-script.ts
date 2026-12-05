@@ -171,3 +171,18 @@ export function previewOf(script: readonly string[], max = 230): string[] {
   }
   return out;
 }
+
+/**
+ * 오늘 화면 '앵커 브리핑' 칸에 보일 원고 첫 문장(2026-12-05 사용자 시안 B '첫 문장' 고름): 첫 문단에서 인사('12월 5일 토요일 퇴근길 경제 브리핑입니다.')를 떼고
+ * 그다음 한 문장(그날 핵심을 한 문장으로 묶은 앵커 첫마디). 인사뿐이면 둘째 문단의 첫 문장. 없으면 null(화면은 이슈 이름 한 줄로)
+ */
+export function anchorLead(script: readonly string[] | null | undefined): string | null {
+  if (!script?.length) return null;
+  const sentences = script
+    .slice(0, 2)
+    .flatMap((p) => p.split(/(?<=[.?])\s+/))
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const first = sentences.find((s) => !/브리핑입니다\.$/.test(s));
+  return first ?? null;
+}

@@ -35,12 +35,13 @@ test('ECOS 칸: 일주일 등락과 한 달 끝', () => {
 
 test('머리 근거 그래프: ECOS 한 달 → 소식 속 날짜별 값, 두 줄까지', () => {
   const pts = Array.from({ length: 22 }, (_, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, value: 3.6 + (i === 21 ? 0.2 : i * 0.005) }));
-  const rows = headRows(flow({ markets: [{ key: 'ktb3y', points: pts }], series: { name: '서울 아파트 주간 변동', unit: '%', points: [{ label: '지난주', value: 0.01 }, { label: '이번 주', value: -0.01 }] } }));
+  const rows = headRows(flow({ markets: [{ key: 'ktb3y', points: pts }], series: { name: '서울 아파트 주간 변동', unit: '%', points: [{ label: '2주 전', value: 0.03 }, { label: '지난주', value: 0.01 }, { label: '이번 주', value: -0.01 }] } }));
   assert.equal(rows.length, 2);
   assert.equal(rows[0]?.name, '국고채 3년, 한 달');
   assert.equal(rows[0]?.right, '3.80% 한 달 최고');
-  assert.equal(rows[1]?.right, '▼0.01% 이번 주');
-  assert.equal(rows[1]?.first, '지난주 ▲0.01%');
+  assert.equal(rows[1]?.right, '▼0.01%');
+  assert.equal(rows[1]?.last, '이번 주');
+  assert.equal(rows[1]?.first, '2주 전 ▲0.03%');
   assert.equal(rows[1]?.zero, true);
   assert.equal(rows[1]?.dir, 'down');
   // 날짜별 숫자가 없으면 그래프 없음(화면은 사진으로)
@@ -86,8 +87,21 @@ test('숫자 쪼개기·부호(2026-12-04 리뷰): 범위는 부호를 안 바�
   assert.equal(tidyAmount('-2억4,500만달러'), '-2억 4,500만 달러');
 });
 
+test('머리 근거 그래프: 한 달 흐름으로 그린 지표는 소식 속 값으로 또 그리지 않는다(코스피 두 줄)', () => {
+  const pts = Array.from({ length: 22 }, (_, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, value: 5000 + i * 10 }));
+  const rows = headRows(flow({ markets: [{ key: 'kospi', points: pts }], series: { name: '코스피', unit: '포인트', points: [{ label: '11월 27일', value: 4915.68 }, { label: '12월 4일', value: 5241.55 }] } }));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.key, 'kospi');
+  // 다른 지표면 그대로 둘째 줄
+  const two = headRows(flow({ markets: [{ key: 'kospi', points: pts }], series: { name: '외국인 순매도', unit: '억 원', points: [{ label: '2일', value: -800 }, { label: '3일', value: -2000 }, { label: '4일', value: -5000 }] } }));
+  assert.equal(two.length, 2);
+  // 점이 둘뿐이면 곧은 선 하나라 그래프로 치지 않는다(사용자 '꺾은선으로')
+  assert.equal(headRows(flow({ series: { name: '외국인 순매도', unit: '억 원', points: [{ label: '3일', value: -2000 }, { label: '4일', value: -5000 }] } })).length, 0);
+});
+
 test('소식 속 값이 수준(물가 2.4%)이면 부호 없이, 증감(음수 있음)이면 ▲▼', () => {
-  const level = headRows({ title: 't', series: { name: '소비자물가', unit: '%', points: [{ label: '9월', value: 2.4 }, { label: '12월', value: 2.3 }] } } as never);
-  assert.equal(level[0]?.right, '2.3% 12월');
+  const level = headRows({ title: 't', series: { name: '소비자물가', unit: '%', points: [{ label: '9월', value: 2.4 }, { label: '10월', value: 2.6 }, { label: '12월', value: 2.3 }] } } as never);
+  assert.equal(level[0]?.right, '2.3%');
+  assert.equal(level[0]?.last, '12월');
   assert.equal(level[0]?.first, '9월 2.4%');
 });

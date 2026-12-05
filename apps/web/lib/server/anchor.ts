@@ -2,7 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { OPENAI_MODELS } from '@maengo/core/ai';
 import { PERSONA, SEGMENT_TAIL_MS, withTrailingSilence } from '@maengo/core/audio';
-import { BRIEFING_EDIT_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, previewOf, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { anchorLead, BRIEFING_EDIT_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, previewOf, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, kstDate } from '@maengo/core/kst';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
@@ -36,6 +36,17 @@ async function readRow(userId: string, date: string, slot: 'am' | 'pm'): Promise
   const { data, error } = await db.from('briefing_insights').select('data').eq('user_id', userId).eq('date', date).eq('slot', slot).maybeSingle();
   if (error) throw new Error(`briefing_insights: ${error.message}`);
   return (data as Row | null)?.data ?? null;
+}
+
+/**
+ * 오늘 화면 '앵커 브리핑' 칸의 첫 문장(시안 B, 2026-12-05): 저장된 원고에서만 읽는다(없으면 만들지 않고 null → 화면은 이슈 이름 한 줄).
+ * 원고 첫 두 문단만 가져온다
+ */
+export async function storedAnchorLead(userId: string, date: string, slot: 'am' | 'pm'): Promise<string | null> {
+  const { data, error } = await db.from('briefing_insights').select('p0:data->anchor->paragraphs->>0,p1:data->anchor->paragraphs->>1').eq('user_id', userId).eq('date', date).eq('slot', slot).maybeSingle();
+  if (error || !data) return null;
+  const row = data as { p0?: string | null; p1?: string | null };
+  return anchorLead([row.p0, row.p1].filter((p): p is string => typeof p === 'string'));
 }
 
 const dateLabel = (date: string) => {

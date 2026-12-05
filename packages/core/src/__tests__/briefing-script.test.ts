@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { previewOf, sameAmounts } from '../briefing-script';
+import { anchorLead, previewOf, sameAmounts } from '../briefing-script';
 
 test('미리 듣기: 첫머리를 문장 단위로 230자 안쪽까지(2026-12-05)', () => {
   const script = [
@@ -21,4 +21,14 @@ test('천을 쓴 금액을 같은 값으로(2026-12-05)', () => {
   assert.equal(sameAmounts('8천50만 달러'), '8,050만 달러');
   assert.equal(sameAmounts('1조 2천억 원'), '1조 2,000억 원');
   assert.equal(sameAmounts('2천 명'), '2천 명');
+});
+
+test('앵커 첫 문장: 인사를 떼고 그날 핵심 한 문장, 없으면 null', () => {
+  assert.equal(
+    anchorLead(['12월 5일 토요일 퇴근길 경제 브리핑입니다. 서울 아파트값은 2년 8개월 만에 하락세로 돌아섰고, 미국에서는 일자리가 예상과 달리 줄었습니다.', '서울 아파트값은 이번 주 0.01% 내렸는데요.']),
+    '서울 아파트값은 2년 8개월 만에 하락세로 돌아섰고, 미국에서는 일자리가 예상과 달리 줄었습니다.',
+  );
+  assert.equal(anchorLead(['12월 5일 출근길 경제 브리핑입니다.', '코스피가 5% 넘게 내렸습니다. 외국인이 팔았습니다.']), '코스피가 5% 넘게 내렸습니다.');
+  assert.equal(anchorLead([]), null);
+  assert.equal(anchorLead(null), null);
 });
