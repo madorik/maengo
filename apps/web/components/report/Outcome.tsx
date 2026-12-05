@@ -183,8 +183,25 @@ export function OutcomeLocked({ count, watch, deep }: { count: number; watch?: O
 }
 
 /**
- * Free의 결과 자리(2026-12-05 사용자 '프리가 리포트에서 수치랑 결과를 다 볼 수 있는 문제가 있어, 가려 줘'): '결과 · 시각'만 보이고 글은 왕관과 빈 줄(서버도 결과 글을 보내지 않는다).
- * 예전(12-01)엔 결과를 모두에게 보였다
+ * Free에게 흐리게 보이는 자리(2026-12-05 사용자 '수치로 보기·결과 보기 너무 다 막아 뒀잖아, 은근히 가리라고. 대략적으로 어떻게 표시되는지 정도는 보여 줘야'): 실제 화면과 같은 자리·모양에 비슷한 모양의 가짜 글을 흐리게 둔다(진짜 값은 서버가 보내지 않는다).
+ * 화면 읽기에는 'Premium에서 볼 수 있어요'
+ */
+export function Fuzz({ fake, className = "" }: { fake: string; className?: string }) {
+  return (
+    <>
+      <span aria-hidden="true" className={`pointer-events-none select-none blur-[5px] ${className}`}>{fake}</span>
+      <span className="sr-only">Premium에서 볼 수 있어요</span>
+    </>
+  );
+}
+
+/** 결과 글 자리의 가짜 글(흐리게만 보인다) */
+const FAKE_HEADLINE = "발표된 수치가 시장 예상과 어떻게 달랐는지 정리한 결과 한 줄이 여기에 나와요";
+const FAKE_MEANING = "그래서 무엇이 달라지는지, 이번 주 시장에 주는 뜻을 두세 문장으로 풀어 드려요.";
+
+/**
+ * Free의 결과 자리(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘' → 같은 날 '은근히, 대략 어떻게 표시되는지는 보이게'):
+ * Premium과 같은 모양('결과 · 시각' + 결과 한 줄 + 뜻)에 글만 흐리게(가짜 글, 진짜 결과 글은 서버가 보내지 않는다). 예전(12-01)엔 결과를 모두에게 보였다
  */
 export function ResultLocked({ at, className = "" }: { at: string; className?: string }) {
   return (
@@ -192,7 +209,12 @@ export function ResultLocked({ at, className = "" }: { at: string; className?: s
       <CheckMark className="mt-px size-[22px]" />
       <div>
         <p className="text-[12.5px] font-bold text-mango-deep">{`결과 · ${resultTimeLabel(at)}`}</p>
-        <GhostLines />
+        <p className="mt-0.5 text-[16px] font-extrabold leading-[1.5] tracking-[-0.03em]">
+          <Fuzz fake={FAKE_HEADLINE} />
+        </p>
+        <p className="mt-1.5 text-[14.5px] font-medium leading-[1.62] text-ink/78">
+          <Fuzz fake={FAKE_MEANING} />
+        </p>
       </div>
     </section>
   );

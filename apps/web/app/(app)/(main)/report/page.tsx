@@ -21,6 +21,7 @@ import { noteBoosterSignal } from "@/lib/server/booster";
 import { insightMarkets } from "@/lib/server/markets";
 import { makeableStart, reportList, reportOf } from "@/lib/server/report";
 import { usReleaseDates } from "@/lib/server/us-releases";
+import { hadSubscription } from "@/lib/server/billing";
 import { requireProfile } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "이번 주 리포트" };
@@ -80,14 +81,16 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
   // 탭 '수치로 보면'·'이번 주'(2026-12-04): 지난주 마감 → 지금(ECOS)과 다음 주 미국 지표 발표일(FRED). 둘 다 바깥 서버라 늦으면 리포트를 붙잡아서
   // 공유 캐시(lib/server/markets·us-releases)에 담고, 그래도 1.5초 안에 안 오면 그 칸 없이 먼저 보인다
   const ahead = report?.kind === "ahead" ? report : null;
-  const [follows, quizzes, markets, releases] = ahead
+  // Free 탭 끝 버튼 아래 '처음 구독하면 무료 체험'은 구독한 적 없는 사람만(결제 페이지와 같은 판단, 2026-12-05)
+  const [follows, quizzes, markets, releases, hadSub] = ahead
     ? await Promise.all([
         premium ? eventFollowState(profile.id, ahead.start, ahead.outlook) : ({} as Awaited<ReturnType<typeof eventFollowState>>),
         quizViews(profile.id, ahead.start, ahead.outlook),
         within(insightMarkets(["kospi", "usdkrw", "ktb3y", "base"], today), EXTERNAL_WAIT_MS, []),
         within(usReleaseDates(today), EXTERNAL_WAIT_MS, []),
+        premium ? true : hadSubscription(profile.id).catch(() => true),
       ])
-    : [{}, {}, [], []];
+    : [{}, {}, [], [], true];
   // 이번 주 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입, 지난 7일에 앱을 안 연 Free) 지금 만들 수 있다
   const canMake = !list.some((r) => r.start === makeable);
   // 이번 주 것이 없을 때 지난 리포트로 가는 길(가장 최근 것)
@@ -173,7 +176,7 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
               premium ? (
                 <AheadReportPremium start={report.start} today={today} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} markets={markets} releases={releases} />
               ) : (
-                <AheadReportFree start={report.start} today={today} preview={aheadPreview(report.outlook)} quizzes={quizzes} markets={markets} releases={releases} />
+                <AheadReportFree start={report.start} today={today} preview={aheadPreview(report.outlook)} quizzes={quizzes} markets={markets} releases={releases} firstSub={!hadSub} />
               )
             ) : premium ? (
               <ReportBody period={period} start={report.start} data={report.data} />

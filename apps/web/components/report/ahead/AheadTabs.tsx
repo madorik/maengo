@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import { IconCheck } from "@/components/icons";
-import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { subscribeTour, tourState } from "@/lib/premium-tour";
 import type { WeekRow } from "@/lib/report-view";
 
@@ -52,7 +51,6 @@ export function AheadTabs({
   firstEvent,
   numbers,
   results,
-  locked = [],
 }: {
   /** 이번 주 탭 위(코스피 그래프) */
   weekTop?: ReactNode;
@@ -66,8 +64,6 @@ export function AheadTabs({
   firstEvent: number;
   numbers: ReactNode;
   results: ReactNode;
-  /** Free에게 잠긴 탭(이름 옆 왕관, 2026-12-05) */
-  locked?: AheadTab[];
 }) {
   /** 고른 탭(아직 안 골랐으면 null) */
   const [chosen, setTab] = useState<AheadTab | null>(null);
@@ -201,10 +197,7 @@ export function AheadTabs({
             onClick={() => go(t.key)}
             className={`h-[46px] shrink-0 text-[15.5px] tracking-[-0.02em] ${tab === t.key ? "font-extrabold text-ink shadow-[inset_0_-3px_0_var(--color-ink)]" : "font-semibold text-sub"}`}
           >
-            <span className="flex items-center gap-1">
-              {t.label}
-              {locked.includes(t.key) && <PremiumBadge className="[&_svg]:size-4" />}
-            </span>
+            {t.label}
           </button>
         ))}
       </div>

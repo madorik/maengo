@@ -5,13 +5,15 @@ import type { AheadData, AheadPreview, Outlook, OutlookEvent, OutlookPath } from
 import { followable, type OutlookResult } from "@maengo/core/result";
 import { dayName } from "@maengo/core/report";
 import { IconCheck, IconChevronRight } from "@/components/icons";
+import { PremiumBadge } from "@/components/ui/PremiumBadge";
+import { TRIAL_DAYS } from "@/lib/site";
 import { CheckMark } from "@/components/today/issue/parts";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 import { figureText, keepNumbers } from "@/lib/insight-card";
 import { nextWeekNumbers, roundLine, sinceCell, weekDays, weekRows, type SinceCell } from "@/lib/report-view";
 import type { QuizView } from "@/lib/server/quiz";
 import { articleToken } from "@/lib/server/share-token";
-import { deepHref, GhostLines, Outcome, OutcomeLocked, OutcomePeek, ResultLocked, ResultNote } from "../Outcome";
+import { deepHref, Fuzz, Outcome, OutcomeLocked, OutcomePeek, ResultLocked, ResultNote } from "../Outcome";
 import { QuizPick } from "../QuizPick";
 import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
@@ -116,10 +118,9 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
   );
 }
 
-export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPreview }) {
+export function AheadReportFree({ preview, firstSub = false, ...c }: Common & { preview: AheadPreview; firstSub?: boolean }) {
   const events: (Ev & AheadPreview["events"][number])[] = preview.events.map((e) => ({ ...e, k: e.index }));
   const resultOf = (k: number) => events.find((e) => e.k === k)?.result;
-  const resultCount = events.filter((e) => e.result).length;
   const now = new Date();
   const hour = (now.getUTCHours() + 9) % 24;
   const yesterday = addDays(c.today, -1);
@@ -160,27 +161,13 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
         rows={weekRows(events, c.today, resultOf, true)}
         rowDate={dateMap(events, c.today)}
         events={panels}
-        locked={["numbers", "results"]}
         // Free는 맛보기(결과에 따라 앞부분)가 보이는 일정을 먼저 연다(2026-12-04 점검: 잠긴 일정이 먼저 열려 첫 화면이 빈 줄뿐이었다)
         // 날짜와 상관없이(맛보기는 보통 지난 월요일 일정이라 날짜 조건이면 화~일엔 늘 잠긴 일정이 열렸다, 2026-12-04 리뷰)
         firstEvent={events.find((e) => e.peek)?.k ?? firstOpen(events, c.today)}
-        // 수치로 보면·결과 기록은 Premium(2026-12-05 사용자 '프리가 리포트에서 수치랑 결과를 다 볼 수 있는 문제가 있어, 가려 줘').
-        // 탭 이름 옆 왕관, 내용은 제목과 왕관·빈 줄(숫자·결과 글은 서버도 보내지 않는다)
-        numbers={
-          <LockedPanel
-            parts={[
-              { title: "지난주 마감 → 지금", groups: 2 },
-              { title: "다음 주에 나올 숫자", groups: 2 },
-            ]}
-            cta="Premium으로 수치 전부 보기"
-          />
-        }
-        results={
-          <LockedPanel
-            parts={[{ title: "결과 기록", note: resultCount ? `결과 나옴 ${resultCount}개` : undefined, groups: Math.max(1, resultCount) }]}
-            cta="Premium으로 결과 전부 보기"
-          />
-        }
+        // 수치로 보면·결과 기록은 은근히 가린다(2026-12-05 사용자 '프리가 수치랑 결과를 다 볼 수 있어, 가려 줘' → 같은 날 '너무 다 막아 뒀잖아, 은근히 가리라고,
+        // 대략적으로 어떻게 표시되는지 정도는 보여 줘야', '탭에 왕관 아이콘은 빼고'): Premium과 같은 모양에 첫 칸·첫 줄만 보이고 나머지 값은 흐린 가짜 글(진짜 값은 서버가 보내지 않는다)
+        numbers={<NumbersPanel {...c} events={events} free firstSub={firstSub} />}
+        results={<ResultsPanel today={c.today} events={events} resultOf={resultOf} free firstSub={firstSub} />}
       />
       <div className="mt-11">
         <ReportAppHint />
@@ -383,23 +370,6 @@ function Personal({ list, events }: { list: NonNullable<AheadData["personal"]>; 
 }
 
 /** 탭 안 소제목 줄 */
-/** Free의 잠긴 탭: 칸 제목마다 왕관과 빈 줄, 끝에 Premium 버튼(FreeMore와 같은 버튼) */
-function LockedPanel({ parts, cta }: { parts: { title: string; note?: string; groups: number }[]; cta: string }) {
-  return (
-    <section aria-label="Premium에서 볼 수 있어요">
-      {parts.map((p, i) => (
-        <div key={p.title} className={i ? "mt-7" : ""}>
-          <SubHead title={p.title} note={p.note} />
-          <GhostLines groups={p.groups} />
-        </div>
-      ))}
-      <Link href="/premium" className="btn mt-7 w-full">
-        {cta}
-      </Link>
-    </section>
-  );
-}
-
 function SubHead({ title, note, className = "" }: { title: string; note?: string; className?: string }) {
   return (
     <p className={`flex items-baseline justify-between gap-3 ${className}`}>
@@ -413,7 +383,26 @@ function SubHead({ title, note, className = "" }: { title: string; note?: string
  * 수치로 보면(시안 RptB3): 지난주 마감 → 지금(ECOS 칸 넷, 줄로만 나눈다) → 일정마다 볼 숫자(일정의 볼 숫자) → 다음 주에 나올 숫자(FOMC·금통위·미국 지표 발표일).
  * 그 주 ECOS 값이 아직 없으면(월요일 아침) 칸을 빼고, 다 비면 안내 한 줄
  */
-function NumbersPanel({ start, today, markets, releases, events }: Common & { events: Ev[] }) {
+/** Free 수치 칸의 흐린 가짜 값(지표마다 비슷한 모양) */
+const FAKE_VALUE: Record<string, string> = { kospi: "5,000.00", usdkrw: "1,300.0원", ktb3y: "3.00%", base: "3.00%" };
+
+/**
+ * Free 탭 끝 버튼: 결제하고 싶어지는 말로(2026-12-05 사용자 '구독하고 무제한 보기 이런 식으로 결제하고 싶어지는 문구로 버튼 만들어 줘').
+ * 처음 구독하는 사람에게는 무료 체험 한 줄(결제 페이지 PremiumBuy firstSub와 같은 판단)
+ */
+function FreeAll({ what, firstSub }: { what: "수치" | "결과"; firstSub: boolean }) {
+  return (
+    <div className="mt-6">
+      <Link href="/premium" className="btn w-full gap-1.5 no-underline">
+        <PremiumBadge className="[&_svg]:size-[18px]" />
+        Premium 구독하고 {what} 전부 보기
+      </Link>
+      {firstSub && <p className="mt-2 text-center text-[13px] font-semibold text-sub">처음 구독하면 {TRIAL_DAYS}일 무료로 써 볼 수 있어요</p>}
+    </div>
+  );
+}
+
+function NumbersPanel({ start, today, markets, releases, events, free = false, firstSub = false }: Common & { events: Ev[]; free?: boolean; firstSub?: boolean }) {
   const cells = (["kospi", "usdkrw", "ktb3y", "base"] as const).map((k) => markets.find((m) => m.key === k)).flatMap((m) => (m ? [sinceCell(m, start)] : [])).filter((c): c is SinceCell => !!c);
   const watched = [...events].filter((e) => e.watch?.value).sort((a, b) => a.date.localeCompare(b.date));
   const next = nextWeekNumbers(start, today, releases);
@@ -428,14 +417,28 @@ function NumbersPanel({ start, today, markets, releases, events }: Common & { ev
               <div key={c.key} className={`border-t border-line py-3 ${i % 2 ? "border-l pl-3.5" : "pr-3"}`}>
                 {/* 이름 옆 작은 흐름선은 뺐다 — 읽히지 않는 장식(2026-12-04 사용자 '이런 실지렁이 같은 건 뭐야 ㅡㅡ') */}
                 <span className="block text-[12.5px] font-bold text-sub">{c.name}</span>
-                <b className="mt-0.5 block text-[22px] font-extrabold tracking-[-0.04em] tabular-nums">{c.value}</b>
-                <span className={`mt-px block text-[12.5px] font-bold tabular-nums ${c.dir === "flat" ? "text-sub" : DIR_TEXT[c.dir]}`}>
-                  {c.dir === "flat" ? c.note : (
-                    <>
-                      <Signed text={c.move} tone="inherit" /> <em className="not-italic text-sub">{c.note}</em>
-                    </>
-                  )}
-                </span>
+                {free && i > 0 ? (
+                  // Free: 첫 칸(코스피)만 보이고 나머지는 같은 자리에 흐린 가짜 값
+                  <>
+                    <b className="mt-0.5 block text-[22px] font-extrabold tracking-[-0.04em] tabular-nums">
+                      <Fuzz fake={FAKE_VALUE[c.key] ?? "0.00"} />
+                    </b>
+                    <span className="mt-px block text-[12.5px] font-bold tabular-nums text-sub">
+                      <Fuzz fake="+0.00 0,000에서" />
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <b className="mt-0.5 block text-[22px] font-extrabold tracking-[-0.04em] tabular-nums">{c.value}</b>
+                    <span className={`mt-px block text-[12.5px] font-bold tabular-nums ${c.dir === "flat" ? "text-sub" : DIR_TEXT[c.dir]}`}>
+                      {c.dir === "flat" ? c.note : (
+                        <>
+                          <Signed text={c.move} tone="inherit" /> <em className="not-italic text-sub">{c.note}</em>
+                        </>
+                      )}
+                    </span>
+                  </>
+                )}
               </div>
             ))}
           </div>
@@ -445,7 +448,7 @@ function NumbersPanel({ start, today, markets, releases, events }: Common & { ev
         <section className={cells.length ? "mt-6" : ""}>
           <SubHead title="일정마다 볼 숫자" note="기사에 나온 예상·기준" />
           <ul className="mt-1.5 border-b border-line">
-            {watched.map((e) => (
+            {watched.map((e, j) => (
               <li key={e.k} className="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-2.5">
                 <span className="text-[12.5px] font-bold tabular-nums text-sub">{slash(e.date)}</span>
                 <span className="min-w-0">
@@ -453,9 +456,15 @@ function NumbersPanel({ start, today, markets, releases, events }: Common & { ev
                   {e.watch!.label && <span className="block text-[12px] font-semibold text-sub">{e.watch!.label}</span>}
                 </span>
                 {/* 증감이면 부호와 숫자를 같이 빨강·파랑(흰 바탕 어디서나 같게, 2026-12-04 사용자 '흰 바탕에서도 다 똑같이 통일해') */}
-                <b className={`text-right text-[16px] font-extrabold tracking-[-0.03em] tabular-nums ${DIR_TEXT[figureParts(e.watch!.value).dir]}`}>
-                  <Signed text={keepNumbers(figureText(e.watch!.value))} tone="inherit" />
-                </b>
+                {free && j > 0 ? (
+                  <b className="text-right text-[16px] font-extrabold tracking-[-0.03em] tabular-nums">
+                    <Fuzz fake="0.0%" />
+                  </b>
+                ) : (
+                  <b className={`text-right text-[16px] font-extrabold tracking-[-0.03em] tabular-nums ${DIR_TEXT[figureParts(e.watch!.value).dir]}`}>
+                    <Signed text={keepNumbers(figureText(e.watch!.value))} tone="inherit" />
+                  </b>
+                )}
               </li>
             ))}
           </ul>
@@ -468,13 +477,14 @@ function NumbersPanel({ start, today, markets, releases, events }: Common & { ev
             {next.map((n) => (
               <li key={`${n.date}${n.label}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-2.5">
                 <span className="text-[14.5px] font-extrabold">{n.label}</span>
-                <span className="text-[13px] font-bold tabular-nums text-mango-deep">{n.when}</span>
+                <span className="text-[13px] font-bold tabular-nums text-mango-deep">{free ? <Fuzz fake="12월 00일" /> : n.when}</span>
               </li>
             ))}
           </ul>
         </section>
       )}
       {!cells.length && !watched.length && !next.length && <p className="py-6 text-center text-[14px] font-medium text-sub">아직 이번 주 숫자가 나오지 않았어요.</p>}
+      {free && (cells.length > 0 || watched.length > 0 || next.length > 0) && <FreeAll what="수치" firstSub={firstSub} />}
     </>
   );
 }
@@ -489,12 +499,18 @@ function ResultsPanel({
   resultOf,
   scenarioOf,
   recap = [],
+  free = false,
+  firstSub = false,
 }: {
   today: string;
   events: Ev[];
   resultOf: (k: number) => Pick<OutlookResult, "headline" | "meaning"> | undefined;
   scenarioOf?: (k: number, r: OutlookResult) => OutlookPath | undefined;
   recap?: Outlook["recap"];
+  /** Free: 첫 결과의 한 줄만 흐려지며 보이고, 나머지 결과 글은 같은 자리에 흐린 가짜 글 */
+  free?: boolean;
+  /** Free 중 처음 구독하는 사람(끝 버튼 아래 무료 체험 한 줄) */
+  firstSub?: boolean;
 }) {
   const sorted = [...events].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
   const due = sorted.filter((e) => e.date <= today);
@@ -509,7 +525,7 @@ function ResultsPanel({
         </span>
         <span className="text-[15px] font-extrabold">결과 나옴</span>
       </p>
-      {done.map((e) => {
+      {done.map((e, j) => {
         const r = resultOf(e.k)!;
         const seen = scenarioOf?.(e.k, r as OutlookResult);
         return (
@@ -539,8 +555,26 @@ function ResultsPanel({
               <CheckMark className="mt-px size-[22px]" />
               <div>
                 <span className="block text-[12px] font-extrabold text-mango-deep">결과</span>
-                <p className="mt-0.5 break-keep text-[15.5px] font-bold leading-[1.55] tabular-nums">{keepNumbers(r.headline)}</p>
-                {r.meaning && <p className="mt-1 break-keep text-[13.5px] font-medium leading-[1.6] text-sub">{keepNumbers(r.meaning)}</p>}
+                {free ? (
+                  <>
+                    {/* 첫 결과는 한 줄만 흐려지며 보이고(맛보기와 같이), 뜻과 나머지 결과는 흐린 가짜 글 */}
+                    <p className="mt-0.5 break-keep text-[15.5px] font-bold leading-[1.55] tabular-nums">
+                      {j === 0 ? (
+                        <span className="line-clamp-1 [mask-image:linear-gradient(to_right,black_55%,transparent)]">{keepNumbers(r.headline)}</span>
+                      ) : (
+                        <Fuzz fake="발표된 수치가 예상과 어떻게 달랐는지 정리한 한 줄" />
+                      )}
+                    </p>
+                    <p className="mt-1 break-keep text-[13.5px] font-medium leading-[1.6] text-sub">
+                      <Fuzz fake="그래서 무엇이 달라지는지, 이번 주 시장에 주는 뜻을 풀어 드려요." />
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-0.5 break-keep text-[15.5px] font-bold leading-[1.55] tabular-nums">{keepNumbers(r.headline)}</p>
+                    {r.meaning && <p className="mt-1 break-keep text-[13.5px] font-medium leading-[1.6] text-sub">{keepNumbers(r.meaning)}</p>}
+                  </>
+                )}
               </div>
             </div>
           </section>
@@ -571,13 +605,16 @@ function ResultsPanel({
                 <span className="pt-0.5 text-[12.5px] font-bold tabular-nums text-sub">{slash(r.date)}</span>
                 <span className="min-w-0">
                   <span className="block break-keep text-[14px] font-extrabold">{r.event}</span>
-                  <span className="mt-0.5 block break-keep text-[13.5px] font-medium leading-[1.55] text-ink/80">{keepNumbers(r.result)}</span>
+                  <span className="mt-0.5 block break-keep text-[13.5px] font-medium leading-[1.55] text-ink/80">
+                    {free ? <Fuzz fake="지난주 일정의 결과를 한 줄로 정리해요" /> : keepNumbers(r.result)}
+                  </span>
                 </span>
               </li>
             ))}
           </ul>
         </section>
       )}
+      {free && (done.length > 0 || recap.length > 0) && <FreeAll what="결과" firstSub={firstSub} />}
     </>
   );
 }
