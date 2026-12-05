@@ -52,6 +52,8 @@ export function weekRows(
   events: (Pick<OutlookEvent, "date" | "title" | "teaser" | "watch"> & { k: number })[],
   today: string,
   resultOf: (k: number) => { headline: string } | undefined,
+  /** Free: 결과가 나와도 아래 작은 글에 결과 문장을 쓰지 않는다(볼 숫자·맛보기 첫 문장, 2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘') */
+  hideResult = false,
 ): WeekRow[] {
   return [...events]
     .sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k)
@@ -60,7 +62,7 @@ export function weekRows(
       const watch = e.watch?.value ? `${e.watch.label ? `${e.watch.label} ` : ""}${tidyAmount(e.watch.value)}` : "";
       const state: RowState = r ? "done" : e.date === today ? "today" : e.date > today ? "soon" : "wait";
       const status = state === "done" ? "결과" : state === "today" ? "오늘" : state === "soon" ? `D-${daysBetween(today, e.date)}` : "결과 대기";
-      return { k: e.k, date: e.date, title: e.title, sub: r?.headline ?? (watch || firstSentence(e.teaser)), state, status };
+      return { k: e.k, date: e.date, title: e.title, sub: (!hideResult && r?.headline) || watch || firstSentence(e.teaser), state, status };
     });
 }
 

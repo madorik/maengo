@@ -11,7 +11,7 @@ import { figureText, keepNumbers } from "@/lib/insight-card";
 import { nextWeekNumbers, roundLine, sinceCell, weekDays, weekRows, type SinceCell } from "@/lib/report-view";
 import type { QuizView } from "@/lib/server/quiz";
 import { articleToken } from "@/lib/server/share-token";
-import { deepHref, Outcome, OutcomeLocked, OutcomePeek, ResultNote } from "../Outcome";
+import { deepHref, GhostLines, Outcome, OutcomeLocked, OutcomePeek, ResultLocked, ResultNote } from "../Outcome";
 import { QuizPick } from "../QuizPick";
 import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
@@ -119,6 +119,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
 export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPreview }) {
   const events: (Ev & AheadPreview["events"][number])[] = preview.events.map((e) => ({ ...e, k: e.index }));
   const resultOf = (k: number) => events.find((e) => e.k === k)?.result;
+  const resultCount = events.filter((e) => e.result).length;
   const now = new Date();
   const hour = (now.getUTCHours() + 9) % 24;
   const yesterday = addDays(c.today, -1);
@@ -138,7 +139,8 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
           {/* 2~3줄은 두 줄까지만, 둘째 줄은 흐리게(서버도 앞부분만 보낸다) */}
           <p className="mt-2.5 line-clamp-2 break-keep text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">{e.teaser}</p>
           <Figures list={e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : []} />
-          {e.result && <ResultNote result={e.result} free className="mt-4" />}
+          {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): '결과 · 시각'과 왕관·빈 줄만 */}
+          {e.result && <ResultLocked at={e.result.at} className="mt-4" />}
           {c.quizzes[e.k] && <QuizPick start={preview.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-4" />}
           {e.peek ? (
             <OutcomePeek peek={e.peek} count={e.outcomes} watch={e.watch} deep={deep} />
@@ -155,14 +157,30 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
       <WeekHead start={c.start} today={c.today} headline={preview.headline} events={events} hasResult={(k) => !!resultOf(k)} />
       <AheadTabs
         weekTop={<KospiSince markets={c.markets} start={c.start} />}
-        rows={weekRows(events, c.today, resultOf)}
+        rows={weekRows(events, c.today, resultOf, true)}
         rowDate={dateMap(events, c.today)}
         events={panels}
+        locked={["numbers", "results"]}
         // Free는 맛보기(결과에 따라 앞부분)가 보이는 일정을 먼저 연다(2026-12-04 점검: 잠긴 일정이 먼저 열려 첫 화면이 빈 줄뿐이었다)
         // 날짜와 상관없이(맛보기는 보통 지난 월요일 일정이라 날짜 조건이면 화~일엔 늘 잠긴 일정이 열렸다, 2026-12-04 리뷰)
         firstEvent={events.find((e) => e.peek)?.k ?? firstOpen(events, c.today)}
-        numbers={<NumbersPanel {...c} events={events} />}
-        results={<ResultsPanel today={c.today} events={events} resultOf={resultOf} />}
+        // 수치로 보면·결과 기록은 Premium(2026-12-05 사용자 '프리가 리포트에서 수치랑 결과를 다 볼 수 있는 문제가 있어, 가려 줘').
+        // 탭 이름 옆 왕관, 내용은 제목과 왕관·빈 줄(숫자·결과 글은 서버도 보내지 않는다)
+        numbers={
+          <LockedPanel
+            parts={[
+              { title: "지난주 마감 → 지금", groups: 2 },
+              { title: "다음 주에 나올 숫자", groups: 2 },
+            ]}
+            cta="Premium으로 수치 전부 보기"
+          />
+        }
+        results={
+          <LockedPanel
+            parts={[{ title: "결과 기록", note: resultCount ? `결과 나옴 ${resultCount}개` : undefined, groups: Math.max(1, resultCount) }]}
+            cta="Premium으로 결과 전부 보기"
+          />
+        }
       />
       <div className="mt-11">
         <ReportAppHint />
@@ -365,6 +383,23 @@ function Personal({ list, events }: { list: NonNullable<AheadData["personal"]>; 
 }
 
 /** 탭 안 소제목 줄 */
+/** Free의 잠긴 탭: 칸 제목마다 왕관과 빈 줄, 끝에 Premium 버튼(FreeMore와 같은 버튼) */
+function LockedPanel({ parts, cta }: { parts: { title: string; note?: string; groups: number }[]; cta: string }) {
+  return (
+    <section aria-label="Premium에서 볼 수 있어요">
+      {parts.map((p, i) => (
+        <div key={p.title} className={i ? "mt-7" : ""}>
+          <SubHead title={p.title} note={p.note} />
+          <GhostLines groups={p.groups} />
+        </div>
+      ))}
+      <Link href="/premium" className="btn mt-7 w-full">
+        {cta}
+      </Link>
+    </section>
+  );
+}
+
 function SubHead({ title, note, className = "" }: { title: string; note?: string; className?: string }) {
   return (
     <p className={`flex items-baseline justify-between gap-3 ${className}`}>

@@ -78,7 +78,7 @@ export interface TodayData {
   items: FeedItem[];
   read: number[];
   listened: number[];
-  /** 오늘(KST) 받은 브리핑 소식(출근길·퇴근길 둘 다). Free도 이 소식은 제한 없이 듣는다(2026-11-26) */
+  /** 오늘(KST) 받은 브리핑 소식(출근길·퇴근길 둘 다). 11-26~12-04엔 Free도 이 소식은 제한 없이 들었다(12-05부터 브리핑 듣기는 Premium만) */
   briefingIds: number[];
   /** 오늘(KST) 처음 들은 소식 중 브리핑 밖의 것(보관함). Free의 하루 듣기 수를 센다 */
   listenedToday: number[];

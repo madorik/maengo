@@ -1,5 +1,5 @@
 import 'server-only';
-import { ABILITY_IDS, ASK_PER_DAY, GAIN, gainsBetween, goldHeld, isWorkday, KEEP_RATE, mondayOf, STAMP_DAYS_WINDOW, startScores, tierOf, weeklyRaw, type AbilityId, type AbilityScores, type Gain, type TierId } from '@maengo/core/abilities';
+import { ABILITY_IDS, ASK_PER_DAY, GAIN, gainsBetween, goldHeld, KEEP_RATE, mondayOf, STAMP_DAYS_WINDOW, startScores, tierOf, weeklyRaw, type AbilityId, type AbilityScores, type Gain, type TierId } from '@maengo/core/abilities';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { quizAnswer, type QuizPick } from '@maengo/core/quiz';
 import { briefingSlot, type BriefingSlot } from '@maengo/core/sections';
@@ -10,7 +10,7 @@ import { outlookOf } from './report';
 // 경제 능력치와 출퇴근 도장(2026-12-02 사용자). 규칙은 packages/core/src/abilities.ts, 표·점수 계산은 마이그레이션 20261202150000_abilities.sql.
 // - 오르는 일: 소식을 처음 들음(청취력, 그날 오전·오후 첫 소식이면 출근·퇴근 도장 = 지구력), 소식을 처음 엶(독해력),
 //   맹고 AI 질문(분석력, 하루 2개까지), Premium은 이슈 분석 자세히·딥리서치(분석력, 하루 한 번씩). Free가 연 이슈 분석은 독해력.
-// - 깎이는 일은 정산 때(settle): 도장 없는 평일은 다음 날, 나머지는 월요일에 지난주 기록으로(아예 안 한 능력만 깎고, 모든 능력에서 유지비 KEEP_RATE를 뺀다).
+// - 깎이는 일은 정산 때(settle): 도장 없는 날(주말·공휴일도)은 다음 날, 나머지는 월요일에 지난주 기록으로(아예 안 한 능력만 깎고, 모든 능력에서 유지비 KEEP_RATE를 뺀다).
 //   따로 도는 일 없이 그 사람이 무언가 할 때·능력치 화면을 열 때 한다. 시즌(분기 초기화)은 12-03 없앴다(사용자 '시즌제로 하지 말자').
 // - 처음 기록한 날(started_on)이 없으면 '자라나는 새싹': 깎지 않는다. 능력치 일로 원래 일(읽음·들음 기록, 질문)이 실패하지 않게 모두 잡아서 남기기만 한다.
 
@@ -42,7 +42,7 @@ async function apply(userId: string, items: Item[], today: string, wasGold: bool
   return { scores: out.scores, applied: new Map(out.items.map((i) => [i.key, i.applied === null ? null : Number(i.applied)])), gold };
 }
 
-/** 지난 정산부터 어제까지(빠진 평일), 지난주까지(월요일 정산)를 맞춘다 */
+/** 지난 정산부터 어제까지(도장 없는 날), 지난주까지(월요일 정산)를 맞춘다 */
 async function settle(userId: string, today: string): Promise<Row | null> {
   const row = await rowOf(userId);
   if (!row?.started_on) return row;
@@ -50,14 +50,14 @@ async function settle(userId: string, today: string): Promise<Row | null> {
   const yesterday = addDays(today, -1);
   const patch: Partial<Row> = {};
 
-  // 도장 없는 평일: 처음 기록한 다음 날부터
+  // 도장 없는 날: 처음 기록한 다음 날부터. 주말·공휴일도 센다(2026-12-05 사용자 '출퇴근은 토일 포함해 매일 하는 거야')
   const from = row.settled_day ? addDays(row.settled_day, 1) : addDays(row.started_on, 1);
   if (from <= yesterday) {
     const { data, error } = await db.from('ability_log').select('key').eq('user_id', userId).like('key', 'stamp:%').gte('week', mondayOf(from));
     if (error) throw new Error(`ability_log stamps: ${error.message}`);
     const stamped = new Set((data as { key: string }[]).map((r) => r.key.split(':')[1]));
     for (let d = from; d <= yesterday; d = addDays(d, 1)) {
-      if (isWorkday(d) && !stamped.has(d)) items.push({ key: `miss:${d}`, ability: 'endure', raw: GAIN.miss, week: mondayOf(d) });
+      if (!stamped.has(d)) items.push({ key: `miss:${d}`, ability: 'endure', raw: GAIN.miss, week: mondayOf(d) });
     }
     patch.settled_day = yesterday;
   }
@@ -263,8 +263,8 @@ export type AbilitiesView = {
   gold: boolean;
   /** 최근 14일에 도장을 찍은 날 수(라이트 맹고는 3일이면 된다) */
   stampDays: number;
-  /** 이번 주(월~일) 출퇴근 도장: 날마다 도장을 찍었는지(오전·오후 아무 때나), 도장 안 찍으면 깎이는 평일인지(능력치 D, 2026-12-05) */
-  week: { date: string; stamped: boolean; workday: boolean }[];
+  /** 이번 주(월~일) 출퇴근 도장: 날마다 도장을 찍었는지(오전·오후 아무 때나, 능력치 D, 2026-12-05). 주말도 같은 날 */
+  week: { date: string; stamped: boolean }[];
   /** 오늘(KST, 도장 줄의 '오늘'·지난 날 판단) */
   today: string;
 };
@@ -333,7 +333,7 @@ function weekStamps(logs: LogRow[], monday: string): AbilitiesView['week'] {
   const stamped = new Set(logs.filter((r) => r.key.startsWith('stamp:')).map((r) => r.key.split(':')[1]));
   return Array.from({ length: 7 }, (_, i) => {
     const date = addDays(monday, i);
-    return { date, stamped: stamped.has(date), workday: isWorkday(date) };
+    return { date, stamped: stamped.has(date) };
   });
 }
 
@@ -352,5 +352,5 @@ function foreseeLine(done: LogRow[], logs: LogRow[]): string {
 function endureLine(done: LogRow[], logs: LogRow[]): string {
   const days = new Set(done.filter((r) => r.key.startsWith('stamp:')).map((r) => r.key.split(':')[1])).size;
   const missed = logs.filter((r) => r.key.startsWith('miss:') && r.applied < 0).length;
-  return missed ? `이번 주 도장 ${days}일, 빠진 평일 ${missed}일` : `이번 주 도장 ${days}일`;
+  return missed ? `이번 주 도장 ${days}일, 빠진 날 ${missed}일` : `이번 주 도장 ${days}일`;
 }

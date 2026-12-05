@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { figureText, keepNumbers, shortLabel, whoOf } from '../insight-card';
+import { figureText, keepNumbers, keepTail, shortLabel, whoOf } from '../insight-card';
 
 test('숫자와 단위는 한 덩어리로(줄바꿈 없는 칸), 나머지 띄어쓰기는 그대로', () => {
   const nb = ' ';
@@ -37,3 +37,12 @@ test('카드가 짚을 관심: 고른 사정·키워드가 분야보다 먼저',
   assert.equal(whoOf(undefined), '');
 });
 
+
+test('큰 제목은 뜻 단위로: 마지막 조사 낱말 뒤 서술 덩어리를 묶는다(2026-12-05)', () => {
+  const nb = '\u00a0';
+  assert.equal(keepTail('AI주 저평가 기대와 실적 우려가 함께 남아 있어요.'), `AI주 저평가 기대와 실적 우려가 함께${nb}남아${nb}있어요.`);
+  assert.equal(keepTail('주택담보대출 이자 부담이 커지고 있어요.'), `주택담보대출 이자 부담이 커지고${nb}있어요.`);
+  // 서술 덩어리가 길면 끝 낱말만 붙인다
+  assert.equal(keepTail('코스피가 외국인 매도와 반도체 실적 걱정으로 크게 흔들리며 떨어졌어요.'), `코스피가 외국인 매도와 반도체 실적 걱정으로 크게 흔들리며${nb}떨어졌어요.`);
+  assert.equal(keepTail('금리 동결'), `금리${nb}동결`);
+});

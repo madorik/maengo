@@ -18,6 +18,8 @@ import {
 } from "@maengo/core/money";
 import { SECTION_LABEL, isSection } from "@maengo/core/sections";
 import { IconChevronRight, IconPlay, IconSparkles } from "@/components/icons";
+import { PremiumBadge } from "@/components/ui/PremiumBadge";
+import { useProfile } from "@/components/providers/ProfileProvider";
 import { AskChat, type AskTarget } from "@/components/article/AskChat";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
@@ -28,7 +30,7 @@ import { InterestCalculator } from "../InterestCalculator";
 import { track } from "@/lib/analytics";
 import { dueLabel, dueOf } from "@/lib/econ-calendar";
 import { termQuestion, termsIn } from "@/lib/glossary";
-import { arrowSign, figureText, keepNumbers, shortLabel, whoOf } from "@/lib/insight-card";
+import { arrowSign, figureText, keepNumbers, keepTail, shortLabel, whoOf } from "@/lib/insight-card";
 import { Signed } from "@/components/ui/Signed";
 import {
   DIR_TEXT,
@@ -77,6 +79,7 @@ export function IssueSheet({
   personalOff,
   onClose,
   next,
+  source,
 }: {
   insight: BriefingInsight;
   flow: Flow;
@@ -90,8 +93,14 @@ export function IssueSheet({
   onClose: () => void;
   /** 다음 이슈(마지막 탭 끝에서 이어 읽기). 마지막 이슈면 없다 */
   next?: { title: string; open: () => void };
+  /**
+   * 지난 브리핑(보관함 브리핑을 눌러 열 때, 2026-12-05 사용자 '똑같이 해'): 오늘 피드 대신 그 브리핑의 날짜·때·소식으로 근거 소식·물어보기·다음 일정을 맞춘다.
+   * 물어보기 옆은 '브리핑 듣기'(같은 날 '물어보기 옆에 브리핑 듣기 버튼도 추가해'): listen이 있으면(Premium) 그 브리핑을 처음부터, 없으면(Free) 왕관과 함께 Premium 안내로
+   */
+  source?: { date: string; slot: "am" | "pm"; items: FeedItem[]; listen?: () => void };
 }) {
-  const { data, listenAccess } = useToday();
+  const { data: today, listenAccess } = useToday();
+  const data = source ? { date: source.date, slot: source.slot, items: source.items } : today;
   const p = usePlayer();
   /** 물어보기 화면: true면 그냥 열기, 글이면 그 질문을 바로 묻기 */
   const [asking, setAsking] = useState<boolean | string>(false);
@@ -103,8 +112,10 @@ export function IssueSheet({
   const related = flow.ids
     .map((id) => data.items.find((i) => i.clusterId === id))
     .filter((i): i is FeedItem => !!i);
-  const canListen =
-    p.enabled && related.some((i) => listenAccess(i.clusterId) !== null);
+  // 이 이슈부터 듣기(브리핑 이어 듣기)는 Premium만(2026-12-05 '프리미엄만 브리핑 들을 수 있게'). Free는 같은 자리에 왕관 버튼(Premium 안내)
+  const audio = useProfile().audio;
+  const hasListen = !source && p.enabled && related.length > 0;
+  const canListen = hasListen && audio && related.some((i) => listenAccess(i.clusterId) !== null);
   const terms = termsIn(
     [
       flow.title,
@@ -195,9 +206,9 @@ export function IssueSheet({
             inert={tab !== t.key}
             className="h-full w-full shrink-0 snap-start snap-always overflow-y-auto overscroll-y-contain px-5 pb-8 pt-4"
           >
-            {k === 0 && <CoreTab insight={insight} flow={flow} related={related} personalOff={personalOff} onTab={go} />}
+            {k === 0 && <CoreTab insight={insight} flow={flow} related={related} personalOff={personalOff} onTab={go} past={!!source && source.date !== kstDate()} />}
             {k === 1 && <NumbersTab flow={flow} />}
-            {k === 2 && <NextTab flow={flow} followed={followed} onFollow={onFollow} premium={premium} />}
+            {k === 2 && <NextTab flow={flow} followed={followed} onFollow={onFollow} premium={premium} base={data.date} />}
             {k === 3 && <StoryTab flow={flow} related={related} onClose={onClose} />}
             {/* 탭 끝: 다음 탭으로(마지막 탭은 다음 이슈로) 이어 읽기. 옆으로 미는 걸 모르는 사람도 끝까지 읽고 넘어간다 */}
             {k < TABS.length - 1 ? (
@@ -226,7 +237,7 @@ export function IssueSheet({
             setAsking(true);
             track("ask", { category: "insight", action: "open" });
           }}
-          className={`flex h-[52px] items-center justify-center gap-1.5 rounded-2xl border-2 border-line bg-paper px-4 text-[15px] font-bold text-ink hover:bg-snow ${canListen ? "" : "flex-1"}`}
+          className={`flex h-[52px] items-center justify-center gap-1.5 rounded-2xl border-2 border-line bg-paper px-4 text-[15px] font-bold text-ink hover:bg-snow ${hasListen || source ? "" : "flex-1"}`}
         >
           <IconSparkles className="size-[18px]" />
           물어보기
@@ -244,6 +255,41 @@ export function IssueSheet({
             <IconPlay className="size-[18px]" />이 이슈부터 듣기
           </button>
         )}
+        {hasListen && !audio && (
+          <Link
+            href="/premium"
+            onClick={onClose}
+            aria-label="이 이슈부터 듣기, Premium에서 들을 수 있어요"
+            className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#1F2340] text-[16px] font-bold text-white no-underline"
+          >
+            <IconPlay className="size-[18px]" />이 이슈부터 듣기
+            <PremiumBadge className="[&_svg]:size-[18px]" />
+          </Link>
+        )}
+        {/* 지난 브리핑: 그 브리핑 듣기(Premium 다시 듣기와 같다). Free는 같은 자리에서 왕관과 함께 Premium 안내로 */}
+        {source &&
+          (source.listen ? (
+            <button
+              type="button"
+              onClick={() => {
+                source.listen!();
+                onClose();
+              }}
+              className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#1F2340] text-[16px] font-bold text-white"
+            >
+              <IconPlay className="size-[18px]" />브리핑 듣기
+            </button>
+          ) : (
+            <Link
+              href="/premium"
+              onClick={onClose}
+              aria-label="브리핑 듣기, Premium에서 들을 수 있어요"
+              className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#1F2340] text-[16px] font-bold text-white no-underline"
+            >
+              <IconPlay className="size-[18px]" />브리핑 듣기
+              <PremiumBadge className="[&_svg]:size-[18px]" />
+            </Link>
+          ))}
       </div>
     </>
   );
@@ -307,12 +353,15 @@ function CoreTab({
   related,
   personalOff,
   onTab,
+  past = false,
 }: {
   insight: BriefingInsight;
   flow: Flow;
   related: FeedItem[];
   personalOff: boolean;
   onTab: (t: IssueTab) => void;
+  /** 지난 브리핑(보관함)이면 '오늘의 이슈' 대신 '그날의 이슈' */
+  past?: boolean;
 }) {
   const rows = headRows(flow);
   const photo = !rows.length
@@ -356,14 +405,18 @@ function CoreTab({
             ? `판단: ${flow.stance}`
             : flow.kind
               ? ISSUE_KIND_LABEL[flow.kind]
-              : "오늘의 이슈"}
+              : past
+                ? "그날의 이슈"
+                : "오늘의 이슈"}
         </span>
         {counts && (
           <span className="text-[12.5px] font-bold text-sub">{counts}</span>
         )}
       </p>
-      <p className="mt-2.5 break-keep text-[20px] font-extrabold leading-[1.45] tracking-[-0.045em] text-balance">
-        <span className="insight-mark">{keepNumbers(claim)}</span>
+      {/* 줄은 끝까지 채운다(text-pretty: 마지막 줄 외톨이 단어만 막는다). text-balance는 두 줄 길이를 맞추느라 첫 줄을 일찍 꺾어
+          오른쪽이 비었다(2026-12-05 사용자 '메인 타이틀이 왜 저래, 줄바꿈 처리 잘해 봐, 비어 있잖아') */}
+      <p className="mt-2.5 break-keep text-[20px] font-extrabold leading-[1.45] tracking-[-0.045em] text-pretty">
+        <span className="insight-mark">{keepTail(keepNumbers(claim))}</span>
       </p>
       {rows.length > 0 && <HeadChart rows={rows} className="mt-3.5" />}
       {photo && (
@@ -685,13 +738,15 @@ function NextTab({
   followed,
   onFollow,
   premium,
+  base,
 }: {
   flow: Flow;
   followed: string[];
   onFollow: (text: string, on: boolean) => void;
   premium: boolean;
+  /** 확인거리 날짜를 셀 기준 날(그 브리핑 날, 지난 브리핑이면 그날) */
+  base: string;
 }) {
-  const { data } = useToday();
   const today = kstDate();
   const watch = flow.watch ?? [];
   if (!watch.length)
@@ -701,7 +756,7 @@ function NextTab({
       </p>
     );
   const dueAt = (j: number) =>
-    dueOf(watch[j]!, data.date) ?? (flow.watchDates?.[j] || null);
+    dueOf(watch[j]!, base) ?? (flow.watchDates?.[j] || null);
   const row = (w: string, j: number) => {
     const due = dueAt(j);
     const when = due ? dueLabel(due, today) : null;

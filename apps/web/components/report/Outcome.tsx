@@ -183,6 +183,22 @@ export function OutcomeLocked({ count, watch, deep }: { count: number; watch?: O
 }
 
 /**
+ * Free의 결과 자리(2026-12-05 사용자 '프리가 리포트에서 수치랑 결과를 다 볼 수 있는 문제가 있어, 가려 줘'): '결과 · 시각'만 보이고 글은 왕관과 빈 줄(서버도 결과 글을 보내지 않는다).
+ * 예전(12-01)엔 결과를 모두에게 보였다
+ */
+export function ResultLocked({ at, className = "" }: { at: string; className?: string }) {
+  return (
+    <section aria-label="결과, Premium에서 볼 수 있어요" className={`grid grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 ${className}`}>
+      <CheckMark className="mt-px size-[22px]" />
+      <div>
+        <p className="text-[12.5px] font-bold text-mango-deep">{`결과 · ${resultTimeLabel(at)}`}</p>
+        <GhostLines />
+      </div>
+    </section>
+  );
+}
+
+/**
  * 결과 바로 알림으로 찾은 결과(2026-12-01, core/result.ts). 일정 칸과 딥리서치 화면 위에. 결과는 모두에게 보이고,
  * Free에게는 'Premium은 결과가 나온 그때 알림으로 받아요' 한 줄(결제할 이유가 생기는 순간).
  * 2026-12-04: 회색 면 대신 체크 표시 + 글(사용자 '회색 카드 쓰지 말라고 했지', 결과 기록 탭과 같은 모양)

@@ -7,7 +7,7 @@ import { kstDate } from "@maengo/core/kst";
 import { IconChevronRight } from "@/components/icons";
 import { CalendarDate, EventWhen } from "./blocks";
 import { DeepListen, DeepListenLocked } from "./DeepListen";
-import { GhostLines, OutcomeList, ResultNote } from "./Outcome";
+import { GhostLines, OutcomeList, ResultLocked, ResultNote } from "./Outcome";
 import { figureText, keepNumbers } from "@/lib/insight-card";
 import { Signed } from "@/components/ui/Signed";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
@@ -190,7 +190,8 @@ export function ReportDeepFree({ start, event, preview, result, followOpen = fal
   return (
     <article className="flex flex-col gap-10">
       <DeepHead event={event} deep={preview} />
-      {result && <ResultNote result={result} free className="-mt-4" />}
+      {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): '결과 · 시각'과 왕관·빈 줄만 */}
+      {result && <ResultLocked at={result.at} className="-mt-4" />}
       {followOpen && <FollowRow start={start} index={-1} on={false} premium={false} />}
       {preview.listenMinutes && (
         <div className="-mt-4">

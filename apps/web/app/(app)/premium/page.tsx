@@ -39,14 +39,17 @@ type FreeCell = "part" | "none";
  */
 function rows(free: PlanLimits, plus: PlanLimits): { label: string; free: FreeCell; plus?: string }[] {
   const all: { label: string; free: FreeCell; plus?: string }[] = [
+    // 브리핑 듣기는 Premium만(2026-12-05 사용자 '프리미엄만 브리핑 들을 수 있게'), 리포트 수치·결과 기록도 Premium만(같은 날 '프리가 수치랑 결과를 다 볼 수 있어, 가려 줘')
+    ...(plus.audio && !free.audio ? [{ label: "브리핑 듣기", free: "none" as FreeCell }] : []),
     { label: "결과 알림", free: "none" },
+    { label: "리포트 수치·결과 기록", free: "none" },
     { label: "일정마다 시나리오", free: "part" },
     { label: "딥리서치 전체", free: "part" },
     { label: "딥리서치 듣기", free: "none" },
   ];
-  // 지난 소식(보관함) 듣기: Free는 하루 몇 개만(plans.daily_listens), 목소리: 음성 듣기 플랜은 Gemini(lib/server/ai.ts ttsEngineFor)
+  // 소식 하나 듣기('이 글 듣기'): Free는 하루 몇 개만(plans.daily_listens), 목소리: 음성 듣기 플랜은 Gemini(lib/server/ai.ts ttsEngineFor)
   if (plus.audio && !free.audio) {
-    all.push({ label: "지난 소식 듣기", free: free.dailyListens > 0 ? "part" : "none", plus: "무제한" });
+    all.push({ label: "소식 듣기", free: free.dailyListens > 0 ? "part" : "none", plus: "무제한" });
     all.push({ label: "자연스러운 목소리", free: "none" });
   }
   if (plus.dailyItems > free.dailyItems) all.push({ label: "브리핑마다 소식", free: "part", plus: `${plus.dailyItems}개` });

@@ -180,7 +180,7 @@ const PlayerContext = createContext<PlayerApi | null>(null);
 const NO_READ: ReadonlySet<number> = new Set();
 
 export function PlayerProvider({ profile, children }: { profile: ProfileView; children: React.ReactNode }) {
-  const { data, read, listened, markListened, listenAccess } = useToday();
+  const { data, read, listened, markListened } = useToday();
   const toast = useToast();
   const audioRef = useRef<HTMLAudioElement>(null);
   /** 메타데이터가 오기 전에 요청된 이동(항목 번호). loadedmetadata에서 그때의 챕터 표로 적용한다 */
@@ -288,10 +288,12 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   const readSet = playlist ? NO_READ : (!idle && readSnap) || read;
   const skip = playlist ? false : skipRead;
 
-  // Free도 오늘 브리핑은 제한 없이 전체 듣기로 끝까지 듣는다(2026-11-26 사용자 결정, 전엔 11-09부터 하루 3개 안에서). 플레이리스트는 Premium만
+  // 브리핑 듣기(플레이어로 이어 듣기)는 Premium만(2026-12-05 사용자 '프리미엄만 브리핑 들을 수 있게', 11-26부터 Free도 끝까지 듣던 것을 없앴다).
+  // Free가 재생을 누르면 첫 소식 앞에서 멈추고 Premium 안내(ListenLimit)를 띄운다. Free의 하루 몫은 글 화면 '이 글 듣기'만. 플레이리스트도 Premium만
   const enabled = playlist !== null || data.items.length > 0;
-  /** Free가 들을 수 없는 소식(오늘 브리핑이 아니고 하루 몫도 다 씀). 플레이어는 이 소식 앞에서 멈춘다(stopAtLimit) */
-  const locked = (id: number) => !profile.audio && listenAccess(id) === null;
+  /** Free는 플레이어로 듣지 못한다(stopAtLimit). locked는 소식마다 묻는 모양 그대로 둔다(화면 쪽이 소식별로 부른다) */
+  const freeLocked = !profile.audio;
+  const locked: (id: number) => boolean = () => freeLocked;
   const baseChapters = episode?.chapters ?? [];
   // 첫 소식을 먼저 듣는 중이면 그 챕터의 줄 시각을 실제 값으로(대본 하이라이트·진행 막대가 맞게)
   const chapters = lead?.chapter && !episode?.ready ? withRealChapter(baseChapters, lead.index, lead.chapter) : baseChapters;
@@ -681,7 +683,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     const ch = chapters[index];
     const audio = audioRef.current;
     if (!ch || !audio || !episode) return;
-    if (locked(ch.clusterId)) return stopAtLimit(index, ch.startMs);
+    if (freeLocked) return stopAtLimit(index, ch.startMs);
     onceRef.current = once ? index : null;
     setError(null);
     begin();
@@ -1113,7 +1115,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
           setCur(index);
           if (leadAt >= 0) return setLead({ ...l, index: leadAt });
           const ch = ep.chapters[index]!;
-          if (!audio.paused) return locked(ch.clusterId) ? stopAtLimit(index, ch.startMs) : startLead(index, ch.clusterId, ch.startMs, 0);
+          if (!audio.paused) return freeLocked ? stopAtLimit(index, ch.startMs) : startLead(index, ch.clusterId, ch.startMs, 0);
           setLead(null);
           audio.removeAttribute("src");
           audio.load();
@@ -1139,7 +1141,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
         const from = kept >= 0 ? Math.min(offsetMs, Math.max(0, ch.endMs - ch.startMs - 500)) : 0;
         if (ep.ready) return openFile(ep, index, resume, from);
         // 새 목록의 음성이 다 있지 않으면 전체 파일을 만들지 않고 하나씩 듣는다(멈춰 있었으면 재생을 누를 때)
-        if (resume) return locked(ch.clusterId) ? stopAtLimit(index, ch.startMs) : startLead(index, ch.clusterId, ch.startMs, from);
+        if (resume) return freeLocked ? stopAtLimit(index, ch.startMs) : startLead(index, ch.clusterId, ch.startMs, from);
         setPosMs(ch.startMs + from);
       })
       .catch(() => {
@@ -1317,7 +1319,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
       setStatus("paused");
       return;
     }
-    if (locked(ch.clusterId)) return stopAtLimit(n, ch.startMs);
+    if (freeLocked) return stopAtLimit(n, ch.startMs);
     enter(n);
     setPosMs(ch.startMs);
     if (episode.ready) return openFile(episode, n, true);
@@ -1331,7 +1333,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     const n = nextChained(lead.index + 1);
     const id = n !== null ? chapters[n]?.clusterId : playlistRef.current ? queueRef.current[0] : undefined;
     // Free가 몫을 다 쓴 소식은 만들지 않는다(미리 만들기는 몫을 쓰지 않는다: /api/episode/item/audio?warm=1)
-    if (id !== undefined && !locked(id)) warmItem(id);
+    if (id !== undefined && !freeLocked) warmItem(id);
     // nextChained는 매 렌더 새로 만든다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lead, preparing, chapters, readSet, skip, autoNext, warmItem]);
@@ -1455,7 +1457,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   const api: PlayerApi = {
     enabled,
     locked,
-    limitReached: !playlist && cur >= 0 && status !== "done" && !!chapters[cur] && locked(chapters[cur]!.clusterId),
+    limitReached: !playlist && cur >= 0 && status !== "done" && !!chapters[cur] && freeLocked,
     ready: !!episode,
     starting,
     preparing,

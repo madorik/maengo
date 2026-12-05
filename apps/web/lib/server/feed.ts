@@ -642,8 +642,8 @@ export async function getTodayData(profile: Profile): Promise<TodayData> {
     read: reads.filter((r) => r.read_at).map((r) => r.cluster_id),
     listened: reads.filter((r) => r.listened_at).map((r) => r.cluster_id),
     briefingIds: [...briefing],
-    // 오늘 브리핑 소식은 Free도 제한 없이 들어서(2026-11-26) 하루 몫에는 그 밖의 소식(보관함)만 센다
-    listenedToday: reads.filter((r) => r.listened_at && kstDate(new Date(r.listened_at)) === kstDate() && !briefing.has(r.cluster_id)).map((r) => r.cluster_id),
+    // Free 하루 몫('이 글 듣기')은 오늘 브리핑 소식도 같이 센다(2026-12-05 브리핑 듣기는 Premium만, 전엔 11-26부터 브리핑 소식은 빼고 셌다)
+    listenedToday: reads.filter((r) => r.listened_at && kstDate(new Date(r.listened_at)) === kstDate()).map((r) => r.cluster_id),
     feedback: Object.fromEntries(feedback.map((f) => [f.cluster_id, f.kind])),
     bookmarks: reads.filter((r) => r.starred).map((r) => r.cluster_id),
     slot,
@@ -659,9 +659,8 @@ export async function todayHasBriefing(profile: Profile): Promise<boolean> {
 }
 
 /**
- * 오늘(KST) 받은 브리핑 소식(출근길·퇴근길, 보여 준 것만). Free도 이 소식은 제한 없이 끝까지 듣는다(2026-11-26 사용자 결정,
- * 출퇴근에 듣는 습관을 무료에서 만든다). 오늘 브리핑이 오기 전이면 오늘 화면이 대신 보여 주는 지난 브리핑의 소식(2026-12-04).
- * 지난 소식(보관함)은 하루 듣기 몫(plans.daily_listens) 안에서만. lib/server/listen-access.ts
+ * 오늘(KST) 받은 브리핑 소식(출근길·퇴근길, 보여 준 것만). 오늘 브리핑이 오기 전이면 오늘 화면이 대신 보여 주는 지난 브리핑의 소식(2026-12-04).
+ * 11-26~12-04엔 Free도 이 소식은 제한 없이 들었다. 2026-12-05부터 브리핑 듣기는 Premium만(Free는 하루 듣기 몫 plans.daily_listens 안에서, lib/server/listen-access.ts)
  */
 export async function todayBriefingIds(profile: Profile): Promise<Set<number>> {
   const carried = await carriedBriefing(profile);
@@ -991,6 +990,22 @@ export async function briefingArchive(profile: Profile): Promise<BriefingArchive
   }
   const todayGroup = groups.find((g) => g.date === today);
   return { groups, pendingPm: todayGroup ? pendingPm(todayGroup.briefings.some((b) => b.slot === 'pm')) : null };
+}
+
+/**
+ * 보관함 브리핑을 누르면 뜨는 이슈 상세(2026-12-05 사용자 '브리핑 누르면 이렇게 상세 페이지 뜨잖아, 똑같이 해'): 그날 그 브리핑의 소식(보여 준 것, 차례대로)을
+ * 오늘 화면과 같은 FeedItem으로(이슈 시트의 근거 소식·이 이슈부터 듣기가 쓴다). 보관 기간 밖·앞날·없는 브리핑이면 null
+ */
+export async function pastBriefingItems(profile: Profile, date: string, slot: BriefingSlot): Promise<FeedItem[] | null> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || (slot !== 'am' && slot !== 'pm')) return null;
+  const today = kstDate();
+  const from = archiveFrom(profile, today);
+  if (date > today || (from && date < from)) return null;
+  const day = await readDay(profile.id, date, { withInfo: true });
+  if (!day) return null;
+  const rows = day.rows.slice(0, day.visible).filter((r) => (r.slot ?? 'am') === slot);
+  if (!rows.length) return null;
+  return itemsFor(profile, rows, date, day.info);
 }
 
 // ---- 플레이리스트(담아 둔 소식, Premium) ----

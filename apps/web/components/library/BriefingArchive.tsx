@@ -1,17 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { IconCheck, IconPause, IconPlay } from "@/components/icons";
+import { useRef, useState } from "react";
+import { IconCheck, IconChevronRight, IconPause, IconPlay } from "@/components/icons";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
-import { PremiumBadge } from "@/components/ui/PremiumBadge";
+import { IssueSheet, type IssueTab } from "@/components/today/issue/IssueSheet";
+import { Sheet } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
+import { useToast } from "@/components/ui/Toast";
 import { SLOT_LABEL } from "@maengo/core/sections";
+import { withBase } from "@/lib/base-path";
+import { showGains, type GainShow } from "@/lib/gains";
 import { plainHeadline } from "@/lib/insight-rules";
 import { keepNumbers } from "@/lib/insight-card";
 import { PLAYLIST_MAX } from "@/lib/playlist";
+import type { BriefingInsight } from "@/lib/server/briefing-insight";
 import type { ArchivedBriefing, BriefingArchive } from "@/lib/server/feed";
+import type { FeedItem } from "@/lib/types";
 
 /**
  * 보관함 '브리핑' 탭(2026-12-05 시안 P2, 사용자 '브리핑도 목록으로, 핵심 내용과 썸네일로. 오늘 브리핑 페이지랑 겹치지 않게').
@@ -75,39 +81,143 @@ function PendingRow({ at }: { at: string }) {
   );
 }
 
+type Marks = NonNullable<BriefingInsight["marks"]>;
+type Detail = { items: FeedItem[]; insight: BriefingInsight | null; personalOff: boolean };
+
+/**
+ * 브리핑 한 줄. 글을 누르면 오늘 화면에서 이슈를 누를 때와 같은 이슈 시트가 뜬다(2026-12-05 사용자 '브리핑 누르면 이렇게 상세 페이지 뜨잖아, 똑같이 해'):
+ * 그 브리핑의 저장된 이슈 분석(/api/insight/briefing, 새로 만들지 않는다)으로 첫 이슈부터 열고, 마지막 탭 끝에서 다음 이슈로 이어진다.
+ * 근거 소식·물어보기·다음 일정은 그날 그 브리핑 기준, 물어보기 옆 '브리핑 듣기'는 그 브리핑을 처음부터(Premium, Free는 Premium 안내). 결과 알림·연 표시는 그 브리핑 줄에 남긴다.
+ * 분석이 없는 예전 브리핑은 소식 목록을 아래로 펼친다
+ */
 function BriefingRow({ b }: { b: ArchivedBriefing }) {
+  const profile = useProfile();
+  const p = usePlayer();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [flow, setFlow] = useState<number | null>(null);
+  const [tab, setTab] = useState<IssueTab>("core");
+  const [marks, setMarks] = useState<Marks>({});
+  const sentOpen = useRef(new Set<number>());
   const title = `${SLOT_LABEL[b.slot]} 브리핑`;
   const listId = `brief-${b.date}-${b.slot}`;
+  const flows = detail?.insight?.flows ?? [];
+
+  const mark = (body: { kind: "open" | "follow" | "unfollow"; flow: number; text?: string }) =>
+    fetch(withBase("/api/insight/mark"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ date: b.date, slot: b.slot, ...body }),
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<{ marks?: Marks; push?: "on" | "premium" | "limit" | "off"; gains?: GainShow["gains"] }>) : null))
+      .then((j) => {
+        showGains(j?.gains);
+        return j;
+      })
+      .catch(() => null);
+  const openFlow = (k: number, known: Marks = marks) => {
+    setTab("core");
+    setFlow(k);
+    if (sentOpen.current.has(k) || known.opened?.includes(k)) return;
+    sentOpen.current.add(k);
+    void mark({ kind: "open", flow: k });
+  };
+  const follow = async (k: number, text: string, on: boolean) => {
+    const before = marks;
+    const rest = (marks.follow ?? []).filter((x) => !(x.flow === k && x.text === text));
+    setMarks({ ...marks, follow: on ? [...rest, { flow: k, text }] : rest });
+    const res = await mark({ kind: on ? "follow" : "unfollow", flow: k, text });
+    setMarks(res?.marks ?? before);
+    if (!res?.marks) toast.showError("결과 알림을 바꾸지 못했어요");
+    else toast.showError(!on ? "결과 알림을 껐어요" : res.push === "limit" ? "다음 브리핑에서 먼저 알려 드릴게요" : "결과 나오면 알려 드릴게요");
+  };
+  const show = async () => {
+    if (detail) {
+      if (detail.insight?.flows.length) openFlow(0);
+      else setOpen(!open);
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    const got = await fetch(withBase(`/api/insight/briefing?d=${b.date}&slot=${b.slot}`))
+      .then((r) => (r.ok ? (r.json() as Promise<Detail>) : null))
+      .catch(() => null);
+    setBusy(false);
+    if (!got) return setOpen(!open);
+    setDetail(got);
+    const known = got.insight?.marks ?? {};
+    setMarks(known);
+    if (got.insight?.flows.length) openFlow(0, known);
+    else setOpen(true);
+  };
+  // 시트의 '브리핑 듣기': 그 브리핑을 처음부터(썸네일 다시 듣기와 같이 Premium, 누른 손짓 안에서). Free는 시트가 Premium 안내로
+  const listen = profile.audio ? () => p.playPlaylist(b.ids.slice(0, PLAYLIST_MAX)) : undefined;
+  const opened = flow === null ? null : flows[flow];
+
   return (
     <li className="border-b border-line last:border-b-0">
       <div className="flex gap-3 py-3.5">
         <PlayThumb b={b} title={title} />
-        <button type="button" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)} className="min-w-0 flex-1 text-left">
-          <span className="block text-[12px] font-extrabold text-mango-deep">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-busy={busy || undefined}
+          onClick={() => void show()}
+          className="min-w-0 flex-1 text-left"
+        >
+          <span className="flex items-center gap-1.5 text-[12px] font-extrabold text-mango-deep">
             {title}
             <span className="font-semibold text-sub"> · 소식 {b.ids.length}개</span>
+            {busy && <Spinner className="ml-auto size-3.5 text-sub" />}
           </span>
           <span className="mt-[3px] line-clamp-2 break-keep text-[15.5px] font-extrabold leading-[1.42] tracking-[-0.035em] text-ink tabular-nums">{keepNumbers(plainHeadline(b.headline))}</span>
           <span className="mt-1 block truncate text-[12.5px] font-semibold text-sub">{b.issues.join(" · ")}</span>
         </button>
       </div>
+      {/* 펼친 소식은 썸네일 아래까지 전체 폭으로(2026-12-05 사용자 '브리핑 누르면 디자인 깨진다': 예전엔 썸네일 폭만큼 들여 써서
+          오른쪽 좁은 칸에 세 줄씩 꺾였다). 소식 하나가 한 줄, 사이는 얇은 선, 끝에 꺾쇠(누르면 글 화면) */}
       {open && (
-        <ol id={listId} aria-label={`${title} 소식`} className="mb-3 ml-[132px] border-l-2 border-line pl-3">
+        <ol id={listId} aria-label={`${title} 소식`} className="-mt-1 mb-2">
           {b.items.map((it, i) => (
-            <li key={it.token}>
-              <Link href={`/article/${it.token}`} className="flex gap-2 py-1.5 no-underline">
-                <span aria-hidden="true" className="w-4 shrink-0 font-round text-[13px] font-black text-faint">
+            <li key={it.token} className="border-t border-line first:border-t-0">
+              <Link href={`/article/${it.token}`} className="flex min-h-12 items-center gap-3 py-2.5 no-underline">
+                <span aria-hidden="true" className="w-5 shrink-0 text-center font-round text-[14px] font-black text-sub tabular-nums">
                   {i + 1}
                 </span>
-                <span className={`min-w-0 text-[14px] font-semibold leading-[1.45] ${it.done ? "text-sub" : "text-ink"}`}>
+                <span className={`line-clamp-2 min-w-0 flex-1 break-keep text-[15px] font-semibold leading-[1.45] ${it.done ? "text-sub" : "text-ink"}`}>
                   {it.title}
                   {it.done && <span className="sr-only">, 읽음</span>}
                 </span>
+                <IconChevronRight aria-hidden="true" className="size-4 shrink-0 text-faint" />
               </Link>
             </li>
           ))}
         </ol>
+      )}
+      {detail?.insight && (
+        <Sheet frame title={opened?.title ?? ""} open={!!opened} onClose={() => setFlow(null)}>
+          {opened && flow !== null && (
+            <IssueSheet
+              key={flow}
+              insight={detail.insight}
+              flow={opened}
+              index={flow}
+              tab={tab}
+              onTab={setTab}
+              followed={(marks.follow ?? []).filter((x) => x.flow === flow).map((x) => x.text)}
+              onFollow={(text, on) => void follow(flow, text, on)}
+              premium={profile.plan === "plus"}
+              personalOff={detail.personalOff}
+              onClose={() => setFlow(null)}
+              next={flow < flows.length - 1 ? { title: flows[flow + 1]!.title, open: () => openFlow(flow + 1) } : undefined}
+              source={{ date: b.date, slot: b.slot, items: detail.items, listen }}
+            />
+          )}
+        </Sheet>
       )}
     </li>
   );
@@ -147,10 +257,8 @@ function PlayThumb({ b, title }: { b: ArchivedBriefing; title: string }) {
   if (!profile.audio) {
     return (
       <Link href="/premium" aria-label={`${title} 듣기, Premium에서 들을 수 있어요. ${heardLabel}`} className={cls}>
+        {/* 썸네일 위 왕관은 뺐다(2026-12-05 사용자 '보관함 브리핑 썸네일에 왕관 아이콘 제거해'). 누르면 Premium 안내로 가는 건 그대로 */}
         {face}
-        <span className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-paper shadow-[0_0_0_1px_var(--color-line)]">
-          <PremiumBadge className="[&_svg]:size-4" />
-        </span>
       </Link>
     );
   }

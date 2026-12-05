@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { goldHeld, gainsBetween, riseOffsets, abilityType, applyRaw, isWorkday, mondayOf, nextTier, nextTierLine, shownDelta, startScores, TIERS, STAMP_LINES, stampLine, tierOf, tierUpLine, weeklyRaw, type AbilityScores } from '../abilities';
+import { goldHeld, gainsBetween, riseOffsets, abilityType, applyRaw, mondayOf, nextTier, nextTierLine, shownDelta, startScores, TIERS, STAMP_LINES, stampLine, tierOf, tierUpLine, weeklyRaw, type AbilityScores } from '../abilities';
 
 test('오를 때: 80까지는 그대로, 넘는 부분은 절반, 100에서 멈춘다', () => {
   assert.equal(applyRaw(30, 2), 2);
@@ -108,9 +108,6 @@ test('주와 평일', () => {
   assert.equal(mondayOf('2026-12-02'), '2026-11-30');
   assert.equal(mondayOf('2026-12-06'), '2026-11-30');
   assert.equal(mondayOf('2026-11-30'), '2026-11-30');
-  assert.equal(isWorkday('2026-12-02'), true);
-  assert.equal(isWorkday('2026-12-05'), false);
-  assert.equal(isWorkday('2026-12-25'), false);
 });
 
 test('골드는 한 번 오르면 모두 70·예지력 75 밑으로 갈 때까지 지킨다', () => {

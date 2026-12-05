@@ -139,7 +139,7 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
         <summary className="min-h-11 cursor-pointer content-center text-[14.5px] font-extrabold">점수 매기는 법</summary>
         <ul className="list-disc space-y-1 pb-3 pl-5 text-[13.5px] font-medium leading-[1.6] text-ink/85">
           <li>30점에서 시작, 100점 만점. 80점부터는 절반만 올라요</li>
-          <li>지구력: 도장 +2, 도장 없는 평일 −2</li>
+          <li>지구력: 도장 +2, 도장 없는 날 −2(주말도)</li>
           <li>청취력: 소식 5개마다 +1</li>
           <li>독해력: 연 소식 +1</li>
           <li>분석력: 맹고 AI 질문 +2{v.premium ? ", 이슈 분석·딥리서치 +3" : ""}</li>
@@ -209,8 +209,8 @@ function TierLadder({ current }: { current: TierId }) {
 
 const DAY_NAME = ["월", "화", "수", "목", "금", "토", "일"];
 
-/** 출퇴근 도장 한 주(월~일): 찍은 날 망고 동그라미 + 남색 체크, 빠진 평일 점선 −, 오늘·앞날·주말은 빈 동그라미 */
-function WeekStamps({ week, today }: { week: { date: string; stamped: boolean; workday: boolean }[]; today: string }) {
+/** 출퇴근 도장 한 주(월~일): 찍은 날 망고 동그라미 + 남색 체크, 빠진 날 점선 −(주말도, 2026-12-05 사용자 '출퇴근은 토일 포함해 매일'), 오늘·앞날은 빈 동그라미 */
+function WeekStamps({ week, today }: { week: { date: string; stamped: boolean }[]; today: string }) {
   if (week.length !== 7) return null;
   const days = week.filter((d) => d.stamped).length;
   return (
@@ -224,7 +224,7 @@ function WeekStamps({ week, today }: { week: { date: string; stamped: boolean; w
       <ol className="mt-3 grid grid-cols-7">
         {week.map((d, k) => {
           const isToday = d.date === today;
-          const missed = !d.stamped && d.workday && d.date < today;
+          const missed = !d.stamped && d.date < today;
           return (
             <li key={d.date} className={`flex flex-col items-center gap-1 text-[12px] ${isToday ? "font-extrabold text-mango-deep" : "font-bold text-sub"}`}>
               {d.stamped ? (

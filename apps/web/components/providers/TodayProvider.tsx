@@ -58,11 +58,6 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
   const profile = useProfile();
   const [listened, setListened] = useState(() => new Set(initial.listened));
   const [listenedToday, setListenedToday] = useState(() => new Set(initial.listenedToday));
-  const briefing = useMemo(() => new Set(initial.briefingIds), [initial.briefingIds]);
-  const briefingRef = useRef(briefing);
-  useEffect(() => {
-    briefingRef.current = briefing;
-  }, [briefing]);
   // markListened가 '처음 듣는 소식'인지 볼 때 쓴다(다시 듣는 건 오늘 몫에 세지 않는다)
   const listenedRef = useRef(listened);
   useEffect(() => {
@@ -126,8 +121,8 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
     return () => document.removeEventListener("visibilitychange", onShow);
   }, []);
   const markListened = useCallback((id: number) => {
-    // 하루 몫에는 브리핑 밖의 소식(보관함)만 센다
-    if (!listenedRef.current.has(id) && !briefingRef.current.has(id)) setListenedToday((prev) => new Set(prev).add(id));
+    // 하루 몫('이 글 듣기')은 오늘 브리핑 소식도 같이 센다(2026-12-05 브리핑 듣기는 Premium만)
+    if (!listenedRef.current.has(id)) setListenedToday((prev) => new Set(prev).add(id));
     setListened((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
     fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, listened: true }), keepalive: true })
       .then((r) => (r.ok ? (r.json() as Promise<{ stamp?: Stamp; gains?: GainShow["gains"] }>) : null))
@@ -180,10 +175,11 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
     const ids = initial.items.map((i) => i.clusterId);
     const done = ids.filter(consumed).length;
     const allDone = ids.length > 0 && done === ids.length;
+    // 브리핑 듣기는 Premium만(2026-12-05), Free는 '이 글 듣기' 하루 몫만(오늘 브리핑 소식도 센다)
     const listenAccess = (id: number) =>
       profile.audio
         ? "plan"
-        : briefing.has(id) || (profile.dailyListens > 0 && (listened.has(id) || listenedToday.size < profile.dailyListens))
+        : profile.dailyListens > 0 && (listened.has(id) || listenedToday.size < profile.dailyListens)
           ? "free"
           : null;
     const isBookmarked = (id: number) => bookmarkEdits.get(id) ?? savedBookmarks.has(id);
@@ -203,7 +199,7 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
       setBookmark,
       listenAccess,
     };
-  }, [initial, read, listened, listenedToday, briefing, feedback, bookmarkEdits, savedBookmarks, markRead, markReadEnd, markListened, setFeedback, setBookmark, profile.audio, profile.dailyListens]);
+  }, [initial, read, listened, listenedToday, feedback, bookmarkEdits, savedBookmarks, markRead, markReadEnd, markListened, setFeedback, setBookmark, profile.audio, profile.dailyListens]);
 
   return (
     <TodayContext.Provider value={value}>

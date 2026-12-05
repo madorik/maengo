@@ -55,6 +55,23 @@ export function figureText(value: string): string {
 }
 
 /**
+ * 큰 제목을 뜻 단위로 꺾는다: 마지막 조사 낱말(…가·이·은·는·을·를·에·로·와·과) 뒤의 서술 덩어리('함께 남아 있어요.')가 짧으면(12자까지)
+ * 줄바꿈 없는 띄어쓰기로 묶어 통째로 다음 줄에 내린다('AI주 저평가 기대와 실적 우려가 / 함께 남아 있어요.'). 못 찾으면 짧은 끝 낱말(6자까지, 마침표 포함)만 앞 낱말과 붙인다.
+ * 2026-12-05 사용자 '메인 타이틀이 왜 저래, 줄바꿈 처리 잘해 봐, 비어 있잖아' → '실적 우려가 / 함께 남아 있어요'
+ * (text-balance는 두 줄 길이를 맞추느라 오른쪽이 비고, 그냥 두면 '있어요.'만 외톨이로 떨어졌다)
+ */
+export function keepTail(s: string): string {
+  const words = s.split(" ");
+  for (let i = words.length - 2; i >= 1; i--) {
+    if (!/[가이은는을를에로와과]$/.test(words[i]!)) continue;
+    const tail = words.slice(i + 1).join(" ");
+    if (tail.length <= 12) return `${words.slice(0, i + 1).join(" ")} ${words.slice(i + 1).join("\u00a0")}`;
+    break;
+  }
+  return s.replace(/ (\S{1,6})$/, "\u00a0$1");
+}
+
+/**
  * 숫자와 단위가 줄바꿈으로 떨어지지 않게: '16조 5,600억 원'의 띄어쓰기를 줄바꿈 없는 칸으로
  * (흐름 상세의 확인된 사실, 2026-11-28: 줄 고르기에서 '5,600억 / 원'으로 갈렸다)
  */

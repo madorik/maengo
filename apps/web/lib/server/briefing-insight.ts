@@ -1242,6 +1242,17 @@ function storiesOf(
   );
 }
 
+/**
+ * 지난 브리핑의 이슈 분석(보관함 브리핑 → 이슈 시트, 2026-12-05): 저장된 것만 읽는다(새로 만들지 않는다, AI 비용).
+ * 오늘 화면과 같이 합친 소식 번호를 맞추고(remapMerged) 화면용 토큰을 붙인다. 없거나 비었으면 null
+ */
+export async function storedBriefingInsight(userId: string, date: string, slot: 'am' | 'pm', items: TodayData['items']): Promise<BriefingInsight | null> {
+  const { data: row, error } = await db.from('briefing_insights').select('data').eq('user_id', userId).eq('date', date).eq('slot', slot).maybeSingle();
+  if (error) console.error('[insight] 지난 브리핑 읽기 실패', error.message);
+  const insight = (row?.data as BriefingInsight | undefined) ?? null;
+  return insight?.flows?.length ? insightForScreen(await remapMerged(insight, items)) : null;
+}
+
 /** 화면에 보낼 때: 앞서 나온 관련 소식에 글 화면 토큰을 붙인다(토큰은 서버에서만 만든다) */
 export function insightForScreen(insight: BriefingInsight): BriefingInsight {
   if (!insight.flows.some((f) => f.story?.length)) return insight;

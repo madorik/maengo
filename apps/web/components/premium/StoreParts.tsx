@@ -439,7 +439,7 @@ function ManageButton({ uid }: { uid: string }) {
 const KEEP_BENEFITS: [string, string][] = [
   ["결과가 나오면 바로 알림", "이번 주 일정과 '다음에 확인할 것'의 결과 기사가 나오는 그때"],
   ["이번 주 리포트 전부", "일정마다 결과에 따른 시나리오, 딥리서치 전체와 음성"],
-  ["지난 소식도 제한 없이 듣기", "문장이 자연스럽게 이어지는 AI 목소리로"],
+  ["출퇴근 브리핑 듣기", "문장이 자연스럽게 이어지는 AI 목소리로, 소식 듣기도 제한 없이"],
 ];
 
 function KeepSheet({ open, boosted, onKeep, onManage }: { open: boolean; boosted: boolean; onKeep: () => void; onManage: () => void }) {

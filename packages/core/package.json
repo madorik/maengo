@@ -31,6 +31,7 @@
     "./calendar": "./src/calendar.ts",
     "./outlook": "./src/outlook.ts",
     "./deep": "./src/deep.ts",
+    "./briefing-script": "./src/briefing-script.ts",
     "./result": "./src/result.ts",
     "./money": "./src/money.ts",
     "./issue": "./src/issue.ts",
