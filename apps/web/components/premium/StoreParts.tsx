@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { IconCheck } from "@/components/icons";
 import { Sheet } from "@/components/ui/Sheet";
 import { track } from "@/lib/analytics";
+import { withBase } from "@/lib/base-path";
 import { useInApp, useStore } from "./useStore";
 import { AppOnlyNotice } from "./AppOnlyNotice";
 import { announcePurchase } from "./PurchaseDone";
@@ -437,15 +438,40 @@ function ManageButton({ uid }: { uid: string }) {
 
 /** Premium으로 받고 있는 것(결제 페이지 비교표의 Premium 줄과 같은 내용) */
 const KEEP_BENEFITS: [string, string][] = [
+  ["앵커 브리핑", "오늘 핵심을 경제 뉴스 앵커 원고로, 자연스러운 목소리로"],
   ["결과가 나오면 바로 알림", "이번 주 일정과 '다음에 확인할 것'의 결과 기사가 나오는 그때"],
   ["이번 주 리포트 전부", "일정마다 결과에 따른 시나리오, 딥리서치 전체와 음성"],
-  ["출퇴근 브리핑 듣기", "문장이 자연스럽게 이어지는 AI 목소리로, 소식 듣기도 제한 없이"],
+  ["출퇴근 브리핑 두 번 모두 듣기", "문장이 자연스럽게 이어지는 AI 목소리로, 소식 듣기도 제한 없이"],
 ];
 
+/** 최근 2주 받은 혜택 한 줄(api/premium/usage). 하나도 없으면 줄을 두지 않는다 */
+function usedLine(u: { listened: number; anchors: number; alerts: number } | null): string | null {
+  if (!u) return null;
+  const parts = [u.listened > 0 && `소식 ${u.listened}개를 듣고`, u.anchors > 0 && `앵커 브리핑을 ${u.anchors}번 들었고`, u.alerts > 0 && `결과 알림을 ${u.alerts}건 받았어요`].filter(Boolean) as string[];
+  if (!parts.length) return null;
+  const line = parts.join(", ");
+  return `최근 2주 동안 ${/받았어요$/.test(line) ? line : line.replace(/듣고$/, "들었어요").replace(/들었고$/, "들었어요")}`;
+}
+
 function KeepSheet({ open, boosted, onKeep, onManage }: { open: boolean; boosted: boolean; onKeep: () => void; onManage: () => void }) {
+  // 효용을 숫자로(2026-12-05 분석 뒤 '남은 것도 해'): 시트를 열 때 최근 2주 받은 혜택을 한 줄로
+  const [used, setUsed] = useState<{ listened: number; anchors: number; alerts: number } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    fetch(withBase("/api/premium/usage"))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => alive && setUsed(j))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+  const line = usedLine(used);
   return (
     <Sheet title="지금 받고 있는 혜택" open={open} onClose={onKeep}>
       <div className="pb-2 text-left">
+        {line && <p className="mb-4 break-keep text-[17px] font-extrabold leading-[1.5] tracking-[-0.03em] text-pretty">{line}</p>}
         {boosted && (
           <section aria-label="할인 가격" className="rounded-[18px] bg-snow px-4 pb-3.5 pt-3">
             <p className="text-[16px] font-extrabold leading-[1.45] tracking-[-0.03em]">할인 가격으로 쓰고 있어요</p>

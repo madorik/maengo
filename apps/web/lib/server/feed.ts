@@ -1,3 +1,4 @@
+import { freeBriefingKey, type BriefingGroup } from '../listen-free';
 import 'server-only';
 import { isNotPhoto } from '../photo';
 import { articleToken } from './share-token';
@@ -607,9 +608,13 @@ export async function getTodayData(profile: Profile): Promise<TodayData> {
   // 지난 브리핑의 소식이 다 사라졌으면(묶음이 합쳐지거나 지워짐) 대신 보여 주지 않고 오늘 화면을 비운다
   const shown = carried && items.length ? carried : null;
   const date = shown ? shown.day.date : today.date;
-  // 브리핑 소식(Free도 제한 없이 듣는다): 오늘 받은 출근길·퇴근길 둘 다. 지금 브리핑이 아닌 쪽은 보관함에 보이지만 오늘 것이라 같이 무료로 듣는다.
-  // 지난 브리핑을 보여 주는 동안은 그 브리핑만
-  const briefing = new Set(shown ? carriedIds(shown) : visibleRows(today).map((r) => r.clusterId));
+  // 오늘 들을 수 있는 브리핑(출근길·퇴근길 따로). 지난 브리핑을 보여 주는 동안은 그 브리핑만.
+  // Free는 그날 먼저 듣기 시작한 하나만 끝까지 듣는다(lib/listen-free.ts, 2026-12-05 하루 한 번)
+  const groups: BriefingGroup[] = shown ? [{ key: `${shown.day.date}|${shown.slot}`, ids: carriedIds(shown) }] : slotGroups(today);
+  const briefing = new Set(groups.flatMap((g) => g.ids));
+  const listenedTodayRows = reads.filter((r) => r.listened_at && kstDate(new Date(r.listened_at)) === kstDate());
+  const freeBriefing = freeBriefingKey(groups, listenedTodayRows.map((r) => ({ id: r.cluster_id, at: r.listened_at! })));
+  const freeIds = new Set(groups.find((g) => g.key === freeBriefing)?.ids ?? []);
   const dailyLimit = entitlements(profile).dailyItems;
   // 비었는데 '오늘 소식 받기'가 돌고 있으면(다른 탭·기기, 만드는 중에 화면을 옮겼다 돌아옴) 받기 버튼 대신 만드는 중으로
   const emptyReason = items.length
@@ -642,8 +647,10 @@ export async function getTodayData(profile: Profile): Promise<TodayData> {
     read: reads.filter((r) => r.read_at).map((r) => r.cluster_id),
     listened: reads.filter((r) => r.listened_at).map((r) => r.cluster_id),
     briefingIds: [...briefing],
-    // Free 하루 몫('이 글 듣기')은 오늘 브리핑 소식도 같이 센다(2026-12-05 브리핑 듣기는 Premium만, 전엔 11-26부터 브리핑 소식은 빼고 셌다)
-    listenedToday: reads.filter((r) => r.listened_at && kstDate(new Date(r.listened_at)) === kstDate()).map((r) => r.cluster_id),
+    briefingGroups: groups,
+    freeBriefing,
+    // Free 하루 몫('이 글 듣기')에는 무료로 듣는 브리핑(그날 먼저 들은 하나)의 소식은 세지 않는다
+    listenedToday: listenedTodayRows.filter((r) => !freeIds.has(r.cluster_id)).map((r) => r.cluster_id),
     feedback: Object.fromEntries(feedback.map((f) => [f.cluster_id, f.kind])),
     bookmarks: reads.filter((r) => r.starred).map((r) => r.cluster_id),
     slot,
@@ -663,8 +670,24 @@ export async function todayHasBriefing(profile: Profile): Promise<boolean> {
  * 11-26~12-04엔 Free도 이 소식은 제한 없이 들었다. 2026-12-05부터 브리핑 듣기는 Premium만(Free는 하루 듣기 몫 plans.daily_listens 안에서, lib/server/listen-access.ts)
  */
 export async function todayBriefingIds(profile: Profile): Promise<Set<number>> {
+  return new Set((await todayBriefingGroups(profile)).flatMap((g) => g.ids));
+}
+
+/**
+ * 오늘 들을 수 있는 브리핑(출근길·퇴근길 따로, 보여 준 소식만). 오늘 브리핑이 오기 전이면 대신 보여 주는 지난 브리핑 하나.
+ * Free는 이 중 그날 먼저 듣기 시작한 하나만 끝까지 듣는다(lib/listen-free.ts, 2026-12-05)
+ */
+export async function todayBriefingGroups(profile: Profile): Promise<BriefingGroup[]> {
   const carried = await carriedBriefing(profile);
-  return new Set(carried ? carriedIds(carried) : visibleRows(await todayFeed(profile)).map((r) => r.clusterId));
+  return carried ? [{ key: `${carried.day.date}|${carried.slot}`, ids: carriedIds(carried) }] : slotGroups(await todayFeed(profile));
+}
+
+/** 그날 피드를 출근길·퇴근길 묶음으로(보여 준 소식만, 빈 묶음은 뺀다) */
+function slotGroups(day: FeedDay): BriefingGroup[] {
+  const rows = visibleRows(day);
+  return (['am', 'pm'] as const)
+    .map((slot) => ({ key: `${day.date}|${slot}`, ids: rows.filter((r) => (r.slot ?? 'am') === slot).map((r) => r.clusterId) }))
+    .filter((g) => g.ids.length > 0);
 }
 
 /** 오늘 바로 앞에 받은 브리핑(출근길·퇴근길 한 번). 다시 듣기 줄이 쓴다 */

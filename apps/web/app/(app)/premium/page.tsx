@@ -37,24 +37,34 @@ type FreeCell = "part" | "none";
  * 위 네 줄은 이번 주 리포트(core/outlook·deep·result: Free는 첫 일정 '결과에 따라' 두 줄·딥리서치 요약까지, 결과 알림·딥리서치 듣기는 Premium만).
  * 아래 줄은 plans 표 숫자가 다를 때만(하루 듣기·목소리·브리핑마다 소식·보관 기간).
  */
-function rows(free: PlanLimits, plus: PlanLimits): { label: string; free: FreeCell; plus?: string }[] {
-  const all: { label: string; free: FreeCell; plus?: string }[] = [
-    // 브리핑 듣기는 Premium만(2026-12-05 사용자 '프리미엄만 브리핑 들을 수 있게'), 리포트 수치·결과 기록도 Premium만(같은 날 '프리가 수치랑 결과를 다 볼 수 있어, 가려 줘')
-    ...(plus.audio && !free.audio ? [{ label: "브리핑 듣기", free: "none" as FreeCell }] : []),
-    { label: "결과 알림", free: "none" },
-    { label: "리포트 수치·결과 기록", free: "none" },
-    { label: "일정마다 시나리오", free: "part" },
-    { label: "딥리서치 전체", free: "part" },
-    { label: "딥리서치 듣기", free: "none" },
+/** 비교표 묶음(2026-12-05 분석 뒤 사용자 '너가 얘기한 대로 진행해 봐': 많이 쓰는 듣기·리포트를 앞에, 혜택을 세 묶음으로) */
+type Group = "듣기" | "리포트" | "알림" | "그 밖에";
+
+function rows(free: PlanLimits, plus: PlanLimits): { group: Group; label: string; free: FreeCell; plus?: string }[] {
+  const listen = plus.audio && !free.audio;
+  const all: { group: Group; label: string; free: FreeCell; plus?: string }[] = [
+    // 듣기: 앵커 브리핑(Premium, lib/server/anchor.ts), 브리핑은 Free 하루 한 번·Premium 출퇴근 두 번(2026-12-05), 소식 하나 듣기는 Free 하루 몇 개(plans.daily_listens),
+    // 목소리는 음성 듣기 플랜이 Gemini(lib/server/ai.ts ttsEngineFor)
+    ...(listen
+      ? [
+          { group: "듣기" as Group, label: "앵커 브리핑", free: "none" as FreeCell },
+          { group: "듣기" as Group, label: "브리핑 듣기", free: "part" as FreeCell, plus: "출퇴근 두 번" },
+          { group: "듣기" as Group, label: "소식 듣기", free: (free.dailyListens > 0 ? "part" : "none") as FreeCell, plus: "무제한" },
+          { group: "듣기" as Group, label: "자연스러운 목소리", free: "none" as FreeCell },
+        ]
+      : []),
+    // 리포트: Free는 첫 일정 '결과에 따라' 두 줄·딥리서치 요약까지, 수치·결과 기록은 흐리게(2026-12-05)
+    { group: "리포트", label: "일정마다 시나리오", free: "part" },
+    { group: "리포트", label: "딥리서치 전체", free: "part" },
+    { group: "리포트", label: "딥리서치 듣기", free: "none" },
+    { group: "리포트", label: "수치·결과 기록", free: "part" },
+    // 알림: 딥리서치가 있는 주요 일정 결과는 Premium 모두에게 자동(pipeline/src/report-result.ts, 끈 사람만 뺀다), 장중 급변은 켠 사람만(설정)
+    { group: "알림", label: "주요 일정 결과 알림", free: "none", plus: "자동" },
+    { group: "알림", label: "장중 급변 알림", free: "none" },
   ];
-  // 소식 하나 듣기('이 글 듣기'): Free는 하루 몇 개만(plans.daily_listens), 목소리: 음성 듣기 플랜은 Gemini(lib/server/ai.ts ttsEngineFor)
-  if (plus.audio && !free.audio) {
-    all.push({ label: "소식 듣기", free: free.dailyListens > 0 ? "part" : "none", plus: "무제한" });
-    all.push({ label: "자연스러운 목소리", free: "none" });
-  }
-  if (plus.dailyItems > free.dailyItems) all.push({ label: "브리핑마다 소식", free: "part", plus: `${plus.dailyItems}개` });
+  if (plus.dailyItems > free.dailyItems) all.push({ group: "그 밖에", label: "브리핑마다 소식", free: "part", plus: `${plus.dailyItems}개` });
   const longer = plus.archiveDays == null ? free.archiveDays != null : free.archiveDays != null && plus.archiveDays > free.archiveDays;
-  if (longer) all.push({ label: "받은 소식 보관", free: "part", plus: archiveLabel(plus.archiveDays) });
+  if (longer) all.push({ group: "그 밖에", label: "받은 소식 보관", free: "part", plus: archiveLabel(plus.archiveDays) });
   return all;
 }
 
@@ -209,7 +219,16 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
               </tr>
             </thead>
             <tbody>
-              {rows(free, plus).map((r) => (
+              {rows(free, plus).flatMap((r, i, list) => [
+                ...(i === 0 || list[i - 1]!.group !== r.group
+                  ? [
+                      <tr key={`group-${r.group}`}>
+                        <th scope="colgroup" colSpan={3} className={`pb-1 text-[13px] font-extrabold text-mango-deep ${i === 0 ? "pt-1" : "pt-5"}`}>
+                          {r.group}
+                        </th>
+                      </tr>,
+                    ]
+                  : []),
                 <tr key={r.label} className="border-t border-line">
                   <th scope="row" className="h-[52px] text-[15.5px] font-bold">
                     {r.label}
@@ -234,8 +253,8 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
                       </span>
                     )}
                   </td>
-                </tr>
-              ))}
+                </tr>,
+              ])}
             </tbody>
           </table>
         </section>

@@ -11,6 +11,7 @@ import type { FeedItem } from "@/lib/types";
 import type { PickedQuestion } from "@/lib/context";
 import { ContextAskInline } from "@/components/context/ContextAsk";
 import { usePlayer } from "@/components/providers/PlayerProvider";
+import { useProfile } from "@/components/providers/ProfileProvider";
 import { singleStarted, viaTodayPlayer } from "@/lib/player/route";
 import { useDock } from "@/lib/float-dock";
 import { AskDock } from "./AskDock";
@@ -52,6 +53,8 @@ export function ArticleView({
   insight?: ArticleInsight | null;
 }) {
   const { data, feedback, markRead, markReadEnd, setFeedback, listenAccess, listened } = useToday();
+  /** 음성 듣기 플랜(Premium). 아니면 오늘 글도 글 하나 듣기(하루 몫)로 */
+  const audioPlan = useProfile().audio;
   const index = isToday ? data.items.findIndex((i) => i.clusterId === fromServer.clusterId) : -1;
   // 오늘 글은 플랜 전환 등으로 바뀐 최신 내용을 쓴다
   const item = data.items[index] ?? fromServer;
@@ -65,17 +68,21 @@ export function ArticleView({
   // 에피소드 정보를 받기 전에 누른 글 하나 듣기는 정보가 와도 끊지 않는다(lib/player/route.ts)
   const inPlayer = index >= 0 && p.chapters.some((c) => c.clusterId === item.clusterId);
   const today = useTodayAudio(index >= 0 ? item.clusterId : -1, next);
-  // Premium이거나, 오늘 브리핑 소식이거나(2026-11-26 Free도 끝까지), Free의 지난 소식 하루 몫(plans.daily_listens, 11-06부터 하루 3개)이면 이 글 하나를 듣는다
+  // Premium이거나, Free의 하루 몫(plans.daily_listens, 오늘 브리핑 소식도 센다)이면 이 글 하나를 듣는다(11-26~12-04엔 오늘 브리핑 소식은 Free도 끝까지)
   const access = listenAccess(item.clusterId);
   const single = useItemAudio(item.clusterId, access !== null);
   const singleBusy = singleStarted(single.ctl);
-  const viaPlayer = viaTodayPlayer({
-    inPlayer,
-    playlist: !!p.playlist,
-    audioReady: p.audioReady,
-    playerBusy: p.preparing || p.status !== "idle",
-    singleBusy,
-  });
+  // Free는 오늘 브리핑 글도 플레이어가 아니라 '이 글 하나 듣기'로(하루 몫 안에서). 플레이어(브리핑 듣기)는 Premium만이라
+  // 오늘 글을 플레이어로 틀면 하루 몫이 남아도 잠겼다(2026-12-05 사용자 '프리 계정으로 무료 듣기가 안 되고, 프리미엄만 된다고 떠')
+  const viaPlayer =
+    audioPlan &&
+    viaTodayPlayer({
+      inPlayer,
+      playlist: !!p.playlist,
+      audioReady: p.audioReady,
+      playerBusy: p.preparing || p.status !== "idle",
+      singleBusy,
+    });
   // 플레이어가 이어받으면(전체 듣기 등) 글 하나 듣기는 접는다
   const cancelSingle = single.ctl.cancel;
   useEffect(() => {

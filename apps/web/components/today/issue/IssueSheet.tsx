@@ -99,7 +99,7 @@ export function IssueSheet({
    */
   source?: { date: string; slot: "am" | "pm"; items: FeedItem[]; listen?: () => void };
 }) {
-  const { data: today, listenAccess } = useToday();
+  const { data: today, listenAccess, briefingFree } = useToday();
   const data = source ? { date: source.date, slot: source.slot, items: source.items } : today;
   const p = usePlayer();
   /** 물어보기 화면: true면 그냥 열기, 글이면 그 질문을 바로 묻기 */
@@ -112,10 +112,10 @@ export function IssueSheet({
   const related = flow.ids
     .map((id) => data.items.find((i) => i.clusterId === id))
     .filter((i): i is FeedItem => !!i);
-  // 이 이슈부터 듣기(브리핑 이어 듣기)는 Premium만(2026-12-05 '프리미엄만 브리핑 들을 수 있게'). Free는 같은 자리에 왕관 버튼(Premium 안내)
+  // 이 이슈부터 듣기(브리핑 이어 듣기): Premium, 또는 Free의 오늘 무료 브리핑(하루 한 번, 2026-12-05). 아니면 같은 자리에 왕관 버튼(Premium 안내)
   const audio = useProfile().audio;
   const hasListen = !source && p.enabled && related.length > 0;
-  const canListen = hasListen && audio && related.some((i) => listenAccess(i.clusterId) !== null);
+  const canListen = hasListen && (audio || related.some((i) => briefingFree(i.clusterId))) && related.some((i) => listenAccess(i.clusterId) !== null);
   const terms = termsIn(
     [
       flow.title,
@@ -255,7 +255,7 @@ export function IssueSheet({
             <IconPlay className="size-[18px]" />이 이슈부터 듣기
           </button>
         )}
-        {hasListen && !audio && (
+        {hasListen && !canListen && (
           <Link
             href="/premium"
             onClick={onClose}

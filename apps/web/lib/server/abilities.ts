@@ -209,6 +209,31 @@ export async function noteListenRead(profile: Profile, clusterId: number, { list
   }
 }
 
+/**
+ * 앱을 열었을 때 그날 그때(오전·오후) 출퇴근 도장(2026-12-05 사용자 '출퇴근 도장이 잘 안 찍혀, 앱에 로그인돼 있을 때도 안 찍혀, 토요일하고 일요일도').
+ * 전엔 브리핑 소식을 처음 들어야만 찍혀서 열어 보기만 한 날·듣지 못한 Free(같은 날 오전 듣기 잠금)는 도장이 없었다. 요일은 가리지 않는다.
+ * 듣기로 찍는 도장(noteListenRead)과 같은 열쇠라 두 번 찍히지 않는다. 이미 찍었으면 null
+ */
+export async function noteAttendance(profile: Profile): Promise<StampResult | null> {
+  try {
+    const now = new Date();
+    const today = kstDate(now);
+    const [row, days] = await Promise.all([settle(profile.id, today), stampDaysOf(profile.id, today)]);
+    const before = row?.scores ?? startScores();
+    const daysBefore = days.size;
+    const slot = briefingSlot(now);
+    const stampKey = `stamp:${today}:${slot}`;
+    const res = await apply(profile.id, [{ key: stampKey, ability: 'endure', raw: GAIN.stamp, week: mondayOf(today) }], today, !!row?.gold);
+    const gain = res.applied.get(stampKey);
+    if (gain === null || gain === undefined) return null;
+    days.add(today);
+    return { slot, gain, before, after: res.scores, stampDays: days.size, tierBefore: tierOf(before, daysBefore, !!row?.gold).id, tierAfter: tierOf(res.scores, days.size, res.gold).id };
+  } catch (e) {
+    console.error('[abilities] 앱 열기 도장', (e as Error).message);
+    return null;
+  }
+}
+
 /** 맹고 AI 답을 다 받았을 때(lib/server/ask.ts). n: 오늘 몇 번째 질문인지. 하루 2개까지만 센다 */
 export async function noteAsk(profile: Profile, n: number): Promise<Gain[]> {
   if (n < 1 || n > ASK_PER_DAY) return [];

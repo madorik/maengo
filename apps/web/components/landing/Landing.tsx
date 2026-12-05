@@ -62,7 +62,7 @@ const SECTION_NAMES = SECTIONS.filter((s) => FOCUS_SECTIONS.includes(s.id)).map(
  * 요금 카드의 기능 목록(/premium 비교표와 같은 내용). 숫자는 plans 표.
  * 2026-11-10 개편: 하루 소식 → 브리핑마다 소식, 메뉴에서 뺀 내 관심 링크는 빼고 Premium에 주간 리포트.
  * 2026-11-26: Free도 오늘 브리핑은 끝까지 듣고 지난 소식만 하루 몇 개, 맹고 AI 질문 줄은 뺐다(파는 혜택이 아니라서, 기능은 그대로)
- * 2026-12-05: 브리핑 듣기는 Premium만, Free는 '이 글 듣기' 하루 몇 개만
+ * 2026-12-05: Free는 브리핑 하루 한 번 + '이 글 듣기' 하루 몇 개
  * 2026-12-01 SEO 점검·결제 페이지 개편에 맞춤: 이번 주 리포트는 Free도 받고(일정 미리 보기·딥리서치 요약), Premium은 시나리오 전부·딥리서치 전체와 음성·결과 알림, 무료 체험
  */
 function planItems(l: PlanLimits): string[] {
@@ -70,10 +70,8 @@ function planItems(l: PlanLimits): string[] {
   return [
     `출근길·퇴근길 브리핑마다 소식 ${l.dailyItems}개`,
     ...(l.audio
-      ? ["출퇴근 브리핑 듣기, 자연스러운 AI 목소리로 소식 듣기 무제한"]
-      : l.dailyListens > 0
-        ? [`소식 음성 듣기 하루 ${l.dailyListens}개`]
-        : []),
+      ? ["앵커 브리핑: 오늘 핵심을 경제 뉴스 앵커 목소리로", "출퇴근 브리핑 두 번 모두, 자연스러운 AI 목소리로 소식 듣기 무제한"]
+      : ["브리핑 하루 한 번 귀로 끝까지 듣기", ...(l.dailyListens > 0 ? [`다른 소식 음성 듣기 하루 ${l.dailyListens}개`] : [])]),
     plus ? "이번 주 리포트: 일정마다 시나리오, 딥리서치 전체와 약 2분 음성" : "이번 주 리포트: 경제 일정 미리 보기와 딥리서치 요약",
     ...(plus ? ["일정의 결과가 나오면 알림"] : []),
     l.archiveDays == null ? "받은 소식 무제한 보관" : `받은 소식 ${archiveLabel(l.archiveDays)} 보관, 북마크는 계속`,
@@ -113,8 +111,8 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
     // 2026-11-10: 첫 화면이 '귀로 들어요'인데 답이 'Premium에서'로 시작해 Free는 못 듣는 것처럼 읽혔다 → Free가 듣는 몫부터
     free.audio
       ? "네. 브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 주고, 앱에서는 화면을 꺼도 계속 들려요."
-      : // 2026-12-05: 브리핑 듣기는 Premium만(lib/server/listen-access.ts), Free는 '이 글 듣기' 하루 몫만(11-26부터 Free도 브리핑을 끝까지 듣던 것을 없앴다)
-        `네. 출근길·퇴근길 브리핑 듣기는 Premium이에요. 문장이 자연스럽게 이어지는 AI 목소리로 끝까지 듣고, 앱에서는 화면을 꺼도 계속 들려요.${free.dailyListens > 0 ? ` Free는 소식 화면의 '이 글 듣기'로 하루 ${free.dailyListens}개까지 들을 수 있어요.` : ""}`,
+      : // 2026-12-05: Free는 브리핑 하루 한 번(그날 먼저 들은 출근길·퇴근길 하나, lib/listen-free.ts) + '이 글 듣기' 하루 몫
+        `네. Free는 하루 한 번, 출근길이나 퇴근길 브리핑 하나를 기본 목소리로 끝까지 들을 수 있어요.${free.dailyListens > 0 ? ` 다른 소식은 '이 글 듣기'로 하루 ${free.dailyListens}개까지예요.` : ""} Premium은 출퇴근 브리핑 두 번 모두, 문장이 자연스럽게 이어지는 AI 목소리로 들어요. 앱에서는 화면을 꺼도 계속 들려요.`,
   ],
   ["운전 중이나 손을 쓰기 어려울 때도 들을 수 있나요?", "네. 브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 주고, 앱에서는 화면을 꺼도 계속 들려요. 운전할 때는 출발 전에 재생을 눌러 두면 화면을 보지 않고 들을 수 있어요."],
   // 2026-12-01: Free도 일정 전부(첫 일정 시나리오 두 줄·딥리서치 요약), Premium은 시나리오 전부·딥리서치 전체와 음성·결과 알림
@@ -132,14 +130,14 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
     "무료로 얼마나 쓸 수 있나요?",
     `Free로 출근길·퇴근길 브리핑마다 소식 ${free.dailyItems}개를 받아요. 오늘의 이슈 분석, 이번 주 리포트의 경제 일정과 딥리서치 요약, ${
       free.archiveDays == null ? "받은 소식 무제한 보관" : `받은 소식 ${archiveLabel(free.archiveDays)} 보관`
-    }도 Free로 써요.${!free.audio && free.dailyListens > 0 ? ` 브리핑 듣기는 Premium이고, Free는 '이 글 듣기'로 하루 ${free.dailyListens}개까지 들어요.` : ""}`,
+    }도 Free로 써요.${!free.audio ? ` 브리핑은 하루 한 번 귀로 끝까지 듣고${free.dailyListens > 0 ? `, 다른 소식은 하루 ${free.dailyListens}개까지 들어요` : ""}.` : ""}`,
   ],
   [
     "Premium은 얼마예요?",
     `${monthlyPrice(plus)}${discountPct(plus) > 0 ? `(정가 ${plus.listPriceKrw!.toLocaleString("ko-KR")}원에서 ${discountPct(plus)}% 할인)` : ""}이에요. 처음 구독하면 ${TRIAL_DAYS}일 무료 체험이 있고, 결제는 ${
       PLAY_STORE_URL ? "iPhone·Android" : "iPhone"
     } 맹고 앱에서만 해요. Premium은 이번 주 일정의 결과가 나오면 알림으로 받고, 모든 일정의 시나리오와 딥리서치 전체·약 2분 음성을 봐요.${
-      plus.audio && !free.audio ? " 지난 소식도 제한 없이, 더 자연스러운 AI 목소리로 들어요." : ""
+      plus.audio && !free.audio ? " 오늘 핵심은 앵커 브리핑으로, 출퇴근 브리핑은 두 번 모두, 지난 소식도 제한 없이 더 자연스러운 AI 목소리로 들어요." : ""
     }`,
   ],
   ["Premium은 언제든 해지할 수 있나요?", "네. 결제한 스토어(App Store·Google Play)의 구독 관리에서 언제든 해지할 수 있어요. 해지해도 이미 결제한 기간이 끝날 때까지는 Premium으로 써요."],

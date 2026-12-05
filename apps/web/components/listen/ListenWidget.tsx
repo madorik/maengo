@@ -30,7 +30,7 @@ import { SeekBar, SKIP_MS, SkipButton } from "./SeekBar";
  * (2026-11-03 사용자 결정). 띄웠는지는 lib/float-dock.ts로 알려 맹고 AI 버튼이 그 위로 올라가게 하고, 두 창은 한 번에 하나만 편다.
  * 앱(inApp)에서는 창 대신 화면을 꽉 채우는 시트(components/ui/Sheet.tsx full)로 연다(2026-10-19 사용자 결정): 끌어 내리기·안드로이드 뒤로 가기로 닫힌다.
  * 오늘 카드의 '전체 듣기'를 누르면 접혀 있어도 펴서 재생 목록 탭으로 연다(2026-11-09 사용자 결정, lib/float-dock.ts requestPlayerOpen).
- * 브리핑 듣기(전체 듣기)는 Premium만(2026-12-05, 11-26~12-04엔 Free도 끝까지). Free가 누르면 Premium 안내(ListenLimit). 플레이리스트는 Premium만.
+ * Free는 브리핑을 하루 한 번(그날 먼저 들은 하나) 끝까지 듣고, 그날 다른 브리핑은 Premium 안내(ListenLimit, 2026-12-05). 플레이리스트는 Premium만.
  * 들을 수 없는 소식 앞에서 멈추면 결제 안내(ListenLimit)
  */
 export function ListenWidget({ initialCollapsed, inApp = false }: { initialCollapsed: boolean; /** 앱(Capacitor)인지. 서버가 User-Agent로 정한다 */ inApp?: boolean }) {
@@ -235,7 +235,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
   const sub = p.error
       ? p.error
       : p.limitReached
-        ? "브리핑 듣기는 Premium에서 들을 수 있어요"
+        ? "무료 브리핑은 하루 한 번이에요"
       : p.preparing
         ? <WaitShort since={p.waitSince} />
         : ch

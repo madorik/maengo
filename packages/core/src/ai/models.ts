@@ -34,6 +34,8 @@ export const OPENAI_MODELS = {
   ask: 'gpt-6-luna',
   /** 이번 주 리포트 정리(2026-11-25 '주간 리포트도 루나로', 2026-11-29 'gemini 쓰지 말고 gpt luna 써': 대신 모델 없음, pipeline/src/reports.ts). 회원 정보를 보내는 '관심사별로 보면'은 처리방침 시행일(core/site.ts REPORT_OPENAI_FROM)부터 */
   report: 'gpt-6-luna',
+  /** 앵커 브리핑 원고(2026-12-05 사용자 '앵커 브리핑', core/briefing-script.ts): 쓰기 → 데스크 다듬기 두 번, 한 편 약 $0.002 */
+  anchor: 'gpt-6-luna',
   /**
    * 소식 요약(글, 2026-12-04 사용자 '요약 gpt-6-luna로 옮겨'). 같은 기사 6개를 같은 지시(v11)로 견주니 Gemini 3.1 Flash-Lite 대비 2.7배 싸고($0.0049 vs $0.0130)
    * '~습니다'·제도 풀이·원문에 없는 상식이 없었다. 1.5배쯤 느리다(2.6~5초). 영상 요약과 OpenAI가 실패할 때는 Gemini(GEMINI_MODELS.summary)

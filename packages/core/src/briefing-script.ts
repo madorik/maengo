@@ -149,3 +149,25 @@ export function cleanBriefingScript(raw: unknown, source: string): string[] | nu
 
 /** 대본으로 어림한 듣는 시간(초) */
 export const briefingScriptSeconds = (script: readonly string[]) => Math.round(script.reduce((n, p) => n + p.length, 0) / SCRIPT_CHARS_PER_SECOND);
+
+/**
+ * Free 미리 듣기(2026-12-05 '남은 것도 해'): 원고 첫머리를 20~30초 분량(약 230자, 7.8자/초)까지 문장 단위로 자른다.
+ * 첫 문단이 짧으면 다음 문단 문장을 더한다. 끝까지는 Premium(오늘 화면 Free 카드가 끝나면 Premium 안내, apps/web/components/today/AnchorListen.tsx)
+ */
+export function previewOf(script: readonly string[], max = 230): string[] {
+  const out: string[] = [];
+  let len = 0;
+  for (const p of script) {
+    const sentences = p.split(/(?<=[.?])\s+/).filter(Boolean);
+    const take: string[] = [];
+    for (const s of sentences) {
+      // 문장 사이 띄어쓰기까지 센다
+      if (len + s.length + 1 > max && (out.length || take.length)) break;
+      take.push(s);
+      len += s.length + 1;
+    }
+    if (take.length) out.push(take.join(' '));
+    if (len >= max * 0.6 || take.length < sentences.length) break;
+  }
+  return out;
+}

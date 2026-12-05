@@ -6,6 +6,9 @@ import { InsightFallback, InsightFlows, InsightHead } from "@/components/today/B
 import { EmptyToday } from "@/components/today/EmptyToday";
 import { FollowResultSheet } from "@/components/today/FollowResultSheet";
 import { TodayList } from "@/components/today/TodayList";
+import { AnchorListen, AnchorListenLocked } from "@/components/today/AnchorListen";
+import { BreakingOffer } from "@/components/today/BreakingOffer";
+import { breakingPushOf } from "@/lib/server/profile";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
@@ -70,7 +73,7 @@ const loadInsight = cache(async () => {
     return null;
   });
   // 소식이 둘 이상인데 못 만들었으면 '만들지 못했어요'를 보인다(2026-11-13 사용자: 분석 중이 뜨다 말없이 사라지면 왜인지 알려 줘야 한다)
-  return { insight, items: data.items, failed: !insight && data.items.length >= 2, personalOff: !personalOn(ctx) };
+  return { insight, items: data.items, failed: !insight && data.items.length >= 2, personalOff: !personalOn(ctx), date: data.date, slot: data.slot ?? ("am" as const) };
 });
 
 /**
@@ -97,14 +100,26 @@ async function TodayHead() {
  */
 async function TodayFlows() {
   const profile = await requireProfile();
-  const [{ insight, personalOff }, week] = await Promise.all([
+  // 장중 급변 알림 권하기(Premium·알림 켬·아직 안 켬, components/today/BreakingOffer.tsx)
+  const offerBreaking = profile.limits.audio && profile.pushEnabled ? breakingPushOf(profile.id).then((on) => on === false) : Promise.resolve(false);
+  const [{ insight, personalOff, date, slot }, week, showBreaking] = await Promise.all([
     loadInsight(),
     weekRailEvents(profile).catch((e: unknown) => {
       console.error("[today] 이번 주 일정 읽기 실패", String((e as Error)?.message ?? e).slice(0, 200));
       return [];
     }),
+    offerBreaking.catch(() => false),
   ]);
-  return insight && <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} />;
+  // 앵커 브리핑(2026-12-05): 이슈 분석 위에. Premium은 끝까지, Free는 앞부분 미리 듣기 뒤 Premium 안내(components/today/AnchorListen.tsx)
+  return (
+    insight && (
+      <>
+        {profile.limits.audio ? <AnchorListen date={date} slot={slot} /> : <AnchorListenLocked date={date} slot={slot} />}
+        {showBreaking && <BreakingOffer />}
+        <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} />
+      </>
+    )
+  );
 }
 
 /**

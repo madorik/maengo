@@ -80,6 +80,10 @@ export interface TodayData {
   listened: number[];
   /** 오늘(KST) 받은 브리핑 소식(출근길·퇴근길 둘 다). 11-26~12-04엔 Free도 이 소식은 제한 없이 들었다(12-05부터 브리핑 듣기는 Premium만) */
   briefingIds: number[];
+  /** 오늘 들을 수 있는 브리핑(출근길·퇴근길 따로, 키 'YYYY-MM-DD|am'). Free는 이 중 하나만 끝까지(lib/listen-free.ts, 2026-12-05) */
+  briefingGroups: { key: string; ids: number[] }[];
+  /** Free가 오늘 이미 듣기 시작한 브리핑(그 키), 아직 없으면 null */
+  freeBriefing: string | null;
   /** 오늘(KST) 처음 들은 소식 중 브리핑 밖의 것(보관함). Free의 하루 듣기 수를 센다 */
   listenedToday: number[];
   feedback: Record<number, FeedbackKind>;

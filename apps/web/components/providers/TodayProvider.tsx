@@ -10,6 +10,8 @@ import { StampToast, type Stamp } from "@/components/abilities/StampToast";
 import { showGains, type GainShow } from "@/lib/gains";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { withBase } from "@/lib/base-path";
+import { briefingSlot } from "@maengo/core/sections";
+import { briefingFreeFor, groupOf } from "@/lib/listen-free";
 import type { TodayData } from "@/lib/types";
 
 interface Game {
@@ -38,11 +40,13 @@ interface TodayApi {
   /** 북마크 켜고 끄기. 버튼은 바로 바뀌고, 저장하지 못하면 되돌리고 false */
   setBookmark: (clusterId: number, on: boolean) => Promise<boolean>;
   /**
-   * '이 글 듣기'를 쓸 수 있는지: 'plan'(Premium), 'free'(오늘 브리핑이거나 Free의 오늘 듣기 몫), null(잠금).
-   * 서버(lib/server/listen-access.ts)와 같은 규칙: 오늘 브리핑 소식은 늘 되고(2026-11-26), 전에 들은 소식도 늘 되고,
-   * 그 밖에 처음 듣는 소식은 오늘 들은 지난 소식 수가 하루 몫보다 적을 때
+   * '이 글 듣기'를 쓸 수 있는지: 'plan'(Premium), 'free'(오늘 무료 브리핑이거나 Free의 오늘 듣기 몫), null(잠금).
+   * 서버(lib/server/listen-access.ts)와 같은 규칙: 그날 먼저 듣기 시작한 브리핑 하나의 소식은 늘 되고(2026-12-05 하루 한 번), 전에 들은 소식도 늘 되고,
+   * 그 밖에 처음 듣는 소식은 오늘 하루 몫(무료 브리핑 소식은 세지 않음)이 남았을 때
    */
   listenAccess: (clusterId: number) => "plan" | "free" | null;
+  /** 이 소식을 브리핑으로(플레이어로 이어서) 들을 수 있는지: Premium이거나, Free의 오늘 무료 브리핑(아직 안 골랐으면 오늘 브리핑 어느 것이든) */
+  briefingFree: (clusterId: number) => boolean;
 }
 
 const TodayContext = createContext<TodayApi | null>(null);
@@ -58,6 +62,18 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
   const profile = useProfile();
   const [listened, setListened] = useState(() => new Set(initial.listened));
   const [listenedToday, setListenedToday] = useState(() => new Set(initial.listenedToday));
+  // Free의 하루 한 번 브리핑(lib/listen-free.ts): 서버가 아는 오늘 무료 브리핑, 없으면 이 화면에서 처음 듣기 시작한 브리핑.
+  // 키에 날짜가 있어 날이 바뀌어 오늘 브리핑 목록에 없으면 버린다
+  const [claimed, setClaimed] = useState<string | null>(null);
+  const groups = initial.briefingGroups;
+  const rawFree = initial.freeBriefing ?? claimed;
+  const freeKey = rawFree && groups.some((g) => g.key === rawFree) ? rawFree : null;
+  const groupsRef = useRef(groups);
+  const freeRef = useRef(freeKey);
+  useEffect(() => {
+    groupsRef.current = groups;
+    freeRef.current = freeKey;
+  }, [groups, freeKey]);
   // markListened가 '처음 듣는 소식'인지 볼 때 쓴다(다시 듣는 건 오늘 몫에 세지 않는다)
   const listenedRef = useRef(listened);
   useEffect(() => {
@@ -111,6 +127,30 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
   // 그날 오전·오후에 처음 들은 소식이면 서버가 출퇴근 도장을 돌려준다(2026-12-02 경제 능력치, components/abilities/StampToast.tsx)
   const [stamp, setStamp] = useState<Stamp | null>(null);
   const pendingStamp = useRef<Stamp | null>(null);
+  // 앱을 열면(다시 앞으로 오면) 그날 그때 출퇴근 도장(2026-12-05 사용자 '앱에 로그인돼 있을 때도 도장이 안 찍혀, 토요일하고 일요일도').
+  // 그날 그때 한 번만 부른다(이 기기 기억, 서버도 한 번만 찍는다). 요일은 가리지 않는다
+  useEffect(() => {
+    const tryStamp = () => {
+      if (document.visibilityState !== "visible") return;
+      const key = `maengo_stamp_${kstDate()}_${briefingSlot(new Date())}`;
+      try {
+        if (localStorage.getItem(key)) return;
+      } catch {}
+      fetch(withBase("/api/abilities/stamp"), { method: "POST" })
+        .then((r) => (r.ok ? (r.json() as Promise<{ stamp: Stamp | null }>) : null))
+        .then((j) => {
+          if (!j) return;
+          try {
+            localStorage.setItem(key, "1");
+          } catch {}
+          if (j.stamp) setStamp(j.stamp);
+        })
+        .catch(() => {});
+    };
+    tryStamp();
+    document.addEventListener("visibilitychange", tryStamp);
+    return () => document.removeEventListener("visibilitychange", tryStamp);
+  }, []);
   useEffect(() => {
     const onShow = () => {
       if (document.visibilityState !== "visible" || !pendingStamp.current) return;
@@ -121,8 +161,15 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
     return () => document.removeEventListener("visibilitychange", onShow);
   }, []);
   const markListened = useCallback((id: number) => {
-    // 하루 몫('이 글 듣기')은 오늘 브리핑 소식도 같이 센다(2026-12-05 브리핑 듣기는 Premium만)
-    if (!listenedRef.current.has(id)) setListenedToday((prev) => new Set(prev).add(id));
+    // 오늘 브리핑 소식을 처음 들으면 그 브리핑이 오늘 무료 브리핑이 된다(Free 하루 한 번). 무료 브리핑 소식은 하루 몫('이 글 듣기')에 세지 않는다
+    const g = groupOf(groupsRef.current, id);
+    let free = freeRef.current;
+    if (g && !free) {
+      free = g.key;
+      freeRef.current = free;
+      setClaimed(free);
+    }
+    if (!listenedRef.current.has(id) && !(g && g.key === free)) setListenedToday((prev) => new Set(prev).add(id));
     setListened((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
     fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, listened: true }), keepalive: true })
       .then((r) => (r.ok ? (r.json() as Promise<{ stamp?: Stamp; gains?: GainShow["gains"] }>) : null))
@@ -175,11 +222,12 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
     const ids = initial.items.map((i) => i.clusterId);
     const done = ids.filter(consumed).length;
     const allDone = ids.length > 0 && done === ids.length;
-    // 브리핑 듣기는 Premium만(2026-12-05), Free는 '이 글 듣기' 하루 몫만(오늘 브리핑 소식도 센다)
+    // Free는 브리핑 하루 한 번(그날 먼저 들은 하나) + '이 글 듣기' 하루 몫(2026-12-05)
+    const briefingFree = (id: number) => profile.audio || briefingFreeFor(groups, freeKey, id);
     const listenAccess = (id: number) =>
       profile.audio
         ? "plan"
-        : profile.dailyListens > 0 && (listened.has(id) || listenedToday.size < profile.dailyListens)
+        : briefingFreeFor(groups, freeKey, id) || (profile.dailyListens > 0 && (listened.has(id) || listenedToday.size < profile.dailyListens))
           ? "free"
           : null;
     const isBookmarked = (id: number) => bookmarkEdits.get(id) ?? savedBookmarks.has(id);
@@ -198,8 +246,9 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
       isBookmarked,
       setBookmark,
       listenAccess,
+      briefingFree,
     };
-  }, [initial, read, listened, listenedToday, feedback, bookmarkEdits, savedBookmarks, markRead, markReadEnd, markListened, setFeedback, setBookmark, profile.audio, profile.dailyListens]);
+  }, [initial, groups, freeKey, read, listened, listenedToday, feedback, bookmarkEdits, savedBookmarks, markRead, markReadEnd, markListened, setFeedback, setBookmark, profile.audio, profile.dailyListens]);
 
   return (
     <TodayContext.Provider value={value}>
