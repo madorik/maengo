@@ -1,0 +1,30 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { db } from "@/lib/server/db";
+import { currentProfile } from "@/lib/server/session";
+
+// 앵커 브리핑을 들었다(2026-12-06 사용자 '이상한 점 2도 수정해'). '들음'은 플레이어로 소식을 하나씩 들을 때만 reads.listened_at에 남아,
+// 앵커 브리핑만 들은 사람은 관리자 '가입 다음 날 다시 들은 사람'·날마다 들은 사람에 빠졌다(알림을 누르면 앵커 쪽이 먼저 열린다, 12-06).
+// 앵커 소리가 실제로 10초 넘게 나면(AnchorProvider) 그날 그때 한 번 anchor_listens에 남기고, 관리자 함수가 reads와 함께 센다.
+// 소식 데이터처럼 14일만 둔다(maengo-retention-14d): 남길 때 14일 지난 줄을 같이 지운다
+
+const KEEP_DAYS = 14;
+
+/** POST { date: 'YYYY-MM-DD', slot: 'am'|'pm' } → { ok } (같은 날 같은 때는 처음 들은 시각 그대로) */
+export async function POST(request: NextRequest) {
+  const profile = await currentProfile();
+  if (!profile) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const body = (await request.json().catch(() => null)) as { date?: unknown; slot?: unknown } | null;
+  const date = typeof body?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : null;
+  const slot = body?.slot === "am" || body?.slot === "pm" ? body.slot : null;
+  if (!date || !slot) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const { error } = await db
+    .from("anchor_listens")
+    .upsert({ user_id: profile.id, date, slot }, { onConflict: "user_id,date,slot", ignoreDuplicates: true });
+  if (error) {
+    console.error("[anchor] 들음 남기기 실패", error.message);
+    return NextResponse.json({ error: "failed" }, { status: 500 });
+  }
+  const { error: pruneError } = await db.from("anchor_listens").delete().lt("heard_at", new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString());
+  if (pruneError) console.warn("[anchor] 지난 들음 지우기 실패", pruneError.message);
+  return NextResponse.json({ ok: true });
+}

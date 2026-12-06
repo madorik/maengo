@@ -60,6 +60,8 @@ export interface AnchorApi {
 
 const AnchorContext = createContext<AnchorApi | null>(null);
 const CONTINUE_KEY = "maengo_anchor_continue";
+/** 앵커 소리가 이만큼(초) 나면 '들음'으로 남긴다(잘못 눌렀다 바로 끈 것은 빼려고) */
+const HEARD_SEC = 10;
 /** 음성을 기다리다 실패하면 다시 거는 간격. 서버는 그동안 계속 만들고 저장해 두어 다시 걸면 바로 열린다(안드로이드 앱이 오래 기다리다 실패했다, 2026-12-06) */
 const RETRY_MS = [2000, 5000];
 
@@ -93,9 +95,13 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const playerRef = useRef(player);
   const continueRef = useRef(autoContinue);
   const loadScriptRef = useRef<() => void>(() => {});
+  /** 지금 브리핑(날짜·때)과, '들음'을 이미 남긴 브리핑(같은 브리핑은 한 번만) */
+  const whereRef = useRef({ date, slot, key });
+  const heardRef = useRef("");
   useEffect(() => {
     playerRef.current = player;
     continueRef.current = autoContinue;
+    whereRef.current = { date, slot, key };
   });
 
   // 브리핑이 바뀌면(출근길 → 퇴근길) 처음부터
@@ -216,7 +222,17 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       // 다시 걸 예정이면 멈춤으로 바꾸지 않는다(계속 '준비하고 있어요')
       on("pause", () => !retryingRef.current && setStatus((s) => (s === "error" || s === "done" ? s : "paused"))),
       on("waiting", () => setStatus("loading")),
-      on("timeupdate", () => setPosMs(a.currentTime * 1000)),
+      on("timeupdate", () => {
+        setPosMs(a.currentTime * 1000);
+        // 소리가 실제로 HEARD_SEC 넘게 나면 '앵커 들음'을 남긴다(관리자 '가입 다음 날 다시 들은 사람'에 같이 센다, app/api/anchor/heard)
+        const w = whereRef.current;
+        if (a.currentTime >= HEARD_SEC && heardRef.current !== w.key) {
+          heardRef.current = w.key;
+          fetch(withBase("/api/anchor/heard"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: w.date, slot: w.slot }), keepalive: true }).catch(() => {
+            heardRef.current = "";
+          });
+        }
+      }),
       on("loadedmetadata", () => {
         setDurMs(Number.isFinite(a.duration) ? a.duration * 1000 : 0);
         loadScriptRef.current();
