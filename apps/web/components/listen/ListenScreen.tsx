@@ -223,7 +223,7 @@ function Script({ lines, current, playing, intro }: { lines: { text: string }[];
 
   const shown = lines.slice(0, Math.max(0, current + 1));
   return (
-    <section aria-label="지금 읽는 대본" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-5">
+    <section aria-label="지금 읽는 원고" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-5">
       {shown.map((line, i) => {
         const isCurrent = i === current;
         return (

@@ -337,7 +337,8 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
       {(
         [
           ["queue", "재생 목록"],
-          ["script", "대본"],
+          // 2026-12-06 사용자: 앵커 브리핑 탭과 같이 '원고'로(전엔 '대본')
+          ["script", "원고"],
         ] as const
       ).map(([id, label]) => (
         <button
@@ -383,7 +384,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
         </button>
       ) : (
         <Link href="/listen" className="text-[14px] font-semibold text-ink underline underline-offset-4">
-          대본 보며 듣기
+          원고 보며 듣기
         </Link>
       )}
     </footer>
