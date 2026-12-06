@@ -14,6 +14,7 @@ import { ItemAudioHost } from "@/components/app/ItemAudioHost";
 import { ListenWidget } from "@/components/listen/ListenWidget";
 import { TourHost } from "@/components/today/FeatureTour";
 import { PremiumTour } from "@/components/premium/PremiumTour";
+import { AnchorProvider } from "@/components/providers/AnchorProvider";
 import { PlayerProvider } from "@/components/providers/PlayerProvider";
 import { ProfileProvider } from "@/components/providers/ProfileProvider";
 import { BoosterPopup } from "@/components/premium/BoosterPopup";
@@ -53,6 +54,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {/* 되돌리기 알림(빼기·비우기 뒤)은 화면 하나에 하나만 뜬다 */}
         <ToastProvider>
           <PlayerProvider profile={view}>
+          {/* 앵커 브리핑 짝 플레이어: 오늘 플레이어가 '앵커 브리핑 / 오늘 소식' 두 쪽을 듣는다(2026-12-06) */}
+          <AnchorProvider>
             {children}
             <ListenWidget initialCollapsed={listenCollapsed} inApp={inApp} />
             {/* 기사에서 못 보고 넘어간 내 맞춤 정보 질문을 다음 화면 아래쪽에 한 번(2026-11-11) */}
@@ -69,9 +72,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {/* 핫부스터: 구독한 적 없는 Free에게 뜬 까닭에 맞춘 '2시간 동안 67% 할인' 팝업 한 번(2026-12-01, lib/server/booster.ts) */}
             {profile.plan === "free" && <BoosterPopup />}
             {/* 처음 온 회원의 기능 안내: 오늘 → 소식 → 설정으로 화면을 옮겨 가며 이어진다(오늘 화면이 시작한다) */}
-            <TourHost />
+            <TourHost pushOn={profile.pushEnabled} />
             {/* Premium 혜택 보기 안내 카드(결제 직후 고마워요 → 리포트 → 이슈 분석 → 브리핑 듣기, lib/premium-tour.ts) */}
             <PremiumTour />
+          </AnchorProvider>
           </PlayerProvider>
         </ToastProvider>
         <AppPushSync enabled={profile.pushEnabled} />

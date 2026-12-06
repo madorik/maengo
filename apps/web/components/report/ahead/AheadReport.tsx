@@ -185,7 +185,7 @@ function WeekHead({ start, today, headline, events, hasResult }: { start: string
   const done = events.filter((e) => hasResult(e.k)).length;
   const left = events.filter((e) => !hasResult(e.k) && e.date >= today).length;
   return (
-    <section aria-labelledby="report-sum" className="mt-3 rounded-3xl bg-[#1F2340] px-5 pb-3.5 pt-[18px] text-white [--color-focus:#FFC23D]">
+    <section aria-labelledby="report-sum" data-tour="report-week" className="mt-3 rounded-3xl bg-[#1F2340] px-5 pb-3.5 pt-[18px] text-white [--color-focus:#FFC23D]">
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-[13px] font-extrabold text-[#FFC23D]">이번 주 한 줄</p>
         <p className="text-[12.5px] font-bold tabular-nums text-white/60">
@@ -418,22 +418,25 @@ function NumbersPanel({ start, today, markets, releases, events, free = false, f
         <section>
           <SubHead title="지난주 마감 → 지금" note={asOf ? `한국은행 ECOS, ${monthDay(asOf)}` : undefined} />
           <div className="mt-1.5 grid grid-cols-2 border-b border-line">
-            {cells.map((c, i) => (
-              <div key={c.key} className={`border-t border-line py-3 ${i % 2 ? "border-l pl-3.5" : "pr-3"}`}>
+            {cells.map((c, i) => {
+              // 칸이 홀수면 마지막 칸이 두 열을 다 쓰고, 숫자 옆에 변동·기준을 둔다(2026-12-06 사용자 '홀수인 경우에도 넓이 조절해서', '수치 옆으로 텍스트 보여지게')
+              const wide = cells.length % 2 === 1 && i === cells.length - 1;
+              return (
+              <div key={c.key} className={`border-t border-line py-3 ${wide ? "col-span-2" : i % 2 ? "border-l pl-3.5" : "pr-3"}`}>
                 {/* 이름 옆 작은 흐름선은 뺐다 — 읽히지 않는 장식(2026-12-04 사용자 '이런 실지렁이 같은 건 뭐야 ㅡㅡ') */}
                 <span className="block text-[12.5px] font-bold text-sub">{c.name}</span>
                 {free && i > 0 ? (
                   // Free: 첫 칸(코스피)만 보이고 나머지는 같은 자리에 흐린 가짜 값
-                  <>
+                  <div className={wide ? "flex flex-wrap items-baseline gap-x-3" : undefined}>
                     <b className="mt-0.5 block text-[22px] font-extrabold tracking-[-0.04em] tabular-nums">
                       <Fuzz fake={FAKE_VALUE[c.key] ?? "0.00"} />
                     </b>
                     <span className="mt-px block text-[12.5px] font-bold tabular-nums text-sub">
                       <Fuzz fake="+0.00 0,000에서" />
                     </span>
-                  </>
+                  </div>
                 ) : (
-                  <>
+                  <div className={wide ? "flex flex-wrap items-baseline gap-x-3" : undefined}>
                     <b className="mt-0.5 block text-[22px] font-extrabold tracking-[-0.04em] tabular-nums">{c.value}</b>
                     <span className={`mt-px block text-[12.5px] font-bold tabular-nums ${c.dir === "flat" ? "text-sub" : DIR_TEXT[c.dir]}`}>
                       {c.dir === "flat" ? c.note : (
@@ -442,10 +445,11 @@ function NumbersPanel({ start, today, markets, releases, events, free = false, f
                         </>
                       )}
                     </span>
-                  </>
+                  </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

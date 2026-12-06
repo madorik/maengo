@@ -33,6 +33,9 @@ export type AnalyticsEvent =
   | "purchase_complete"
   | "premium_welcome"
   | "premium_tour"
+  // 처음 온 회원 기능 안내(components/today/FeatureTour.tsx, 2026-12-06): 단계를 보였을 때(step), 끝났을 때(step·how: done·skip·push_on·push_later·push_fail)
+  | "tour_step"
+  | "tour_end"
   | "report_open"
   | "report_make"
   | "app_install_click";

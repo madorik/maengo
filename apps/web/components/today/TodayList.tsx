@@ -8,6 +8,7 @@ import { usePlayer, type PlayerApi } from "@/components/providers/PlayerProvider
 import { useToday } from "@/components/providers/TodayProvider";
 import { CATEGORY_LABEL } from "@maengo/core/categories";
 import { SECTION_LABEL, isSection } from "@maengo/core/sections";
+import { kstDate } from "@maengo/core/kst";
 import { useMoreArrival } from "./arrival";
 import { InsightHead } from "./BriefingInsight";
 import { EmptyToday } from "./EmptyToday";
@@ -73,7 +74,8 @@ export function TodayList({
   return (
     <div className="mx-auto max-w-[640px] px-4 pb-4 pt-5 lg:pt-8">
       {notice}
-      {data.signupGift && tourSeen && <SignupGift gift={data.signupGift} />}
+      {/* 가입 축하(7일 무료 체험) 팝업: 기능 안내를 본 뒤, 가입한 날이 아니거나(다음 날부터) 첫 브리핑을 다 들었을 때(2026-12-06 안내 6단계와 같이 정함) */}
+      {data.signupGift && tourSeen && (kstDate(new Date(data.signupGift.at)) < kstDate() || player.status === "done") && <SignupGift gift={data.signupGift} />}
 
       {/* 머리: 인사이트 한 줄이 제목(서버가 만들어 끼운다). 2026-11-26 사용자: 오른쪽 재생 원을 뺐다 — 전체 듣기는 오른쪽 아래 플레이어로 */}
       <section aria-labelledby="briefing-title" className="px-1.5">

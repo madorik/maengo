@@ -6,6 +6,7 @@ import { track } from "@/lib/analytics";
 import { appLinkPath } from "@/lib/app-client";
 import { stripBase } from "@/lib/base-path";
 import { requestPlayerExpand } from "@/lib/float-dock";
+import { setProgram } from "@/lib/player/program";
 import { isPushFrom, sendPushOpen } from "@/lib/push-open";
 import { startAppPush } from "./push";
 
@@ -80,7 +81,9 @@ export function startNativeShell(router: ShellRouter): () => void {
     if (isPushFrom(from)) sendPushOpen(path);
     if (from === "push") {
       track("push_open");
-      // 출퇴근 알림을 눌러 들어오면 접어 둔 플레이어를 막대로 펼친다(2026-11-26 사용자, lib/float-dock.ts). 재생은 사용자가
+      // 출퇴근 알림을 눌러 들어오면 접어 둔 플레이어를 막대로 펼친다(2026-11-26 사용자, lib/float-dock.ts). 재생은 사용자가.
+      // 플레이어는 앵커 브리핑 쪽으로(2026-12-06 사용자 '브리핑 도착 알림 받고 들어온 사람은 앵커 브리핑으로')
+      setProgram("anchor");
       requestPlayerExpand();
     }
     if (from === "widget") track("widget_open");

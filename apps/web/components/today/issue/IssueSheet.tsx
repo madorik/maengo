@@ -763,6 +763,7 @@ function NextTab({
     return (
       <div
         key={w}
+        data-tour={j === 0 ? "watch" : undefined}
         className="grid grid-cols-[52px_minmax(0,1fr)_44px] items-center gap-2.5 border-t border-line py-2"
       >
         <span>

@@ -1,0 +1,265 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { SLOT_LABEL } from "@maengo/core/sections";
+import { withBase } from "@/lib/base-path";
+import { requestPlayerExpand, requestPlayerOpen } from "@/lib/float-dock";
+import { hideMedia, showMedia } from "@/lib/native/media";
+import { paraAt, paraStarts } from "@/lib/player/anchor-time";
+import { setProgram } from "@/lib/player/program";
+import { usePlayer } from "./PlayerProvider";
+import { useProfile } from "./ProfileProvider";
+import { useToday } from "./TodayProvider";
+
+// 앵커 브리핑 짝 플레이어(2026-12-06 사용자 '오늘 플레이어를 브리핑이랑 오늘 소식 둘 다 가능하게, ux 관점에서 잘, 브리핑 도착 알림 받고 들어온 사람은 앵커 브리핑으로').
+// 오늘 플레이어(components/listen/ListenWidget.tsx)의 막대·창이 '앵커 브리핑' 쪽을 고르면 이걸 보여 주고 조작한다(lib/player/program.ts).
+// 오늘 소식(PlayerProvider)과는 <audio>를 따로 쓰고, 한쪽이 재생하면 다른 쪽은 멈춘다(소리가 겹치지 않게). 잠금 화면·이어폰 버튼은 공용 자리(lib/native/media.ts)를 'anchor'로 받는다.
+// - 원고: GET /api/briefing/anchor-script(Premium 전부, Free 첫머리만). 음성: Premium /api/briefing/anchor-audio, Free /api/briefing/anchor-preview(첫머리 20~30초)
+// - 누르는 순간 파일 주소를 걸고 play()를 부른다(iOS 자동 재생 정책). 미리 못 만든 음성은 서버가 만든 뒤 그대로 시작된다(수십 초, 그동안 '준비하고 있어요')
+// - Premium이 끝까지 들으면 '다 들으면 오늘 소식 이어 듣기'(기본 켬)대로 오늘 소식으로 넘어가 이어 튼다. Free는 앞부분이 끝나면 창이 Premium·오늘 소식을 묻는다
+// - 이슈 분석 제목 옆 '앵커 브리핑' 버튼(components/today/AnchorButton.tsx)은 start: 앵커 쪽으로 바꾸고 플레이어를 막대로 펼친 뒤 재생
+
+export type AnchorStatus = "idle" | "loading" | "playing" | "paused" | "done" | "error";
+
+export interface AnchorScript {
+  paragraphs: string[];
+  /** 그 브리핑 이슈 이름 앞 둘('…부터 …까지') */
+  topics: string[];
+  /** Free: 가린 문단 수(첫머리 뒤) */
+  hidden: number;
+}
+
+export interface AnchorApi {
+  /** Free: 첫머리만 듣는다 */
+  preview: boolean;
+  status: AnchorStatus;
+  posMs: number;
+  durMs: number;
+  script: AnchorScript | null;
+  scriptState: "idle" | "loading" | "ready" | "none" | "error";
+  /** 문단마다 시작 시각 어림(ms)과 지금 문단 */
+  starts: number[];
+  cur: number;
+  /** 그 브리핑 이름('출근길'·'퇴근길')과 날짜 */
+  slotLabel: string;
+  date: string;
+  autoContinue: boolean;
+  setAutoContinue: (on: boolean) => void;
+  loadScript: () => void;
+  toggle: () => void;
+  play: () => void;
+  pause: () => void;
+  seekTo: (ms: number) => void;
+  skipBy: (deltaMs: number) => void;
+  goPara: (i: number) => void;
+  /** 이슈 분석 제목 옆 버튼: 앵커 쪽으로 바꾸고 플레이어를 펼쳐 재생. 탭 안에서 부른다 */
+  start: () => void;
+  /** 오늘 소식으로 넘어가 튼다(Free '오늘 소식 듣기', Premium 끝난 뒤). 탭 안에서 부르면 iOS 웹도 바로 소리가 난다 */
+  continueToday: () => void;
+}
+
+const AnchorContext = createContext<AnchorApi | null>(null);
+const CONTINUE_KEY = "maengo_anchor_continue";
+
+export function AnchorProvider({ children }: { children: React.ReactNode }) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const player = usePlayer();
+  const preview = !useProfile().audio;
+  const { data } = useToday();
+  const date = data.date;
+  const slot = data.slot ?? "am";
+  const key = `${date}:${slot}`;
+  const [status, setStatus] = useState<AnchorStatus>("idle");
+  const [posMs, setPosMs] = useState(0);
+  const [durMs, setDurMs] = useState(0);
+  const [loaded, setLoaded] = useState<{ key: string; state: AnchorApi["scriptState"]; script: AnchorScript | null }>({ key: "", state: "idle", script: null });
+  const [autoContinue, setAutoContinueState] = useState(() => {
+    try {
+      return localStorage.getItem(CONTINUE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  /** 지금 걸어 둔 파일의 브리핑·목소리·플랜(바뀌면 다음 재생 때 다시 건다) */
+  const srcKeyRef = useRef("");
+  const playerRef = useRef(player);
+  const continueRef = useRef(autoContinue);
+  useEffect(() => {
+    playerRef.current = player;
+    continueRef.current = autoContinue;
+  });
+
+  // 브리핑이 바뀌면(출근길 → 퇴근길) 처음부터
+  const [shownKey, setShownKey] = useState(key);
+  if (shownKey !== key) {
+    setShownKey(key);
+    setStatus("idle");
+    setPosMs(0);
+    setDurMs(0);
+  }
+  useEffect(() => {
+    const a = audioRef.current;
+    if (!a || srcKeyRef.current === "" || srcKeyRef.current.startsWith(`${key}:`)) return;
+    a.pause();
+    a.removeAttribute("src");
+    a.load();
+    srcKeyRef.current = "";
+  }, [key]);
+
+  const script = loaded.key === key ? loaded.script : null;
+  const scriptState = loaded.key === key ? loaded.state : "idle";
+
+  const loadScript = useCallback(() => {
+    if (loaded.key === key && (loaded.state === "loading" || loaded.state === "ready" || loaded.state === "none")) return;
+    setLoaded({ key, state: "loading", script: null });
+    fetch(withBase(`/api/briefing/anchor-script?d=${date}&slot=${slot}`))
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        const j = (await res.json()) as { paragraphs: string[] | null; topics: string[]; hidden: number };
+        setLoaded(j.paragraphs?.length ? { key, state: "ready", script: { paragraphs: j.paragraphs, topics: j.topics ?? [], hidden: j.hidden ?? 0 } } : { key, state: "none", script: null });
+      })
+      .catch(() => setLoaded({ key, state: "error", script: null }));
+  }, [loaded.key, loaded.state, key, date, slot]);
+
+  const play = useCallback(() => {
+    const a = audioRef.current;
+    if (!a) return;
+    const srcKey = `${key}:${player.voice}:${preview ? "p" : "f"}`;
+    if (srcKeyRef.current !== srcKey || status === "error") {
+      a.src = withBase(`/api/briefing/${preview ? "anchor-preview" : "anchor-audio"}?d=${date}&slot=${slot}&voice=${player.voice}`);
+      srcKeyRef.current = srcKey;
+    }
+    if (status === "done") a.currentTime = 0;
+    if (player.status === "playing") player.pause();
+    setStatus("loading");
+    a.play().catch(() => setStatus("error"));
+    loadScript();
+  }, [key, date, slot, preview, player, status, loadScript]);
+
+  const pause = useCallback(() => audioRef.current?.pause(), []);
+  const toggle = useCallback(() => (status === "playing" || status === "loading" ? pause() : play()), [status, pause, play]);
+
+  const seekTo = useCallback((ms: number) => {
+    const a = audioRef.current;
+    if (!a || !a.getAttribute("src")) return;
+    a.currentTime = Math.max(0, ms / 1000);
+    setPosMs(Math.max(0, ms));
+  }, []);
+  const skipBy = useCallback((d: number) => seekTo((audioRef.current?.currentTime ?? 0) * 1000 + d), [seekTo]);
+
+  const starts = useMemo(() => paraStarts(script?.paragraphs ?? [], durMs), [script, durMs]);
+  const cur = durMs ? paraAt(starts, posMs) : 0;
+  const goPara = useCallback(
+    (i: number) => {
+      const at = starts[Math.max(0, Math.min(i, starts.length - 1))] ?? 0;
+      if (status === "idle" || status === "done" || status === "error") {
+        play();
+        // 파일이 열린 뒤 옮긴다(길이를 알아야 문단 자리를 안다)
+        const a = audioRef.current;
+        if (a && at > 0) a.addEventListener("loadedmetadata", () => (a.currentTime = at / 1000), { once: true });
+        return;
+      }
+      seekTo(at);
+      if (status === "paused") play();
+    },
+    [starts, status, play, seekTo],
+  );
+
+  const continueToday = useCallback(() => {
+    audioRef.current?.pause();
+    setProgram("today");
+    playerRef.current.playToday();
+  }, []);
+
+  const start = useCallback(() => {
+    setProgram("anchor");
+    requestPlayerExpand();
+    if (status !== "playing" && status !== "loading") play();
+  }, [status, play]);
+
+  const setAutoContinue = useCallback((on: boolean) => {
+    setAutoContinueState(on);
+    try {
+      localStorage.setItem(CONTINUE_KEY, on ? "1" : "0");
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const a = audioRef.current;
+    if (!a) return;
+    const on = (type: string, fn: () => void) => {
+      a.addEventListener(type, fn);
+      return () => a.removeEventListener(type, fn);
+    };
+    const offs = [
+      on("playing", () => setStatus("playing")),
+      on("pause", () => setStatus((s) => (s === "error" || s === "done" ? s : "paused"))),
+      on("waiting", () => setStatus("loading")),
+      on("timeupdate", () => setPosMs(a.currentTime * 1000)),
+      on("loadedmetadata", () => setDurMs(Number.isFinite(a.duration) ? a.duration * 1000 : 0)),
+      on("durationchange", () => setDurMs(Number.isFinite(a.duration) ? a.duration * 1000 : 0)),
+      on("ended", () => {
+        setStatus("done");
+        setPosMs(0);
+        a.currentTime = 0;
+        // Premium이 끝까지 들었으면 오늘 소식으로 이어 간다(창의 '다 들으면 오늘 소식 이어 듣기'). Free는 창이 묻는다
+        if (!a.src.includes("anchor-preview")) {
+          if (continueRef.current) {
+            setProgram("today");
+            playerRef.current.playToday();
+          }
+          return;
+        }
+        // Free 앞부분이 끝나면 창을 열어 'Premium으로 끝까지 / 오늘 소식은 무료로'를 묻는다(막대만으로는 안 보인다)
+        requestPlayerOpen();
+      }),
+      on("error", () => setStatus("error")),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
+
+  // 오늘 소식을 틀면 앵커 브리핑은 멈춘다
+  useEffect(() => {
+    if (player.status === "playing") audioRef.current?.pause();
+  }, [player.status]);
+
+  // 잠금 화면·이어폰 버튼(듣는 동안만 'anchor'가 받는다)
+  const slotLabel = SLOT_LABEL[slot];
+  const active = status === "playing" || status === "paused";
+  useEffect(() => {
+    if (!active) return hideMedia("anchor");
+    const a = audioRef.current;
+    showMedia(
+      "anchor",
+      { title: "앵커 브리핑", album: `${slotLabel} 브리핑`, playing: status === "playing", position: a?.currentTime ?? 0, duration: durMs / 1000, rate: 1 },
+      (action, seekTime) => {
+        const el = audioRef.current;
+        if (!el) return;
+        if (action === "play") void el.play().catch(() => {});
+        else if (action === "pause") el.pause();
+        else if (action === "seekbackward") el.currentTime = Math.max(0, el.currentTime - 15);
+        else if (action === "seekforward") el.currentTime = el.currentTime + 15;
+        else if (action === "seekto" && seekTime !== undefined) el.currentTime = seekTime;
+      },
+    );
+  }, [active, status, slotLabel, durMs]);
+  useEffect(() => () => hideMedia("anchor"), []);
+
+  const api = useMemo<AnchorApi>(
+    () => ({ preview, status, posMs, durMs, script, scriptState, starts, cur, slotLabel, date, autoContinue, setAutoContinue, loadScript, toggle, play, pause, seekTo, skipBy, goPara, start, continueToday }),
+    [preview, status, posMs, durMs, script, scriptState, starts, cur, slotLabel, date, autoContinue, setAutoContinue, loadScript, toggle, play, pause, seekTo, skipBy, goPara, start, continueToday],
+  );
+
+  return (
+    <AnchorContext.Provider value={api}>
+      {children}
+      <audio ref={audioRef} preload="none" />
+    </AnchorContext.Provider>
+  );
+}
+
+export function useAnchor(): AnchorApi {
+  const ctx = useContext(AnchorContext);
+  if (!ctx) throw new Error("useAnchor는 AnchorProvider 안에서만 쓸 수 있어요");
+  return ctx;
+}

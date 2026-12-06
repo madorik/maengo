@@ -1,5 +1,6 @@
 "use client";
 
+import { AnchorButton } from "@/components/today/AnchorButton";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -32,6 +33,8 @@ import { IssueSheet, type IssueTab } from "./IssueSheet";
 
 /** 머리 근거 그래프·사진을 누르면 보내는 창 이벤트(detail: { flow, tab }) */
 export const ISSUE_OPEN_EVENT = "maengo:open-issue";
+/** 처음 온 회원의 기능 안내(components/today/FeatureTour.tsx) 2단계: 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 연다 */
+export const ISSUE_OPEN_WATCH_EVENT = "maengo:open-issue-watch";
 /** 알림이 열어 달라고 한 이슈(이 탭 sessionStorage)와 기다리는 시간 */
 const OPEN_ISSUE_KEY = "maengo_open_issue";
 const OPEN_ISSUE_MS = 120_000;
@@ -155,14 +158,19 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
     };
     const onFollowAll = () => void followAll();
     const close = () => setOpen(null);
+    const onOpenWatch = () => {
+      if (firstWatch >= 0) openFlow(firstWatch, "next");
+    };
     openForTour();
     const off = subscribeTour(openForTour);
     window.addEventListener(TOUR_FOLLOW_EVENT, onFollowAll);
     window.addEventListener(TOUR_CLOSE_INSIGHT_EVENT, close);
+    window.addEventListener(ISSUE_OPEN_WATCH_EVENT, onOpenWatch);
     return () => {
       off();
       window.removeEventListener(TOUR_FOLLOW_EVENT, onFollowAll);
       window.removeEventListener(TOUR_CLOSE_INSIGHT_EVENT, close);
+      window.removeEventListener(ISSUE_OPEN_WATCH_EVENT, onOpenWatch);
     };
   });
 
@@ -174,9 +182,13 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
 
   return (
     <section aria-labelledby="flows-title" className="mt-[18px] px-1.5">
-      <h2 id="flows-title" className="text-[17px] font-extrabold tracking-[-0.035em]">
-        오늘의 이슈 분석
-      </h2>
+      {/* 제목 옆 '앵커 브리핑' 버튼: 누르면 플레이어가 앵커 브리핑으로 펼쳐져 재생(2026-12-06) */}
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="flows-title" className="text-[17px] font-extrabold tracking-[-0.035em]">
+          오늘의 이슈 분석
+        </h2>
+        <AnchorButton />
+      </div>
       <ul aria-label="오늘의 이슈 분석" className="mt-1 divide-y divide-line">
         {flows.map((f, k) => (
           <IssueRow key={`${k}:${f.title}`} flow={f} today={today} onOpen={() => openFlow(k)} />
@@ -189,29 +201,47 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
             {ownTitle(own)}
           </h2>
           <ul className="mt-2 grid grid-cols-2 gap-2">
-            {own.map((c) => {
+            {own.map((c, i) => {
               // 이 칸의 지표가 나온 이슈가 있으면 그 이슈의 '수치로 보면'을 연다
               const k = flows.findIndex((f) => f.markets?.some((m) => m.key === c.market));
               const signed = arrowSign(c.value);
               // 남색 칸 위 밝은 빨강(오름)·파랑(내림): 부호·숫자·단위 모두 같은 색, 방향이 없으면 흰색
               const navyTone = signed.includes("▲") ? "text-[#FF5C66]" : signed.includes("▼") ? "text-[#5B9BFF]" : "";
-              const body = (
+              // 칸이 홀수면 마지막 칸이 두 열을 다 쓴다(2026-12-06 사용자 '홀수인 경우에도 넓이 조절해서 UI가 깨지지 않게': 하나면 반쪽만 차고 오른쪽이 비었다).
+              // 넓은 칸은 숫자 옆에 설명을 둔다(같은 날 '수치 옆으로 텍스트 보여지게, 줄 낭비다 빈 공간이 많아')
+              const wide = own.length % 2 === 1 && i === own.length - 1;
+              const head = (
                 <>
-                  {/* 여는 이슈가 있으면 오른쪽 위에 꺾쇠(누름 표시 1) */}
-                  {k >= 0 && <IconChevronRight className="absolute right-3 top-3.5 size-4 text-white/55 [stroke-width:2.4]" />}
                   <span className="block text-[13px] font-extrabold text-[#FFC23D]">{c.label}</span>
-                  <span className={`mt-0.5 block text-[26px] font-extrabold leading-[1.2] tracking-[-0.04em] tabular-nums ${navyTone}`}>
+                  <span className={`mt-0.5 block whitespace-nowrap text-[26px] font-extrabold leading-[1.2] tracking-[-0.04em] tabular-nums ${navyTone}`}>
                     {/* 남색 칸: 수치 전체를 오르면 밝은 빨강·내리면 밝은 파랑(2026-12-04 사용자 '여기 수치도 하락이면 파랑, 상승이면 붉은색') */}
                     <Signed text={signed} tone="inherit" />
                     <small className="ml-px text-[15px]">{c.unit}</small>
                   </span>
-                  <span className="mt-1 block break-keep text-[12.5px] font-semibold leading-[1.45] text-white/78 tabular-nums">{c.note}</span>
+                </>
+              );
+              const note = <span className={`block break-keep text-[12.5px] font-semibold leading-[1.45] text-white/78 tabular-nums ${wide ? "min-w-0 flex-1 pb-1" : "mt-1"}`}>{c.note}</span>;
+              const body = (
+                <>
+                  {/* 여는 이슈가 있으면 오른쪽 위에 꺾쇠(누름 표시 1) */}
+                  {k >= 0 && <IconChevronRight className="absolute right-3 top-3.5 size-4 text-white/55 [stroke-width:2.4]" />}
+                  {wide ? (
+                    <span className={`flex items-end gap-4 ${k >= 0 ? "pr-5" : ""}`}>
+                      <span className="shrink-0">{head}</span>
+                      {note}
+                    </span>
+                  ) : (
+                    <>
+                      {head}
+                      {note}
+                    </>
+                  )}
                 </>
               );
               // 남색 칸은 밝기 설정과 상관없이 같은 색(흰 글자). keep-light는 글자색을 남색으로 덮어서 쓰지 않는다
               const cls = "relative block h-full w-full rounded-[18px] bg-[#1F2340] px-3.5 pb-3.5 pt-3 text-left text-white";
               return (
-                <li key={c.key}>
+                <li key={c.key} className={wide ? "col-span-2" : undefined}>
                   {k >= 0 ? (
                     <button type="button" aria-haspopup="dialog" onClick={() => openFlow(k, "numbers")} className={`${cls} active:scale-[0.99] motion-reduce:active:scale-100`}>
                       {body}

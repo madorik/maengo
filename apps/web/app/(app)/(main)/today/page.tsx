@@ -7,10 +7,9 @@ import { InsightFallback, InsightFlows, InsightHead } from "@/components/today/B
 import { EmptyToday } from "@/components/today/EmptyToday";
 import { FollowResultSheet } from "@/components/today/FollowResultSheet";
 import { TodayList } from "@/components/today/TodayList";
-import { AnchorListen, AnchorListenLocked } from "@/components/today/AnchorListen";
 import { BreakingOffer } from "@/components/today/BreakingOffer";
 import { breakingPushOf } from "@/lib/server/profile";
-import { anchorScript, storedAnchorLead } from "@/lib/server/anchor";
+import { anchorScript } from "@/lib/server/anchor";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
@@ -104,30 +103,20 @@ async function TodayFlows() {
   const profile = await requireProfile();
   // 장중 급변 알림 권하기(Premium·알림 켬·아직 안 켬, components/today/BreakingOffer.tsx)
   const offerBreaking = profile.limits.audio && profile.pushEnabled ? breakingPushOf(profile.id).then((on) => on === false) : Promise.resolve(false);
-  const loaded = loadInsight();
-  // 앵커 브리핑 칸의 첫 문장(시안 B): 저장된 원고에서만(없으면 이슈 이름 한 줄)
-  const lead = loaded.then(({ date, slot }) => storedAnchorLead(profile.id, date, slot)).catch(() => null);
-  const [{ insight, personalOff, date, slot }, week, showBreaking, anchorLead] = await Promise.all([
-    loaded,
+  const [{ insight, personalOff, date, slot }, week, showBreaking] = await Promise.all([
+    loadInsight(),
     weekRailEvents(profile).catch((e: unknown) => {
       console.error("[today] 이번 주 일정 읽기 실패", String((e as Error)?.message ?? e).slice(0, 200));
       return [];
     }),
     offerBreaking.catch(() => false),
-    lead,
   ]);
-  // 앵커 브리핑(2026-12-05): 이슈 분석 위에. Premium은 끝까지, Free는 앞부분 미리 듣기 뒤 Premium 안내(components/today/AnchorListen.tsx)
   if (!insight) return null;
-  const topics = insight.flows.map((f) => f.title).filter(Boolean).slice(0, 2);
-  // 원고가 아직 없으면 화면을 보낸 뒤 만들어 둔다(다음에 열면 첫 문장이 보이고, 누르면 바로 시작. 루나 두 번 약 $0.002)
-  if (!anchorLead) after(() => anchorScript(profile, date, slot).then(() => undefined).catch(() => undefined));
+  // 앵커 브리핑은 플레이어의 '앵커 브리핑' 탭으로 듣는다(2026-12-06, 입구는 이슈 분석 제목 옆 버튼·브리핑 알림). 원고가 없으면 화면을 보낸 뒤 써 둔다
+  // (누르면 바로 원고가 보이게. 있으면 읽기만 한다, 루나 두 번 약 $0.002)
+  after(() => anchorScript(profile, date, slot).then(() => undefined).catch(() => undefined));
   return (
     <>
-      {profile.limits.audio ? (
-        <AnchorListen date={date} slot={slot} lead={anchorLead} topics={topics} />
-      ) : (
-        <AnchorListenLocked date={date} slot={slot} lead={anchorLead} topics={topics} />
-      )}
       {showBreaking && <BreakingOffer />}
       <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} />
     </>

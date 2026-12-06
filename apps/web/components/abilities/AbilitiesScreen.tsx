@@ -214,7 +214,7 @@ function WeekStamps({ week, today }: { week: { date: string; stamped: boolean }[
   if (week.length !== 7) return null;
   const days = week.filter((d) => d.stamped).length;
   return (
-    <section aria-labelledby="stamp-title" className="mt-6">
+    <section aria-labelledby="stamp-title" data-tour="stamps" className="mt-6">
       <h2 id="stamp-title" className="flex items-baseline justify-between text-[17px] font-extrabold tracking-[-0.035em]">
         출퇴근 도장
         <span className="text-[13px] font-bold text-sub tabular-nums">

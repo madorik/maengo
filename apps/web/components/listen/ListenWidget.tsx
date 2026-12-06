@@ -8,13 +8,18 @@ import { flushSync } from "react-dom";
 import { IconChevronDown, IconChevronRight, IconNext, IconPause, IconPlay, IconPrev } from "@/components/icons";
 import { MyMangoIcon } from "@/components/abilities/MyTier";
 import { PlayerMango } from "@/components/premium/PlayerMango";
+import { useAnchor } from "@/components/providers/AnchorProvider";
 import { usePlayer } from "@/components/providers/PlayerProvider";
+import { useProfile } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
+import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { Spinner } from "@/components/ui/Spinner";
 import { Sheet } from "@/components/ui/Sheet";
 import { claimDock, clearPlayerExpand, releaseDock, requestPlayerOpen, setPlayerDocked, takePlayerOpenWhenReady, useDock } from "@/lib/float-dock";
 import { LISTEN_COLLAPSED_COOKIE } from "@/lib/ui-prefs";
+import { setProgram, useProgram, type Program } from "@/lib/player/program";
 import { SLOT_LABEL } from "@maengo/core/sections";
+import { AnchorPanel, BarsMark } from "./AnchorPanel";
 import { Queue, Switch } from "./controls";
 import { ListenLimit } from "./ListenLimit";
 import { Script } from "./Script";
@@ -32,10 +37,18 @@ import { SeekBar, SKIP_MS, SkipButton } from "./SeekBar";
  * 오늘 카드의 '전체 듣기'를 누르면 접혀 있어도 펴서 재생 목록 탭으로 연다(2026-11-09 사용자 결정, lib/float-dock.ts requestPlayerOpen).
  * Free는 브리핑을 하루 한 번(그날 먼저 들은 하나) 끝까지 듣고, 그날 다른 브리핑은 Premium 안내(ListenLimit, 2026-12-05). 플레이리스트는 Premium만.
  * 들을 수 없는 소식 앞에서 멈추면 결제 안내(ListenLimit)
+ * 2026-12-06 사용자 '오늘 플레이어를 브리핑이랑 오늘 소식 둘 다 가능하게, 브리핑 도착 알림 받고 들어온 사람은 앵커 브리핑으로':
+ *   창 맨 위 탭 '앵커 브리핑 / 오늘 소식'(좌우로 밀어도 바뀜, lib/player/program.ts)으로 쪽을 고른다. 앵커 브리핑은 짝 플레이어(components/providers/AnchorProvider.tsx)와
+ *   창 화면(./AnchorPanel.tsx). 막대는 지금 소리가 나는 쪽을, 아무것도 안 들으면 고른 쪽을 보여 준다. 고른 적 없으면 Premium 앵커 브리핑, Free 오늘 소식
  */
 export function ListenWidget({ initialCollapsed, inApp = false }: { initialCollapsed: boolean; /** 앱(Capacitor)인지. 서버가 User-Agent로 정한다 */ inApp?: boolean }) {
   const p = usePlayer();
+  const a = useAnchor();
   const { game, data } = useToday();
+  // 지금 고른 쪽(창의 탭). 고른 적 없으면 Premium은 앵커 브리핑, Free는 오늘 소식(무료로 끝까지 듣는 쪽)
+  const program = useProgram(useProfile().audio ? "anchor" : "today");
+  /** 탭을 좌우로 미는 손가락 */
+  const tabSwipe = useRef<{ x: number; y: number } | null>(null);
   const [open, setOpen] = useState(false);
   /** 창 아래쪽: 재생 목록 또는 대본(유튜브 뮤직 가사 보기처럼) */
   const [tab, setTab] = useState<"queue" | "script">("queue");
@@ -71,6 +84,10 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
   }, [open]);
 
   const playing = p.status === "playing";
+  const anchorBusy = a.status === "playing" || a.status === "loading";
+  /** 막대가 보여 줄 쪽: 소리가 나는 쪽, 아무것도 안 들으면 창에서 고른 쪽 */
+  const barProgram: Program = anchorBusy ? "anchor" : playing ? "today" : program;
+  const anyPlaying = playing || a.status === "playing";
   // 글 화면에서는 띄우지 않는다(2026-11-11 사용자: 브리핑을 듣다 글을 열면 물어보기와 플레이어 버튼 둘이 떠서 플레이어는 가린다).
   // 글 화면에서는 아래 '이 글 듣기' 막대로 듣고 멈춘다. 브리핑은 그대로 이어서 들린다
   const hidden = pathname.startsWith("/listen") || (!game.total && !p.playlist) || onArticle;
@@ -197,14 +214,14 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
           onTouchEnd={(e) => endSwipe(e, false)}
           onClickCapture={eatClick}
           onClick={(e) => fold(false, e)}
-          aria-label={`플레이어 펼치기${playing ? ", 듣는 중" : ""}`}
-          className={`${slideIn ? "slide-in-r" : "pop"} tile pointer-events-auto relative flex touch-pan-y rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)] hover:bg-snow ${playing ? "border-mango" : ""}`}
+          aria-label={`플레이어 펼치기${anyPlaying ? ", 듣는 중" : ""}`}
+          className={`${slideIn ? "slide-in-r" : "pop"} tile pointer-events-auto relative flex touch-pan-y rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)] hover:bg-snow ${anyPlaying ? "border-mango" : ""}`}
         >
           {/* 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */}
-          <MyMangoIcon round className={`size-12 ${playing ? "bob" : ""}`} />
+          <MyMangoIcon round className={`size-12 ${anyPlaying ? "bob" : ""}`} />
           {/* 접혀도 듣기 버튼으로 보이게 오른쪽 아래 재생·일시정지 표시(2026-12-04 점검: 접히면 앱 아이콘 동그라미뿐이라 듣기 입구로 안 보였다). 시간 표시는 하지 않는다 */}
           <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 flex size-[22px] items-center justify-center rounded-full bg-ink text-paper ring-2 ring-paper">
-            {playing ? <IconPause className="size-3" /> : <IconPlay className="ml-px size-3" />}
+            {anyPlaying ? <IconPause className="size-3" /> : <IconPlay className="ml-px size-3" />}
           </span>
         </button>
       </div>
@@ -348,7 +365,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
       {tab === "script" ? (
         <Script />
       ) : (
-        <div data-no-sheet-drag className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
+        <div data-no-sheet-drag data-no-program-swipe className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
           <div className="px-1">
             <Switch label="다음 소식 자동 재생" checked={p.autoNext} onChange={p.setAutoNext} />
           </div>
@@ -372,6 +389,68 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
     </footer>
   );
 
+  // 앵커 브리핑 쪽 막대 글자. 쉬는 중이면 '12월 5일 퇴근길'
+  const [, mm, dd] = a.date.split("-").map(Number);
+  const dayLabel = mm && dd ? `${mm}월 ${dd}일 ${a.slotLabel}` : `${a.slotLabel} 브리핑`;
+  const anchorSub =
+    a.status === "loading"
+      ? "준비하고 있어요"
+      : a.status === "playing"
+        ? "듣는 중"
+        : a.status === "paused"
+          ? "멈춤"
+          : a.status === "error"
+            ? "음성을 열지 못했어요"
+            : a.status === "done"
+              ? a.preview
+                ? "앞부분을 다 들었어요"
+                : "다 들었어요"
+              : dayLabel;
+  const pick = (to: Program) => {
+    setProgram(to);
+    if (to === "anchor") a.loadScript();
+  };
+  // 창 맨 위 탭: 앵커 브리핑 / 오늘 소식(플레이리스트를 듣는 중이면 플레이리스트). 좌우로 밀어도 바뀐다
+  const programTabs = (
+    <div role="tablist" aria-label="무엇을 들을지" className="flex gap-5 border-b border-line px-5">
+      {(
+        [
+          ["anchor", "앵커 브리핑"],
+          ["today", p.playlist ? "플레이리스트" : "오늘 소식"],
+        ] as const
+      ).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={program === id}
+          onClick={() => pick(id)}
+          className={`-mb-px flex min-h-12 items-center gap-1.5 border-b-[2.5px] text-[16px] font-extrabold tracking-[-0.03em] ${program === id ? "border-ink text-ink" : "border-transparent text-faint hover:text-sub"}`}
+        >
+          {label}
+          {id === "today" && count > 0 && <span className="text-[13.5px] font-bold tabular-nums">{count}</span>}
+          {id === "anchor" && a.preview && <PremiumBadge />}
+        </button>
+      ))}
+    </div>
+  );
+  // 탭을 좌우로 민다(사용자 '탭 화면은 좌우로 밀어 넘기기'). 재생 막대·재생 목록(끌어 놓기) 위에서는 밀지 않는다
+  const startTabSwipe = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    const el = e.target as HTMLElement;
+    tabSwipe.current = t && e.touches.length === 1 && !el.closest("[data-no-swipe],[data-no-program-swipe],[role=slider],input") ? { x: t.clientX, y: t.clientY } : null;
+  };
+  const endTabSwipe = (e: React.TouchEvent) => {
+    const s0 = tabSwipe.current;
+    tabSwipe.current = null;
+    const t = e.changedTouches[0];
+    if (!s0 || !t) return;
+    const dx = t.clientX - s0.x;
+    const dy = t.clientY - s0.y;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;
+    // 왼쪽으로 밀면 오른쪽 탭(오늘 소식), 오른쪽으로 밀면 왼쪽 탭(앵커 브리핑)
+    pick(dx < 0 ? "today" : "anchor");
+  };
   const launcher = (
     <div
       data-tour="player"
@@ -391,30 +470,43 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
         aria-label={`플레이어 창 ${open ? "닫기" : "열기"}`}
         onClick={() => {
           if (!open) claimDock("player");
+          if (!open && program === "anchor") a.loadScript();
           setOpen(!open);
         }}
         className="flex min-w-0 items-center gap-2.5 rounded-full py-0.5 pl-0.5 pr-2 text-left hover:bg-snow"
       >
         {/* Premium 혜택 보기 마지막 '들어 보기'면 한 번 금빛 맹고로 바뀌는 움직임(PlayerMango) */}
-        <PlayerMango round className={`size-12 shrink-0 ${playing ? "bob" : ""}`} />
+        <PlayerMango round className={`size-12 shrink-0 ${anyPlaying ? "bob" : ""}`} />
         {/* 글 자리는 늘 같은 폭(2026-11-27 사용자: 출퇴근 브리핑 막대가 짧다, 길게 펼쳐져야 한다). 쉬는 중의 '출근길 브리핑'처럼 짧은 글에도 막대가 줄지 않게 */}
         <span className="w-[170px] min-w-0">
-          <span className="block truncate text-[15px] font-bold tracking-[-0.02em]">{ch ? ch.title : source}</span>
-          <span className={`block truncate text-[12px] font-medium ${p.error ? "text-cherry" : "text-sub"}`}>{sub}</span>
+          <span className="block truncate text-[15px] font-bold tracking-[-0.02em]">{barProgram === "anchor" ? "앵커 브리핑" : ch ? ch.title : source}</span>
+          <span className={`block truncate text-[12px] font-medium ${(barProgram === "anchor" ? a.status === "error" : p.error) ? "text-cherry" : "text-sub"}`}>{barProgram === "anchor" ? anchorSub : sub}</span>
         </span>
       </button>
       {/* 음성을 만드는 동안 재생 버튼을 진행 고리로 두른다(막대만 보여도 어디까지 왔는지) */}
       <span className="relative shrink-0">
-        <button
-          type="button"
-          onClick={p.toggle}
-          aria-busy={p.starting || p.preparing || undefined}
-          aria-label={playLabel === "재생" ? `${heading} 재생` : playLabel}
-          className="btn btn-sky size-12 min-h-0 shrink-0 rounded-full p-0"
-        >
-          {playIcon(playing ? "size-5" : "size-6")}
-        </button>
-        {p.preparing && <WaitRing since={p.waitSince} />}
+        {barProgram === "anchor" ? (
+          <button
+            type="button"
+            onClick={a.toggle}
+            aria-busy={a.status === "loading" || undefined}
+            aria-label={anchorBusy ? "앵커 브리핑 일시정지" : "앵커 브리핑 재생"}
+            className="btn btn-sky size-12 min-h-0 shrink-0 rounded-full p-0"
+          >
+            {a.status === "loading" ? <Spinner className="size-5" /> : anchorBusy ? <IconPause className="size-5" /> : <IconPlay className="size-6" />}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={p.toggle}
+            aria-busy={p.starting || p.preparing || undefined}
+            aria-label={playLabel === "재생" ? `${heading} 재생` : playLabel}
+            className="btn btn-sky size-12 min-h-0 shrink-0 rounded-full p-0"
+          >
+            {playIcon(playing ? "size-5" : "size-6")}
+          </button>
+        )}
+        {barProgram === "today" && p.preparing && <WaitRing since={p.waitSince} />}
       </span>
       {foldButton}
     </div>
@@ -425,15 +517,24 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
     return (
       <>
         <Sheet title={heading} full open={open} onClose={close}>
-          <div className="flex items-center gap-3 px-5 pb-1">
-            <MyMangoIcon round className={`size-12 shrink-0 ${playing ? "bob" : ""}`} />
-            <p className="min-w-0 flex-1 truncate text-[13px] font-bold text-sub">{summary}</p>
-            {rateButton}
+          <div className="flex min-h-0 flex-1 flex-col" onTouchStart={startTabSwipe} onTouchEnd={endTabSwipe}>
+            {programTabs}
+            {program === "anchor" ? (
+              <AnchorPanel big />
+            ) : (
+              <>
+                <div className="flex items-center gap-3 px-5 pb-1 pt-3">
+                  <MyMangoIcon round className={`size-12 shrink-0 ${playing ? "bob" : ""}`} />
+                  <p className="min-w-0 flex-1 truncate text-[13px] font-bold text-sub">{summary}</p>
+                  {rateButton}
+                </div>
+                {controls}
+                {tabs}
+                {tabPanel}
+                {footer}
+              </>
+            )}
           </div>
-          {controls}
-          {tabs}
-          {tabPanel}
-          {footer}
         </Sheet>
         <div className={`pointer-events-none fixed right-3 z-40 flex flex-col items-end gap-3 lg:right-6 ${dock}`}>{launcher}</div>
       </>
@@ -452,22 +553,31 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
           className="rise tile pointer-events-auto flex max-h-[min(660px,calc(100dvh-160px-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] w-[min(380px,calc(100vw-24px))] flex-col overflow-hidden shadow-[0_16px_48px_rgb(31_35_64/0.2)] outline-none"
         >
           <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-            <MyMangoIcon round className={`size-10 shrink-0 ${playing ? "bob" : ""}`} />
+            {program === "anchor" ? <BarsMark className="size-10" /> : <MyMangoIcon round className={`size-10 shrink-0 ${playing ? "bob" : ""}`} />}
             <div className="min-w-0 flex-1">
               <h2 id="listen-widget-title" className="text-[16px] font-bold">
                 {heading}
               </h2>
-              <p className="truncate text-[12px] font-bold text-sub">{summary}</p>
+              <p className="truncate text-[12px] font-bold text-sub">{program === "anchor" ? `${dayLabel} 앵커 브리핑` : summary}</p>
             </div>
-            {rateButton}
+            {program === "today" && rateButton}
             <button type="button" aria-label="플레이어 창 닫기" onClick={close} className="flex size-11 shrink-0 items-center justify-center rounded-xl text-faint hover:bg-snow hover:text-sub">
               <IconChevronDown className="size-6" />
             </button>
           </header>
-          {controls}
-          {tabs}
-          {tabPanel}
-          {footer}
+          <div className="flex min-h-0 flex-1 flex-col" onTouchStart={startTabSwipe} onTouchEnd={endTabSwipe}>
+            {programTabs}
+            {program === "anchor" ? (
+              <AnchorPanel big={false} />
+            ) : (
+              <>
+                {controls}
+                {tabs}
+                {tabPanel}
+                {footer}
+              </>
+            )}
+          </div>
         </div>
       )}
       {launcher}

@@ -2,7 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { OPENAI_MODELS } from '@maengo/core/ai';
 import { PERSONA, SEGMENT_TAIL_MS, withTrailingSilence } from '@maengo/core/audio';
-import { anchorLead, BRIEFING_EDIT_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, previewOf, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { BRIEFING_EDIT_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, previewOf, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, kstDate } from '@maengo/core/kst';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
@@ -18,7 +18,7 @@ import { loadProfile, type Profile } from './profile';
 
 // 앵커 브리핑(2026-12-05 사용자 '너가 얘기한 대로 진행해 봐, 구현까지 시작해', 이름 '앵커 브리핑'). Premium만.
 // 그 브리핑(출근길·퇴근길)의 이슈 분석과 소식으로 루나가 쓴 경제 뉴스 앵커 원고(core/briefing-script: 쓰기 → 데스크 다듬기, 합쇼체, 1,350자 안 = 3분 안)를
-// Premium 목소리에 앵커 말투를 얹어 합성하고, 오늘 화면 '앵커 브리핑'(components/today/AnchorListen.tsx)이 따로 <audio> 하나로 튼다(딥리서치 듣기와 같은 방식).
+// Premium 목소리에 앵커 말투를 얹어 합성하고, 플레이어의 '앵커 브리핑' 탭(components/providers/AnchorProvider.tsx, 2026-12-06)이 따로 <audio> 하나로 튼다.
 // - 원고는 그 브리핑의 분석 줄(briefing_insights.data.anchor)에 둔다: 브리핑마다 한 번, 보관은 그 줄과 같이 14일(따로 표를 두지 않는다).
 // - 음성은 저장소 audio/anchor/<원고·목소리 해시>.mp3. 원고가 같으면 다시 만들지 않는다.
 // - 배송 직후(app/api/cron/deliveries) Premium의 원고와 음성을 미리 만들어 둔다(prewarmAnchors). 못 만들었으면 누를 때 만든다(수십 초).
@@ -38,15 +38,12 @@ async function readRow(userId: string, date: string, slot: 'am' | 'pm'): Promise
   return (data as Row | null)?.data ?? null;
 }
 
-/**
- * 오늘 화면 '앵커 브리핑' 칸의 첫 문장(시안 B, 2026-12-05): 저장된 원고에서만 읽는다(없으면 만들지 않고 null → 화면은 이슈 이름 한 줄).
- * 원고 첫 두 문단만 가져온다
- */
-export async function storedAnchorLead(userId: string, date: string, slot: 'am' | 'pm'): Promise<string | null> {
-  const { data, error } = await db.from('briefing_insights').select('p0:data->anchor->paragraphs->>0,p1:data->anchor->paragraphs->>1').eq('user_id', userId).eq('date', date).eq('slot', slot).maybeSingle();
-  if (error || !data) return null;
-  const row = data as { p0?: string | null; p1?: string | null };
-  return anchorLead([row.p0, row.p1].filter((p): p is string => typeof p === 'string'));
+/** 그 브리핑 이슈 이름 앞 둘(플레이어 '앵커 브리핑' 탭 제목 '…부터 …까지'). 분석이 없으면 빈 배열 */
+export async function anchorTopics(userId: string, date: string, slot: 'am' | 'pm'): Promise<string[]> {
+  const { data, error } = await db.from('briefing_insights').select('t0:data->flows->0->>title,t1:data->flows->1->>title').eq('user_id', userId).eq('date', date).eq('slot', slot).maybeSingle();
+  if (error || !data) return [];
+  const row = data as { t0?: string | null; t1?: string | null };
+  return [row.t0, row.t1].filter((t): t is string => typeof t === 'string' && t.length > 0);
 }
 
 const dateLabel = (date: string) => {

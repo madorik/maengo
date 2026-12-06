@@ -57,16 +57,34 @@ function Figures({ figures }: { figures: OutlookDeep["figures"] }) {
     <ReportSection id="deep-figures" title="숫자로 보기">
       {/* 회색 타일 대신 줄로 나눈 두 칸(2026-12-04 사용자 '회색 카드 쓰지 마', 리포트 일정 칸 숫자와 같은 모양) */}
       <ul className="mt-3 grid grid-cols-2 border-t border-line">
-        {/* 칸 수가 홀수면 빈 칸을 하나 더 그려 마지막 줄 밑줄이 반만 그어지지 않게(2026-12-04 리뷰) */}
-        {[...figures, ...(figures.length % 2 ? [null] : [])].map((f, i) => f === null ? <li key="blank" aria-hidden="true" className="border-b border-l border-line" /> : (
-          <li key={f.label} className={`border-b border-line py-3 ${i % 2 ? "border-l pl-3.5" : "pr-3"}`}>
-            <p className="text-[13px] font-bold text-sub">{f.label}</p>
-            <p className={`mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.04em] tabular-nums text-balance ${DIR_TEXT[figureParts(f.value).dir]}`}>
-              <Signed text={keepNumbers(figureText(f.value))} tone="inherit" />
-            </p>
-            {f.note && <p className="mt-1.5 text-[12.5px] font-semibold leading-[1.45] text-sub text-pretty">{f.note}</p>}
-          </li>
-        ))}
+        {/* 칸 수가 홀수면 마지막 칸이 두 열을 다 쓴다(2026-12-06 사용자 '홀수인 경우에도 넓이 조절해서 UI가 깨지지 않게'. 예전엔 빈 칸을 그렸다) */}
+        {figures.map((f, i) => {
+          // 넓은 칸(홀수 마지막)은 숫자 옆에 설명(2026-12-06 사용자 '수치 옆으로 텍스트 보여지게, 줄 낭비다')
+          const wide = figures.length % 2 === 1 && i === figures.length - 1;
+          const head = (
+            <>
+              <p className="text-[13px] font-bold text-sub">{f.label}</p>
+              <p className={`mt-1 text-[21px] font-extrabold leading-tight tracking-[-0.04em] tabular-nums text-balance ${DIR_TEXT[figureParts(f.value).dir]}`}>
+                <Signed text={keepNumbers(figureText(f.value))} tone="inherit" />
+              </p>
+            </>
+          );
+          return (
+            <li key={f.label} className={`border-b border-line py-3 ${wide ? "col-span-2" : i % 2 ? "border-l pl-3.5" : "pr-3"}`}>
+              {wide ? (
+                <div className="flex items-end gap-4">
+                  <div className="shrink-0">{head}</div>
+                  {f.note && <p className="min-w-0 flex-1 pb-0.5 text-[12.5px] font-semibold leading-[1.45] text-sub text-pretty">{f.note}</p>}
+                </div>
+              ) : (
+                <>
+                  {head}
+                  {f.note && <p className="mt-1.5 text-[12.5px] font-semibold leading-[1.45] text-sub text-pretty">{f.note}</p>}
+                </>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </ReportSection>
   );
