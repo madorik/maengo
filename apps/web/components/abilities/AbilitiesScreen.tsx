@@ -10,7 +10,7 @@ import { TierTile } from "./TierTile";
 /** 가장 낮은 능력을 올리는 법: 한 줄과 버튼 하나. 듣기는 그 자리에서 바로 튼다 */
 const TIP: Record<AbilityId, { text: (premium: boolean) => string; action: "listen" | { href: string; label: string } }> = {
   listen: { text: () => "브리핑을 들으면 청취력이 올라요", action: "listen" },
-  endure: { text: () => "출퇴근길에 들으면 지구력이 올라요", action: "listen" },
+  endure: { text: () => "매일 출석체크하면 지구력이 올라요", action: "listen" },
   read: { text: () => "소식을 열어 보면 독해력이 올라요", action: { href: "/today", label: "소식 보기" } },
   analyze: { text: (premium) => (premium ? "이슈 분석을 보면 분석력이 올라요" : "맹고 AI에게 물으면 분석력이 올라요"), action: { href: "/today", label: "소식 보기" } },
   insight: { text: () => "여러 주제를 보면 통찰력이 올라요", action: { href: "/today", label: "소식 보기" } },
@@ -139,7 +139,7 @@ export function AbilitiesScreen({ v }: { v: AbilitiesView }) {
         <summary className="min-h-11 cursor-pointer content-center text-[14.5px] font-extrabold">점수 매기는 법</summary>
         <ul className="list-disc space-y-1 pb-3 pl-5 text-[13.5px] font-medium leading-[1.6] text-ink/85">
           <li>30점에서 시작, 100점 만점. 80점부터는 절반만 올라요</li>
-          <li>지구력: 도장 +2, 도장 없는 날 −2(주말도)</li>
+          <li>지구력: 출석 +2, 출석 없는 날 −2(주말도)</li>
           <li>청취력: 소식 5개마다 +1</li>
           <li>독해력: 연 소식 +1</li>
           <li>분석력: 맹고 AI 질문 +2{v.premium ? ", 이슈 분석·딥리서치 +3" : ""}</li>
@@ -209,14 +209,14 @@ function TierLadder({ current }: { current: TierId }) {
 
 const DAY_NAME = ["월", "화", "수", "목", "금", "토", "일"];
 
-/** 출퇴근 도장 한 주(월~일): 찍은 날 망고 동그라미 + 남색 체크, 빠진 날 점선 −(주말도, 2026-12-05 사용자 '출퇴근은 토일 포함해 매일'), 오늘·앞날은 빈 동그라미 */
+/** 출석체크 한 주(월~일, 2026-12-06 '출퇴근 도장'에서 이름만 바꿈): 찍은 날 망고 동그라미 + 남색 체크, 빠진 날 점선 −(주말도, 2026-12-05 사용자 '출퇴근은 토일 포함해 매일'), 오늘·앞날은 빈 동그라미 */
 function WeekStamps({ week, today }: { week: { date: string; stamped: boolean }[]; today: string }) {
   if (week.length !== 7) return null;
   const days = week.filter((d) => d.stamped).length;
   return (
     <section aria-labelledby="stamp-title" data-tour="stamps" className="mt-6">
       <h2 id="stamp-title" className="flex items-baseline justify-between text-[17px] font-extrabold tracking-[-0.035em]">
-        출퇴근 도장
+        출석체크
         <span className="text-[13px] font-bold text-sub tabular-nums">
           이번 주 <b className="text-ink">{days}</b>일
         </span>
@@ -239,7 +239,7 @@ function WeekStamps({ week, today }: { week: { date: string; stamped: boolean }[
                 <span aria-hidden="true" className="size-9 rounded-full border-[1.5px] border-line" />
               )}
               {isToday ? "오늘" : DAY_NAME[k]}
-              <span className="sr-only">{d.stamped ? "도장" : missed ? "빠짐" : "아직"}</span>
+              <span className="sr-only">{d.stamped ? "출석" : missed ? "빠짐" : "아직"}</span>
             </li>
           );
         })}

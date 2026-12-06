@@ -1,6 +1,5 @@
 "use client";
 
-import { slotName } from "@maengo/core/sections";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { ABILITY, daysLeftLine, gainsBetween, shownDelta, stampLine, TIERS, tierUpLine, type AbilityScores, type TierId } from "@maengo/core/abilities";
@@ -15,7 +14,7 @@ export type Stamp = { slot: "am" | "pm"; gain: number; before: AbilityScores; af
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 
 /**
- * 출퇴근 도장(2026-12-02 사용자 '출근하셨군요! 도장 하나 쾅 찍고 끝내는 식으로, 퇴근할 때는 적절한 거 찾아봐', '지구력 +n 보여 줘야 알지').
+ * 출석체크(2026-12-06 사용자 '앱 로그인하면 출퇴근 도장이 아니라 앱 출석체크로 바꿔'. 처음엔 출퇴근 도장, 2026-12-02 사용자 '출근하셨군요! 도장 하나 쾅 찍고 끝내는 식으로, 퇴근할 때는 적절한 거 찾아봐', '지구력 +n 보여 줘야 알지').
  * 그날 오전·오후에 처음 소리가 난 소식에서 서버가 도장을 찍으면(lib/server/abilities.ts noteListenRead) 잠깐 보이고 저절로 사라진다.
  * 오늘 화면에 출석판을 두지 않는다(사용자 '핵심 기능이 아니잖아'). 누르면 내 경제 능력치로. 등급이 오르면 그 줄을 더 보인다(내려갈 때는 알리지 않는다)
  */
@@ -66,18 +65,17 @@ export function StampToast({ stamp, onDone }: { stamp: Stamp; onDone: () => void
         onDone();
         router.push("/abilities");
       }}
-      aria-label={`${am ? "출근" : "퇴근"} 도장을 찍었어요. ${message} ${gainLine}${up ? `. ${upLine}` : tomorrow ? `. ${tomorrow}` : ""}. 누르면 내 경제 능력치를 봐요`}
+      aria-label={`출석체크했어요. ${message} ${gainLine}${up ? `. ${upLine}` : tomorrow ? `. ${tomorrow}` : ""}. 누르면 내 경제 능력치를 봐요`}
       className="fixed inset-0 z-[80] m-0 flex h-full max-h-none w-full max-w-none flex-col items-center justify-center gap-4 border-0 bg-paper/85 p-0 pb-16 text-ink"
     >
       <svg viewBox="0 0 180 180" className={`stamp-in size-44 ${am ? "text-[#C9480C]" : "text-ink"}`} aria-hidden="true">
         <circle cx="90" cy="90" r="80" fill="none" stroke="currentColor" strokeWidth="6" />
         <circle cx="90" cy="90" r="68" fill="none" stroke="currentColor" strokeWidth="2" />
         <text x="90" y="62" textAnchor="middle" fontSize="13" fontWeight="800" fill="currentColor">
-          {/* 주말에는 출근부·퇴근부 대신 오전·오후 도장(2026-12-06) */}
-          {slotName(am ? "am" : "pm", kstDate()) === (am ? "출근길" : "퇴근길") ? (am ? "맹고 출근부" : "맹고 퇴근부") : `맹고 ${am ? "오전" : "오후"} 도장`}
+          맹고 출석체크
         </text>
         <text x="90" y="106" textAnchor="middle" fontSize="46" fontWeight="900" fill="currentColor">
-          {am ? "출근" : "퇴근"}
+          출석
         </text>
         <text x="90" y="134" textAnchor="middle" fontSize="15" fontWeight="800" fill="currentColor">
           {`${today.slice(5, 7)}.${today.slice(8)} ${day}`}

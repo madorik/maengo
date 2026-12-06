@@ -377,5 +377,5 @@ function foreseeLine(done: LogRow[], logs: LogRow[]): string {
 function endureLine(done: LogRow[], logs: LogRow[]): string {
   const days = new Set(done.filter((r) => r.key.startsWith('stamp:')).map((r) => r.key.split(':')[1])).size;
   const missed = logs.filter((r) => r.key.startsWith('miss:') && r.applied < 0).length;
-  return missed ? `이번 주 도장 ${days}일, 빠진 날 ${missed}일` : `이번 주 도장 ${days}일`;
+  return missed ? `이번 주 출석 ${days}일, 빠진 날 ${missed}일` : `이번 주 출석 ${days}일`;
 }
