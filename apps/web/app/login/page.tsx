@@ -3,7 +3,6 @@ import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import { signIn } from "../actions";
 import { MangoIcon } from "@/components/MangoIcon";
-import { demoLoginEnabled } from "@/lib/server/demo";
 import { LoginButtons, type LoginTone } from "./LoginButtons";
 import { youtubeInterestsEnabled } from "@/lib/server/youtube-interests";
 import anchorFemale from "./anchor-female.webp";
@@ -20,7 +19,7 @@ type Props = { searchParams: Promise<{ error?: string; deleted?: string }> };
  */
 const LOOKS: { id: "female" | "male"; src: StaticImageData; tone: LoginTone; position: string }[] = [
   { id: "female", src: anchorFemale, tone: "light", position: "50% 30%" },
-  { id: "male", src: anchorMale, tone: "dark", position: "55% 22%" },
+  { id: "male", src: anchorMale, tone: "dark", position: "50% 45%" },
 ];
 /** 열 때마다 둘 중 하나(서버에서 고르니 화면 그리기가 어긋나지 않는다) */
 const pickLook = () => LOOKS[Math.floor(Math.random() * LOOKS.length)]!;
@@ -37,11 +36,12 @@ export default async function LoginPage({ searchParams }: Props) {
         <MangoIcon className="size-7" />
         <span className="text-[20px] font-black tracking-[-0.04em]">맹고</span>
       </Link>
-      {/* 대표 문장은 스토어 제목과 같은 '오늘 경제 핵심 요약, 출퇴근길 듣기'(2026-11-29 사용자 '로그인 페이지 문구도 이번에 바꾼 걸로'). 11-12~11-29엔 '내 관심 분야 소식, 오늘 뉴스(경제) 핵심 요약' */}
+      {/* 대표 문장 '오늘의 경제 뉴스, 앵커가 브리핑해요'(2026-12-06 사용자: 앵커 사진과 함께 '오늘의 경제 뉴스 / 앵커 브리핑 느낌으로' 후보 중 1번).
+          11-29~12-06엔 스토어 제목과 같은 '오늘 경제 핵심 요약, 출퇴근길 듣기', 11-12~11-29엔 '내 관심 분야 소식, 오늘 뉴스(경제) 핵심 요약' */}
       <h1 className={`mt-3 text-[26px] leading-[1.3] font-extrabold tracking-[-0.03em] ${dark ? "text-white" : "text-ink"}`}>
-        오늘 경제 핵심 요약,
+        오늘의 경제 뉴스
         <br />
-        출퇴근길 듣기
+        앵커가 브리핑해요
       </h1>
 
       <form action={signIn} className="mt-6 flex flex-col gap-3">
@@ -55,11 +55,13 @@ export default async function LoginPage({ searchParams }: Props) {
             로그인을 마치지 못했어요. 다시 눌러 주세요.
           </p>
         )}
-        <LoginButtons demo={demoLoginEnabled()} youtube={youtubeInterestsEnabled()} tone={look.tone} anchor={look.id} />
+        <LoginButtons youtube={youtubeInterestsEnabled()} tone={look.tone} anchor={look.id} />
       </form>
       {/* 로그인 없이 둘러보기(app/try, 2026-11-07)는 2026-11-29 사용자 '로그인 없이 둘러보기 제거해'로 없앴다.
           약관 동의 문구는 맨 아래(2026-12-03 사용자 '계속하면 이용약관에 동의해요 문구는 하단으로') */}
-      <p className={`mt-4 text-center text-[13px] font-medium leading-relaxed ${dark ? "text-white/70" : "text-sub"}`}>
+      {/* 2026-12-06 사용자 '버튼이랑 맹고 텍스트를 위로' → '버튼 위치 동일하게, 남자 것에 맞추고 살짝 더 내려': 두 화면 모두 아래 기준으로
+          약관 문구 위 같은 간격에 로고·문장·버튼을 둔다(사진과 상관없이 버튼 자리가 같다) */}
+      <p className={`mt-[13dvh] text-center text-[13px] font-medium leading-relaxed ${dark ? "text-white/70" : "text-sub"}`}>
         계속하면{" "}
         <Link href="/terms" className={`font-bold underline ${dark ? "text-white/80" : "text-sub"}`}>
           이용약관
@@ -82,7 +84,7 @@ export default async function LoginPage({ searchParams }: Props) {
   if (!dark)
     return (
       <div className="mx-auto flex min-h-dvh max-w-[440px] flex-col pt-[env(safe-area-inset-top)]">
-        <div className="relative h-[56dvh] max-h-[560px] min-h-[300px] shrink-0 overflow-hidden">
+        <div className="relative h-[54dvh] max-h-[540px] min-h-[280px] shrink-0 overflow-hidden">
           {photo}
           <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_55%,var(--color-paper)_100%)]" />
           {aiNote}
@@ -90,14 +92,18 @@ export default async function LoginPage({ searchParams }: Props) {
         <div className="relative -mt-10 flex flex-1 flex-col justify-end px-6 pb-[max(20px,env(safe-area-inset-bottom))]">{body}</div>
       </div>
     );
+  // 남자 앵커도 여자처럼 사진 틀 안에 상체·손까지(2026-12-06 사용자 '여자 아나운서처럼 상체랑 손까지 보이게'). 화면 가득 덮으면 확대돼 손이 잘렸다.
+  // 바탕·글·버튼만 어둡게(사진 아래가 어두운 바탕으로 스며든다), 버튼 자리는 A와 같다
   return (
     <div className="min-h-dvh bg-[#0E1018]">
       <div className="h-[env(safe-area-inset-top)] bg-paper" />
-      <div className="relative mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top))] max-w-[440px] flex-col overflow-hidden">
-        {photo}
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_38%,rgb(14_16_24/0.88)_64%,#0E1018_100%)]" />
-        {aiNote}
-        <div className="relative mt-auto px-6 pt-10 pb-[max(20px,env(safe-area-inset-bottom))]">{body}</div>
+      <div className="mx-auto flex min-h-[calc(100dvh-env(safe-area-inset-top))] max-w-[440px] flex-col">
+        <div className="relative h-[54dvh] max-h-[540px] min-h-[280px] shrink-0 overflow-hidden">
+          {photo}
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,transparent_55%,#0E1018_100%)]" />
+          {aiNote}
+        </div>
+        <div className="relative -mt-10 flex flex-1 flex-col justify-end px-6 pb-[max(20px,env(safe-area-inset-bottom))]">{body}</div>
       </div>
     </div>
   );

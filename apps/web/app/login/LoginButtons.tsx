@@ -13,16 +13,14 @@ const noSubscribe = () => () => {};
 /**
  * 구글·애플 로그인 버튼. 브라우저는 서버 액션(signIn)으로 넘어가고,
  * 앱은 구글이 웹뷰 로그인을 막아서 시스템 브라우저로 로그인한 뒤 돌아온다(lib/native/auth.ts).
- * demo가 true면(로컬 개발) 공용 데모 계정으로 들어가는 버튼을 하나 더 둔다.
+ * 로컬 개발용 데모 계정 버튼은 2026-12-06 사용자 '데모 로그인은 빼'로 없앴다.
  * anchor는 로그인 화면에 나온 앵커 사진(여자·남자, 2026-12-06 둘 중 무작위)으로, 로그인 시작 기록에 kind로 같이 남겨(GA4에 이미 넘어가는 값) 어느 쪽이 더 누르게 하는지 본다
  */
 export function LoginButtons({
-  demo,
   youtube = false,
   tone = "light",
   anchor,
 }: {
-  demo: boolean;
   /** 구글 로그인 때 유튜브 구독으로 관심사 찾기(YOUTUBE_INTERESTS=1) */
   youtube?: boolean;
   tone?: LoginTone;
@@ -90,11 +88,6 @@ export function LoginButtons({
         </svg>
         {busy("apple") ? "들어가는 중" : "Apple로 계속하기"}
       </button>
-      {demo && (
-        <button type="submit" name="provider" value="demo" disabled={pending} className={`mt-1 min-h-11 text-[14px] font-extrabold hover:underline ${dark ? "text-white" : "text-sky"}`}>
-          {busy("demo") ? "들어가는 중" : "데모 계정으로 둘러보기"}
-        </button>
-      )}
     </>
   );
 }
