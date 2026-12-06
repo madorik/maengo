@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@/components/ui/Spinner";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -210,6 +211,13 @@ export function IssueSheet({
             {k === 1 && <NumbersTab flow={flow} />}
             {k === 2 && <NextTab flow={flow} followed={followed} onFollow={onFollow} premium={premium} base={data.date} />}
             {k === 3 && <StoryTab flow={flow} related={related} onClose={onClose} />}
+            {/* 두 번째(시트 안 항목: 근거들·반론·숫자 목록·결과에 따라·할 일)를 아직 받는 중이면 한 줄(2026-12-06 두 번에 나눠 받기). 다 되면 화면이 새로 그려져 채워진다 */}
+            {insight.detail === "pending" && k < 3 && (
+              <p role="status" className="mt-5 flex items-center gap-2 text-[13.5px] font-semibold text-sub">
+                <Spinner className="size-4" />
+                숫자와 근거를 마저 정리하고 있어요
+              </p>
+            )}
             {/* 탭 끝: 다음 탭으로(마지막 탭은 다음 이슈로) 이어 읽기. 옆으로 미는 걸 모르는 사람도 끝까지 읽고 넘어간다 */}
             {k < TABS.length - 1 ? (
               <button type="button" onClick={() => go(TABS[k + 1]!.key)} className="mt-6 flex min-h-11 w-full items-center justify-end gap-1 text-[14px] font-bold text-sub hover:text-ink">

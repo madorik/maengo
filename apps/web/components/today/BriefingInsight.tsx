@@ -1,12 +1,11 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { BrandMango } from "@/components/abilities/MyTier";
 import { IconChevronRight } from "@/components/icons";
 import { useCallName } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { PhotoImg } from "@/components/ui/PhotoImg";
-import { SLOT_LABEL } from "@maengo/core/sections";
+import { slotName } from "@maengo/core/sections";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 import { headRows, type WeekEvent } from "@/lib/issue-view";
 import { keepNumbers } from "@/lib/insight-card";
@@ -44,7 +43,8 @@ export function InsightHead({
   const name = useCallName();
   // 출근길·퇴근길은 지금 시각으로(정오 전 출근길, 뒤 퇴근길, 2026-12-04 사용자). 예전 데이터엔 없어서 보여 주는 브리핑으로.
   // 오늘 브리핑 전이라 지난 브리핑을 그대로 보여 주면 받은 날·받은 브리핑('12월 3일 퇴근길', 2026-12-04 시안)
-  const slotLabel = SLOT_LABEL[(data.carried ? data.slot : data.nowSlot) ?? data.slot ?? "am"];
+  // 주말에는 오전·오후(2026-12-06)
+  const slotLabel = slotName((data.carried ? data.slot : data.nowSlot) ?? data.slot ?? "am", data.date);
   // 인사 날짜 끝의 때(아침·저녁 등)는 떼고 출근길·퇴근길을 붙인다(저녁에 출근길 브리핑을 보면 "저녁 출근길"이 되지 않게)
   const day = data.carried?.day ?? data.greetingDate.replace(/\s*(오전|오후|새벽|아침|점심|낮|저녁|밤)$/, "");
   // 머리 B 작은 줄은 '12월 4일 출근길'(시안): 요일은 뺀다
@@ -165,27 +165,29 @@ export function InsightFlows({
 function makingLines(name: string | null, count: number): { text: string; from: number; to?: number }[] {
   const who = name ? `${name}님` : "회원님";
   return [
-    { text: `${who} 관심사를 맹고가 열심히 분석하고 있어요`, from: 0, to: 3 },
-    { text: `오늘 소식 ${count}개를 하나로 엮고 있어요`, from: 3, to: 5 },
-    { text: `${who}에게 어떤 영향이 있는지 짚고 있어요`, from: 5, to: 8 },
-    { text: "거의 다 됐어요", from: 8, to: 20 },
+    { text: `${who} 관심사에 맞춰 보고 있어요`, from: 0, to: 3 },
+    { text: `오늘 소식 ${count}개를 하나로 엮고 있어요`, from: 3, to: 6 },
+    { text: `${who}에게 어떤 영향이 있는지 짚고 있어요`, from: 6, to: 10 },
+    { text: "거의 다 됐어요", from: 10, to: 20 },
     { text: "조금만 더 기다려 주세요", from: 20 },
   ];
 }
 
 /**
- * 흐름을 만드는 동안(처음 열 때 보통 5~10초, 미리 만들어 둔 사람은 바로 나온다) '오늘의 흐름' 자리의 진행 카드.
- * 2026-11-13 사용자: 회색 뼈대 대신 'OO님 관심사를 맹고가 열심히 분석하고 있어요 → 거의 다 됐어요'처럼 무엇을 하는지 보여 주고, 진행률도.
- * 머리는 InsightHead(제목만), 카드 자리는 흐름 카드와 같은 크기의 남색 카드: 앱 아이콘·바뀌는 말·진행 막대·%.
- * 말 바뀜·진행률은 CSS 애니메이션만으로 한다(globals.css making-*): 서버가 먼저 그린 이 대체 화면은 React가 브라우저에서 살리지 않아(기다리는 경계의
- * 대체 화면은 하이드레이션하지 않는다) JS 타이머가 돌지 않았다. 끝을 모르므로 100%는 채우지 않는다. 다 되면 이 화면이 통째로 바뀐다
+ * 오늘의 이슈 분석을 만드는 동안(미리 만들어 두지 못했으면 열 때 보통 10~20초) 그 자리의 대체 화면.
+ * 2026-12-06 사용자 '그 영역의 디자인도 다시, 시안 5개' → C안 '소리 막대': 남색 상자·줄무늬 진행 막대·%를 빼고(상자·시간 숫자 싫어함),
+ * 제목 아래 얇은 망고 줄이 오가고, 맹고 앱 아이콘의 막대가 말하듯 움직이며 '맹고가 분석하고 있어요' + 지금 하는 일 한 줄(시간에 따라 바뀜),
+ * 그 아래는 다 되면 들어올 이슈 줄 자리(반짝이는 빈 줄). 제목 줄 높이는 다 된 화면(이슈 분석 옆 '앵커 브리핑' 버튼)과 같게 해 바뀔 때 튀지 않게.
+ * 움직임은 CSS로만 한다(globals.css making-*): 서버가 먼저 그린 이 대체 화면은 브라우저에서 살리지 않아 JS 타이머가 돌지 않는다
  */
 /**
  * 대체 화면을 바로 보이지 않고 이만큼(초) 기다렸다 보인다(2026-11-29 사용자: '페이지 들어갈 때마다 관심사를 분석하고 있어요가 나온다, 새로 만드는 거야?').
- * 미리 만들어 둔 분석은 새로 만들지 않고 읽기만 해서 1초 안에 들어오는데, 그 짧은 사이에도 '분석하고 있어요'가 번쩍여 매번 새로 만드는 것처럼 보였다.
- * 이 시간 안에 들어오면 빈 남색 카드만 잠깐 보이고, 정말 처음 만드는 때(5초 넘게)에만 '분석하고 있어요'와 진행 막대가 보인다
+ * 미리 만들어 둔 분석은 읽기만 해서 1초 안에 들어오는데, 그 짧은 사이에도 '분석하고 있어요'가 번쩍여 매번 새로 만드는 것처럼 보였다
  */
 const MAKING_WAIT_S = 1.5;
+
+/** 앱 아이콘 막대 높이(px, 64px 동그라미 안) */
+const BARS = [9, 17, 23, 18, 10];
 
 export function InsightFallback() {
   const { data } = useToday();
@@ -193,50 +195,54 @@ export function InsightFallback() {
   const count = Math.min(data.items.length, data.dailyLimit || data.items.length);
   const lines = makingLines(name, count);
   return (
-    <section aria-labelledby="flows-title" className="mt-4">
-      <div className="flex min-h-11 items-center px-1.5">
+    <section aria-labelledby="flows-title" className="mt-[18px] px-1.5">
+      <div className="flex min-h-10 items-center">
         {/* 2026-11-26 사용자: '오늘의 흐름'은 밖에서 보면 뜻이 애매하다 → '오늘의 핵심 이슈', 2026-11-27 → '오늘의 이슈 분석' */}
-        <h2 id="flows-title" className="text-[18px] font-extrabold tracking-[-0.035em]">
+        <h2 id="flows-title" className="text-[17px] font-extrabold tracking-[-0.035em]">
           오늘의 이슈 분석
         </h2>
       </div>
-      {/* 흐름 카드와 같은 틀(위 남색 칸 = 사진 자리, 아래 회색 줄 = 영향·핵심 요약 자리)이라 다 되면 같은 자리에 카드가 들어온다 */}
-      <div className="mx-1.5 mt-1 overflow-hidden rounded-[22px] border border-line">
-      <div className="flex h-[228px] flex-col justify-center bg-[#1F2340] px-5">
-        <p role="status" className="sr-only">
-          오늘의 이슈 분석을 불러오고 있어요
-        </p>
-        <div className="making-wait" style={{ "--making-wait": `${MAKING_WAIT_S}s` } as CSSProperties}>
-        <div className="flex items-center gap-3" aria-hidden="true">
-          {/* 서류를 뒤지던 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘). 스크립트 없이 CSS 움직임(bob)만 */}
-          <BrandMango className="bob size-14 shrink-0" />
-          {/* 다섯 문장을 한 자리에 겹쳐 두고 시간대마다 하나만 보인다 */}
-          <div className="grid min-w-0 flex-1">
-            {lines.map((l) => (
-              <p
-                key={l.from}
-                className={`${l.to ? "making-line" : "making-line making-line-last"} self-center text-[17px] font-bold leading-snug tracking-[-0.03em] text-white text-balance [grid-area:1/1]`}
-                style={{ "--making-at": `${l.from + MAKING_WAIT_S}s`, "--making-for": `${(l.to ?? l.from + 1) - l.from}s` } as CSSProperties}
-              >
-                {l.text}
-              </p>
+      <p role="status" className="sr-only">
+        오늘의 이슈 분석을 불러오고 있어요
+      </p>
+      <div className="making-wait" style={{ "--making-wait": `${MAKING_WAIT_S}s` } as CSSProperties}>
+        {/* 끝을 모르니 채우지 않고 오가는 얇은 줄 */}
+        <div aria-hidden="true" className="mt-2 h-[3px] overflow-hidden rounded-full bg-snow">
+          <div className="making-slide h-full w-[35%] rounded-full bg-mango" />
+        </div>
+        <div aria-hidden="true" className="flex items-center gap-4 py-5">
+          {/* 맹고 앱 아이콘(남색 동그라미 + 망고 막대)의 막대가 말하듯 움직인다 */}
+          <span className="making-bars flex size-16 shrink-0 items-end justify-center gap-1 rounded-full bg-[#1B1F3B] pb-[17px]">
+            {BARS.map((h, i) => (
+              <i key={i} className="block w-[5px] rounded-full bg-[#FFAA00]" style={{ height: h, animationDelay: `${i * 0.15}s` }} />
             ))}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[17px] font-extrabold tracking-[-0.03em]">맹고가 분석하고 있어요</p>
+            {/* 문장들을 한 자리에 겹쳐 두고 시간대마다 하나만 보인다 */}
+            <div className="mt-0.5 grid">
+              {lines.map((l) => (
+                <p
+                  key={l.from}
+                  className={`${l.to ? "making-line" : "making-line making-line-last"} break-keep text-[14.5px] font-semibold leading-snug text-sub [grid-area:1/1]`}
+                  style={{ "--making-at": `${l.from + MAKING_WAIT_S}s`, "--making-for": `${(l.to ?? l.from + 1) - l.from}s` } as CSSProperties}
+                >
+                  {l.text}
+                </p>
+              ))}
+            </div>
           </div>
         </div>
-        <div className="mt-5 flex items-center gap-3" aria-hidden="true">
-          <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/15">
-            <div className="making-fill stripes h-full rounded-full bg-mango" style={{ animationDelay: `${MAKING_WAIT_S}s` }} />
+        {/* 다 되면 들어올 이슈 줄 자리 */}
+        {[0, 1].map((k) => (
+          <div key={k} aria-hidden="true" className="grid grid-cols-[minmax(0,1fr)_64px] gap-3.5 border-t border-line py-3.5">
+            <div>
+              <div className="sk h-[13px] rounded-md" />
+              <div className="sk mt-2 h-[13px] w-2/3 rounded-md" />
+            </div>
+            <div className="sk h-[22px] self-center rounded-md" />
           </div>
-          <span className="making-pct w-11 shrink-0 text-right font-round text-[15px] font-extrabold tabular-nums text-mango" style={{ animationDelay: `${MAKING_WAIT_S}s` }} />
-        </div>
-        </div>
-      </div>
-      <div aria-hidden="true" className="flex h-[170px] flex-col px-4 pt-4">
-        <div className="sk h-[18px] w-11/12 rounded-md" />
-        <div className="sk mt-2 h-[18px] w-3/5 rounded-md" />
-        <div className="sk mt-4 h-3.5 w-4/5 rounded-md" />
-        <div className="sk mt-2.5 h-3.5 w-2/3 rounded-md" />
-      </div>
+        ))}
       </div>
     </section>
   );

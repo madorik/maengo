@@ -693,11 +693,6 @@
 /* 오늘의 흐름을 만드는 동안의 진행 카드(components/today/BriefingInsight.tsx InsightFallback, 2026-11-13 사용자: 무엇을 하는지·진행률).
    서버가 먼저 그린 대체 화면은 브라우저에서 스크립트로 살아나지 않아 말 바뀜·막대·%를 CSS만으로 한다.
    막대와 %는 같은 곡선으로 24초에 걸쳐 6%→94%(처음 빠르고 나중에 거의 멈춘다: 6초쯤 70%, 10초쯤 80%대). 다 되면 카드가 통째로 바뀐다 */
-@property --making-pct {
-  syntax: "<integer>";
-  inherits: false;
-  initial-value: 6;
-}
 /* 대체 화면은 --making-wait(1.5초) 뒤에 보인다. 그 안에 분석이 들어오면(미리 만들어 둔 것) '분석하고 있어요'가 번쩍이지 않는다(2026-11-29) */
 .making-wait {
   opacity: 0;
@@ -739,31 +734,29 @@
     transform: none;
   }
 }
-.making-fill {
-  width: 6%;
-  animation: making-fill 24s cubic-bezier(0.08, 0.75, 0.25, 1) forwards;
+/* 분석 중 C안(2026-12-06, components/today/BriefingInsight.tsx): 앱 아이콘 막대가 말하듯 움직이고, 위 얇은 줄이 오간다 */
+.making-bars i {
+  transform-origin: bottom;
+  animation: making-eq 1s ease-in-out infinite;
 }
-@keyframes making-fill {
+@keyframes making-eq {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.making-slide {
+  animation: making-slide 1.6s ease-in-out infinite;
+}
+@keyframes making-slide {
   from {
-    width: 6%;
+    transform: translateX(-100%);
   }
   to {
-    width: 94%;
-  }
-}
-.making-pct {
-  counter-reset: making-pct var(--making-pct);
-  animation: making-pct 24s cubic-bezier(0.08, 0.75, 0.25, 1) forwards;
-}
-.making-pct::after {
-  content: counter(making-pct) "%";
-}
-@keyframes making-pct {
-  from {
-    --making-pct: 6;
-  }
-  to {
-    --making-pct: 94;
+    transform: translateX(290%);
   }
 }
 /* 움직임 줄이기: 전역 규칙(animation-duration 0.01ms)이 말 바뀜·진행률 시간을 없애지 않게 되살리고, 문장은 움직이지 않고 나타났다 사라지게 */
@@ -776,9 +769,10 @@
     animation-name: making-last-still !important;
     animation-duration: 1ms !important;
   }
-  .making-fill,
-  .making-pct {
-    animation-duration: 24s !important;
+  /* 막대·줄은 움직이지 않는다 */
+  .making-bars i,
+  .making-slide {
+    animation: none !important;
   }
 }
 @keyframes making-on-still {

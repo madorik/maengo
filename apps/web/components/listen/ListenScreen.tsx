@@ -8,7 +8,7 @@ import { MyMangoIcon } from "@/components/abilities/MyTier";
 import { Spinner } from "@/components/ui/Spinner";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
-import { SLOT_LABEL } from "@maengo/core/sections";
+import { slotName } from "@maengo/core/sections";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { WaitProgress } from "./WaitProgress";
 import { Queue, Switch } from "./controls";
@@ -28,7 +28,7 @@ export function ListenScreen() {
       <h1 className="text-[22px] font-black">플레이리스트를 듣고 있어요</h1>
       <div className="flex flex-wrap justify-center gap-2">
         <button type="button" onClick={p.exitPlaylist} className="btn btn-sky">
-          {SLOT_LABEL[data.slot]} 브리핑으로 돌아가기
+          {slotName(data.slot, data.date)} 브리핑으로 돌아가기
         </button>
         <Link href="/library" className="btn btn-ghost">
           보관함
@@ -43,7 +43,7 @@ function TodayListenScreen() {
   const p = usePlayer();
   const { data, game } = useToday();
   // 지금 브리핑 이름(2026-11-10 하루 두 번: 출근길·퇴근길)
-  const briefing = `${SLOT_LABEL[data.slot]} 브리핑`;
+  const briefing = `${slotName(data.slot, data.date)} 브리핑`;
   const [sheet, setSheet] = useState(false);
 
   const playing = p.status === "playing";

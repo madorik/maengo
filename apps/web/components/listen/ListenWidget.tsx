@@ -18,7 +18,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { claimDock, clearPlayerExpand, releaseDock, requestPlayerOpen, setPlayerDocked, takePlayerOpenWhenReady, useDock } from "@/lib/float-dock";
 import { LISTEN_COLLAPSED_COOKIE } from "@/lib/ui-prefs";
 import { setProgram, useProgram, type Program } from "@/lib/player/program";
-import { SLOT_LABEL } from "@maengo/core/sections";
+import { slotName } from "@maengo/core/sections";
 import { AnchorPanel, BarsMark } from "./AnchorPanel";
 import { Queue, Switch } from "./controls";
 import { ListenLimit } from "./ListenLimit";
@@ -130,7 +130,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
   // 이름은 늘 "플레이어". 무엇을 듣는지(플레이리스트·오늘 소식)는 소제목에 쓴다
   const heading = "플레이어";
   // 오늘 소식은 지금 브리핑 이름으로(2026-11-10 하루 두 번: 출근길·퇴근길)
-  const source = p.playlist ? "플레이리스트" : `${SLOT_LABEL[data.slot]} 브리핑`;
+  const source = p.playlist ? "플레이리스트" : `${slotName(data.slot, data.date)} 브리핑`;
   const total = p.playlist ? p.chapters.length || p.playlist.length : game.total;
   const doneText = p.playlist ? "플레이리스트를 다 들었어요" : `${source}을 다 들었어요`;
 
@@ -380,7 +380,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
     <footer className={`border-t border-line px-4 text-center ${big ? "pb-[max(12px,env(safe-area-inset-bottom))] pt-3" : "py-3"}`}>
       {p.playlist ? (
         <button type="button" onClick={p.exitPlaylist} className="min-h-11 text-[14px] font-semibold text-ink underline underline-offset-4">
-          {SLOT_LABEL[data.slot]} 브리핑으로 돌아가기
+          {slotName(data.slot, data.date)} 브리핑으로 돌아가기
         </button>
       ) : (
         <Link href="/listen" className="text-[14px] font-semibold text-ink underline underline-offset-4">

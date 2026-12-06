@@ -137,3 +137,13 @@ export function briefingSlot(now: Date = new Date()): BriefingSlot {
 }
 
 export const SLOT_LABEL: Readonly<Record<BriefingSlot, string>> = { am: '출근길', pm: '퇴근길' };
+
+/**
+ * 그 브리핑을 부르는 이름. 주말(그 브리핑 날짜가 토·일)에는 출근길·퇴근길 대신 오전·오후(2026-12-06 사용자 '주말에는 출근길이라고 하지 말고 오전 오후로').
+ * date는 'YYYY-MM-DD'(KST 날짜). 소개·마케팅 문구('출퇴근길 듣기')는 그대로 두고, 그날 브리핑 이름(오늘 화면·플레이어·보관함·알림·앵커 원고·도장)에 쓴다
+ */
+export function slotName(slot: BriefingSlot, date: string): string {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  if (day === 0 || day === 6) return slot === 'am' ? '오전' : '오후';
+  return SLOT_LABEL[slot];
+}

@@ -1,6 +1,6 @@
 import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
-import { SLOT_LABEL } from '@maengo/core/sections';
+import { slotName } from '@maengo/core/sections';
 import { floorToMinute } from '../briefing-clock';
 import { eventsOf, type EmptyData, type EmptyMissed } from '../today-empty';
 import { getLibrary, lastBriefing, todayHasBriefing } from './feed';
@@ -65,7 +65,7 @@ export async function loadEmptyData(profile: Profile): Promise<EmptyData> {
       nowMs: floorToMinute(Date.now()),
     },
     missed,
-    replay: last ? { title: `${dayLabel(last.date, today)} ${SLOT_LABEL[last.slot]} 브리핑`, ids: last.ids, headline: last.headline } : null,
+    replay: last ? { title: `${dayLabel(last.date, today)} ${slotName(last.slot, last.date)} 브리핑`, ids: last.ids, headline: last.headline } : null,
     events: schedule ? eventsOf(schedule, today, EVENTS_MAX) : [],
   };
 }

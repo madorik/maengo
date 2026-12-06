@@ -1,5 +1,7 @@
 "use client";
 
+import { slotName } from "@maengo/core/sections";
+import { addDays, kstDate } from "@maengo/core/kst";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { MangoIcon } from "@/components/MangoIcon";
@@ -31,7 +33,8 @@ export function WebAppNudges({ pushEnabled }: { pushEnabled: boolean }) {
   const pathname = usePathname();
   const [nudge, setNudge] = useState<Nudge | null>(null);
   const label = data.notifyLabel;
-  const commute = data.slot === "pm" ? "퇴근길" : "출근길";
+  // '내일 출근길에도 알려 드릴까요?'(내일이 주말이면 오전·오후, 2026-12-06)
+  const commute = slotName(data.slot, addDays(kstDate(), 1));
 
   const show = (n: Nudge) => {
     if (!nudgeAllowed()) return;

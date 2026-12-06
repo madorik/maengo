@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { previewOf, sameAmounts } from '../briefing-script';
+import { briefingEditPrompt, judgeIssues, previewOf, sameAmounts } from '../briefing-script';
 
 test('미리 듣기: 첫머리를 문장 단위로 230자 안쪽까지(2026-12-05)', () => {
   const script = [
@@ -21,4 +21,23 @@ test('천을 쓴 금액을 같은 값으로(2026-12-05)', () => {
   assert.equal(sameAmounts('8천50만 달러'), '8,050만 달러');
   assert.equal(sameAmounts('1조 2천억 원'), '1조 2,000억 원');
   assert.equal(sameAmounts('2천 명'), '2천 명');
+});
+
+test('원고 검사 답 고르기: 문단 번호 안·문장·문제가 있는 것만, 여섯 개까지', () => {
+  const raw = { ok: false, issues: [
+    { paragraph: 1, sentence: '싸 보이는 숫자만으로', problem: '구어' },
+    { paragraph: 9, sentence: '없는 문단', problem: '번호 밖' },
+    { paragraph: 2, sentence: '', problem: '빈 문장' },
+    { paragraph: 2, sentence: '실업률은 4.0%였습니다', problem: '자료와 다른 숫자' },
+  ] };
+  assert.deepEqual(judgeIssues(raw, 3).map((x) => x.paragraph), [1, 2]);
+  assert.deepEqual(judgeIssues({ ok: true, issues: [] }, 3), []);
+  assert.deepEqual(judgeIssues(null, 3), []);
+});
+
+test('다듬기 입력: 짚은 곳이 있으면 [고칠 곳]을 붙인다', () => {
+  assert.equal(briefingEditPrompt(['가.', '나.']), '[원고]\n가.\n\n나.');
+  const withIssues = briefingEditPrompt(['가.'], [{ paragraph: 1, sentence: '가.', problem: '어색함' }]);
+  assert.ok(withIssues.includes('[고칠 곳]'));
+  assert.ok(withIssues.includes("1문단 '가.': 어색함"));
 });

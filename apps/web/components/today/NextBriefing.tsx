@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { SHOW_INTEREST_PICKERS } from "@/lib/interest-ui";
-import { SLOT_LABEL } from "@maengo/core/sections";
+import { slotName } from "@maengo/core/sections";
+import { addDays, kstDate } from "@maengo/core/kst";
 import type { Upcoming } from "@/lib/briefing-clock";
 
 // 오늘 소식이 아직 없을 때 남색 카드(MakeToday)에 들어가는 조각(2026-11-26 시안 '오늘 소식 오기 전').
 // 남색 카드는 다크에서도 같은 남색이라 글자·선 색은 흰색 계열로 직접 적는다(토큰은 다크에서 뒤집힌다).
 // 지금 → 출근길 → 퇴근길 하루 시간표는 2026-12-04 사용자 '출근, 지금, 퇴근 시간대 제거'로 뺐다.
 
-/** 브리핑 이름: '출근길', 내일 오는 것은 '내일 출근길' */
-export const briefingName = (b: Upcoming) => `${b.tomorrow ? "내일 " : ""}${SLOT_LABEL[b.slot]}`;
+/** 브리핑 이름: '출근길', 내일 오는 것은 '내일 출근길'. 주말이면 '오전'·'오후'(2026-12-06) */
+export const briefingName = (b: Upcoming) => `${b.tomorrow ? "내일 " : ""}${slotName(b.slot, b.tomorrow ? addDays(kstDate(), 1) : kstDate())}`;
 
 /** 칩은 이만큼까지 보이고 나머지는 '외 n개' */
 const CHIPS_MAX = 5;

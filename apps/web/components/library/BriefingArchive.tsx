@@ -9,7 +9,8 @@ import { IssueSheet, type IssueTab } from "@/components/today/issue/IssueSheet";
 import { Sheet } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
-import { SLOT_LABEL } from "@maengo/core/sections";
+import { slotName } from "@maengo/core/sections";
+import { kstDate } from "@maengo/core/kst";
 import { withBase } from "@/lib/base-path";
 import { showGains, type GainShow } from "@/lib/gains";
 import { plainHeadline } from "@/lib/insight-rules";
@@ -74,7 +75,7 @@ function PendingRow({ at }: { at: string }) {
         </svg>
       </span>
       <p className="min-w-0 text-[15px] font-extrabold">
-        {SLOT_LABEL.pm} 브리핑
+        {slotName("pm", kstDate())} 브리핑
         <span className="block text-[13px] font-semibold text-sub">{at}에 와요</span>
       </p>
     </li>
@@ -101,7 +102,7 @@ function BriefingRow({ b }: { b: ArchivedBriefing }) {
   const [tab, setTab] = useState<IssueTab>("core");
   const [marks, setMarks] = useState<Marks>({});
   const sentOpen = useRef(new Set<number>());
-  const title = `${SLOT_LABEL[b.slot]} 브리핑`;
+  const title = `${slotName(b.slot, b.date)} 브리핑`;
   const listId = `brief-${b.date}-${b.slot}`;
   const flows = detail?.insight?.flows ?? [];
 

@@ -10,6 +10,8 @@ export const GEMINI_MODELS = {
   fallback: 'gemini-3.5-flash-lite',
   /** 기타 관심사의 성인 관련어 검사. 입력 $0.25 / 출력 $1.50 */
   screen: 'gemini-3.1-flash-lite',
+  /** 앵커 원고 검사(판단만, 2026-12-06 'Jev 같은 판단 모델로'). 입력 $0.25 / 출력 $1.50, 한 번 약 $0.0006 */
+  judge: 'gemini-3.1-flash-lite',
   /** 문의 답장 초안(문의 하나에 한 번). 입력 $0.25 / 출력 $1.50, 한 번 약 ₩2 */
   support: 'gemini-3.1-flash-lite',
   /** 글 화면의 맹고 AI 답·추천 질문의 대신 모델(OpenAI가 안 될 때, 기본은 OPENAI_MODELS.ask). 입력 $0.25 / 출력 $1.50, 한 번 약 ₩1 */

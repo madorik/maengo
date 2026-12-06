@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { SLOT_LABEL } from "@maengo/core/sections";
+import { slotName } from "@maengo/core/sections";
 import { withBase } from "@/lib/base-path";
 import { requestPlayerExpand, requestPlayerOpen } from "@/lib/float-dock";
 import { hideMedia, showMedia } from "@/lib/native/media";
@@ -60,6 +60,8 @@ export interface AnchorApi {
 
 const AnchorContext = createContext<AnchorApi | null>(null);
 const CONTINUE_KEY = "maengo_anchor_continue";
+/** 음성을 기다리다 실패하면 다시 거는 간격. 서버는 그동안 계속 만들고 저장해 두어 다시 걸면 바로 열린다(안드로이드 앱이 오래 기다리다 실패했다, 2026-12-06) */
+const RETRY_MS = [2000, 5000];
 
 export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -82,8 +84,15 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   });
   /** 지금 걸어 둔 파일의 브리핑·목소리·플랜(바뀌면 다음 재생 때 다시 건다) */
   const srcKeyRef = useRef("");
+  /** 지금 걸어 둔 파일 주소(다시 걸 때 같은 주소에 몇 번째인지 붙인다)와 다시 건 횟수 */
+  const srcUrlRef = useRef("");
+  const retryRef = useRef(0);
+  const retryTimerRef = useRef<number | undefined>(undefined);
+  /** 다시 걸 예정인 동안 true(그사이 거절된 play()가 '오류'로 바꾸지 않게) */
+  const retryingRef = useRef(false);
   const playerRef = useRef(player);
   const continueRef = useRef(autoContinue);
+  const loadScriptRef = useRef<() => void>(() => {});
   useEffect(() => {
     playerRef.current = player;
     continueRef.current = autoContinue;
@@ -121,20 +130,28 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       .catch(() => setLoaded({ key, state: "error", script: null }));
   }, [loaded.key, loaded.state, key, date, slot]);
 
+  useEffect(() => {
+    loadScriptRef.current = loadScript;
+  });
+
   const play = useCallback(() => {
     const a = audioRef.current;
     if (!a) return;
     const srcKey = `${key}:${player.voice}:${preview ? "p" : "f"}`;
     if (srcKeyRef.current !== srcKey || status === "error") {
-      a.src = withBase(`/api/briefing/${preview ? "anchor-preview" : "anchor-audio"}?d=${date}&slot=${slot}&voice=${player.voice}`);
+      srcUrlRef.current = withBase(`/api/briefing/${preview ? "anchor-preview" : "anchor-audio"}?d=${date}&slot=${slot}&voice=${player.voice}`);
+      a.src = srcUrlRef.current;
       srcKeyRef.current = srcKey;
+      retryRef.current = 0;
     }
     if (status === "done") a.currentTime = 0;
     if (player.status === "playing") player.pause();
     setStatus("loading");
-    a.play().catch(() => setStatus("error"));
-    loadScript();
-  }, [key, date, slot, preview, player, status, loadScript]);
+    // 재생이 거절되면(소리를 못 여는 등) 오류로. 다른 재생으로 끊긴 것(AbortError)은 이벤트가 정한다
+    a.play().catch((e: unknown) => (e as Error)?.name !== "AbortError" && !retryingRef.current && setStatus("error"));
+    // 원고는 원고가 이미 있을 때만 바로 받고, 없으면 소리가 열린 뒤에 받는다(음성 요청과 원고 요청이 원고를 두 번 쓰지 않게)
+    if (loaded.key === key || a.readyState > 0) loadScript();
+  }, [key, date, slot, preview, player, status, loadScript, loaded.key]);
 
   const pause = useCallback(() => audioRef.current?.pause(), []);
   const toggle = useCallback(() => (status === "playing" || status === "loading" ? pause() : play()), [status, pause, play]);
@@ -192,11 +209,18 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       return () => a.removeEventListener(type, fn);
     };
     const offs = [
-      on("playing", () => setStatus("playing")),
-      on("pause", () => setStatus((s) => (s === "error" || s === "done" ? s : "paused"))),
+      on("playing", () => {
+        retryRef.current = 0;
+        setStatus("playing");
+      }),
+      // 다시 걸 예정이면 멈춤으로 바꾸지 않는다(계속 '준비하고 있어요')
+      on("pause", () => !retryingRef.current && setStatus((s) => (s === "error" || s === "done" ? s : "paused"))),
       on("waiting", () => setStatus("loading")),
       on("timeupdate", () => setPosMs(a.currentTime * 1000)),
-      on("loadedmetadata", () => setDurMs(Number.isFinite(a.duration) ? a.duration * 1000 : 0)),
+      on("loadedmetadata", () => {
+        setDurMs(Number.isFinite(a.duration) ? a.duration * 1000 : 0);
+        loadScriptRef.current();
+      }),
       on("durationchange", () => setDurMs(Number.isFinite(a.duration) ? a.duration * 1000 : 0)),
       on("ended", () => {
         setStatus("done");
@@ -213,9 +237,27 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         // Free 앞부분이 끝나면 창을 열어 'Premium으로 끝까지 / 오늘 소식은 무료로'를 묻는다(막대만으로는 안 보인다)
         requestPlayerOpen();
       }),
-      on("error", () => setStatus("error")),
+      on("error", () => {
+        // 기다리다 실패했으면 잠시 뒤 같은 음성을 다시 건다(두 번까지). 그래도 안 되면 '다시 눌러 주세요'
+        const n = retryRef.current;
+        if (n < RETRY_MS.length && srcUrlRef.current) {
+          retryRef.current = n + 1;
+          retryingRef.current = true;
+          setStatus("loading");
+          retryTimerRef.current = window.setTimeout(() => {
+            retryingRef.current = false;
+            a.src = `${srcUrlRef.current}&retry=${n + 1}`;
+            a.play().catch((e: unknown) => (e as Error)?.name !== "AbortError" && !retryingRef.current && setStatus("error"));
+          }, RETRY_MS[n]);
+          return;
+        }
+        setStatus("error");
+      }),
     ];
-    return () => offs.forEach((off) => off());
+    return () => {
+      offs.forEach((off) => off());
+      window.clearTimeout(retryTimerRef.current);
+    };
   }, []);
 
   // 오늘 소식을 틀면 앵커 브리핑은 멈춘다
@@ -224,7 +266,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   }, [player.status]);
 
   // 잠금 화면·이어폰 버튼(듣는 동안만 'anchor'가 받는다)
-  const slotLabel = SLOT_LABEL[slot];
+  const slotLabel = slotName(slot, date);
   const active = status === "playing" || status === "paused";
   useEffect(() => {
     if (!active) return hideMedia("anchor");

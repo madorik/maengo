@@ -140,7 +140,7 @@ export interface SummarizeOutput {
   scenes?: { t: string; label: string }[];
 }
 
-export type UsageKind = 'summary' | 'why' | 'script' | 'tts' | 'embed' | 'video' | 'topic_map' | 'classify' | 'screen' | 'support' | 'ask' | 'report' | 'insight';
+export type UsageKind = 'summary' | 'why' | 'script' | 'tts' | 'embed' | 'video' | 'topic_map' | 'classify' | 'screen' | 'support' | 'ask' | 'report' | 'insight' | 'anchor_judge';
 
 export interface UsageEvent {
   model: string;

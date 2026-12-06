@@ -1,5 +1,6 @@
 "use client";
 
+import { slotName } from "@maengo/core/sections";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { ABILITY, daysLeftLine, gainsBetween, shownDelta, stampLine, TIERS, tierUpLine, type AbilityScores, type TierId } from "@maengo/core/abilities";
@@ -72,7 +73,8 @@ export function StampToast({ stamp, onDone }: { stamp: Stamp; onDone: () => void
         <circle cx="90" cy="90" r="80" fill="none" stroke="currentColor" strokeWidth="6" />
         <circle cx="90" cy="90" r="68" fill="none" stroke="currentColor" strokeWidth="2" />
         <text x="90" y="62" textAnchor="middle" fontSize="13" fontWeight="800" fill="currentColor">
-          {am ? "맹고 출근부" : "맹고 퇴근부"}
+          {/* 주말에는 출근부·퇴근부 대신 오전·오후 도장(2026-12-06) */}
+          {slotName(am ? "am" : "pm", kstDate()) === (am ? "출근길" : "퇴근길") ? (am ? "맹고 출근부" : "맹고 퇴근부") : `맹고 ${am ? "오전" : "오후"} 도장`}
         </text>
         <text x="90" y="106" textAnchor="middle" fontSize="46" fontWeight="900" fill="currentColor">
           {am ? "출근" : "퇴근"}

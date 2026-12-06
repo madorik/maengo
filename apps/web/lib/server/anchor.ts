@@ -1,12 +1,14 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
-import { OPENAI_MODELS } from '@maengo/core/ai';
+import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
+import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, withTrailingSilence } from '@maengo/core/audio';
-import { BRIEFING_EDIT_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, previewOf, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewOf, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, kstDate } from '@maengo/core/kst';
+import { SLOT_LABEL, slotName } from '@maengo/core/sections';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
-import { basicTts, ttsEngineFor, type TtsEngine } from './ai';
+import { basicTts, logUsage, ttsEngineFor, type TtsEngine } from './ai';
 import { audioStore } from './audio-store';
 import type { BriefingInsight } from './briefing-insight';
 import { db } from './db';
@@ -51,16 +53,106 @@ const dateLabel = (date: string) => {
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${'일월화수목금토'[d.getUTCDay()]}요일`;
 };
 
-/** 원고 쓰기(루나 두 번: 쓰기 → 데스크 다듬기). 다듬기가 안 되면 초안을 다듬어 쓴다. 못 쓰면 null */
-async function writeScript(input: BriefingScriptInput): Promise<string[] | null> {
+/**
+ * 다듬기 방식(2026-12-06 사용자 'Jev 같은 스킬로 분석 퀄리티·성능·속도는 높이고 비용은 낮추게', scripts/eval-anchor.ts로 견줘 고른다).
+ * - always: 쓰기 → 루나 데스크 다듬기(예전 방식, 루나 두 번)
+ * - judge: 쓰기 → 판단 모델(Gemini Flash-Lite) 검사 → 걸린 원고만 짚은 곳 위주로 다듬기
+ * - none: 쓰기만
+ */
+export type AnchorEditMode = 'always' | 'judge' | 'none';
+// 2026-12-06 시험(scripts/eval-anchor.ts, 최근 브리핑 10개, 루나가 방식 모르게 채점): 늘 다듬기 3.9/3.9/사실 오류 0.5·16.9초,
+// 검사 뒤 다듬기 3.9/4.2/0.2·24.5초(Gemini 검사가 3~15초 걸리고 10개 중 9개를 걸었다), 다듬기 없음 4.1/4.2/0.3·10.1초 → 다듬기 없음
+export const ANCHOR_EDIT_MODE: AnchorEditMode = 'none';
+
+export interface ScriptRun {
+  paragraphs: string[] | null;
+  draft: string[];
+  /** 검사가 짚은 곳(judge일 때) */
+  issues: BriefingIssue[];
+  edited: boolean;
+  ms: { draft: number; judge: number; edit: number };
+}
+
+/** 원고 쓰기. 다듬기가 안 되면 초안을 다듬어 쓴다. 못 쓰면 paragraphs가 null. kinds는 비용 기록 종류(시험은 따로 센다) */
+export async function writeScriptWith(input: BriefingScriptInput, mode: AnchorEditMode, kinds = { draft: 'anchor', edit: 'anchor_edit' }): Promise<ScriptRun> {
+  const run: ScriptRun = { paragraphs: null, draft: [], issues: [], edited: false, ms: { draft: 0, judge: 0, edit: 0 } };
+  const apiKey = openAiKey();
+  if (!apiKey) return run;
+  const source = briefingScriptPrompt(input);
+  let t = Date.now();
+  const draft = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem(), user: source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
+  run.ms.draft = Date.now() - t;
+  run.draft = ((draft as { paragraphs?: unknown }).paragraphs as unknown[] | undefined)?.filter((p): p is string => typeof p === 'string') ?? [];
+  if (!run.draft.length) return run;
+  if (mode === 'none') {
+    run.paragraphs = cleanBriefingScript(draft, source);
+    return run;
+  }
+  if (mode === 'judge') {
+    t = Date.now();
+    run.issues = await judgeScript(run.draft, source);
+    run.ms.judge = Date.now() - t;
+    // 걸린 곳이 없으면 초안 그대로(루나 다듬기를 건너뛴다)
+    if (!run.issues.length) {
+      run.paragraphs = cleanBriefingScript(draft, source);
+      if (run.paragraphs) return run;
+    }
+  }
+  t = Date.now();
+  const cleaned = await editDraft(run.draft, run.issues, source, kinds.edit);
+  run.ms.edit = Date.now() - t;
+  run.edited = !!cleaned;
+  run.paragraphs = cleaned ?? cleanBriefingScript(draft, source);
+  return run;
+}
+
+/** 루나 데스크 다듬기(짚은 곳이 있으면 그곳 위주로). 못 하면 null */
+export async function editDraft(draft: string[], issues: BriefingIssue[], source: string, kind = 'anchor_edit'): Promise<string[] | null> {
   const apiKey = openAiKey();
   if (!apiKey) return null;
-  const source = briefingScriptPrompt(input);
-  const draft = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: 'anchor', system: briefingScriptSystem(), user: source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
-  const paragraphs = ((draft as { paragraphs?: unknown }).paragraphs as unknown[] | undefined)?.filter((p): p is string => typeof p === 'string') ?? [];
-  if (!paragraphs.length) return null;
-  const edited = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: 'anchor_edit', system: BRIEFING_EDIT_SYSTEM, user: briefingEditPrompt(paragraphs), schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script_edit', timeoutMs: 60_000, effort: 'medium' }).catch(() => null);
-  return (edited ? cleanBriefingScript(edited, source) : null) ?? cleanBriefingScript(draft, source);
+  const edited = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind, system: BRIEFING_EDIT_SYSTEM, user: briefingEditPrompt(draft, issues), schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script_edit', timeoutMs: 60_000, effort: 'medium' }).catch(() => null);
+  return edited ? cleanBriefingScript(edited, source) : null;
+}
+
+/** 원고 검사(판단 모델). 키가 없거나 실패하면 '짚은 곳 없음'이 아니라 다듬기로 넘어가게 문제 하나를 돌려준다 */
+async function judgeScript(paragraphs: string[], source: string): Promise<BriefingIssue[]> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const fallback: BriefingIssue[] = [{ paragraph: 1, sentence: paragraphs[0]!.slice(0, 80), problem: '검사를 못 해 전체를 다듬는다' }];
+  if (!apiKey) return fallback;
+  try {
+    const raw = await geminiChatJson<unknown>({ apiKey, model: GEMINI_MODELS.judge, kind: 'anchor_judge', system: BRIEFING_JUDGE_SYSTEM, turns: [{ role: 'user', text: briefingJudgePrompt(paragraphs, source) }], schema: BRIEFING_JUDGE_SCHEMA, timeoutMs: 20_000, onUsage: logUsage });
+    return judgeIssues(raw, paragraphs.length);
+  } catch (e) {
+    console.warn('[anchor] 원고 검사 실패, 전체를 다듬는다', String((e as Error)?.message ?? e).slice(0, 120));
+    return fallback;
+  }
+}
+
+/** 원고 쓰기(운영): 정해 둔 다듬기 방식으로 */
+async function writeScript(input: BriefingScriptInput): Promise<string[] | null> {
+  return (await writeScriptWith(input, ANCHOR_EDIT_MODE)).paragraphs;
+}
+
+/** 그 브리핑의 앵커 원고 재료(이슈 분석 + 소식). 분석이 없거나 소식이 2개 미만이면 null. 시험(scripts/eval-anchor.ts)도 같은 재료를 쓴다 */
+export async function anchorInput(profile: Profile, date: string, slot: 'am' | 'pm', items?: FeedItem[], row?: Row['data']): Promise<BriefingScriptInput | null> {
+  const data = row ?? (await readRow(profile.id, date, slot));
+  if (!data?.flows?.length) return null;
+  const list = items ?? (await pastBriefingItems(profile, date, slot)) ?? [];
+  if (list.length < 2) return null;
+  return {
+    dateLabel: dateLabel(date),
+    slotLabel: slotName(slot, date),
+    headline: data.headline ?? '',
+    issues: data.flows.map((f) => ({
+      title: f.title,
+      claim: f.claim,
+      fact: f.fact,
+      effect: f.effect,
+      figure: f.figure,
+      watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
+    })),
+    items: list.map((i) => ({ title: i.title, short: i.short, body: i.body })),
+  };
 }
 
 const g = globalThis as typeof globalThis & { __maengoAnchorScript?: Map<string, Promise<string[] | null>>; __maengoAnchorAudio?: Map<string, Promise<string>> };
@@ -77,24 +169,12 @@ export async function anchorScript(profile: Profile, date: string, slot: 'am' | 
   if (running) return running;
   const job = (async () => {
     const row = await readRow(profile.id, date, slot);
-    if (row?.anchor?.v === VERSION && row.anchor.paragraphs.length) return row.anchor.paragraphs;
-    if (!row?.flows?.length) return null;
-    const list = items ?? (await pastBriefingItems(profile, date, slot)) ?? [];
-    if (list.length < 2) return null;
-    const paragraphs = await writeScript({
-      dateLabel: dateLabel(date),
-      slotLabel: slot === 'pm' ? '퇴근길' : '출근길',
-      headline: row.headline ?? '',
-      issues: row.flows.map((f) => ({
-        title: f.title,
-        claim: f.claim,
-        fact: f.fact,
-        effect: f.effect,
-        figure: f.figure,
-        watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
-      })),
-      items: list.map((i) => ({ title: i.title, short: i.short, body: i.body })),
-    });
+    // 주말 원고인데 '출근길·퇴근길'로 쓴 것(2026-12-06 오전·오후로 바꾸기 전)은 다시 쓴다
+    const stale = slotName(slot, date) !== SLOT_LABEL[slot] && /출근길|퇴근길/.test(row?.anchor?.paragraphs?.[0] ?? '');
+    if (row?.anchor?.v === VERSION && row.anchor.paragraphs.length && !stale) return row.anchor.paragraphs;
+    const input = await anchorInput(profile, date, slot, items, row);
+    if (!input) return null;
+    const paragraphs = await writeScript(input);
     if (!paragraphs) return null;
     // 그 사이 결과 알림·연 표시(marks)가 바뀌었을 수 있어 다시 읽어 합친다(앵커만 더한다)
     const latest = await readRow(profile.id, date, slot);
@@ -166,7 +246,8 @@ export async function prewarmAnchors(deadline: number): Promise<{ candidates: nu
     .from('delivery_jobs')
     .select('user_id,slot')
     .eq('date', date)
-    .in('status', ['ready', 'sending', 'sent', 'no_device'])
+    // 알림을 끈 사람(muted)도(2026-12-06, 이슈 분석 미리 만들기와 같게)
+    .in('status', ['ready', 'sending', 'sent', 'no_device', 'muted'])
     .gte('built_at', new Date(Date.now() - RECENT_MS).toISOString());
   if (error || !jobs?.length) return out;
   const rows = jobs as { user_id: string; slot: 'am' | 'pm' | null }[];

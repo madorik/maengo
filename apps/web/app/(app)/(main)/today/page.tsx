@@ -9,7 +9,8 @@ import { FollowResultSheet } from "@/components/today/FollowResultSheet";
 import { TodayList } from "@/components/today/TodayList";
 import { BreakingOffer } from "@/components/today/BreakingOffer";
 import { breakingPushOf } from "@/lib/server/profile";
-import { anchorScript } from "@/lib/server/anchor";
+import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
+import { previewOf } from "@maengo/core/briefing-script";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
@@ -39,10 +40,10 @@ export default function TodayPage() {
           <Suspense fallback={null}>
             <ReportBanner />
           </Suspense>
-          {/* 확인거리 결과 알림을 눌러 왔으면(?follow=) 그 결과 시트(2026-12-01) */}
-          <FollowResultSheet />
         </>
       }
+      // 확인거리 결과 알림을 눌러 왔으면(?follow=) 그 결과 시트(2026-12-01). 머리 뒤에 둔다(닫혀 있어도 <dialog>가 있어 머리 사진이 머리말에 붙지 않았다, 2026-12-06)
+      overlays={<FollowResultSheet />}
       head={
         <Suspense fallback={<InsightHead headline={null} />}>
           <TodayHead />
@@ -112,9 +113,17 @@ async function TodayFlows() {
     offerBreaking.catch(() => false),
   ]);
   if (!insight) return null;
-  // 앵커 브리핑은 플레이어의 '앵커 브리핑' 탭으로 듣는다(2026-12-06, 입구는 이슈 분석 제목 옆 버튼·브리핑 알림). 원고가 없으면 화면을 보낸 뒤 써 둔다
-  // (누르면 바로 원고가 보이게. 있으면 읽기만 한다, 루나 두 번 약 $0.002)
-  after(() => anchorScript(profile, date, slot).then(() => undefined).catch(() => undefined));
+  // 앵커 브리핑은 플레이어의 '앵커 브리핑' 탭으로 듣는다(2026-12-06, 입구는 이슈 분석 제목 옆 버튼·브리핑 알림). 화면을 보낸 뒤 원고와 음성을 미리 만들어 둔다
+  // (Free는 첫머리, Premium은 전부). 같은 날 사용자 'Free 계정에서 준비하고 있어요만 나오고 음성이 안 나와': 누를 때 만들면 원고·합성에 20~30초 걸려
+  // 그동안 소리가 없고, 안드로이드 앱은 그사이 재생기가 실패했다. 이미 있으면 읽기·확인만 한다(원고 루나 두 번 약 $0.002, 음성 한 번)
+  after(async () => {
+    try {
+      const script = await anchorScript(profile, date, slot);
+      if (script) await anchorAudioObject(profile.limits.audio ? script : previewOf(script), profile.voice, profile.id);
+    } catch (e) {
+      console.warn("[today] 앵커 미리 만들기 실패", String((e as Error)?.message ?? e).slice(0, 160));
+    }
+  });
   return (
     <>
       {showBreaking && <BreakingOffer />}

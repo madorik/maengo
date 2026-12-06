@@ -2,7 +2,7 @@
 
 import { AnchorButton } from "@/components/today/AnchorButton";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ownTitle } from "@maengo/core/issue";
 import { kstDate } from "@maengo/core/kst";
@@ -43,6 +43,22 @@ const OPEN_ISSUE_MS = 120_000;
 export function IssueBoard({ insight, week, personalOff }: { insight: BriefingInsight; week: WeekEvent[]; personalOff: boolean }) {
   const { data } = useToday();
   const premium = useProfile().plan === "plus";
+  const router = useRouter();
+  // 시트 안 항목(두 번째)을 아직 받는 중이면 다 될 때까지 기다렸다가 화면을 새로 그린다(2026-12-06 두 번에 나눠 받기, api/insight/details)
+  const pendingDetail = insight.detail === "pending";
+  useEffect(() => {
+    if (!pendingDetail) return;
+    let alive = true;
+    fetch(withBase(`/api/insight/details?d=${data.date}&slot=${data.slot ?? "am"}`))
+      .then((res) => (res.ok ? (res.json() as Promise<{ done?: boolean }>) : null))
+      .then((j) => {
+        if (alive && j?.done) router.refresh();
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [pendingDetail, data.date, data.slot, router]);
   const toast = useToast();
   const [open, setOpen] = useState<number | null>(null);
   const [tab, setTab] = useState<IssueTab>("core");

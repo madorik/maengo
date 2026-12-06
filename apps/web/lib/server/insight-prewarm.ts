@@ -25,7 +25,9 @@ const PARALLEL = 3;
  */
 const PER_USER_MS = 40_000;
 
-const BUILT = ['ready', 'sending', 'sent', 'no_device'];
+// 알림을 끈 사람(muted)도 넣는다(2026-12-06 사용자 '관심사를 분석하고 있어요가 Free는 너무 느려': 알림 끈 Free는 미리 만들기에서 빠져
+// 열 때마다 그 자리에서 만들었다(AI만 9~19초). Free는 대부분 알림을 꺼 둔다). 최근 2일 안에 온 사람만이라는 조건은 그대로
+const BUILT = ['ready', 'sending', 'sent', 'no_device', 'muted'];
 
 /**
  * 한 사람의 그 브리핑 오늘의 흐름을 읽거나(이미 있으면) 만든다. 만들 수 없는 상황이면 'skipped'(프로필이 없음, 지금 보여 줄 브리핑이

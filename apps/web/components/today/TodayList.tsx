@@ -31,11 +31,14 @@ import type { FeedItem } from "@/lib/types";
  */
 export function TodayList({
   notice,
+  overlays,
   head,
   flows,
   empty,
 }: {
   notice?: ReactNode;
+  /** 화면 위에 뜨는 창(결과 알림 시트 등). 맨 위 칸이 아니게 머리 뒤에 둔다(닫혀 있어도 <dialog>가 있어 머리 사진이 머리말에 붙지 않았다, 2026-12-06) */
+  overlays?: ReactNode;
   /** 머리의 인사이트 제목 */
   head?: ReactNode;
   /** 오늘의 흐름 */
@@ -74,13 +77,16 @@ export function TodayList({
   return (
     <div className="mx-auto max-w-[640px] px-4 pb-4 pt-5 lg:pt-8">
       {notice}
-      {/* 가입 축하(7일 무료 체험) 팝업: 기능 안내를 본 뒤, 가입한 날이 아니거나(다음 날부터) 첫 브리핑을 다 들었을 때(2026-12-06 안내 6단계와 같이 정함) */}
-      {data.signupGift && tourSeen && (kstDate(new Date(data.signupGift.at)) < kstDate() || player.status === "done") && <SignupGift gift={data.signupGift} />}
 
-      {/* 머리: 인사이트 한 줄이 제목(서버가 만들어 끼운다). 2026-11-26 사용자: 오른쪽 재생 원을 뺐다 — 전체 듣기는 오른쪽 아래 플레이어로 */}
+      {/* 머리: 인사이트 한 줄이 제목(서버가 만들어 끼운다). 2026-11-26 사용자: 오른쪽 재생 원을 뺐다 — 전체 듣기는 오른쪽 아래 플레이어로.
+          사진 머리는 이 칸이 맨 위일 때 위 여백을 지워 머리말에 붙는다(BriefingInsight [section:first-child>&]). 그래서 화면 위에 뜨는 창(가입 축하·결과 알림 시트)은
+          이 칸 뒤에 둔다(2026-12-06 사용자 '상단에 이미지 사이에 빈 공간': 닫혀 있어도 그려지는 <dialog>가 앞에 있어 맨 위가 아니었다) */}
       <section aria-labelledby="briefing-title" className="px-1.5">
         {game.total > 0 ? head : <InsightHead headline={null} />}
       </section>
+      {/* 가입 축하(7일 무료 체험) 팝업: 기능 안내를 본 뒤, 가입한 날이 아니거나(다음 날부터) 첫 브리핑을 다 들었을 때(2026-12-06 안내 6단계와 같이 정함) */}
+      {data.signupGift && tourSeen && (kstDate(new Date(data.signupGift.at)) < kstDate() || player.status === "done") && <SignupGift gift={data.signupGift} />}
+      {overlays}
 
       {!carried && game.total > 0 && remaining > 0 && <FillToday remaining={remaining} onExpect={expect} onSettle={settle} />}
 

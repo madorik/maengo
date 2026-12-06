@@ -1,6 +1,7 @@
 import { bestTopic, cosine, isMarketQuote, isMarketShock, linkCap, rankDistinct, rankFeed, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
 import { addDays, kstDate } from '@maengo/core/kst';
+import { slotName } from '@maengo/core/sections';
 import { summarizeCluster } from './jobs/summarize';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
 import { clusterTopics, fillCentroids, loadAudience, loadCandidates, loadTopicCandidates, summarizable, summaryImpact, withSimilarExcluded, type Audience, type Candidate } from './lib/audience';
@@ -362,7 +363,8 @@ async function messageFor(userId: string, date: string, slot: Slot = 'am', insig
   const first = pushTitle(insight)
     ? null
     : ((await db.from('summaries').select('title,short').eq('cluster_id', rows[0]!.cluster_id).eq('tier', 'basic').maybeSingle()).data as { title: string; short: string | null } | null);
-  const copy = pushCopy(insight, first) ?? { title: slot === 'pm' ? '퇴근길 소식이 도착했어요' : '출근길 소식이 도착했어요', body: '' };
+  // 알림 제목은 보통 핵심 이슈 한 줄. 없을 때만 '출근길 소식이 도착했어요'(주말이면 '오전 소식이 도착했어요', 2026-12-06)
+  const copy = pushCopy(insight, first) ?? { title: `${slotName(slot, date)} 소식이 도착했어요`, body: '' };
   // 누르면 그 브리핑, 알림 제목이 핵심 이슈(흐름 한 줄)였으면 그 이슈 시트까지 연다(웹 IssueBoard ?issue=, 2026-12-04 점검). 열기 기록도 slot을 주소에서 읽는다
   // 4시간 안에 못 전하면 버리고(다음 브리핑과 겹치지 않게), 같은 브리핑 알림은 하나만 남긴다
   return { ...copy, path: `/today?from=push&slot=${slot}&d=${date}${pushTitle(insight) ? '&issue=0' : ''}`, ttlSeconds: 4 * 3600, collapse: `briefing-${date}-${slot}` };
