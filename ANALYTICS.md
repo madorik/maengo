@@ -34,7 +34,7 @@
 | 이벤트 | 언제 | 값 |
 | --- | --- | --- |
 | `identify` | 로그인한 화면을 열 때 | `user_id`(해시), `plan`(plus·free), `platform`(web·ios·android) |
-| `login_start` | 구글·애플 로그인 버튼 | `provider` |
+| `login_start` | 구글·애플 로그인 버튼 | `provider`, `kind`(로그인 화면에 나온 앵커 사진 `female`·`male`, 열 때마다 둘 중 무작위, 2026-12-06) |
 | `onboarding_complete` | 온보딩 '시작하기' | `topics`(고른 개수) |
 | `today_build` | '오늘 맹고 받기' | `reason`(first·waiting·exhausted) |
 | `item_open` | 글 상세를 열 때. 둘러보기(/try)에서는 카드의 대본을 처음 펼칠 때(소식마다 한 번, 2026-11-10) | `category`, `kind`(article·video), `today`(오늘 피드인지), `where`(둘러보기면 `try`) |

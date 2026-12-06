@@ -6,19 +6,36 @@ import { track } from "@/lib/analytics";
 import { isAppUserAgent } from "@/lib/app-client";
 
 type Provider = "google" | "apple";
+/** 버튼이 놓이는 바탕: light는 바탕색 위(검정 버튼), dark는 어두운 사진 위(흰 버튼) */
+export type LoginTone = "light" | "dark";
 const noSubscribe = () => () => {};
 
 /**
  * 구글·애플 로그인 버튼. 브라우저는 서버 액션(signIn)으로 넘어가고,
  * 앱은 구글이 웹뷰 로그인을 막아서 시스템 브라우저로 로그인한 뒤 돌아온다(lib/native/auth.ts).
- * demo가 true면(로컬 개발) 공용 데모 계정으로 들어가는 버튼을 하나 더 둔다
+ * demo가 true면(로컬 개발) 공용 데모 계정으로 들어가는 버튼을 하나 더 둔다.
+ * anchor는 로그인 화면에 나온 앵커 사진(여자·남자, 2026-12-06 둘 중 무작위)으로, 로그인 시작 기록에 kind로 같이 남겨(GA4에 이미 넘어가는 값) 어느 쪽이 더 누르게 하는지 본다
  */
-export function LoginButtons({ demo, youtube = false }: { demo: boolean; /** 구글 로그인 때 유튜브 구독으로 관심사 찾기(YOUTUBE_INTERESTS=1) */ youtube?: boolean }) {
+export function LoginButtons({
+  demo,
+  youtube = false,
+  tone = "light",
+  anchor,
+}: {
+  demo: boolean;
+  /** 구글 로그인 때 유튜브 구독으로 관심사 찾기(YOUTUBE_INTERESTS=1) */
+  youtube?: boolean;
+  tone?: LoginTone;
+  anchor?: "female" | "male";
+}) {
   const { pending, data } = useFormStatus();
   const inApp = useSyncExternalStore(noSubscribe, () => isAppUserAgent(navigator.userAgent), () => false);
   const [appBusy, setAppBusy] = useState<Provider | null>(null);
   const [appError, setAppError] = useState(false);
   const busy = (p: string) => (pending && data?.get("provider") === p) || appBusy === p;
+  const dark = tone === "dark";
+  // 어두운 사진 위에서는 흰 버튼(남색 글자)
+  const btnClass = dark ? "btn btn-login w-full [--btn-face:#FFFFFF] [--btn-text:#1F2340]" : "btn btn-ink btn-login w-full";
 
   const appLogin = async (provider: Provider) => {
     setAppBusy(provider);
@@ -33,13 +50,13 @@ export function LoginButtons({ demo, youtube = false }: { demo: boolean; /** 구
   // 앱이면 폼을 보내지 않고 앱 로그인을 연다
   const appProps = (provider: Provider) =>
     inApp
-      ? { type: "button" as const, onClick: () => (track("login_start", { provider }), void appLogin(provider)) }
-      : { type: "submit" as const, onClick: () => track("login_start", { provider }) };
+      ? { type: "button" as const, onClick: () => (track("login_start", { provider, kind: anchor }), void appLogin(provider)) }
+      : { type: "submit" as const, onClick: () => track("login_start", { provider, kind: anchor }) };
 
   return (
     <>
       {appError && (
-        <p role="alert" className="text-center text-[14px] font-bold text-cherry">
+        <p role="alert" className={`text-center text-[14px] font-bold ${dark ? "text-[#FF9AA0]" : "text-cherry"}`}>
           로그인을 마치지 못했어요. 다시 눌러 주세요.
         </p>
       )}
@@ -50,7 +67,7 @@ export function LoginButtons({ demo, youtube = false }: { demo: boolean; /** 구
         disabled={pending || appBusy !== null}
         // Apple 버튼과 같은 색(라이트는 검정, 다크는 밝은 바탕). 흰 바탕 버튼은 화면에 묻혀 잘 안 보였다(2026-10-29).
         // 구글 브랜드 가이드의 어두운 버튼(#131314 + 컬러 G)·밝은 버튼과 같은 꼴이다
-        className="btn btn-ink btn-login w-full"
+        className={btnClass}
       >
         <svg viewBox="0 0 48 48" aria-hidden="true" className="size-5">
           <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -60,13 +77,13 @@ export function LoginButtons({ demo, youtube = false }: { demo: boolean; /** 구
         </svg>
         {busy("google") ? "들어가는 중" : "Google로 계속하기"}
       </button>
-      {youtube && <p className="-mt-1 text-center text-[13px] font-medium text-sub">유튜브 구독으로 관심사를 바로 찾아 드려요</p>}
+      {youtube && <p className={`-mt-1 text-center text-[13px] font-medium ${dark ? "text-white/70" : "text-sub"}`}>유튜브 구독으로 관심사를 바로 찾아 드려요</p>}
       <button
         {...appProps("apple")}
         name="provider"
         value="apple"
         disabled={pending || appBusy !== null}
-        className="btn btn-ink btn-login w-full"
+        className={btnClass}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 fill-current">
           <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
@@ -74,7 +91,7 @@ export function LoginButtons({ demo, youtube = false }: { demo: boolean; /** 구
         {busy("apple") ? "들어가는 중" : "Apple로 계속하기"}
       </button>
       {demo && (
-        <button type="submit" name="provider" value="demo" disabled={pending} className="mt-1 min-h-11 text-[14px] font-extrabold text-sky hover:underline">
+        <button type="submit" name="provider" value="demo" disabled={pending} className={`mt-1 min-h-11 text-[14px] font-extrabold hover:underline ${dark ? "text-white" : "text-sky"}`}>
           {busy("demo") ? "들어가는 중" : "데모 계정으로 둘러보기"}
         </button>
       )}
