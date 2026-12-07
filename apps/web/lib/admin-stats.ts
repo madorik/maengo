@@ -15,8 +15,9 @@ export const STORE_FEE = 0.15;
 export const TTS_FREE_CHARS = 1_000_000;
 export const TTS_USD_PER_MILLION = 30;
 
-/** 가장 먼저 보는 숫자(가입 다음 날 다시 들은 사람)의 4주 관찰(맹고-문서/타겟.md, 2026-11-26 ~ 12-24) */
-export const WATCH_FROM = '2026-11-26';
+/** 가장 먼저 보는 숫자(가입 다음 날 다시 들은 사람)의 관찰(맹고-문서/타겟.md, ~ 12-24).
+ *  12-05 가입부터 센다: 그 전엔 들은 기록이 제대로 안 남은 버그가 있었다(사용자 2026-12-07 '12/5일부터 보여주도록해. 버그있었잖아'). */
+export const WATCH_FROM = '2026-12-05';
 export const WATCH_UNTIL = '2026-12-24';
 /** 기준선: 30% 넘으면 유료 검증, 20% 밑이면 다시 보기 */
 export const WATCH_LOW = 0.2;
@@ -262,9 +263,9 @@ export function bars(data: { date: string; v: number | null }[], max: number, ra
 
 // ── 한눈에 ───────────────────────────────────────────────────────────
 
-/** 남색 판 이름표와 셀 가입일 시작: 4주 관찰 동안은 그 기간, 지나면 최근 28일 */
+/** 남색 판 이름표와 셀 가입일 시작: 관찰 동안은 그 기간(이름표에 시작 가입일도), 지나면 최근 28일 */
 export function watchConfig(today: string): { label: string; from: string } {
-  if (today <= WATCH_UNTIL) return { label: `${dayKo(WATCH_UNTIL)}까지 보는 숫자`, from: WATCH_FROM };
+  if (today <= WATCH_UNTIL) return { label: `${dayKo(WATCH_FROM)} 가입부터, ${dayKo(WATCH_UNTIL)}까지 보는 숫자`, from: WATCH_FROM };
   return { label: '가장 먼저 보는 숫자', from: addDays(today, -27) };
 }
 

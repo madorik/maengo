@@ -102,8 +102,8 @@ test('막대: 꼭대기를 넘으면 자르고, 고른 기간만 진하게, 세�
 });
 
 test('가장 먼저 보는 숫자: 4주 관찰 동안은 11-26부터, 지나면 최근 28일', () => {
-  assert.deepEqual(watchConfig('2026-12-03'), { label: '12월 24일까지 보는 숫자', from: '2026-11-26' });
-  assert.deepEqual(watchConfig('2026-12-24'), { label: '12월 24일까지 보는 숫자', from: '2026-11-26' });
+  assert.deepEqual(watchConfig('2026-12-07'), { label: '12월 5일 가입부터, 12월 24일까지 보는 숫자', from: '2026-12-05' });
+  assert.deepEqual(watchConfig('2026-12-24'), { label: '12월 5일 가입부터, 12월 24일까지 보는 숫자', from: '2026-12-05' });
   assert.deepEqual(watchConfig('2026-12-25'), { label: '가장 먼저 보는 숫자', from: '2026-11-28' });
 });
 
