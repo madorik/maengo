@@ -69,7 +69,8 @@ export function QuizPick({ start, index, quiz, className = "" }: { start: string
                     on ? "border-mango-dark bg-mango" : "border-line-dark bg-paper"
                   } ${pick && !on ? "opacity-45" : ""}`}
                 >
-                  <svg viewBox="0 0 52 52" className={`size-11 ${on ? "text-[#1F2340]" : "text-ink"}`} fill="none" aria-hidden="true">
+                  {/* O는 파랑, X는 빨강(2026-12-07 사용자 'O, X는 파랑 붉은색으로') */}
+                  <svg viewBox="0 0 52 52" className={`size-11 ${p === "o" ? "text-fall" : "text-rise"}`} fill="none" aria-hidden="true">
                     {p === "o" ? <circle cx="26" cy="26" r="18" stroke="currentColor" strokeWidth="6.5" /> : <path d="M11 11l30 30M41 11L11 41" stroke="currentColor" strokeWidth="6.5" strokeLinecap="round" />}
                   </svg>
                 </button>

@@ -8,6 +8,20 @@ import { monthEdge } from "@maengo/core/issue";
 import { moveText, SHORT_NAME, type Dir } from "./issue-view";
 
 // 이번 주 리포트 탭(2026-12-04 시안 report2: 이번 주 / 일정 분석 / 수치로 보면 / 결과 기록)의 계산. 그리기 없이 글과 숫자만(테스트한다).
+// 2026-12-07 가독성 시안(캔버스 '맹고 이번 주 리포트 가독성 시안', 사용자 '일정 날짜·요일을 12/8 이런 식으로'): 날짜는 어디서나 '12/9 수'
+
+/** 화면 날짜 '12/9'(달을 늘 쓴다. 요일은 따로 옅게 붙인다) */
+export const slashDate = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+
+/**
+ * 제목을 이름과 관점으로: AI 제목은 '일정 이름, 걸린 것' 모양이라 첫 ', '에서 나눈다('엔비디아 보고서, 내부통제 결함 여파 가늠').
+ * 쉼표가 없거나 이름이 너무 길면 나누지 않는다(숫자 안의 쉼표 '5,000'은 뒤에 띄어쓰기가 없어 나뉘지 않는다)
+ */
+export function splitTitle(title: string): { name: string; angle: string } {
+  const at = title.indexOf(", ");
+  if (at < 2 || at > 20 || at + 2 >= title.length) return { name: title, angle: "" };
+  return { name: title.slice(0, at), angle: title.slice(at + 2) };
+}
 
 /** 머리 한 주 달력 하루 */
 export interface WeekDay {
@@ -38,8 +52,10 @@ export interface WeekRow {
   k: number;
   date: string;
   title: string;
-  /** 아래 작은 글: 결과 한 문장 → 볼 숫자(설명 말 없이 숫자만, 2026-12-04 사용자 '설명글은 넣지 마') → 맛보기 첫 문장 */
+  /** 아래 작은 글: 결과 한 문장 → 볼 숫자 이름(값은 value, 설명 말 없이, 2026-12-04 사용자 '설명글은 넣지 마') → 맛보기 첫 문장 */
   sub: string;
+  /** 볼 숫자일 때 그 값(화면이 굵게, 증감이면 빨강·파랑) */
+  value?: string;
   state: RowState;
   /** 오른쪽 끝 글('결과'·'오늘'·'D-3'·'결과 대기') */
   status: string;
@@ -59,10 +75,12 @@ export function weekRows(
     .sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k)
     .map((e) => {
       const r = resultOf(e.k);
-      const watch = e.watch?.value ? `${e.watch.label ? `${e.watch.label} ` : ""}${tidyAmount(e.watch.value)}` : "";
       const state: RowState = r ? "done" : e.date === today ? "today" : e.date > today ? "soon" : "wait";
       const status = state === "done" ? "결과" : state === "today" ? "오늘" : state === "soon" ? `D-${daysBetween(today, e.date)}` : "결과 대기";
-      return { k: e.k, date: e.date, title: e.title, sub: (!hideResult && r?.headline) || watch || firstSentence(e.teaser), state, status };
+      const row = { k: e.k, date: e.date, title: e.title, state, status };
+      if (!hideResult && r?.headline) return { ...row, sub: r.headline };
+      if (e.watch?.value) return { ...row, sub: e.watch.label, value: tidyAmount(e.watch.value) };
+      return { ...row, sub: firstSentence(e.teaser) };
     });
 }
 
@@ -120,11 +138,11 @@ export function roundLine(values: number[], step = 1000): number | null {
   return lines.length === 1 ? lines[0]! : null;
 }
 
-/** 다음 주에 나올 숫자 하나 */
+/** 다음 주에 나올 숫자 하나(화면은 '12/15 화 밤 10:30', 2026-12-07 'D-8 밤 10:30'은 날짜를 몰랐다) */
 export interface NextNumber {
   date: string;
-  /** 'D-6 새벽 4시' */
-  when: string;
+  /** 한국 시각('새벽 4시'·'오전'·'밤 10:30') */
+  time: string;
   label: string;
 }
 
@@ -132,20 +150,19 @@ export interface NextNumber {
  * 다음 주(그 주 월요일 + 7일부터 7일)에 나올 숫자: FOMC(미국 날짜 다음 날 한국 새벽 4시), 금통위(오전), 미국 지표(FRED 발표일, 한국 같은 날 밤 10:30).
  * 날짜 차례, 같은 날 같은 이름은 한 번
  */
-export function nextWeekNumbers(start: string, today: string, releases: readonly { id: number; date: string }[]): NextNumber[] {
+export function nextWeekNumbers(start: string, releases: readonly { id: number; date: string }[]): NextNumber[] {
   const from = addDays(start, 7);
   const to = addDays(start, 13);
   const inside = (d: string) => d >= from && d <= to;
-  const d = (date: string) => `D-${Math.max(0, daysBetween(today, date))}`;
   const out: NextNumber[] = [];
   for (const us of FOMC_DECISIONS) {
     const kst = addDays(us, 1);
-    if (inside(kst)) out.push({ date: kst, when: `${d(kst)} 새벽 4시`, label: "FOMC 금리 결정" });
+    if (inside(kst)) out.push({ date: kst, time: "새벽 4시", label: "FOMC 금리 결정" });
   }
-  for (const date of BOK_RATE_DECISIONS) if (inside(date)) out.push({ date, when: `${d(date)} 오전`, label: "한국은행 금리 결정" });
+  for (const date of BOK_RATE_DECISIONS) if (inside(date)) out.push({ date, time: "오전", label: "한국은행 금리 결정" });
   for (const r of releases) {
     const label = US_RELEASE_LABEL[r.id];
-    if (label && inside(r.date)) out.push({ date: r.date, when: `${d(r.date)} 밤 10:30`, label });
+    if (label && inside(r.date)) out.push({ date: r.date, time: "밤 10:30", label });
   }
   const seen = new Set<string>();
   return out.sort((a, b) => a.date.localeCompare(b.date)).filter((x) => (seen.has(`${x.date}${x.label}`) ? false : (seen.add(`${x.date}${x.label}`), true)));

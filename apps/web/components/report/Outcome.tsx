@@ -1,12 +1,13 @@
-import type { OutlookEvent, OutlookPath, OutlookSignal } from "@maengo/core/outlook";
-import { resultTimeLabel, type OutlookResult } from "@maengo/core/result";
+import type { OutlookPath, OutlookSignal } from "@maengo/core/outlook";
+import type { OutlookResult } from "@maengo/core/result";
+import { dayName } from "@maengo/core/report";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { IconChevronRight } from "@/components/icons";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { UnlockCrown, UnlockCrownInline } from "@/components/premium/UnlockCrown";
 import { CheckMark } from "@/components/today/issue/parts";
-import { tidyAmount } from "@/lib/insight-card";
+import { slashDate } from "@/lib/report-view";
 
 // 이번 주 일정의 '결과에 따라' 칸(2026-11-29 사용자: '결과에 따라' 정보가 더 유의미하니 '오 이런 것도 알려 주네?' 느낌으로).
 // 같은 날 고친 차례: 오르내림 칩 → 빼고 '결과에 따라 어떻게 되는지'만(가능성으로 2~3문장) → 칩·머리 띠·아이콘은 촌스럽다 → 시안 T1(조건에 망고 형광펜 + 문장, 상자 없이)
@@ -16,45 +17,64 @@ import { tidyAmount } from "@/lib/insight-card";
 
 const SIGNAL_NAME: Record<OutlookSignal, string> = { green: "청신호", neutral: "보통", yellow: "주의", red: "적신호" };
 
+/**
+ * 글의 핵심 구절에 형광펜(2026-12-07 사용자 '분석 내용에 핵심이 되는 중요한 문장에는 형광펜 밑줄 그어줘(핵심 한줄정도만)').
+ * 구절(mark)은 AI가 글에서 글자 그대로 골라 둔 것(core/outlook markIn). 글에 없으면 글만. 색은 신호(갈래) 또는 망고(맛보기 글)
+ */
+export function Marked({ text, mark, signal }: { text: string; mark?: string; signal?: OutlookSignal }) {
+  const at = mark ? text.indexOf(mark) : -1;
+  if (!mark || at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="outcome-mark font-semibold text-ink" data-signal={signal}>
+        {mark}
+      </span>
+      {text.slice(at + mark.length)}
+    </>
+  );
+}
+
+/** 결과 나온 때('12/10 목 오전 6시', 2026-12-07 날짜 표기 하나로. AI에게 주는 글은 core resultTimeLabel 그대로) */
+function resultAt(iso: string): string {
+  const d = new Date(new Date(iso).getTime() + 9 * 3600_000);
+  const date = d.toISOString().slice(0, 10);
+  const h = d.getUTCHours();
+  const m = d.getUTCMinutes();
+  const hh = h === 0 ? "밤 12시" : h === 12 ? "낮 12시" : `${h < 12 ? "오전" : "오후"} ${h % 12}시`;
+  return `${slashDate(date)} ${dayName(date)} ${hh}${m ? ` ${m}분` : ""}`;
+}
+
 /** 딥리서치 화면 주소(주요 일정만, ?d=그 주 월요일&e=일정 차례 번호) */
 export const deepHref = (start: string, index: number) => `/report/deep?d=${start}&e=${index}`;
 
 /**
- * 머리 줄: '결과에 따라'와 볼 숫자. 딥리서치가 있는 일정은 오른쪽에 '자세히 보기 ›' 글자 링크(딥리서치 화면으로)(2026-12-01 사용자: 제목 옆 망고 칸은
- * '이미 딥서치 된 결과'처럼 보여서, 결과에 따라 옆에 텍스트 링크처럼). 그땐 한 줄에 다 안 들어가 볼 숫자를 아랫줄로 내린다.
- * locked(Free): 딥리서치 전체는 Premium이라 '자세히 보기' 앞에 왕관(2026-12-03 사용자 '자세히 보기 왕관도 앱에 붙이고'). 링크는 그대로 딥리서치 화면(Free는 요약까지)
+ * 머리 줄: '결과에 따라'(17px 묶음 제목). 딥리서치가 있는 일정은 오른쪽에 '자세히 보기 ›' 글자 링크(딥리서치 화면으로)(2026-12-01 사용자: 제목 옆 망고 칸은
+ * '이미 딥서치 된 결과'처럼 보여서, 결과에 따라 옆에 텍스트 링크처럼).
+ * locked(Free): 딥리서치 전체는 Premium이라 '자세히 보기' 앞에 왕관(2026-12-03 사용자 '자세히 보기 왕관도 앱에 붙이고'). 링크는 그대로 딥리서치 화면(Free는 요약까지).
+ * 2026-12-07 시안: 13px 회색이라 이 탭에서 가장 값진 칸이 묻혔다 → 제목 크기로, 위 숫자 칸과 겹치던 볼 숫자 줄은 뺐다
  */
-function Head({ watch, deep, locked = false }: { watch?: OutlookEvent["watch"]; deep?: string; locked?: boolean }) {
-  const value = watch && (
-    <>
-      {watch.label} <span className="font-extrabold tabular-nums text-ink">{tidyAmount(watch.value)}</span>
-    </>
-  );
+function Head({ deep, locked = false }: { deep?: string; locked?: boolean }) {
+  const title = <h3 className="text-[17px] font-extrabold tracking-[-0.035em]">결과에 따라</h3>;
   if (deep)
     return (
       <>
         <div className="flex items-baseline justify-between gap-3">
-          <p className="text-[13px] font-bold text-sub">결과에 따라</p>
+          {title}
           {/* 2026-12-01 사용자: 글자는 '자세히 보기 ›'만. 화면 읽기에는 무엇을 자세히 보는지 '딥리서치'까지 */}
           <Link
             href={deep}
             aria-label={locked ? "딥리서치 자세히 보기(전체는 Premium)" : "딥리서치 자세히 보기"}
-            className="relative inline-flex shrink-0 items-center gap-0.5 text-[13.5px] font-extrabold text-mango-deep no-underline before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:underline"
+            className="relative inline-flex shrink-0 items-center gap-0.5 text-[14px] font-extrabold text-mango-deep no-underline before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:underline"
           >
             {locked ? <PremiumBadge className="mr-1 [&_svg]:size-4" /> : <UnlockCrownInline step={1} at={3200} />}
             자세히 보기
             <IconChevronRight className="size-4" />
           </Link>
         </div>
-        {value && <p className="mt-1 text-[13px] font-semibold text-sub">{value}</p>}
       </>
     );
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <p className="text-[13px] font-bold text-sub">결과에 따라</p>
-      {value && <p className="min-w-0 truncate text-[13px] font-semibold text-sub">{value}</p>}
-    </div>
-  );
+  return title;
 }
 
 /** 조건 줄: 형광펜 색이 신호(신호가 없는 예전 정리는 망고). 신호 이름은 화면 읽기 프로그램에만 */
@@ -70,11 +90,11 @@ function When({ path, className = "", style }: { path: Pick<OutlookPath, "when" 
 }
 
 /** Premium: 두 갈래. 갈래가 없는 예전 정리는 글(detail) 그대로 */
-export function Outcome({ paths, watch, detail, deep }: { paths?: OutlookPath[]; watch?: OutlookEvent["watch"]; detail: string; deep?: string }) {
+export function Outcome({ paths, detail, deep }: { paths?: OutlookPath[]; detail: string; deep?: string }) {
   if (!paths?.length && !detail && !deep) return null;
   return (
-    <section aria-label="결과에 따라" className="mt-5 border-t border-line pt-4">
-      <Head watch={watch} deep={deep} />
+    <section aria-label="결과에 따라" className="mt-6 border-t border-line pt-[18px]">
+      <Head deep={deep} />
       {paths?.length ? (
         // Premium 혜택 보기(lib/premium-tour.ts): 결제 직후 처음 올 때만 Free 때처럼 왕관 달린 빈 줄이 덮었다가 녹고 갈래가 한 줄씩 나온다(globals.css .pu-reveal)
         <div className="pu-reveal" style={{ "--pu-d": "1200ms" } as CSSProperties}>
@@ -94,7 +114,7 @@ export function Outcome({ paths, watch, detail, deep }: { paths?: OutlookPath[];
               <div key={p.when} className="mt-4">
                 <When path={p} className="pu-line" style={{ "--i": i * 2 } as CSSProperties} />
                 <dd className="pu-line mt-1.5 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty" style={{ "--i": i * 2 + 1 } as CSSProperties}>
-                  {p.then}
+                  <Marked text={p.then} mark={p.mark} signal={p.signal} />
                 </dd>
               </div>
             ))}
@@ -116,7 +136,9 @@ export function OutcomeList({ paths, matched }: { paths: OutlookPath[]; matched?
           <When path={p} />
           {/* 결과가 나왔으면 맞은 시나리오에 글자로(칩 없이) */}
           {matched === i && <p className="mt-1 text-[13px] font-extrabold text-mango-deep">결과가 이렇게 됐어요</p>}
-          <dd className="mt-1.5 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty">{p.then}</dd>
+          <dd className="mt-1.5 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty">
+            <Marked text={p.then} mark={p.mark} signal={p.signal} />
+          </dd>
         </div>
       ))}
     </dl>
@@ -147,15 +169,15 @@ export function GhostLines({ groups = 1 }: { groups?: number }) {
  * Free, 결과 글이 있는 첫 일정: 첫 갈래의 조건과 어떻게 되는지 두 줄쯤만 보이고(두 줄째는 흐리게) 나머지 갈래는 빈 줄(2026-12-01 사용자:
  * 결과에 따라는 첫 번째 것 2줄 정도만 보여 주고 나머지는 가리자). 서버는 앞부분(aheadPreview peek)만 보낸다
  */
-export function OutcomePeek({ peek, count, watch, deep }: { peek: { when?: string; signal?: OutlookSignal; then: string }; count: number; watch?: OutlookEvent["watch"]; deep?: string }) {
+export function OutcomePeek({ peek, count, deep }: { peek: { when?: string; signal?: OutlookSignal; then: string; mark?: string }; count: number; deep?: string }) {
   return (
-    <section aria-label="결과에 따라, 앞부분만 보여요. 전부는 Premium에서 볼 수 있어요" className="mt-5 border-t border-line pt-4">
-      <Head watch={watch} deep={deep} locked />
+    <section aria-label="결과에 따라, 앞부분만 보여요. 전부는 Premium에서 볼 수 있어요" className="mt-6 border-t border-line pt-[18px]">
+      <Head deep={deep} locked />
       <dl>
         <div className="mt-4">
           {peek.when ? <When path={{ when: peek.when, signal: peek.signal }} /> : <dt className="sr-only">결과에 따라</dt>}
           <dd className="mt-1.5 line-clamp-2 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">
-            {peek.then}
+            <Marked text={peek.then} mark={peek.mark} signal={peek.signal} />
           </dd>
         </div>
         {count > 1 && (
@@ -172,11 +194,11 @@ export function OutcomePeek({ peek, count, watch, deep }: { peek: { when?: strin
   );
 }
 
-/** Free, 나머지 일정: 머리(볼 숫자)만 보이고 결과 글은 왕관 하나와 갈래 수만큼 빈 줄(서버가 보내지 않는다) */
-export function OutcomeLocked({ count, watch, deep }: { count: number; watch?: OutlookEvent["watch"]; deep?: string }) {
+/** Free, 나머지 일정: 머리만 보이고 결과 글은 왕관 하나와 갈래 수만큼 빈 줄(서버가 보내지 않는다) */
+export function OutcomeLocked({ count, deep }: { count: number; deep?: string }) {
   return (
-    <section aria-label="결과에 따라, Premium에서 볼 수 있어요" className="mt-5 border-t border-line pt-4">
-      <Head watch={watch} deep={deep} locked />
+    <section aria-label="결과에 따라, Premium에서 볼 수 있어요" className="mt-6 border-t border-line pt-[18px]">
+      <Head deep={deep} locked />
       {count > 0 && <GhostLines groups={count} />}
     </section>
   );
@@ -208,7 +230,7 @@ export function ResultLocked({ at, className = "" }: { at: string; className?: s
     <section aria-label="결과, Premium에서 볼 수 있어요" className={`grid grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 ${className}`}>
       <CheckMark className="mt-px size-[22px]" />
       <div>
-        <p className="text-[12.5px] font-bold text-mango-deep">{`결과 · ${resultTimeLabel(at)}`}</p>
+        <p className="text-[12.5px] font-bold text-mango-deep tabular-nums">{`결과 · ${resultAt(at)}`}</p>
         <p className="mt-0.5 text-[16px] font-extrabold leading-[1.5] tracking-[-0.03em]">
           <Fuzz fake={FAKE_HEADLINE} />
         </p>
@@ -230,7 +252,7 @@ export function ResultNote({ result, free = false, className = "" }: { result: P
     <section aria-label="결과" className={`grid grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 ${className}`}>
       <CheckMark className="mt-px size-[22px]" />
       <div>
-        <p className="text-[12.5px] font-bold text-mango-deep">{`결과 · ${resultTimeLabel(result.at)}`}</p>
+        <p className="text-[12.5px] font-bold text-mango-deep tabular-nums">{`결과 · ${resultAt(result.at)}`}</p>
         <p className="mt-0.5 text-[16px] font-extrabold leading-[1.5] tracking-[-0.03em] text-pretty">{result.headline}</p>
         {result.meaning && <p className="mt-1.5 text-[14.5px] font-medium leading-[1.62] text-ink/78 text-pretty">{result.meaning}</p>}
         {free && <p className="mt-2.5 text-[12.5px] font-bold text-mango-deep">Premium은 결과가 나온 그때 알림으로 받아요</p>}

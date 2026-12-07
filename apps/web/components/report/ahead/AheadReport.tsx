@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { addDays } from "@maengo/core/kst";
+import { daysBetween } from "@maengo/core/calendar";
 import type { InsightMarket } from "@maengo/core/markets";
 import type { AheadData, AheadPreview, Outlook, OutlookEvent, OutlookPath } from "@maengo/core/outlook";
 import { followable, type OutlookResult } from "@maengo/core/result";
@@ -10,21 +11,22 @@ import { TRIAL_DAYS } from "@/lib/site";
 import { CheckMark } from "@/components/today/issue/parts";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 import { figureText, keepNumbers } from "@/lib/insight-card";
-import { nextWeekNumbers, roundLine, sinceCell, weekDays, weekRows, type SinceCell } from "@/lib/report-view";
+import { nextWeekNumbers, roundLine, sinceCell, slashDate, splitTitle, weekDays, weekRows, type SinceCell } from "@/lib/report-view";
 import type { QuizView } from "@/lib/server/quiz";
 import { articleToken } from "@/lib/server/share-token";
-import { deepHref, Fuzz, Outcome, OutcomeLocked, OutcomePeek, ResultLocked, ResultNote } from "../Outcome";
+import { deepHref, Fuzz, Marked, Outcome, OutcomeLocked, OutcomePeek, ResultLocked, ResultNote } from "../Outcome";
 import { QuizPick } from "../QuizPick";
 import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
 import { Signed } from "@/components/ui/Signed";
-import { AheadTabs, type EventPanel } from "./AheadTabs";
+import { AheadTabs, DateCell, type DateMark, type EventPanel } from "./AheadTabs";
 
 /**
  * 이번 주 리포트 한 편(형식: 2026-12-04 시안 report2 '구성은 괜찮은데 디자인이 별로다 → 다시 개선'): 맨 위 남색 '이번 주 한 줄'(한 주 달력: 결과 나온 날 체크·오늘 망고)
  * → 탭 네 개(AheadTabs). Premium은 일정마다 결과에 따라 전부·딥리서치 시나리오와 결과 견주기, Free는 aheadPreview(서버가 추린 것)만.
  * 숫자는 한국은행 ECOS(지난주 마감 → 지금, 서버가 그 자리에서 받는다)와 일정의 볼 숫자·딥리서치 숫자(기사에 나온 값)만 쓴다.
- * 박스·회색 면은 쓰지 않는다(사용자 2026-12-04). 확인할 것·결과는 망고 체크
+ * 박스·회색 면은 쓰지 않는다(사용자 2026-12-04). 확인할 것·결과는 망고 체크.
+ * 2026-12-07 가독성(캔버스 '맹고 이번 주 리포트 가독성 시안'): 날짜는 어디서나 '12/9 수', 목록 줄은 한 줄씩(넘치면 …), 글의 핵심 구절에 형광펜(mark)
  */
 
 type Common = {
@@ -39,13 +41,24 @@ type Common = {
 
 type Ev = Pick<OutlookEvent, "date" | "title" | "teaser" | "watch"> & { k: number };
 
+/** 화면 읽기용 날짜('12월 9일'). 보이는 날짜는 slashDate('12/9') */
 const monthDay = (date: string) => `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
-const slash = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 
-/** 줄·고르기 칸 왼쪽 날짜: 숫자 + 요일·'오늘'('11월 월'은 오타처럼 읽혔다, 2026-12-04 점검) */
+/** 줄·고르기 칸 왼쪽 날짜: '12/9' + 요일·'오늘'(2026-12-07 '9 / 수'·'9일 수'는 달이 빠져 읽기 어려웠다) */
+const dateMark = (date: string, today: string): DateMark => ({ date: slashDate(date), sub: date === today ? "오늘" : dayName(date), today: date === today });
 function dateMap(events: Ev[], today: string) {
-  return Object.fromEntries(events.map((e) => [e.date, { day: Number(e.date.slice(8, 10)), sub: e.date === today ? "오늘" : dayName(e.date), today: e.date === today }]));
+  return Object.fromEntries(events.map((e) => [e.date, dateMark(e.date, today)]));
 }
+
+/** 볼 숫자 값: 증감이면 부호와 숫자를 같이 빨강·파랑 */
+function WatchValue({ value }: { value: string }) {
+  return (
+    <span className={DIR_TEXT[figureParts(value).dir]}>
+      <Signed text={keepNumbers(figureText(value))} tone="inherit" />
+    </span>
+  );
+}
+const rowValues = (events: Ev[]) => Object.fromEntries(events.flatMap((e) => (e.watch?.value ? [[e.k, <WatchValue key={e.k} value={e.watch.value} />]] : [])));
 
 /** 고르기 칸의 짧은 이름: 앞의 '미국'·'11월' 같은 꾸밈을 줄인 제목 */
 function shortTitle(title: string): string {
@@ -68,23 +81,22 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
     const full = outlook.events[e.k]!;
     const deep = outlook.deep?.[String(e.k)];
     const result = resultOf(e.k);
-    const d = dateMap([e], c.today)[e.date]!;
     return {
       k: e.k,
-      day: d.day,
-      sub: d.sub.replace(/^\d+월 /, ""),
-      today: d.today,
+      ...dateMark(e.date, c.today),
       short: shortTitle(e.title),
       done: !!result,
       panel: (
-        <article data-unlock-event={e.k === tourAt ? "" : undefined} className="scroll-mt-20 pt-4">
+        <article data-unlock-event={e.k === tourAt ? "" : undefined} className="scroll-mt-20 pt-[18px]">
           <EventHead e={e} today={c.today} bell={e.k in follows ? <ResultFollowButton start={c.start} index={e.k} initialOn={follows[e.k]} premium /> : null} />
           {/* 혜택 보기 때는 Free처럼 두 줄에서 전부로 펼쳐진다(globals.css .pu-teaser) */}
-          <p className="pu-teaser mt-2.5 break-keep text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty">{e.teaser}</p>
-          <Figures list={deep?.figures?.length ? deep.figures : e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : []} />
+          <p className="pu-teaser mt-3 break-keep text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty">
+            <Marked text={e.teaser} mark={full.mark} />
+          </p>
+          <Figures date={e.date} list={deep?.figures?.length ? deep.figures : e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : []} />
           {result && <ResultNote result={result} className="mt-4" />}
           {c.quizzes[e.k] && <QuizPick start={c.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-4" />}
-          <Outcome paths={full.paths} watch={full.watch} detail={full.detail} deep={deep ? deepHref(c.start, e.k) : undefined} />
+          <Outcome paths={full.paths} detail={full.detail} deep={deep ? deepHref(c.start, e.k) : undefined} />
           <NewsLinks ids={full.ids} items={outlook.items} />
         </article>
       ),
@@ -98,6 +110,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
         weekBottom={personal.length > 0 ? <Personal list={personal} events={outlook.events} /> : undefined}
         rows={weekRows(events, c.today, resultOf)}
         rowDate={dateMap(events, c.today)}
+        rowValue={rowValues(events)}
         events={panels}
         firstEvent={tourAt}
         numbers={<NumbersPanel {...c} events={events} />}
@@ -125,28 +138,27 @@ export function AheadReportFree({ preview, firstSub = false, ...c }: Common & { 
   const hour = (now.getUTCHours() + 9) % 24;
   const yesterday = addDays(c.today, -1);
   const panels: EventPanel[] = events.map((e) => {
-    const d = dateMap([e], c.today)[e.date]!;
     const deep = e.deep !== undefined ? deepHref(preview.start, e.deep) : undefined;
     return {
       k: e.k,
-      day: d.day,
-      sub: d.sub.replace(/^\d+월 /, ""),
-      today: d.today,
+      ...dateMark(e.date, c.today),
       short: shortTitle(e.title),
       done: !!e.result,
       panel: (
-        <article className="pt-4">
+        <article className="pt-[18px]">
           <EventHead e={e} today={c.today} bell={followable(e, !!e.result, c.today, hour, yesterday) ? <ResultFollowButton start={preview.start} index={-1} premium={false} /> : null} />
           {/* 2~3줄은 두 줄까지만, 둘째 줄은 흐리게(서버도 앞부분만 보낸다) */}
-          <p className="mt-2.5 line-clamp-2 break-keep text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">{e.teaser}</p>
-          <Figures list={e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : []} />
+          <p className="mt-3 line-clamp-2 break-keep text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">
+            <Marked text={e.teaser} mark={e.mark} />
+          </p>
+          <Figures date={e.date} list={e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : []} />
           {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): '결과 · 시각'과 왕관·빈 줄만 */}
           {e.result && <ResultLocked at={e.result.at} className="mt-4" />}
           {c.quizzes[e.k] && <QuizPick start={preview.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-4" />}
           {e.peek ? (
-            <OutcomePeek peek={e.peek} count={e.outcomes} watch={e.watch} deep={deep} />
+            <OutcomePeek peek={e.peek} count={e.outcomes} deep={deep} />
           ) : (
-            (e.outcomes > 0 || deep) && <OutcomeLocked count={e.outcomes} watch={e.watch} deep={deep} />
+            (e.outcomes > 0 || deep) && <OutcomeLocked count={e.outcomes} deep={deep} />
           )}
           <FreeMore locked={preview.locked} />
         </article>
@@ -160,6 +172,7 @@ export function AheadReportFree({ preview, firstSub = false, ...c }: Common & { 
         weekTop={<KospiSince markets={c.markets} start={c.start} />}
         rows={weekRows(events, c.today, resultOf, true)}
         rowDate={dateMap(events, c.today)}
+        rowValue={rowValues(events)}
         events={panels}
         // Free는 맛보기(결과에 따라 앞부분)가 보이는 일정을 먼저 연다(2026-12-04 점검: 잠긴 일정이 먼저 열려 첫 화면이 빈 줄뿐이었다)
         // 날짜와 상관없이(맛보기는 보통 지난 월요일 일정이라 날짜 조건이면 화~일엔 늘 잠긴 일정이 열렸다, 2026-12-04 리뷰)
@@ -177,19 +190,18 @@ export function AheadReportFree({ preview, firstSub = false, ...c }: Common & { 
 }
 
 /**
- * 맨 위 남색 '이번 주 한 줄'(시안 RptB1): 이름표·날짜 범위 → 한 줄 → 한 주 달력(지난날은 흐리게, 오늘은 망고 동그라미, 결과 나온 날은 망고 체크, 일정 있는 날은 점)
- * → '결과 나옴 n · 남은 일정 n'. 남색은 밝기 설정과 상관없이 같다(글자는 흰색으로 직접)
+ * 맨 위 남색 '이번 주 한 줄'(시안 RptB1): 이름표·날짜 범위('12/7 – 12/13') → 한 줄 → 한 주 달력(지난날은 흐리게, 오늘은 망고 동그라미, 결과 나온 날은 망고 체크, 일정 있는 날은 점)
+ * → 결과가 나왔으면 '결과 나옴 n'('남은 일정 n'은 뺐다, 2026-12-07 사용자). 남색은 밝기 설정과 상관없이 같다(글자는 흰색으로 직접)
  */
 function WeekHead({ start, today, headline, events, hasResult }: { start: string; today: string; headline: string; events: Ev[]; hasResult: (k: number) => boolean }) {
   const days = weekDays(start, today, events, hasResult);
   const done = events.filter((e) => hasResult(e.k)).length;
-  const left = events.filter((e) => !hasResult(e.k) && e.date >= today).length;
   return (
     <section aria-labelledby="report-sum" data-tour="report-week" className="mt-3 rounded-3xl bg-[#1F2340] px-5 pb-3.5 pt-[18px] text-white [--color-focus:#FFC23D]">
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-[13px] font-extrabold text-[#FFC23D]">이번 주 한 줄</p>
-        <p className="text-[12.5px] font-bold tabular-nums text-white/60">
-          {monthDay(start)} – {monthDay(addDays(start, 6))}
+        <p aria-label={`${monthDay(start)}부터 ${monthDay(addDays(start, 6))}까지`} className="text-[13px] font-bold tabular-nums text-white/72">
+          {slashDate(start)} – {slashDate(addDays(start, 6))}
         </p>
       </div>
       <h2 id="report-sum" className="mt-2 break-keep text-[22px] font-extrabold leading-[1.42] tracking-[-0.045em] text-balance">
@@ -216,20 +228,10 @@ function WeekHead({ start, today, headline, events, hasResult }: { start: string
           </li>
         ))}
       </ol>
-      {(done > 0 || left > 0) && (
-        <p className="mt-1.5 flex gap-3.5 text-[12px] font-bold text-white/72">
-          {done > 0 && (
-            <span className="flex items-center gap-1.5">
-              <IconCheck className="size-[11px] text-[#FFC23D] [stroke-width:3.2]" />
-              결과 나옴 {done}
-            </span>
-          )}
-          {left > 0 && (
-            <span className="flex items-center gap-1.5">
-              <i aria-hidden="true" className="block size-1.5 rounded-full bg-[#FFC23D]" />
-              남은 일정 {left}
-            </span>
-          )}
+      {done > 0 && (
+        <p className="mt-1.5 flex items-center gap-1.5 text-[12px] font-bold text-white/72">
+          <IconCheck className="size-[11px] text-[#FFC23D] [stroke-width:3.2]" />
+          결과 나옴 {done}
         </p>
       )}
     </section>
@@ -283,23 +285,33 @@ function KospiSince({ markets, start }: { markets: InsightMarket[]; start: strin
           지난주 {cell.from}
         </text>
         <text x={W - 6} y={H - 2} fontSize="13" fontWeight="600" fill="var(--color-sub)" textAnchor="end">
-          {monthDay(cell.asOf)}
+          {slashDate(cell.asOf)}
         </text>
       </svg>
     </section>
   );
 }
 
-/** 일정 머리: 제목 + 언제(오늘이면 망고) + 결과 알림 종 */
+/**
+ * 일정 머리: 위에 날짜 한 줄('12/9 수  D-2', 오늘이면 망고) → 이름(크게) → 관점(보통) + 결과 알림 종.
+ * 2026-12-07 시안: 예전엔 '이름, 관점'이 한 제목으로 두세 줄 감기고 날짜('12월 9일(수)')가 그 아래였다
+ */
 function EventHead({ e, today, bell }: { e: Pick<OutlookEvent, "date" | "title">; today: string; bell: React.ReactNode }) {
-  const when = e.date === today ? "오늘 발표" : e.date < today ? `${monthDay(e.date)}(${dayName(e.date)}) 지난 일정` : `${monthDay(e.date)}(${dayName(e.date)})`;
+  const t = splitTitle(e.title);
+  const status = e.date === today ? "오늘 발표" : e.date < today ? "지난 일정" : `D-${daysBetween(today, e.date)}`;
   return (
     <div className="flex items-start justify-between gap-2">
       <div className="min-w-0">
-        <h2 className="break-keep text-[20px] font-extrabold leading-[1.35] tracking-[-0.04em] text-balance">{e.title}</h2>
-        <p className={`mt-0.5 text-[13.5px] font-extrabold ${e.date === today ? "text-mango-deep" : "text-sub"}`}>{when}</p>
+        <p aria-label={`${monthDay(e.date)} ${dayName(e.date)}요일, ${status}`} className={`flex gap-2 text-[13.5px] font-bold tabular-nums ${e.date === today ? "text-mango-deep" : "text-sub"}`}>
+          <span>
+            {slashDate(e.date)} <span className="font-medium">{dayName(e.date)}</span>
+          </span>
+          <span>{status}</span>
+        </p>
+        <h2 className="mt-1 break-keep text-[23px] font-extrabold leading-[1.3] tracking-[-0.045em] text-balance">{t.name}</h2>
+        {t.angle && <p className="mt-0.5 break-keep text-[16px] font-semibold leading-[1.45] tracking-[-0.03em] text-ink/72 text-pretty">{t.angle}</p>}
       </div>
-      {bell && <div className="-mr-2.5 -mt-1 shrink-0">{bell}</div>}
+      {bell && <div className="-mr-2.5 mt-1.5 shrink-0">{bell}</div>}
     </div>
   );
 }
@@ -309,8 +321,10 @@ function EventHead({ e, today, bell }: { e: Pick<OutlookEvent, "date" | "title">
  * 2026-12-05 '텍스트 겹침': 긴 값('8만 8,000~9만 3,000명')이 옆 칸으로 넘쳤다 → 범위는 '~' 뒤에서 줄바꿈(keepNumbers),
  * 세 칸 중 하나라도 길면 글자를 조금 줄이고, 그래도 안 들어가면 칸 안에서 꺾는다(옆 칸 위로는 절대 넘치지 않게)
  */
-function Figures({ list }: { list: { label: string; value: string; note: string }[] }) {
-  const shown = list.slice(0, 3);
+function Figures({ list, date }: { list: { label: string; value: string; note: string }[]; date: string }) {
+  // 일정 날짜와 같은 값('12월 9일' 보고서 제출 계획)은 위 날짜 줄과 겹쳐 뺀다(2026-12-07 시안)
+  const same = new Set([`${Number(date.slice(5, 7))}월${Number(date.slice(8, 10))}일`, slashDate(date)]);
+  const shown = list.filter((f) => !same.has(f.value.replace(/\s/g, ""))).slice(0, 3);
   if (!shown.length) return null;
   const long = shown.length === 3 && shown.some((f) => figureText(f.value).length > 8);
   return (
@@ -335,9 +349,10 @@ function NewsLinks({ ids, items }: { ids: number[]; items: Outlook["items"] }) {
     <ul className="mt-4 border-b border-line">
       {shown.map((id) => (
         <li key={id} className="border-t border-line">
-          <Link href={`/article/${articleToken(id)}`} className="flex min-h-11 items-center gap-2 py-2 text-[14px] font-bold no-underline hover:text-mango-deep">
-            <span className="min-w-0 flex-1 truncate">{items[id]!.title}</span>
-            <IconChevronRight className="size-4 shrink-0 text-faint" />
+          {/* 기사 제목은 두 줄까지(한 줄에서 잘리면 무슨 기사인지 몰랐다, 2026-12-07 시안) */}
+          <Link href={`/article/${articleToken(id)}`} className="flex min-h-11 items-center gap-2 py-[11px] text-[14.5px] font-bold leading-[1.45] no-underline hover:text-mango-deep">
+            <span className="line-clamp-2 min-w-0 flex-1 break-keep">{items[id]!.title}</span>
+            <IconChevronRight className="size-4 shrink-0 text-sub" />
           </Link>
         </li>
       ))}
@@ -358,14 +373,21 @@ function Personal({ list, events }: { list: NonNullable<AheadData["personal"]>; 
             <p className="text-[13px] font-extrabold text-mango-deep">{p.about}</p>
             <h3 className="mt-1 break-keep text-[16.5px] font-extrabold leading-[1.45] tracking-[-0.03em] text-balance">{p.title}</h3>
             <p className="mt-1 break-keep text-[14.5px] font-medium leading-[1.65] text-ink/80">{p.text}</p>
+            {/* 이어진 일정은 한 줄에 하나(예전엔 쉼표로 이었는데 제목에도 쉼표가 있어 어디서 끊기는지 몰랐다, 2026-12-07) */}
             {p.events.length > 0 && (
-              <p className="mt-1.5 break-keep text-[12.5px] font-bold text-sub">
+              <ul className="mt-1.5">
                 {p.events
                   .map((k) => events[k])
                   .filter((e): e is OutlookEvent => !!e)
-                  .map((e) => `${slash(e.date)} ${e.title}`)
-                  .join(", ")}
-              </p>
+                  .map((e) => (
+                    <li key={`${e.date}${e.title}`} className="flex gap-2 text-[12.5px] font-bold leading-[1.6] text-sub">
+                      <span className="shrink-0 tabular-nums">
+                        {slashDate(e.date)} <span className="font-medium">{dayName(e.date)}</span>
+                      </span>
+                      <span className="min-w-0 truncate">{e.title}</span>
+                    </li>
+                  ))}
+              </ul>
             )}
           </li>
         ))}
@@ -385,8 +407,10 @@ function SubHead({ title, note, className = "" }: { title: string; note?: string
 }
 
 /**
- * 수치로 보면(시안 RptB3): 지난주 마감 → 지금(ECOS 칸 넷, 줄로만 나눈다) → 일정마다 볼 숫자(일정의 볼 숫자) → 다음 주에 나올 숫자(FOMC·금통위·미국 지표 발표일).
- * 그 주 ECOS 값이 아직 없으면(월요일 아침) 칸을 빼고, 다 비면 안내 한 줄
+ * 수치로 보면(시안 RptB3): 지난주 마감 → 지금(ECOS 칸 넷, 줄로만 나눈다) → 일정마다 볼 수치(일정의 볼 숫자) → 다음 주에 나올 수치(FOMC·금통위·미국 지표 발표일).
+ * 그 주 ECOS 값이 아직 없으면(월요일 아침) 칸을 빼고, 다 비면 안내 한 줄.
+ * 2026-12-07: 이름을 '…숫자'에서 '…수치'로(탭 이름과 같게), 일정 설명은 한 줄(값은 이름표와 함께 아래 줄로, 사용자 '이렇게 줄 넘어가면 안돼'),
+ * 다음 주는 'D-8 밤 10:30' 대신 '12/15 화 밤 10:30'(망고 글자)
  */
 /** Free 수치 칸의 흐린 가짜 값(지표마다 비슷한 모양) */
 const FAKE_VALUE: Record<string, string> = { kospi: "5,000.00", usdkrw: "1,300.0원", ktb3y: "3.00%", base: "3.00%" };
@@ -410,13 +434,13 @@ function FreeAll({ what, firstSub }: { what: "수치" | "결과"; firstSub: bool
 function NumbersPanel({ start, today, markets, releases, events, free = false, firstSub = false }: Common & { events: Ev[]; free?: boolean; firstSub?: boolean }) {
   const cells = (["kospi", "usdkrw", "ktb3y", "base"] as const).map((k) => markets.find((m) => m.key === k)).flatMap((m) => (m ? [sinceCell(m, start)] : [])).filter((c): c is SinceCell => !!c);
   const watched = [...events].filter((e) => e.watch?.value).sort((a, b) => a.date.localeCompare(b.date));
-  const next = nextWeekNumbers(start, today, releases);
+  const next = nextWeekNumbers(start, releases);
   const asOf = cells.map((c) => c.asOf).sort().at(-1);
   return (
     <>
       {cells.length > 0 && (
         <section>
-          <SubHead title="지난주 마감 → 지금" note={asOf ? `한국은행 ECOS, ${monthDay(asOf)}` : undefined} />
+          <SubHead title="지난주 마감 → 지금" note={asOf ? `한국은행 ECOS, ${slashDate(asOf)}` : undefined} />
           <div className="mt-1.5 grid grid-cols-2 border-b border-line">
             {cells.map((c, i) => {
               // 칸이 홀수면 마지막 칸이 두 열을 다 쓰고, 숫자 옆에 변동·기준을 둔다(2026-12-06 사용자 '홀수인 경우에도 넓이 조절해서', '수치 옆으로 텍스트 보여지게')
@@ -455,25 +479,21 @@ function NumbersPanel({ start, today, markets, releases, events, free = false, f
       )}
       {watched.length > 0 && (
         <section className={cells.length ? "mt-6" : ""}>
-          <SubHead title="일정마다 볼 숫자" note="기사에 나온 예상·기준" />
+          <SubHead title="일정마다 볼 수치" note="기사에 나온 예상·기준" />
           <ul className="mt-1.5 border-b border-line">
             {watched.map((e, j) => (
-              <li key={e.k} className="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-2.5">
-                <span className="text-[12.5px] font-bold tabular-nums text-sub">{slash(e.date)}</span>
+              <li key={e.k} className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-3 border-t border-line py-[11px]">
+                <DateCell d={dateMark(e.date, today)} />
                 <span className="min-w-0">
-                  <span className="block break-keep text-[14.5px] font-extrabold leading-[1.35]">{e.title}</span>
-                  {e.watch!.label && <span className="block text-[12px] font-semibold text-sub">{e.watch!.label}</span>}
+                  <span className="block truncate text-[14.5px] font-extrabold leading-[1.4] tracking-[-0.035em]">{e.title}</span>
+                  <span className="mt-0.5 flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate text-[13px] font-semibold text-sub">{e.watch!.label}</span>
+                    {/* 증감이면 부호와 숫자를 같이 빨강·파랑(흰 바탕 어디서나 같게, 2026-12-04 사용자 '흰 바탕에서도 다 똑같이 통일해') */}
+                    <b className="shrink-0 whitespace-nowrap text-[17px] font-extrabold tracking-[-0.03em] tabular-nums">
+                      {free && j > 0 ? <Fuzz fake="0.0%" /> : <WatchValue value={e.watch!.value} />}
+                    </b>
+                  </span>
                 </span>
-                {/* 증감이면 부호와 숫자를 같이 빨강·파랑(흰 바탕 어디서나 같게, 2026-12-04 사용자 '흰 바탕에서도 다 똑같이 통일해') */}
-                {free && j > 0 ? (
-                  <b className="text-right text-[16px] font-extrabold tracking-[-0.03em] tabular-nums">
-                    <Fuzz fake="0.0%" />
-                  </b>
-                ) : (
-                  <b className={`text-right text-[16px] font-extrabold tracking-[-0.03em] tabular-nums ${DIR_TEXT[figureParts(e.watch!.value).dir]}`}>
-                    <Signed text={keepNumbers(figureText(e.watch!.value))} tone="inherit" />
-                  </b>
-                )}
               </li>
             ))}
           </ul>
@@ -481,12 +501,20 @@ function NumbersPanel({ start, today, markets, releases, events, free = false, f
       )}
       {next.length > 0 && (
         <section className={cells.length || watched.length ? "mt-6" : ""}>
-          <SubHead title="다음 주에 나올 숫자" note={`${monthDay(addDays(start, 7))} – ${monthDay(addDays(start, 13))}`} />
+          <SubHead title="다음 주에 나올 수치" note={`${slashDate(addDays(start, 7))} – ${slashDate(addDays(start, 13))}`} />
           <ul className="mt-1.5 border-b border-line">
             {next.map((n) => (
-              <li key={`${n.date}${n.label}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-2.5">
-                <span className="text-[14.5px] font-extrabold">{n.label}</span>
-                <span className="text-[13px] font-bold tabular-nums text-mango-deep">{free ? <Fuzz fake="12월 00일" /> : n.when}</span>
+              <li key={`${n.date}${n.label}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-[11px]">
+                <span className="truncate text-[14.5px] font-extrabold">{n.label}</span>
+                <span className="whitespace-nowrap text-[13px] font-bold tabular-nums text-mango-deep">
+                  {free ? (
+                    <Fuzz fake="12/00 월 밤 10:30" />
+                  ) : (
+                    <>
+                      {slashDate(n.date)} <span className="font-medium">{dayName(n.date)}</span> {n.time}
+                    </>
+                  )}
+                </span>
               </li>
             ))}
           </ul>
@@ -499,8 +527,9 @@ function NumbersPanel({ start, today, markets, releases, events, free = false, f
 }
 
 /**
- * 결과 기록(시안 RptB4): 'n/m 결과 나옴' → 결과가 나온 일정마다 월요일에 본 갈래(딥리서치 시나리오 가운데 맞은 것, Premium)와 결과(망고 체크)
- * → 아직 결과를 기다리는 일정(오늘·지난 일정) → 지난주 일정 결과(recap)
+ * 결과 기록(시안 RptB4): 'n/m 결과 나옴'(m은 이번 주 일정 전부) → 결과가 나온 일정마다 월요일에 본 갈래(딥리서치 시나리오 가운데 맞은 것, Premium)와 결과(망고 체크)
+ * → 아직 결과를 기다리는 일정(오늘·지난 일정) → 결과가 나올 차례(앞으로 올 일정, 빈 동그라미와 D-n) → 지난주 일정 결과(recap).
+ * 2026-12-07: 월요일엔 '0/0 결과 나옴'과 빈 안내뿐이었다 → '0/4'와 '첫 결과는 12/9 수에 나와요', 결과가 나올 차례
  */
 function ResultsPanel({
   today,
@@ -522,26 +551,38 @@ function ResultsPanel({
   firstSub?: boolean;
 }) {
   const sorted = [...events].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
-  const due = sorted.filter((e) => e.date <= today);
   const done = sorted.filter((e) => resultOf(e.k));
   const waiting = sorted.filter((e) => !resultOf(e.k) && e.date <= today);
+  const upcoming = sorted.filter((e) => !resultOf(e.k) && e.date > today);
+  const first = !done.length && !waiting.length ? upcoming[0] : undefined;
   return (
     <>
-      <p className="flex items-baseline gap-2 pb-3">
-        <span className="text-[40px] font-extrabold leading-none tracking-[-0.05em] tabular-nums">
-          {done.length}
-          <span className="text-ink/30">/{Math.max(due.length, done.length)}</span>
-        </span>
-        <span className="text-[15px] font-extrabold">결과 나옴</span>
-      </p>
+      <div className="pb-3">
+        <p className="flex items-baseline gap-2">
+          <span aria-label={`${sorted.length}개 중 ${done.length}개`} className="text-[40px] font-extrabold leading-none tracking-[-0.05em] tabular-nums">
+            {done.length}
+            <span className="text-ink/30">/{sorted.length}</span>
+          </span>
+          <span className="text-[15px] font-extrabold">결과 나옴</span>
+        </p>
+        {first && (
+          <p className="mt-2 text-[14.5px] font-semibold text-sub tabular-nums">
+            첫 결과는{" "}
+            <b className="font-extrabold text-mango-deep">
+              {slashDate(first.date)} <span className="font-semibold">{dayName(first.date)}</span>
+            </b>
+            에 나와요
+          </p>
+        )}
+      </div>
       {done.map((e, j) => {
         const r = resultOf(e.k)!;
         const seen = scenarioOf?.(e.k, r as OutlookResult);
         return (
           <section key={e.k} aria-label={`${e.title} 결과`} className="border-t border-line py-4">
             {/* 날짜는 왼쪽 열로(제목 둘째 줄이 날짜 밑으로 감기지 않게, 2026-12-04 점검) */}
-            <p className="grid grid-cols-[40px_minmax(0,1fr)] gap-2">
-              <em className="pt-[3px] text-[12.5px] font-bold not-italic text-mango-deep tabular-nums">{slash(e.date)}</em>
+            <p className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-3">
+              <DateCell d={dateMark(e.date, today)} />
               <b className="break-keep text-[17px] font-extrabold tracking-[-0.035em] text-pretty">{e.title}</b>
             </p>
             <div className="mt-2.5 grid grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 gap-y-2.5">
@@ -591,8 +632,8 @@ function ResultsPanel({
       })}
       {waiting.map((e) => (
         <section key={e.k} aria-label={e.title} className="flex items-center justify-between gap-2 border-t border-line py-3.5">
-          <span className="grid min-w-0 grid-cols-[40px_minmax(0,1fr)] gap-2">
-            <em className="pt-[3px] text-[12.5px] font-bold not-italic text-mango-deep tabular-nums">{slash(e.date)}</em>
+          <span className="grid min-w-0 grid-cols-[40px_minmax(0,1fr)] items-center gap-3">
+            <DateCell d={dateMark(e.date, today)} />
             <span className="min-w-0">
               <b className="block break-keep text-[16px] font-extrabold tracking-[-0.03em] text-pretty">{e.title}</b>
               <span className="mt-0.5 block text-[13px] font-semibold text-sub">{e.date === today ? "발표 뒤 여기에 적어요" : "결과 기사를 찾고 있어요"}</span>
@@ -604,14 +645,37 @@ function ResultsPanel({
           </span>
         </section>
       ))}
-      {!done.length && !waiting.length && <p className="border-t border-line py-6 text-center text-[14px] font-medium text-sub">아직 결과가 나올 일정이 오지 않았어요.</p>}
+      {upcoming.length > 0 && (
+        <section aria-labelledby="ahead-upcoming" className={done.length || waiting.length ? "mt-6" : "mt-3"}>
+          <h2 id="ahead-upcoming" className="text-[15.5px] font-extrabold tracking-[-0.03em]">
+            결과가 나올 차례
+          </h2>
+          <ul className="mt-1 border-y border-line">
+            {upcoming.map((e) => (
+              <li key={e.k} className="grid grid-cols-[40px_20px_minmax(0,1fr)_auto] items-center gap-2.5 border-t border-line py-[11px] first:border-t-0">
+                <DateCell d={dateMark(e.date, today)} />
+                <i aria-hidden="true" className="block size-4 justify-self-center rounded-full border-2 border-line-dark" />
+                <span className="truncate text-[16px] font-extrabold tracking-[-0.035em]">{splitTitle(e.title).name}</span>
+                <span className="text-[12.5px] font-bold tabular-nums text-sub">D-{daysBetween(today, e.date)}</span>
+              </li>
+            ))}
+          </ul>
+          {!done.length && (
+            <p className="mt-3 flex items-center gap-1.5 text-[13.5px] font-semibold text-sub">
+              <CheckMark className="size-[18px] shrink-0" />
+              결과가 나오면 이 표시와 결과 한 줄로 바뀌어요
+            </p>
+          )}
+        </section>
+      )}
+      {!sorted.length && <p className="border-t border-line py-6 text-center text-[14px] font-medium text-sub">아직 결과가 나올 일정이 오지 않았어요.</p>}
       {recap.length > 0 && (
         <section aria-labelledby="ahead-recap" className="mt-6">
           <SubHead title="지난주 일정 결과" />
           <ul className="mt-1.5 border-b border-line">
             {recap.map((r) => (
-              <li key={r.event} className="grid grid-cols-[40px_minmax(0,1fr)] gap-3 border-t border-line py-2.5">
-                <span className="pt-0.5 text-[12.5px] font-bold tabular-nums text-sub">{slash(r.date)}</span>
+              <li key={r.event} className="grid grid-cols-[40px_minmax(0,1fr)] items-center gap-3 border-t border-line py-2.5">
+                <DateCell d={dateMark(r.date, today)} />
                 <span className="min-w-0">
                   <span className="block break-keep text-[14px] font-extrabold">{r.event}</span>
                   <span className="mt-0.5 block break-keep text-[13.5px] font-medium leading-[1.55] text-ink/80">

@@ -66,6 +66,8 @@ export interface OutlookPath {
   then: string;
   /** 이 갈래가 주는 신호(2026-11-29 사용자: 청신호·황색 신호·빨간 신호처럼 어떤 신호인지 시각적으로). 예전 정리·걸러졌으면 없다 */
   signal?: OutlookSignal;
+  /** then 안의 핵심 한 구절(글자 그대로, 화면이 신호 색 형광펜으로 긋는다. 2026-12-07 사용자 '분석 내용에 핵심이 되는 중요한 문장에는 형광펜 밑줄(핵심 한줄정도만)'). 예전 정리·못 찾았으면 없다 */
+  mark?: string;
 }
 
 /**
@@ -81,11 +83,13 @@ export interface OutlookEvent {
   title: string;
   /** 누구나 먼저 보는 2~3줄(Free 맛보기도 이 글 그대로) */
   teaser: string;
+  /** teaser 안의 핵심 한 구절(글자 그대로, 화면이 망고 형광펜으로 긋는다, 2026-12-07). 예전 정리·못 찾았으면 없다 */
+  mark?: string;
   /** 결과에 따라 달라지는 것(Premium) 글. 갈래(paths)가 있으면 갈래를 이어 붙인 글, 예전 정리는 AI가 쓴 글. 걸러졌으면 빈 말 */
   detail: string;
   /** 결과에 따른 두 갈래(2026-11-29부터). 예전 정리·걸러졌으면 없다 */
   paths?: OutlookPath[];
-  /** 이 일정에서 볼 숫자 하나(시장 예상·지난주 마감 같은 것). 받은 자료에 있는 숫자만 */
+  /** 이 일정에서 볼 숫자 하나. 받은 자료에 있는 숫자만. 2026-12-07부터 label에 무엇의 숫자인지('국고채 3년'), 변화는 value에 부호('−7.81%') */
   watch?: { label: string; value: string };
   tags: OutlookTag[];
   /** 근거 소식 번호(지난주 소식) */
@@ -273,11 +277,13 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
   - ref: [일정 후보]의 번호 하나(C1 같은). 같은 일정이 여러 줄이면 하나만 고른다. 후보에 없는 일정은 만들지 않는다(날짜는 후보의 날짜를 그대로 쓴다).
   - title: 18~32자. 일정 이름 + 이번 주 그 일정에 걸린 구체적인 것(지난주 소식·시장의 숫자, 지수 수준, 금액, 회사 이름)을 넣어 읽고 싶어지게 쓴다(예: '미국 고용보고서, 코스피 5,000선 회복을 가를 숫자', '증안펀드 회의, 급락장에 들어올 돈의 규모'). 날짜·요일은 쓰지 않는다(화면이 날짜 칸에 따로 적는다). 물음표로 끝내지 않고, '~ 주목'·'~ 변수'·'~ 가늠자'·'~ 지표'·'~ 정리'로 끝나는 밋밋한 제목은 쓰지 않는다.
   - teaser: 2~3문장, 90~160자, 해요체. 누구나 먼저 보는 글이라 이것만 읽어도 이번 주에 왜 챙겨야 하는지 알게 쓴다. 첫 문장은 무엇이 나오는지, 다음 문장은 [지난주 소식]의 사건·숫자로 왜 이번 주에 중요해졌는지. 마지막 문장은 결과에 따라 무엇이 갈리는지를 지난주 숫자로 구체적으로 짚는다(예: '코스피가 5,000선을 되찾을지가 이 숫자에 걸려 있어요'). 어느 쪽이면 어떻게 되는지는 쓰지 않는다(그건 paths). '영향을 줄 수 있어요'처럼 막연한 끝맺음은 쓰지 않는다.
+  - mark: teaser에서 가장 중요한 한 구절을 teaser 글자 그대로 옮긴다(10~28자, 화면 한 줄에 들어갈 만큼). 보통 마지막 문장의 결과에 따라 갈리는 것. 화면이 이 구절에 형광펜을 긋는다. 문장 전체나 두 구절을 잇지 않는다.
   - paths: 결과에 따른 두 갈래, 꼭 2개. 앞은 예상보다 높을 때·결정이 나올 때, 뒤는 낮을 때·안 나올 때.
     - when: 4~16자, 조건만(예: '예상보다 강하면', '집행안이 나오면', '동결하면'). 일정 이름은 넣지 않는다.
     - then: 2~3문장, 80~160자, 해요체. ① 그 결과로 바로 생기는 일(무엇이 정해지거나 늦춰지는지, 금리 부담·대출 이자 부담·외국인 매매·예산 집행·업종 실적 기대 같은 것이 커지거나 줄어드는지) ② 그래서 시장이나 생활에서 어느 쪽이 될 가능성이 커지는지를 '~할 가능성이 커져요'·'~쪽에 무게가 실려요'처럼 가능성으로 쓴다. 지수·주가·환율이 오른다·내린다고 단정하지 않는다('오를 거예요'·'내려요'처럼 쓰지 않는다). ③ 왜 그런지 [지난주 소식]의 사건·숫자로 근거를 붙인다. '관심이에요'·'쟁점이에요'·'지켜봐야 해요'처럼 흐리게 끝내지 않고, teaser의 문장을 되풀이하지 않는다. '~쪽에 무게가 실릴 가능성이 커져요' 같은 끝맺음을 갈래마다 되풀이하지 말고 일정마다 말을 바꾼다.
     - signal: 이 갈래가 시장·생활에 주는 신호 하나. green(청신호: 기대가 커지거나 부담이 줄어드는 쪽), neutral(보통: 큰 변화 없이 지금 흐름이 이어지는 쪽), yellow(황색 신호: 좋은 점과 부담이 엇갈리거나 주의할 쪽), red(적신호: 부담·불확실성이 커지는 쪽). then의 내용과 맞게 고른다. 부담·불확실성이 커진다고 쓴 갈래는 red, 기대가 커지거나 부담이 줄어든다고 쓴 갈래는 green이다. yellow는 한 갈래 안에 좋은 점과 부담이 함께 있을 때만 쓴다. 두 갈래는 되도록 서로 다른 신호로, 같은 색이면 then에 그 까닭이 드러나야 한다.
-  - watch: 이 일정에서 볼 숫자 하나. [지난주 소식]·[지난주 시장]에 나온 숫자만 쓴다. label 2~8자('시장 예상', '지난주 마감', '기준선'), value는 숫자가 든 2~14자('4.1%', '4,915.68', '5,000선'). 알맞은 숫자가 없으면 label·value 모두 빈 말.
+    - mark: then에서 가장 중요한 한 구절을 then 글자 그대로 옮긴다(10~28자, 화면 한 줄에 들어갈 만큼). 보통 ②의 어느 쪽이 될 가능성이 커지는지. 화면이 이 구절에 형광펜을 긋는다.
+  - watch: 이 일정에서 볼 숫자 하나. [지난주 소식]·[지난주 시장]에 나온 숫자만 쓴다. label 2~10자, 무엇의 숫자인지 주어를 넣는다('국고채 3년', '엔비디아 주가', 'CPI 시장 예상', '11월 수출'). '지난주 마감'·'시장 예상'·'주가 하락'처럼 무엇의 숫자인지 모르는 이름은 쓰지 않는다. value는 숫자가 든 2~14자('4.1%', '4,915.68', '5,000선'). 오르내림·변화는 부호로 쓰고('−7.81%', '+0.25%p') '하락'·'상승' 같은 말은 label에도 value에도 넣지 않는다. 알맞은 숫자가 없으면 label·value 모두 빈 말.
   - tags: 그 일정이 닿는 쪽 1~3개(국내 주식, 미국 주식, 반도체, AI·빅테크, 금리·대출, 환율, 부동산, 코인, 물가·생활비, 고용·경기, 정책·규제).
   - ids: 그 일정이 나온 [지난주 소식] 번호(맨 앞 [번호]의 숫자) 0~3개.
 - headline: 이번 주를 한 문장으로, 22~45자, 해요체. 가장 중요한 일정과 그 의미(예: '금요일 미국 고용보고서가 이번 주 증시의 분기점이에요').
@@ -307,6 +313,7 @@ export const OUTLOOK_SCHEMA = {
           ref: { type: 'string' },
           title: { type: 'string' },
           teaser: { type: 'string' },
+          mark: { type: 'string' },
           paths: {
             type: 'array',
             items: {
@@ -315,15 +322,16 @@ export const OUTLOOK_SCHEMA = {
                 when: { type: 'string' },
                 then: { type: 'string' },
                 signal: { type: 'string', enum: [...OUTLOOK_SIGNALS] },
+                mark: { type: 'string' },
               },
-              required: ['when', 'then', 'signal'],
+              required: ['when', 'then', 'signal', 'mark'],
             },
           },
           watch: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] },
           tags: { type: 'array', items: { type: 'string', enum: [...OUTLOOK_TAGS] } },
           ids: intArray,
         },
-        required: ['ref', 'title', 'teaser', 'paths', 'watch', 'tags', 'ids'],
+        required: ['ref', 'title', 'teaser', 'mark', 'paths', 'watch', 'tags', 'ids'],
       },
     },
     recap: {
@@ -385,6 +393,12 @@ export const OUTLOOK_EVENTS_MAX = 7;
  */
 export const PRICE_CALL = /(오를|내릴|상승할|하락할|반등할|급등할|급락할|떨어질|올라갈)\s?(거예요|것이에요|겁니다|것입니다|게 확실|게 분명)|(반드시|틀림없이|확실히)\s?(오르|내리|상승|하락|반등)/;
 
+/** 형광펜 구절: 글(text)에 글자 그대로 있고 한 줄쯤(6~40자)일 때만. 글 전체를 고른 것은 버린다 */
+export function markIn(v: unknown, text: string): string | undefined {
+  const m = str(v).replace(/[.。]$/, '');
+  return m.length >= 6 && m.length <= 40 && m.length < text.length * 0.8 && text.includes(m) ? m : undefined;
+}
+
 /** 갈래 둘을 다듬는다. 하나라도 모양이 안 맞거나 권유·오르내림 판단이 있으면 빈 배열(그 일정은 '결과에 따라' 없이 보인다) */
 export function cleanPaths(v: unknown): OutlookPath[] {
   if (!Array.isArray(v) || v.length < 2) return [];
@@ -395,7 +409,8 @@ export function cleanPaths(v: unknown): OutlookPath[] {
     const then = str(o.then);
     if (when.length < 2 || when.length > 20 || then.length < 20 || then.length > 230 || isAdvice(`${when} ${then}`) || PRICE_CALL.test(then)) return [];
     const signal = OUTLOOK_SIGNALS.includes(o.signal as OutlookSignal) ? (o.signal as OutlookSignal) : undefined;
-    out.push({ when, then, ...(signal ? { signal } : {}) });
+    const mark = markIn(o.mark, then);
+    out.push({ when, then, ...(signal ? { signal } : {}), ...(mark ? { mark } : {}) });
   }
   return out;
 }
@@ -446,6 +461,7 @@ export function cleanOutlook(
     let detail = paths.length ? paths.map((p) => `${p.when} ${p.then}`).join(' ') : str(o.detail);
     if (!paths.length && (detail.length < 20 || detail.length > 280 || isAdvice(detail))) detail = '';
     const watch = cleanWatch(o.watch, source);
+    const mark = markIn(o.mark, teaser);
     used.add(c.ref);
     const tags = [...new Set((Array.isArray(o.tags) ? o.tags : []).filter(isTag))].slice(0, 3);
     const ids = idsOf(o.ids, known, 3);
@@ -453,6 +469,7 @@ export function cleanOutlook(
       date: c.date,
       title,
       teaser,
+      ...(mark ? { mark } : {}),
       detail,
       ...(paths.length ? { paths } : {}),
       ...(watch ? { watch } : {}),
@@ -566,7 +583,7 @@ export function pickTeaser(events: readonly Pick<OutlookEvent, 'tags'>[], tags: 
  * Free가 보는 일정 하나: 날짜·제목은 전부, 2~3줄(teaser)은 앞부분 두 줄쯤만(PEEK_MAX자까지, 2026-12-01 사용자: 일정 전체 정보가 나오네, 이것도 2줄까지만),
  * '결과에 따라'는 갈래 수만(가린 줄을 그 수만큼 그린다)
  */
-export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'tags' | 'watch'> {
+export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'mark' | 'tags' | 'watch'> {
   /** 이 일정의 차례 번호(Outlook.events, 결과 맞히기가 쓴다) */
   index: number;
   /** 결과가 나왔으면 그 결과(모두에게 보인다, 알림만 Premium) */
@@ -579,7 +596,7 @@ export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' |
    * '결과에 따라' 앞부분(날짜 차례로 결과 글이 있는 첫 일정 하나만): 첫 갈래의 조건·신호와 어떻게 되는지 두 줄쯤(PEEK_MAX자까지).
    * 나머지 갈래와 다른 일정의 결과 글은 보내지 않는다(2026-12-01 사용자: 결과에 따라는 첫 번째 것 두 줄 정도만 보여 주고 나머지는 가리자)
    */
-  peek?: { when?: string; signal?: OutlookSignal; then: string };
+  peek?: { when?: string; signal?: OutlookSignal; then: string; mark?: string };
 }
 
 export interface AheadPreview {
@@ -619,13 +636,22 @@ export function aheadPreview(o: Outlook): AheadPreview {
   const peekAt = ordered.findIndex((e) => outcomesOf(e) > 0);
   const events = ordered.map((e, k): AheadPreviewEvent => {
     const first = e.paths?.[0];
+    // 형광펜 구절은 보내는 앞부분 안에 있을 때만(가린 글이 구절로 새지 않게)
+    const within = (text: string, mark?: string) => (mark && text.includes(mark) ? { mark } : {});
+    const firstThen = first ? peekText(first.then) : '';
     const peek =
-      k !== peekAt ? undefined : first ? { when: first.when, ...(first.signal ? { signal: first.signal } : {}), then: peekText(first.then) } : { then: peekText(e.detail) };
+      k !== peekAt
+        ? undefined
+        : first
+          ? { when: first.when, ...(first.signal ? { signal: first.signal } : {}), then: firstThen, ...within(firstThen, first.mark) }
+          : { then: peekText(e.detail) };
+    const teaser = peekText(e.teaser);
     return {
       index: withIndex[k]!.k,
       date: e.date,
       title: e.title,
-      teaser: peekText(e.teaser),
+      teaser,
+      ...within(teaser, e.mark),
       tags: e.tags,
       ...(e.watch ? { watch: e.watch } : {}),
       ...(o.deep?.[withIndex[k]!.k] ? { deep: withIndex[k]!.k } : {}),

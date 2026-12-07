@@ -9,13 +9,15 @@ import {
 } from "react";
 import { IconCheck } from "@/components/icons";
 import { subscribeTour, tourState } from "@/lib/premium-tour";
-import type { WeekRow } from "@/lib/report-view";
+import { splitTitle, type WeekRow } from "@/lib/report-view";
 
 /**
  * 이번 주 리포트 탭(2026-12-04 시안 report2, 사용자 '이번 주 리포트도 애널리스트가 작성, 스크롤이 길면 탭으로 분리'):
  * 이번 주(코스피 지난주 마감부터·이번 주 일정 상태 줄) / 일정 분석(일정 고르기 → 그 일정의 숫자·결과에 따라·딥리서치) / 수치로 보면 / 결과 기록.
  * 탭 내용은 서버가 그려 넘기고(근거 소식 링크 토큰·딥리서치는 서버에서만), 여기서는 보이는 탭·고른 일정만 바꾼다.
- * 이번 주 탭의 일정 줄을 누르면 일정 분석 탭에서 그 일정을 연다. Premium 혜택 보기 1단계(가려진 일정이 풀리는 장면)로 오면 일정 분석 탭부터
+ * 이번 주 탭의 일정 줄을 누르면 일정 분석 탭에서 그 일정을 연다. Premium 혜택 보기 1단계(가려진 일정이 풀리는 장면)로 오면 일정 분석 탭부터.
+ * 2026-12-07 가독성(캔버스 '맹고 이번 주 리포트 가독성 시안'): 줄 왼쪽 날짜는 작은 회색 '12/9'에 요일을 그 아래 가운데로, 제목은 이름(굵게)·관점(보통) 두 줄,
+ * 줄마다 한 줄씩(넘치면 …, 사용자 '이렇게 줄 넘어가면 안돼'), 고르기 칸은 '12/9 수'
  */
 
 /** 움직임 줄이기 */
@@ -29,13 +31,16 @@ const TABS: { key: AheadTab; label: string }[] = [
   { key: "results", label: "결과 기록" },
 ];
 
-/** 일정 분석 탭에서 고를 일정 하나(서버가 그린 내용 panel) */
-export interface EventPanel {
-  k: number;
-  /** 날짜 숫자와 요일·'오늘' */
-  day: number;
+/** 줄·고르기 칸 왼쪽 날짜: '12/9'와 요일·'오늘' */
+export interface DateMark {
+  date: string;
   sub: string;
   today: boolean;
+}
+
+/** 일정 분석 탭에서 고를 일정 하나(서버가 그린 내용 panel) */
+export interface EventPanel extends DateMark {
+  k: number;
   /** 고르기 칸의 짧은 이름 */
   short: string;
   done: boolean;
@@ -47,6 +52,7 @@ export function AheadTabs({
   weekBottom,
   rows,
   rowDate,
+  rowValue = {},
   events,
   firstEvent,
   numbers,
@@ -57,8 +63,10 @@ export function AheadTabs({
   /** 이번 주 탭 아래(관심사별로 보면) */
   weekBottom?: ReactNode;
   rows: WeekRow[];
-  /** 줄 왼쪽 날짜 글(날짜 → { day, sub }) */
-  rowDate: Record<string, { day: number; sub: string; today: boolean }>;
+  /** 줄 왼쪽 날짜 글(날짜 → { date, sub }) */
+  rowDate: Record<string, DateMark>;
+  /** 볼 숫자 값(서버가 증감 색까지 그린 것, 일정 차례 → 값) */
+  rowValue?: Record<number, ReactNode>;
   events: EventPanel[];
   /** 처음 고른 일정(아직 지나지 않은 첫 일정) */
   firstEvent: number;
@@ -225,6 +233,8 @@ export function AheadTabs({
               <ul className="mt-0.5">
                 {rows.map((r) => {
                   const d = rowDate[r.date];
+                  const t = splitTitle(r.title);
+                  const value = r.value !== undefined ? rowValue[r.k] : undefined;
                   return (
                     <li
                       key={r.k}
@@ -233,26 +243,25 @@ export function AheadTabs({
                       <button
                         type="button"
                         onClick={() => open(r.k)}
-                        className="grid w-full grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 py-3 text-left"
+                        className="grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 pb-3.5 pt-[13px] text-left"
                       >
-                        <span className="text-center">
-                          <b
-                            className={`block text-[21px] font-extrabold leading-[1.1] tracking-[-0.04em] tabular-nums ${d?.today ? "text-mango-deep" : ""}`}
-                          >
-                            {d?.day}
-                          </b>
-                          <span
-                            className={`block text-[12px] font-bold ${d?.today ? "text-mango-deep" : "text-sub"}`}
-                          >
-                            {d?.sub}
-                          </span>
-                        </span>
+                        {d && <DateCell d={d} />}
                         <span className="min-w-0">
-                          <span className="block break-keep text-[15.5px] font-extrabold leading-[1.35] tracking-[-0.03em]">
-                            {r.title}
+                          <span className="block truncate text-[16.5px] font-extrabold leading-[1.35] tracking-[-0.035em]">
+                            {t.name}
                           </span>
-                          <span className="mt-0.5 line-clamp-2 break-keep text-[13px] font-semibold leading-[1.45] text-ink/80 tabular-nums">
+                          {t.angle && (
+                            <span className="mt-px block truncate text-[14px] font-medium leading-[1.45] text-ink/72">
+                              {t.angle}
+                            </span>
+                          )}
+                          <span className="mt-1.5 line-clamp-2 break-keep text-[13.5px] font-semibold leading-[1.45] text-sub tabular-nums">
                             {r.sub}
+                            {value && (
+                              <b className={`font-extrabold text-ink ${r.sub ? "ml-1" : ""}`}>
+                                {value}
+                              </b>
+                            )}
                           </span>
                         </span>
                         <RowStatus row={r} />
@@ -288,18 +297,18 @@ export function AheadTabs({
                     type="button"
                     aria-pressed={on}
                     onClick={() => setPicked(e.k)}
-                    className={`flex min-w-[96px] max-w-[132px] shrink-0 flex-col items-start px-1 pb-2.5 pt-1 text-left ${on ? "shadow-[inset_0_-3px_0_var(--color-ink)]" : ""}`}
+                    className={`flex min-w-[96px] max-w-[132px] shrink-0 flex-col items-start pb-2.5 pl-0.5 pr-3.5 pt-1 text-left ${on ? "shadow-[inset_0_-3px_0_var(--color-ink)]" : ""}`}
                   >
                     <b
-                      className={`text-[18px] font-extrabold leading-[1.2] tracking-[-0.03em] tabular-nums ${e.today ? "text-mango-deep" : on ? "text-ink" : "text-ink/70"}`}
+                      className={`text-[14.5px] font-extrabold leading-[1.3] tabular-nums ${e.today ? "text-mango-deep" : on ? "text-ink" : "text-ink/62"}`}
                     >
-                      {e.day}일
-                      <small className="ml-1 text-[12px] font-bold">
+                      {e.date}
+                      <small className="ml-1 text-[13px] font-semibold">
                         {e.sub}
                       </small>
                     </b>
                     <span
-                      className={`mt-0.5 flex max-w-full items-center gap-1 text-[13px] ${on ? "font-extrabold text-ink" : "font-semibold text-sub"}`}
+                      className={`mt-0.5 flex max-w-full items-center gap-1 text-[14.5px] tracking-[-0.03em] ${on ? "font-extrabold text-ink" : "font-bold text-sub"}`}
                     >
                       <span className="truncate">{e.short}</span>
                       {e.done && (
@@ -341,6 +350,16 @@ export function AheadTabs({
         </div>
       </div>
     </>
+  );
+}
+
+/** 줄 왼쪽 날짜: 작은 회색 '12/9', 그 아래 가운데 요일(오늘은 '오늘', 망고). 결과 기록·수치 탭 줄도 같은 모양(AheadReport DateCell) */
+export function DateCell({ d }: { d: DateMark }) {
+  return (
+    <span className={`flex flex-col items-center text-center leading-[1.35] tabular-nums ${d.today ? "text-mango-deep" : "text-sub"}`}>
+      <b className="text-[12.5px] font-bold">{d.date}</b>
+      <span className="text-[11.5px] font-medium">{d.sub}</span>
+    </span>
   );
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, cleanPaths, cleanWatch, eventDateLabel, interestTags, outlookCandidates, outlookPrompt,
+  aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, cleanPaths, cleanWatch, eventDateLabel, markIn, interestTags, outlookCandidates, outlookPrompt,
   pickOutlookNews, pickTeaser, type NewsLine, type Outlook,
 } from '../outlook';
 
@@ -241,4 +241,24 @@ test('정리: 갈래가 있으면 detail은 갈래를 이어 붙인 글, Free에
   assert.equal(p.events[0]!.outcomes, 2);
   const sent = JSON.stringify(p);
   assert.ok(!sent.includes('예상보다 약하면') && !sent.includes('경기 둔화'), '둘째 갈래는 내려보내지 않는다');
+});
+
+test('형광펜 구절: 글에 글자 그대로 있고 한 줄쯤일 때만, Free에는 보내는 앞부분 안에 있을 때만', () => {
+  const then = '보고서 내용과 위험 요인을 확인하는 시점이 늦어져 불확실성이 커질 가능성이 있어요. 제출 기한을 넘긴 것은 처음이에요.';
+  assert.equal(markIn('불확실성이 커질 가능성이 있어요', then), '불확실성이 커질 가능성이 있어요');
+  assert.equal(markIn('불확실성이 커질 가능성이 있어요.', then), '불확실성이 커질 가능성이 있어요'); // 끝 마침표는 뗀다
+  assert.equal(markIn('글에 없는 구절을 지어냈어요', then), undefined);
+  assert.equal(markIn('짧아요', then), undefined);
+  assert.equal(markIn(then, then), undefined); // 글 전체는 형광펜이 아니다
+  const two = [
+    { when: '추가 지연되면', then, signal: 'red', mark: '불확실성이 커질 가능성이 있어요' },
+    { when: '예정대로 내면', then: '지연 자체에 대한 불확실성은 줄고 공시를 확인할 수 있어요. 통제 논란은 이어질 수 있어요.', signal: 'yellow', mark: '없는 구절이에요 지어냄' },
+  ];
+  const paths = cleanPaths(two);
+  assert.equal(paths[0]!.mark, '불확실성이 커질 가능성이 있어요');
+  assert.equal(paths[1]!.mark, undefined);
+  // Free: 앞부분(첫 문장) 안의 구절만 보낸다
+  const p = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '맛보기 첫 문장은 서른 자를 넘게 길게 써서 앞부분이 여기서 끝나요. 둘째 문장의 핵심 구절은 가려져요.', mark: '둘째 문장의 핵심 구절', paths: [{ ...paths[0]! }, { when: '예정대로 내면', then: '두 번째 갈래 글이에요. 충분히 길게 써요.' }] }] });
+  assert.equal(p.events[0]!.mark, undefined);
+  assert.equal(p.events[0]!.peek?.mark, '불확실성이 커질 가능성이 있어요');
 });
