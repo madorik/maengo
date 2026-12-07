@@ -301,7 +301,15 @@ export function basisRank(b: Basis, linked: boolean): number {
 
 /** 화면 글에 '돈'을 쓰지 않는다(2026-11-13 사용자: '관심 있는 경제 부문'처럼 돌려 말한다). 지시해도 나오는 '돈 쪽'을 '경제 쪽'으로 */
 export function plainWords(text: string): string {
-  return text.replace(/돈 쪽/g, "경제 쪽");
+  return groupDigits(text.replace(/돈 쪽/g, "경제 쪽"));
+}
+
+/**
+ * 소수점 있는 네 자리 넘는 수에 세 자리 쉼표(2026-12-07 운영: 같은 날 알림 본문은 '5223.94에 마감', 숫자판은 '5,223.94'로 섞였다).
+ * 소수점 없는 수('2026년'·'5000선'·'1만 2000원')는 그대로 둔다
+ */
+export function groupDigits(text: string): string {
+  return text.replace(/(?<![\d,.])\d{4,}(?=\.\d)/g, (n) => n.replace(/\B(?=(\d{3})+$)/g, ","));
 }
 
 /** 낚시처럼 보이는 말(알림 한 줄에 쓰지 않는다) */
