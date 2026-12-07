@@ -58,3 +58,26 @@ test('핫부스터: 리포트·듣기는 오전/오후마다 한 번, 결제 안
   assert.equal(boostAgainDue(end, Date.parse(end) + (BOOST_AGAIN_DAYS - 1) * 86_400_000), false);
   assert.equal(boostAgainDue(end, Date.parse(end) + BOOST_AGAIN_DAYS * 86_400_000), true);
 });
+
+// 2026-12-07: 무료 체험만 하고 결제 없이 끝난 사람도 핫부스터를 받는다. 체험 중(해지 예약 포함)·결제한 적 있으면 안 받는다
+test('핫부스터: 받을 수 있는 사람(구독한 적 없음·체험만 하고 끝남)', async () => {
+  const { boostAudience, offeredAfterTrial } = await import('../plans');
+  const ended = '2026-12-08T03:59:48Z';
+  const sub = (status: string, store = 'app_store') => ({ status, store, current_period_end: ended });
+  assert.deepEqual(boostAudience(null, []), { kind: 'new' });
+  assert.deepEqual(boostAudience(sub('canceled'), ['trial']), { kind: 'trial_ended', endedAt: ended });
+  assert.deepEqual(boostAudience(sub('canceled', 'play'), ['trial']), { kind: 'trial_ended', endedAt: ended });
+  // 체험 중이면 해지 예약을 걸었어도 아직(끝난 뒤에), 자동 갱신을 켜 둔 체험자도 마찬가지
+  assert.equal(boostAudience(sub('trial'), ['trial']), null);
+  // 한 번이라도 결제했으면(체험 뒤 결제·바로 결제·기간 종류를 모름) 안 받는다
+  assert.equal(boostAudience(sub('canceled'), ['trial', 'normal']), null);
+  assert.equal(boostAudience(sub('canceled'), [null]), null);
+  assert.equal(boostAudience(sub('active'), ['normal']), null);
+  // 결제 기록이 없거나 스토어 구독이 아니면(운영자가 준 Premium 등) 안 받는다
+  assert.equal(boostAudience(sub('canceled'), []), null);
+  assert.equal(boostAudience(sub('canceled', 'portone'), ['trial']), null);
+  // 체험 전에 받았던 권유인지
+  assert.equal(offeredAfterTrial('2026-11-30T00:00:00Z', ended), false);
+  assert.equal(offeredAfterTrial('2026-12-08T05:00:00Z', ended), true);
+  assert.equal(offeredAfterTrial('x', ended), false);
+});

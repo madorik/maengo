@@ -1,11 +1,26 @@
 import 'server-only';
-import { BOOST_HOURS, BOOST_LISTEN_TIMES, BOOST_PREMIUM_VISITS, BOOST_PRICE_KRW, BOOST_REPORT_VISITS, type BoostReason, boostAgainDue, halfDayKey, listenTimes } from '@maengo/core/plans';
+import {
+  BOOST_HOURS,
+  BOOST_LISTEN_TIMES,
+  BOOST_PREMIUM_VISITS,
+  BOOST_PRICE_KRW,
+  BOOST_REPORT_VISITS,
+  type BoostAudience,
+  type BoostReason,
+  type BoostSignal,
+  boostAgainDue,
+  boostAudience,
+  halfDayKey,
+  listenTimes,
+  offeredAfterTrial,
+} from '@maengo/core/plans';
 import { isInternalAccount } from './admin';
 import { db } from './db';
 import type { Profile } from './profile';
 
 // 핫부스터(2026-12-01 사용자: '원가에 50% 할인 핫부스터 기능 넣자 … 타이머도 보여 줘', 뒤에 2시간·67%로).
 // 구독한 적 없는 Free에게. 띄우는 때: 브리핑을 3번 들었을 때(markRead), 결제 페이지에 두 번 왔을 때(/premium), 리포트에 두 번 들어왔을 때(/report, 2026-12-03 사용자 '처음 들어온 순간 뜨면 어리둥절').
+// 무료 체험만 하고 결제 없이 끝난 사람도 받는다(2026-12-07 사용자 '결제 취소 예약 걸어둔 사람들한테 … 혜택줄테니까'): 앱에 다시 오면 바로 띄운다(까닭 trial_ended, core/plans boostAudience).
 // 2시간 안에 결제하지 않고 계속 쓰면 3일(core/plans BOOST_AGAIN_DAYS, 처음 7일에서 같은 날 사용자가 3일로) 뒤 다시 쓸 때(위 셋 중 하나) 한 번 더 띄운다(2026-12-03 사용자 '결제 안 하고 계속 쓸 때도 가끔씩'). 몇 번째인지는 boosters.offers.
 // 처음 보여 줄 때 2시간 타이머(core/plans BOOST_HOURS)가 시작되고, 그 안에 핫부스터 상품(체험 없음, 계속 월 ₩1,900 = 정가 대비 67%)으로 결제할 수 있다. 표 boosters·booster_signals(마이그레이션 20261201210000).
 // 팝업(components/premium/BoosterPopup.tsx)은 앱 안에서, 스토어가 핫부스터 상품을 팔 때만 뜬다(iOS는 애플 승인 전엔 상품을 안 준다, 심사 환경은 준다).
@@ -36,24 +51,50 @@ export function boosterOn(profile: Profile): boolean {
   return false;
 }
 
-/** 구독한 적 없는 Free인지(체험·해지도 구독한 것으로 본다) */
-async function neverSubscribed(profile: Profile): Promise<boolean> {
-  if (profile.plan !== 'free') return false;
-  const { data } = await db.from('subscriptions').select('user_id').eq('user_id', profile.id).maybeSingle();
-  return !data;
+type Row = { reason: BoostReason; created_at: string; expires_at: string | null; purchased_at: string | null; offers: number | null };
+const COLS = 'reason,created_at,expires_at,purchased_at,offers';
+
+const readRow = async (userId: string) => (await db.from('boosters').select(COLS).eq('user_id', userId).maybeSingle()).data as Row | null;
+
+/** 핫부스터를 받을 수 있는 Free인지: 구독한 적 없거나, 무료 체험만 하고 결제 없이 끝났거나(core/plans boostAudience) */
+async function audience(profile: Profile): Promise<BoostAudience | null> {
+  if (profile.plan !== 'free') return null;
+  const { data } = await db.from('subscriptions').select('status,store,current_period_end').eq('user_id', profile.id).maybeSingle();
+  const sub = data as { status: string; store: string; current_period_end: string } | null;
+  // 체험·구독 중이면 결제 기록까지 볼 것 없다
+  if (sub && sub.status !== 'canceled') return null;
+  const paid = sub ? ((await db.from('purchases').select('period_type').eq('user_id', profile.id).eq('kind', 'subscription')).data as { period_type: string | null }[] | null) : [];
+  return boostAudience(sub, (paid ?? []).map((r) => r.period_type));
+}
+
+/**
+ * 무료 체험만 하고 끝난 사람이 다시 왔는데 체험이 끝난 뒤의 권유가 없으면 넣는다(체험 전에 받았던 권유 줄은 이번 권유로 바꾸고 offers를 하나 올린다).
+ * 두 화면이 동시에 불러도 한 번만(새 줄은 ignoreDuplicates, 바꿀 땐 그 줄의 created_at이 그대로일 때만). 그 밖은 줄 그대로
+ */
+async function settle(userId: string, row: Row | null, who: BoostAudience): Promise<Row | null> {
+  if (who.kind !== 'trial_ended' || (row && offeredAfterTrial(row.created_at, who.endedAt))) return row;
+  if (!row) await db.from('boosters').upsert({ user_id: userId, reason: 'trial_ended' }, { onConflict: 'user_id', ignoreDuplicates: true });
+  else
+    await db
+      .from('boosters')
+      .update({ reason: 'trial_ended', created_at: new Date().toISOString(), expires_at: null, offers: (row.offers ?? 1) + 1 })
+      .eq('user_id', userId)
+      .eq('created_at', row.created_at);
+  return readRow(userId);
 }
 
 /**
  * 핫부스터를 띄울 까닭이 생겼는지 본다(실패해도 화면을 막지 않는다).
  * 이미 줄이 있으면: 아직 안 보여 줬거나 2시간이 남았거나 산 사람은 그대로, 2시간이 끝나고 3일이 지났으면 지금 까닭으로 다시 띄운다
  */
-export async function noteBoosterSignal(profile: Profile, kind: BoostReason): Promise<void> {
+export async function noteBoosterSignal(profile: Profile, kind: BoostSignal): Promise<void> {
   if (!boosterOn(profile) || profile.plan !== 'free') return;
   try {
-    const { data } = await db.from('boosters').select('expires_at,purchased_at,offers').eq('user_id', profile.id).maybeSingle();
-    const have = data as { expires_at: string | null; purchased_at: string | null; offers: number | null } | null;
+    const [row, who] = await Promise.all([readRow(profile.id), audience(profile)]);
+    if (!who) return;
+    const have = await settle(profile.id, row, who);
     if (have) {
-      if (have.purchased_at || !boostAgainDue(have.expires_at, Date.now()) || !(await neverSubscribed(profile))) return;
+      if (have.purchased_at || !boostAgainDue(have.expires_at, Date.now())) return;
       // 지난번 끝난 때(expires_at)가 그대로일 때만 바꾼다(두 화면이 동시에 불러도 한 번만)
       await db
         .from('boosters')
@@ -62,7 +103,7 @@ export async function noteBoosterSignal(profile: Profile, kind: BoostReason): Pr
         .eq('expires_at', have.expires_at!);
       return;
     }
-    if (!(await neverSubscribed(profile))) return;
+    if (who.kind !== 'new') return;
     let due = false;
     if (kind === 'report') {
       const { data } = await db.from('booster_signals').select('report_visits,report_slot').eq('user_id', profile.id).maybeSingle();
@@ -89,14 +130,16 @@ export async function noteBoosterSignal(profile: Profile, kind: BoostReason): Pr
   }
 }
 
-/** 이 사람의 핫부스터 줄(띄울 수 있는 상태일 때만). 구독한 적이 생겼거나(결제·체험) 할인으로 이미 샀으면 null */
-async function boosterRow(profile: Profile): Promise<{ reason: BoostReason; expires_at: string | null } | null> {
+/**
+ * 이 사람의 핫부스터 줄(띄울 수 있는 상태일 때만). 체험·구독 중이거나 결제한 적이 생겼거나 할인으로 이미 샀으면 null.
+ * 체험만 하고 끝난 사람은 여기서(앱 안 팝업이 화면을 옮길 때마다 묻는다) 바로 권유를 넣는다
+ */
+async function boosterRow(profile: Profile): Promise<Row | null> {
   if (!boosterOn(profile) || profile.plan !== 'free') return null;
-  const { data } = await db.from('boosters').select('reason,expires_at,purchased_at').eq('user_id', profile.id).maybeSingle();
-  const row = data as { reason: BoostReason; expires_at: string | null; purchased_at: string | null } | null;
-  if (!row || row.purchased_at) return null;
-  if (!(await neverSubscribed(profile))) return null;
-  return row;
+  const [found, who] = await Promise.all([readRow(profile.id), audience(profile)]);
+  if (!who) return null;
+  const row = await settle(profile.id, found, who);
+  return row && !row.purchased_at ? row : null;
 }
 
 /** 타이머가 걸려 있고 아직 시간이 남은 핫부스터(결제 페이지가 가격·버튼을 할인가로 바꿀 때). 타이머를 걸지 않는다 */
@@ -122,8 +165,7 @@ export async function startBooster(profile: Profile): Promise<ActiveBooster | nu
   if (!expiresAt) {
     expiresAt = new Date(Date.now() + BOOST_HOURS * 3600_000).toISOString();
     await db.from('boosters').update({ expires_at: expiresAt }).eq('user_id', profile.id).is('expires_at', null);
-    const { data: again } = await db.from('boosters').select('expires_at').eq('user_id', profile.id).maybeSingle();
-    expiresAt = (again as { expires_at: string | null } | null)?.expires_at ?? expiresAt;
+    expiresAt = (await readRow(profile.id))?.expires_at ?? expiresAt;
   }
   return Date.parse(expiresAt) > Date.now() ? { expiresAt, priceKrw: BOOST_PRICE_KRW, reason: row.reason } : null;
 }

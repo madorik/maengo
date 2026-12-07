@@ -99,6 +99,7 @@ export const PREMIUM_ENTITLEMENT = 'premium';
 // '2시간 동안 67% 할인'을 타이머와 함께 아래에서 올라오는 팝업으로 보여 준다(2026-12-01 사용자, 처음엔 3시간·50%). 체험 없이 바로 결제하고, 구독하는 동안 계속 할인 가격으로 매달 결제한다.
 // 2시간 안에 결제하지 않고 계속 쓰면 BOOST_AGAIN_DAYS(3일) 뒤 다시 쓸 때(듣기·리포트·결제 페이지) 한 번 더 띄운다(2026-12-03 사용자 '결제 안 하고 계속 쓸 때도 가끔씩', 같은 날 7일→3일).
 // 리포트는 처음 들어오자마자 뜨면 어리둥절하니 두 번째부터(2026-12-03 사용자).
+// 무료 체험만 하고 결제 없이 끝난 사람도 받는다: 앱에 다시 오면 바로 띄운다(2026-12-07, boostAudience).
 // 모두가 아니라 써 보려는 사람에게만 뜨므로 '오픈 기념'이라 하지 않고, 뜬 까닭(BoostReason)에 맞춘 문장을 쓴다(2026-12-01 사용자, components/premium/BoosterPopup.tsx).
 // 스토어에는 같은 구독 그룹(iOS)·따로 구독(Play)으로 할인 가격 상품을 하나 더 둔다(무료 체험 없음, apps/mobile/BILLING.md '핫부스터').
 /** 핫부스터 구독 상품(무료 체험 없음, 계속 BOOST_PRICE_KRW) */
@@ -107,8 +108,34 @@ export const BOOST_PRODUCT = 'maengo_premium_monthly_boost';
 export const BOOST_PRICE_KRW = 1900;
 /** 처음 보여 준 때부터 이 시간 안에 결제해야 한다(2026-12-01 사용자 '2시간 동안 67% 할인', 처음엔 3시간) */
 export const BOOST_HOURS = 2;
-/** 핫부스터를 띄운 까닭(표 boosters.reason): 브리핑을 여러 번 들음·결제 페이지에 두 번 옴·리포트에 두 번 들어옴 */
-export type BoostReason = 'listen' | 'premium_visit' | 'report';
+/** 핫부스터를 띄운 까닭(표 boosters.reason): 브리핑을 여러 번 들음·결제 페이지에 두 번 옴·리포트에 두 번 들어옴·무료 체험만 하고 끝난 뒤 다시 옴(2026-12-07) */
+export type BoostReason = 'listen' | 'premium_visit' | 'report' | 'trial_ended';
+/** 쓰는 동안 생기는 까닭(듣기·결제 페이지·리포트). 'trial_ended'는 앱에 다시 오기만 하면 된다 */
+export type BoostSignal = Exclude<BoostReason, 'trial_ended'>;
+
+/** 핫부스터를 받을 수 있는 사람: 구독한 적 없음, 또는 무료 체험만 하고 결제 없이 끝남(endedAt = 체험이 끝난 때) */
+export type BoostAudience = { kind: 'new' } | { kind: 'trial_ended'; endedAt: string };
+
+/**
+ * 핫부스터를 받을 수 있는 Free인지(2026-12-07 사용자 '결제 취소 예약 걸어둔 사람들한테 … 혜택줄테니까'에서).
+ * 해지 예약을 건 체험자는 체험 시작하자마자 걸고 떠난 사람들이라 알림이 닿지 않아서(기기 없음, 광고 수신 동의도 받지 않는다),
+ * 체험이 결제 없이 끝난 뒤 앱에 다시 오면 핫부스터를 띄운다. 체험 중(해지 예약 포함)·구독 중이거나 한 번이라도 결제했으면 null
+ * (자동 갱신을 켜 둔 체험자에게 '해지하면 싸진다'는 길이 생기지 않게).
+ * sub: 표 subscriptions(스토어 구독 app_store·play만 본다), periodTypes: 그 사람 구독 결제 기록(purchases.kind = subscription)의 period_type(체험은 'trial', 0원)
+ */
+export function boostAudience(sub: { status: string; store: string; current_period_end: string } | null, periodTypes: readonly (string | null)[]): BoostAudience | null {
+  if (!sub) return { kind: 'new' };
+  if (sub.status !== 'canceled' || (sub.store !== 'app_store' && sub.store !== 'play')) return null;
+  if (!periodTypes.length || periodTypes.some((t) => t !== 'trial')) return null;
+  return { kind: 'trial_ended', endedAt: sub.current_period_end };
+}
+
+/** 이 핫부스터 줄이 체험이 끝난 뒤에 생긴 권유인지(체험 전에 받았던 권유면 체험 끝난 사람에게 새로 띄운다) */
+export function offeredAfterTrial(createdAt: string, endedAt: string): boolean {
+  const c = Date.parse(createdAt);
+  const e = Date.parse(endedAt);
+  return Number.isFinite(c) && Number.isFinite(e) && c >= e;
+}
 /** 핫부스터를 띄우는 때: 브리핑을 들은 횟수(KST 날짜·오전/오후마다 한 번), 결제 페이지에 온 횟수, 리포트에 들어온 횟수(KST 날짜·오전/오후마다 한 번) */
 export const BOOST_LISTEN_TIMES = 3;
 export const BOOST_PREMIUM_VISITS = 2;

@@ -11,7 +11,7 @@ import { useCountdown } from "./useCountdown";
 import { loadOnce, useInApp } from "./useStore";
 
 // 핫부스터 팝업(2026-12-01 사용자가 캔버스 시안 F1을 고름: 남색 카드, 큰 망고색 67%). 아래에서 올라온다(처음엔 위에서 내려왔다, 사용자 '아래에서 위로 나오게 하자').
-// 띄울 까닭(브리핑 여러 번·결제 페이지 두 번·리포트)이 생기면 서버가 줄을 넣고(lib/server/booster.ts), 화면을 옮길 때마다 묻는다.
+// 띄울 까닭(브리핑 여러 번·결제 페이지 두 번·리포트, 무료 체험만 하고 끝난 뒤 다시 옴)이 생기면 서버가 줄을 넣고(lib/server/booster.ts), 화면을 옮길 때마다 묻는다.
 // 앱 안에서, 스토어가 핫부스터 상품을 팔 때만 띄운다(웹에선 결제가 안 되고, iOS는 애플 승인 전엔 상품을 안 준다. 심사 환경·TestFlight는 준다 — 사용자 '심사가 통과해야 뜨게').
 // 띄울 수 있다고 확인한 뒤에만 서버에 2시간 타이머를 건다(POST).
 // ✕·바깥 누르기·Esc·뒤로 가기·아래로 밀기로 닫는다. 한 번 닫으면 이 앱 실행 동안은 다시 안 띄운다(시간 안에 앱을 다시 열면 한 번 더).
@@ -27,6 +27,8 @@ const LEAD: Record<BoostReason, { title: readonly [string, string]; sub: string 
   listen: { title: ["출퇴근길마다", "맹고를 켜 주셨죠"], sub: `고마운 마음에 ${BOOST_HOURS}시간 동안` },
   premium_visit: { title: ["결제할까?", "몇 번이나 고민하셨죠"], sub: `그래서 ${BOOST_HOURS}시간 동안만` },
   report: { title: ["이번 주 일정,", "어떻게 될지 궁금하셨죠?"], sub: `결과 알림까지 받는 Premium을 ${BOOST_HOURS}시간 동안` },
+  // 무료 체험만 하고 결제 없이 끝난 뒤 다시 온 사람(2026-12-07)
+  trial_ended: { title: ["체험이 끝나도", "다시 와 주셨네요"], sub: `반가운 마음에 ${BOOST_HOURS}시간 동안` },
 };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
