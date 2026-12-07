@@ -1,7 +1,7 @@
 import { buildTodayFeedNow, type InstantProgress } from "@maengo/pipeline/instant";
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
-import { restoreTodayExtra, todayForRebuild, waitingForDelivery } from "@/lib/server/feed";
+import { firstFeedTarget, restoreTodayExtra, todayForRebuild, waitingForDelivery } from "@/lib/server/feed";
 import { lockInstant, unlockInstant } from "@/lib/server/instant-lock";
 import { recordUse, usesToday } from "@/lib/server/limits";
 import { entitlements } from "@/lib/server/profile";
@@ -27,6 +27,7 @@ export async function POST() {
   const token = await lockInstant(profile.id);
   if (!token) return NextResponse.json({ error: "already_running" }, { status: 409 });
   let today: Awaited<ReturnType<typeof todayForRebuild>>;
+  let target: Awaited<ReturnType<typeof firstFeedTarget>>;
   try {
     // 잠근 뒤에 본다(먼저 본 뒤 잠그면 그사이 끝난 다른 요청의 피드를 다시 지울 수 있다)
     today = await todayForRebuild(profile);
@@ -39,6 +40,8 @@ export async function POST() {
       return NextResponse.json({ error: "daily_cap" }, { status: 429 });
     }
     await recordUse(profile.id, "instant");
+    // 처음 받는 사람이 아침 알림 전이면 어제 퇴근길로(8:10 출근길 알림을 건너뛰지 않게)
+    target = await firstFeedTarget(profile);
   } catch (e) {
     await unlockInstant(profile.id, token);
     throw e;
@@ -55,7 +58,7 @@ export async function POST() {
       };
       try {
         // 하루 맹고만큼 새로 요약한다(Free 5, Premium은 시간 때문에 5까지. 모자란 건 오늘 화면을 열 때 채운다)
-        await buildTodayFeedNow(profile.id, send, { maxSummaries: Math.min(5, entitlements(profile).dailyItems) });
+        await buildTodayFeedNow(profile.id, send, { maxSummaries: Math.min(5, entitlements(profile).dailyItems), ...(target ?? {}) });
       } catch (e) {
         console.error("[instant] 실패", String((e as Error)?.message ?? e).slice(0, 300));
         Sentry.captureException(e, { tags: { where: "instant" } });

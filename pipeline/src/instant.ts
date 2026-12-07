@@ -37,10 +37,19 @@ export type InstantProgress =
 export async function buildTodayFeedNow(
   userId: string,
   onProgress: (p: InstantProgress) => void,
-  { maxSummaries = 5 }: { maxSummaries?: number } = {},
+  {
+    maxSummaries = 5,
+    date = kstDate(),
+    slot = 'am',
+  }: {
+    maxSummaries?: number;
+    /** 피드 날짜·브리핑. 처음 받는 사람이 아침 알림 전이면 어제 퇴근길로 넣는다(웹 lib/server/feed.ts firstFeedTarget) */
+    date?: string;
+    slot?: 'am' | 'pm';
+  } = {},
 ): Promise<number> {
   const ctx: Ctx = {
-    date: kstDate(),
+    date,
     now: new Date(),
     ai: guardAi(createGeminiAi({ apiKey: env.geminiKey, fallbackModel: env.geminiFallback, onUsage: recordUsage, log: (m) => console.log(`[instant] ${m}`) })),
     log: (m) => console.log(`[instant] ${m}`),
@@ -109,7 +118,7 @@ export async function buildTodayFeedNow(
     return 0;
   }
   check(
-    await db.from('feeds').insert(ranked.map((r, i) => ({ user_id: userId, date: ctx.date, rank: i + 1, cluster_id: r.clusterId, topic_id: r.topicId }))),
+    await db.from('feeds').insert(ranked.map((r, i) => ({ user_id: userId, date: ctx.date, rank: i + 1, cluster_id: r.clusterId, topic_id: r.topicId, slot }))),
     'feeds insert',
   );
   const visible = Math.min(ranked.length, a.dailyItems + extra);
