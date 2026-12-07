@@ -138,6 +138,7 @@ test('큰 제목: 회원 꾸밈말(하시는·신경 쓰는·관심 있는·어�
   assert.equal(plainHeadline('신경 쓰는 대출 이자, 내려갈 때가 늦어져요'), '대출 이자, 내려갈 때가 늦어져요');
   assert.equal(plainHeadline('관심 있는 반도체, 수출이 실적 기대를 키워요'), '반도체, 수출이 실적 기대를 키워요');
   assert.equal(plainHeadline('어제 들은 엔비디아 소식, 청문회가 이틀 남았어요'), '엔비디아 소식, 청문회가 이틀 남았어요');
+  assert.equal(plainHeadline('경제 분야, 급락장에도 실적 안정주는 올랐어요'), '급락장에도 실적 안정주는 올랐어요');
   assert.equal(plainHeadline('어제 들은 소식, 해임 논의가 사임으로 이어졌어요'), '해임 논의가 사임으로 이어졌어요');
   // 사정 이름이 없는 일반 제목은 그대로
   assert.equal(plainHeadline('엔비디아 악재, 반도체 전체로 번지진 않았어요'), '엔비디아 악재, 반도체 전체로 번지진 않았어요');

@@ -261,6 +261,8 @@ export function plainHeadline(text: string): string {
     .replace(new RegExp(`^${READ_CLAIM.source} ?소식, ?`), "")
     .replace(new RegExp(`${READ_CLAIM.source} `, "g"), "")
     .replace(MEMBER_MODIFIER, "")
+    // 분야 이름 머리말('경제 분야, ~')은 맞춤 근거가 아니라 떼어 낸다(2026-12-07 운영, 맹고는 경제·부동산만 다뤄 모두 같은 말이 붙는다)
+    .replace(/^[가-힣A-Za-z/·]+ 분야, ?/, "")
     .trim()
     // 큰 제목엔 마침표를 찍지 않는다(2026-12-04 운영: '국내 주식 가격 변동이 커지고 있어요.')
     .replace(/[.。]+$/, "");
