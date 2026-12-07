@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MaengoMediaPlugin.class);
         registerPlugin(MaengoWidgetPlugin.class);
         registerPlugin(MaengoReviewPlugin.class);
+        registerPlugin(MaengoSettingsPlugin.class);
         registerPlugin(LaunchCoverPlugin.class);
         // 안드로이드 12+ 시스템 로딩 화면은 기본대로 두면 흐려졌다가 앱이 나타나 가운데 표시가 0.4초쯤 꺼졌다 켜진다.
         // 아래 로딩 화면(LaunchCoverView)이 같은 자리에 같은 표시를 그리니 앱 첫 그림이 준비되는 대로 바로 걷는다(에뮬레이터 녹화에서 한 장면 이하, 2026-12-03)

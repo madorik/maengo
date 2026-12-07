@@ -1,4 +1,4 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { FirebaseMessaging, Importance } from "@capacitor-firebase/messaging";
 import { APP_PUSH_TOKEN_KEY } from "@/lib/app-client";
 import { withBase } from "@/lib/base-path";
@@ -50,18 +50,57 @@ async function save(token: string): Promise<boolean> {
 /** 알림 플러그인이 든 앱 빌드인지(예전 빌드는 같은 웹을 띄워도 플러그인이 없다) */
 const available = () => Capacitor.isPluginAvailable("FirebaseMessaging");
 
-/** 설정 > 알림을 켤 때: 알림 권한 → FCM 토큰 → 서버 등록 */
-export async function registerApp(): Promise<RegisterResult> {
+/**
+ * 휴대폰의 맹고 알림 설정 화면(앱 1.4.4부터, apps/mobile MaengoSettings 플러그인). 2026-12-07 점검: 알림 권한을 거절한 휴대폰은
+ * 앱이 다시 물을 수 없어(안드로이드는 두 번 거절, iOS는 한 번) 계정 알림은 켜짐인데 한 건도 못 받았다(7일 동안 안드로이드 셋)
+ */
+const settings = registerPlugin<{ openNotifications(): Promise<void> }>("MaengoSettings");
+const canOpenSettings = () => Capacitor.isPluginAvailable("MaengoSettings");
+/** 설정 화면을 연 뒤 이만큼 지나도 앱이 뒤로 가지 않으면 열리지 않은 것으로 본다 */
+const SETTINGS_LEAVE_MS = 3000;
+
+/** 맹고 알림 설정 화면을 열고 앱으로 돌아올 때까지 기다린다. 열지 못했으면 false */
+function settingsRoundTrip(): Promise<boolean> {
+  return new Promise((resolve) => {
+    let left = false;
+    let timer = 0;
+    const finish = (back: boolean) => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearTimeout(timer);
+      resolve(back);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        left = true;
+        window.clearTimeout(timer);
+      } else if (left) finish(true);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    timer = window.setTimeout(() => !left && finish(false), SETTINGS_LEAVE_MS);
+    settings.openNotifications().catch(() => finish(false));
+  });
+}
+
+/**
+ * 알림을 켤 때: 알림 권한 → FCM 토큰 → 서버 등록.
+ * viaSettings: 사람이 '켜기'를 누른 때(registerThisBrowser). 전에 거절해 다시 물을 수 없는 휴대폰이면 맹고 알림 설정 화면을 열고,
+ * 허용하고 돌아오면 이어서 등록한다(앱을 열 때 저절로 하는 registerAppOnce는 설정 화면을 열지 않는다)
+ */
+export async function registerApp({ viaSettings = false }: { viaSettings?: boolean } = {}): Promise<RegisterResult> {
   if (!available()) return { ok: false, reason: "update" };
   try {
     // 1.3.1 안드로이드(R8이 권한 선언을 지운 빌드)는 권한 확인이 빈 값이다 → 앱 업데이트 안내
     let perm = (await FirebaseMessaging.checkPermissions()) as { receive?: string } | undefined;
     if (!perm?.receive) return { ok: false, reason: "update" };
-    if (perm.receive !== "granted") perm = await FirebaseMessaging.requestPermissions();
+    const blocked = perm.receive === "denied" && viaSettings && canOpenSettings();
+    if (blocked) {
+      if (!(await settingsRoundTrip())) return { ok: false, reason: "denied" };
+      perm = await FirebaseMessaging.checkPermissions();
+    } else if (perm.receive !== "granted") perm = await FirebaseMessaging.requestPermissions();
     if (perm?.receive !== "granted") return { ok: false, reason: "denied" };
     await ensureChannel();
     const { token } = await FirebaseMessaging.getToken();
-    return (await save(token)) ? { ok: true } : { ok: false, reason: "failed" };
+    return (await save(token)) ? { ok: true, ...(blocked ? { settings: true } : {}) } : { ok: false, reason: "failed" };
   } catch (e) {
     console.error("[push] 앱 등록 실패", e);
     return { ok: false, reason: "failed" };
@@ -96,13 +135,14 @@ export async function registerAppOnce(): Promise<void> {
 
 /**
  * 알림 권한을 물을 수 있는지(오늘 화면의 '알림 받기' 권유, components/app/AppPushOffer.tsx).
- * 1.3.1 안드로이드는 R8이 권한 선언을 지워 권한 확인이 빈 값이라 물을 수 없다(1.3.2에서 고침) → false. 이미 거절했어도 false(설정에서 직접 켠다)
+ * 1.3.1 안드로이드는 R8이 권한 선언을 지워 권한 확인이 빈 값이라 물을 수 없다(1.3.2에서 고침) → false.
+ * 이미 거절했으면 맹고 알림 설정 화면을 열 수 있는 앱(1.4.4부터)만 true(누르면 그 화면을 연다, registerApp)
  */
 export async function canAskPush(): Promise<boolean> {
   if (!available()) return false;
   try {
     const perm = (await FirebaseMessaging.checkPermissions()) as { receive?: unknown } | undefined;
-    return typeof perm?.receive === "string" && perm.receive !== "denied";
+    return typeof perm?.receive === "string" && (perm.receive !== "denied" || canOpenSettings());
   } catch {
     return false;
   }

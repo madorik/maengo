@@ -10,7 +10,8 @@ const SW_PATH = withBase("/push-sw.js");
 /** 이 브라우저가 등록한 토큰(서버 목록과 비교해 '이 브라우저도 받는지' 표시) */
 const TOKEN_KEY = "maengo_push_token";
 
-export type RegisterResult = { ok: true } | { ok: false; reason: "unsupported" | "denied" | "update" | "failed" };
+/** settings: 앱에서 거절된 권한을 맹고 알림 설정 화면을 열어 허용받고 켰다(lib/native/push.ts registerApp) */
+export type RegisterResult = { ok: true; settings?: true } | { ok: false; reason: "unsupported" | "denied" | "update" | "failed" };
 
 export function storedToken(): string | null {
   try {
@@ -42,7 +43,8 @@ export function registeredHere(serverTokens: string[]): boolean {
 
 export async function registerThisBrowser(): Promise<RegisterResult> {
   // 앱은 네이티브 푸시(@capacitor-firebase/messaging)로 등록한다(lib/native/push.ts). 플러그인 코드는 앱에서만 받는다
-  if (isAppUserAgent(navigator.userAgent)) return (await import("@/lib/native/push")).registerApp();
+  // 누른 사람이니 전에 거절한 휴대폰이면 맹고 알림 설정 화면을 연다
+  if (isAppUserAgent(navigator.userAgent)) return (await import("@/lib/native/push")).registerApp({ viaSettings: true });
   if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) return { ok: false, reason: "unsupported" };
   if ((await Notification.requestPermission()) !== "granted") return { ok: false, reason: "denied" };
   try {

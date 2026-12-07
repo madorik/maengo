@@ -18,7 +18,7 @@ import { registerThisBrowser } from "@/lib/web-push";
 
 // 앱에서 알림을 안 켠 회원에게 오늘 화면 위 띠로 묻는다(2026-11-11).
 // 1.3.1 안드로이드는 R8이 알림 권한 선언을 지워 온보딩에서 알림을 켜지 못했다(안드로이드 기기 등록 0건). 1.3.2로 업데이트하면 여기서 다시 켤 수 있다.
-// 권한을 물을 수 있을 때만(이미 거절했거나 1.3.1이면 안 띄운다). 설정 > 알림에서는 언제든 켠다.
+// 권한을 물을 수 있을 때만(1.3.1이면 안 띄운다. 이미 거절했으면 1.4.4부터는 띄우고 누르면 맹고 알림 설정 화면을 연다, 2026-12-07). 설정 > 알림에서는 언제든 켠다.
 // 2026-12-02: 처음 온 회원은 띠가 기능 안내(화면을 덮는 창)·가입 축하 팝업 밑에 깔려 누를 수 없었는데, 뜨는 순간 '물었음'으로 남아 다시 뜨지 않았다
 // (11-29 온보딩을 없앤 뒤 여기가 유일한 권유. 12-01 체험 회원도 알림이 꺼져 있었다). 그래서
 //   - 가입 7일 안 회원은 기능 안내를 본 뒤에, 그리고 위에 뜬 창(<dialog>)이 없을 때만 띄운다
@@ -214,7 +214,12 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
         return;
       }
       const res = await setPushEnabled(true);
-      track("notify_toggle", { on: res.enabled, where: kind === "listen" ? "after_listen" : pushOn ? "today_offer_device" : kind === "again" ? "today_offer_again" : "today_offer" });
+      // via settings: 전에 거절한 휴대폰이라 맹고 알림 설정 화면을 열어 허용받았다(앱 1.4.4부터)
+      track("notify_toggle", {
+        on: res.enabled,
+        where: kind === "listen" ? "after_listen" : pushOn ? "today_offer_device" : kind === "again" ? "today_offer_again" : "today_offer",
+        ...(r.settings ? { via: "settings" } : {}),
+      });
       if (res.enabled) {
         setKind(null);
         router.refresh();

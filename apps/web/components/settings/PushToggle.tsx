@@ -49,8 +49,10 @@ export function PushToggle({ enabled, webTokens }: { enabled: boolean; webTokens
   const toggle = (next: boolean) =>
     start(async () => {
       setError(null);
+      let viaSettings = false;
       if (next) {
         const r = await registerThisBrowser();
+        if (r.ok) viaSettings = !!r.settings;
         if (!r.ok) {
           // 앱 받기 안내가 아래에 보이는 중이면 PC 브라우저용 안내는 띄우지 않는다
           if (!(r.reason === "unsupported" && appInstead && !usesApp)) setError(failText(r.reason));
@@ -61,7 +63,7 @@ export function PushToggle({ enabled, webTokens }: { enabled: boolean; webTokens
       // 끄면 서버가 이 사람의 기기 토큰을 모두 지운다. 앱은 다음에 열 때 다시 등록하지 않게 잊는다
       if (!res.enabled && isAppUserAgent(navigator.userAgent)) (await import("@/lib/native/push")).forgetApp();
       setOn(res.enabled);
-      track("notify_toggle", { on: res.enabled });
+      track("notify_toggle", { on: res.enabled, ...(viaSettings ? { via: "settings" } : {}) });
       setError(res.error ?? null);
     });
 

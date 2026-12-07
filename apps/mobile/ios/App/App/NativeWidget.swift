@@ -3,7 +3,7 @@ import StoreKit
 import UIKit
 import WidgetKit
 
-// 홈 화면 위젯과 스토어 별점 요청(앱 1.3부터). 웹이 부르는 곳은 apps/web/lib/native/widget.ts·review.ts.
+// 홈 화면 위젯과 스토어 별점 요청(앱 1.3부터), 알림 설정 열기(1.4.4부터). 웹이 부르는 곳은 apps/web/lib/native/widget.ts·review.ts·push.ts.
 // 위젯(MaengoWidget 확장)은 앱과 같은 앱 그룹의 UserDefaults로 토큰과 주소를 받아 /api/widget을 부른다.
 
 enum WidgetShared {
@@ -74,6 +74,37 @@ public class MaengoReviewPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
             call.resolve()
+        }
+    }
+}
+
+/**
+ * 설정 앱의 맹고 알림 화면을 연다(앱 1.4.4부터, 2026-12-07 점검: 알림을 거절한 휴대폰은 앱이 다시 물을 수 없다).
+ * iOS 16부터는 알림 화면으로 바로, 그 전엔 맹고 설정 화면으로
+ */
+@objc(MaengoSettingsPlugin)
+public class MaengoSettingsPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "MaengoSettingsPlugin"
+    public let jsName = "MaengoSettings"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "openNotifications", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func openNotifications(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let raw: String
+            if #available(iOS 16.0, *) {
+                raw = UIApplication.openNotificationSettingsURLString
+            } else {
+                raw = UIApplication.openSettingsURLString
+            }
+            guard let url = URL(string: raw) else {
+                call.reject("설정 화면을 열지 못했어요")
+                return
+            }
+            UIApplication.shared.open(url) { ok in
+                if ok { call.resolve() } else { call.reject("설정 화면을 열지 못했어요") }
+            }
         }
     }
 }

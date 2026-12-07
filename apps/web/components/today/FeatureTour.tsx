@@ -151,7 +151,7 @@ function markPushAsked() {
   } catch {}
 }
 
-/** 이 기기에서 알림을 물을 수 있는지(이미 켜고 이 기기도 받는 중이거나, 거절했거나, 못 받는 기기면 false) */
+/** 이 기기에서 알림을 물을 수 있는지(이미 켜고 이 기기도 받는 중이거나, 거절했거나, 못 받는 기기면 false. 앱은 거절했어도 1.4.4부터 맹고 알림 설정 화면을 열어 켠다) */
 async function canAskPush(pushOn: boolean): Promise<boolean> {
   if (isAppUserAgent(navigator.userAgent)) {
     const m = await import("@/lib/native/push");
@@ -326,7 +326,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     }
     const res = await setPushEnabled(true).catch(() => ({ enabled: false }));
     setBusy(false);
-    track("notify_toggle", { on: res.enabled, where: "feature_tour" });
+    track("notify_toggle", { on: res.enabled, where: "feature_tour", ...(r.settings ? { via: "settings" } : {}) });
     if (!res.enabled) {
       setError("알림을 켜지 못했어요. 설정 > 알림에서 다시 켜 주세요.");
       return;
