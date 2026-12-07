@@ -6,7 +6,7 @@ import type { AdminRange } from "../../lib/admin-range";
 import { type AdminFeatures, dayKo, featureRows, num, periodLabels } from "../../lib/admin-stats";
 import { Block, Foot, RowBar } from "./view-parts";
 
-const SLOT = { am: "출근길 8:10", pm: "퇴근길 17:10" } as const;
+const SLOT = { am: "출근길 7:10", pm: "퇴근길 17:10" } as const;
 
 /** 쓴 사람 비율 막대(0~1). 모르면(null) 빈 막대 */
 function Gauge({ share, className = "" }: { share: number | null; className?: string }) {

@@ -40,7 +40,7 @@ export async function POST() {
       return NextResponse.json({ error: "daily_cap" }, { status: 429 });
     }
     await recordUse(profile.id, "instant");
-    // 처음 받는 사람이 아침 알림 전이면 어제 퇴근길로(8:10 출근길 알림을 건너뛰지 않게)
+    // 처음 받는 사람이 아침 알림 전이면 어제 퇴근길로(7:10 출근길 알림을 건너뛰지 않게)
     target = await firstFeedTarget(profile);
   } catch (e) {
     await unlockInstant(profile.id, token);

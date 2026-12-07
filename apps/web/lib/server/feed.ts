@@ -545,7 +545,7 @@ export async function waitingForDelivery(profile: Profile): Promise<boolean> {
 /**
  * '오늘 소식 받기'가 처음 받는 사람의 소식을 넣을 날짜·브리핑. 아침 알림 시각 전이면 어제 퇴근길로 넣는다(2026-12-07 점검: 00:49에 가입하고 알림을 켠 회원의
  * 첫 소식이 그날 출근길로 들어가 08:10 배송이 '이미 받음(had)'으로 보고 첫 출근길 알림을 건너뛰었다. 7일 동안 자정~08:10 가입 셋).
- * 그러면 8:10 전엔 다른 회원처럼 지난 퇴근길로 보이고(carriedBriefing, 더 받기는 숨김), 8:10에 새 출근길 소식과 알림을 받는다.
+ * 그러면 아침 알림 시각(12-08부터 7:10) 전엔 다른 회원처럼 지난 퇴근길로 보이고(carriedBriefing, 더 받기는 숨김), 그 시각에 새 출근길 소식과 알림을 받는다.
  * 전에 받은 적 있거나 오늘 줄이 이미 있으면 null(그대로 오늘로)
  */
 export async function firstFeedTarget(profile: Profile, now = new Date()): Promise<{ date: string; slot: BriefingSlot } | null> {

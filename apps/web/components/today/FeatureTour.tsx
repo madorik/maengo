@@ -54,7 +54,7 @@ function steps(audio: boolean, ask: boolean): Step[] {
       page: "today",
       target: '[data-tour="player"]',
       title: "출퇴근길엔 여기서 들어요",
-      body: "아침 8시 10분, 저녁 5시 10분에 새 브리핑이 오면 여기서 바로 들어요. 다른 화면으로 옮겨도 이어져요.",
+      body: "아침 7시 10분, 저녁 5시 10분에 새 브리핑이 오면 여기서 바로 들어요. 다른 화면으로 옮겨도 이어져요.",
     },
     { page: "report", target: '[data-tour="report-week"]', title: "이번 주 꼭 볼 일정", body: "리포트에서는 이번 주 경제 일정을 미리 보고, 결과가 나오면 바로 알려 드려요." },
     { page: "abilities", target: '[data-tour="stamps"]', title: "출석체크가 쌓여요", body: "앱을 열거나 브리핑을 들은 날마다 출석이 체크되고 능력치가 자라요." },

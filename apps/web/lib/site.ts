@@ -17,7 +17,7 @@ export const SITE_TITLE = "맹고 - AI 앵커 경제 뉴스 브리핑, 출퇴근
 /** 2026-11-10 개편: 관심사를 고르는 앱이 아니라 맹고가 읽고 듣는 소식에 맞춰 골라 주는 앱. 2026-11-12: 핵심(내게 미칠 영향)을 넣음 */
 /** 2026-12-07 앵커 판(스토어 전체 설명 첫 줄과 같은 말). 그 전엔 '맹고는 오늘 경제 뉴스의 핵심만 AI가 골라 요약하고, 출근길·퇴근길에 읽어 주는 앱이에요.' */
 export const SITE_DEFINITION = "맹고는 오늘의 경제 뉴스를 AI 앵커가 브리핑해 주는 앱이에요. 출근길·퇴근길 하루 두 번, 핵심만 요약해 귀로 들려 드려요.";
-/** 브리핑이 오는 시각 글('아침 8시 10분'·'오후 5시 10분'). 2026-12-01부터 고정(core/kst BRIEFING_TIMES). 소개·FAQ·llms.txt가 같은 말을 쓴다 */
+/** 브리핑이 오는 시각 글('아침 7시 10분'·'오후 5시 10분'). 2026-12-01부터 고정(core/kst BRIEFING_TIMES). 소개·FAQ·llms.txt가 같은 말을 쓴다 */
 export const BRIEFING_AM_LABEL = notifyTimeLabel(BRIEFING_TIMES.am);
 export const BRIEFING_PM_LABEL = notifyTimeLabel(BRIEFING_TIMES.pm);
 /** 2026-12-01 SEO 점검: 124자라 모바일 검색 결과에서 잘렸다 → 80자 안팎, 고정 시각을 넣었다. 2026-12-07 앵커 판으로(제목과 같은 말을 앞에) */

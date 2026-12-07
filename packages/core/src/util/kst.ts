@@ -10,9 +10,10 @@ function kstParts(now: Date) {
 
 /**
  * 브리핑 알림 시각(KST, 'HH:MM'). 2026-12-01 사용자: 출퇴근 시간 설정은 빼고 모두에게 같은 시각에 보낸다(아침 8시 10분·오후 5시 10분).
- * 회원마다의 시각(profiles.notify_at·notify_at_pm)은 더 쓰지 않는다(마이그레이션 20261201180000이 모두 이 값으로 맞춰 둠)
+ * 2026-12-07 사용자 '7시 10분으로 하자': 아침을 7시 10분으로 당겼다(아침 첫 듣기 23번 중 8번이 8시 전, 그 전엔 어제 퇴근길만 들렸다).
+ * 배송 시각은 DB(profiles.notify_at·notify_at_pm → plan_deliveries)가 정하므로 이 값을 바꾸면 마이그레이션으로 같이 맞춘다(20261201180000·20261207220000)
  */
-export const BRIEFING_TIMES = { am: '08:10', pm: '17:10' } as const;
+export const BRIEFING_TIMES = { am: '07:10', pm: '17:10' } as const;
 
 /**
  * 오늘(KST) 알림 시각('08:00')에서 graceMs가 지나기 전인지. 하루 맹고는 알림 시각에 지급하므로(2026-10-14 사용자 결정)
@@ -24,7 +25,7 @@ export function beforeNotify(notifyAt: string, now: Date = new Date(), graceMs =
   return now.getTime() < notifyTimeMs(notifyAt, now) + graceMs;
 }
 
-/** now의 KST 날짜에 알림 시각('08:10')을 붙인 절대 시각(ms) */
+/** now의 KST 날짜에 알림 시각('07:10')을 붙인 절대 시각(ms) */
 export function notifyTimeMs(notifyAt: string, now: Date = new Date()): number {
   const [h = 0, m = 0] = notifyAt.split(':').map(Number);
   const k = kstParts(now);
