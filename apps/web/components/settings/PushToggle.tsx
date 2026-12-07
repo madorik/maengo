@@ -23,6 +23,9 @@ const APP_DENIED = "휴대폰 설정 > 앱 > 맹고 > 알림에서 허용한 뒤
 
 const noSubscribe = () => () => {};
 
+/** 켜지 못한 이유 문구. 앱 안에서 거절이면 브라우저 안내가 아니라 휴대폰 설정 안내 */
+const failText = (reason: Extract<RegisterResult, { ok: false }>["reason"]) => (reason === "denied" && isAppUserAgent(navigator.userAgent) ? APP_DENIED : FAIL[reason]);
+
 /**
  * 설정 > 알림 제목 옆의 켜고 끄기. 켜면 이 브라우저를 받을 기기로 등록하고, 끄면 어느 기기에도 보내지 않는다.
  * 제목 줄(flex-wrap) 안에 놓여서, 오류와 '이 브라우저에서도 받기'는 basis-full로 다음 줄에 내려간다
@@ -50,7 +53,7 @@ export function PushToggle({ enabled, webTokens }: { enabled: boolean; webTokens
         const r = await registerThisBrowser();
         if (!r.ok) {
           // 앱 받기 안내가 아래에 보이는 중이면 PC 브라우저용 안내는 띄우지 않는다
-          if (!(r.reason === "unsupported" && appInstead && !usesApp)) setError(r.reason === "denied" && isAppUserAgent(navigator.userAgent) ? APP_DENIED : FAIL[r.reason]);
+          if (!(r.reason === "unsupported" && appInstead && !usesApp)) setError(failText(r.reason));
           return;
         }
       }
@@ -67,7 +70,8 @@ export function PushToggle({ enabled, webTokens }: { enabled: boolean; webTokens
       setError(null);
       const r = await registerThisBrowser();
       if (r.ok) router.refresh();
-      else setError(FAIL[r.reason]);
+      // 앱의 '이 기기에서도 받기'를 거절된 휴대폰에서 누르면 '주소창 왼쪽의 사이트 설정' 안내가 떴다(2026-12-07 점검)
+      else setError(failText(r.reason));
     });
 
   return (
