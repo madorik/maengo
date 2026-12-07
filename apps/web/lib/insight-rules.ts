@@ -348,6 +348,44 @@ export function cleanPushLine(raw: string, source: string, labels: readonly stri
   return text;
 }
 
+/** 'M월 D일'·'지난 D일'(날짜, 'YYYY-MM-DD' 브리핑 날짜 기준으로 해를 정한다) */
+const DATE_IN = /(?:(\d{1,2})월\s?(\d{1,2})일|지난\s?(\d{1,2})일)/g;
+
+function datesIn(text: string, date: string): number[] {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const out: number[] = [];
+  for (const x of text.matchAll(DATE_IN)) {
+    let month = x[1] ? Number(x[1]) : m;
+    const day = Number(x[2] ?? x[3]);
+    // '지난 28일'인데 오늘이 7일이면 지난달
+    if (!x[1] && day > d) month -= 1;
+    // 1월 브리핑의 '12월 30일'은 지난해
+    const year = month > m + 1 ? y - 1 : y;
+    out.push(Date.UTC(year, month - 1, day));
+  }
+  return out;
+}
+
+/**
+ * 알림 한 줄이 지난 일을 오늘 일처럼 보내는지(2026-12-07 운영: 12월 6일 '급락장에도 실적 안정주는 올랐다' 분석 기사의 끝 문장
+ * '코스피는 12월 4일 5.01% 하락'으로 월요일 아침 알림이 '코스피 5.01% 급락'). 브리핑 날짜 전전날보다 앞선 날짜가 줄에 있거나,
+ * 줄의 숫자가 소식 글에서 그렇게 지난 날짜가 붙은 문장에만 나오면 지난 일로 본다. source는 줄(제목·요약·문단)을 줄바꿈으로 나눠 준다
+ * (제목은 날짜가 없으니 제목에 나온 숫자는 그 소식이 새로 알린 것으로 본다)
+ */
+export function stalePush(text: string, source: string, date: string): boolean {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const before = Date.UTC(y, m - 1, d - 1);
+  const old = (t: string) => datesIn(t, date).some((at) => at < before);
+  if (old(text)) return true;
+  const nums = numbersIn(text.replace(DATE_IN, " "));
+  if (!nums.length) return false;
+  const sentences = source.split(/(?<=[.!?])\s+|\n+/);
+  return nums.some((n) => {
+    const has = sentences.filter((s) => numbersIn(s.replace(DATE_IN, " ")).some((x) => x === n || x.startsWith(`${n}.`)));
+    return has.length > 0 && has.every(old);
+  });
+}
+
 /**
  * 알림 본문 거르기(형식 17): 같은 핵심 이슈의 사실 한 줄. 길거나 badPush거나 제목과 같으면 빈 문자열(→ 본문 없이 제목만)
  */

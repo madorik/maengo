@@ -23,6 +23,7 @@ import {
   basisLabel,
   basisRank,
   cleanPushLine,
+  stalePush,
   cleanPushNote,
   factBases,
   findLinks,
@@ -257,6 +258,7 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
   · 예: "코스피 5000선 붕괴", "나스닥 장중 4.6% 급락", "SK하이닉스 하루 11% 급락", "기준금리 2년 만에 인상", "엔비디아 신용등급 강등 검토", "빗썸 고객 정보 유출".
   · 회원 사정 이름(국내 주식·대출 이자·IT·개발 일)을 앞에 붙이지 않는다. 원인·해석·영향('AI 우려에 흔들렸어요'·'부담이 더해졌어요'·'변동성이 커졌어요')도 쓰지 않는다. 왜 그런지와 회원에게 주는 의미는 앱 안 브리핑이 답한다.
   · 사건의 크기를 보여 주는 숫자(지수 선·등락률·금액·인원)가 요약에 있으면 넣는다. 24자에 다 안 들어가면 꾸밈을 먼저 뺀다.
+  · 그 소식이 새로 알린 일을 쓴다. 요약이 배경으로 다시 짚은 지난 일(며칠 전 지수 급락 등)은 오늘 일처럼 보이니 쓰지 않는다. 분석·기획 기사면 그 분석이 찾은 것을 쓴다(예: 요약이 '하락장에서 실적 안정주 20종목은 평균 5.6% 올랐다'며 끝에 '12월 4일 코스피 5.01% 하락'을 짚으면 "하락장에 실적 안정주 5.6% 상승").
   · '~ 급락'·'~ 붕괴'·'~ 발동'처럼 명사로 끝내거나 짧은 해요체 단정으로 끝낸다.
   · 하지 않는 것: 물음표, 요약에 없는 숫자, 과장·낚시 말(충격·경악·헉·대박·폭탄·역대급), 느낌표·이모지·따옴표, 사고팔기를 권하는 말, '맹고'·'브리핑'·'소식 n개'·'도착' 같은 앱 안내 말.
 - pushNote: 알림 둘째 줄. push와 같은 사건의 사실 하나를 더 보여 준다: 얼마나·어디까지 번졌는지·언제(30자 안팎, 36자를 넘기지 않는다).
@@ -922,7 +924,7 @@ async function make(
       }
     } else out = await gemini();
     if (!generate) console.info('[insight] 만듦', via, `${Date.now() - started}ms`);
-    const cleaned = clean(out, items, personal, pending, facts.join(' '));
+    const cleaned = clean(out, items, personal, pending, facts.join(' '), date);
     const made = cleaned && (await withCards(cleaned, items, date, cards, facts.join(' '), saveCards));
     // 시트 안 항목이 없는 흐름이 남았으면(이슈 카드로 받지 못함) 두 번째로 받을 차례
     const detail = SPLIT && made && made.flows.some((f) => !hasDetail(f)) ? { detail: 'pending' as const } : {};
@@ -1132,7 +1134,7 @@ function issueOf(f: RawFlow, source: string, fix: (t: string) => string, politic
  * 모양을 맞추고 입력에 없는 소식 번호·근거 번호는 버린다. 꼬리표는 근거 번호로 서버가 붙인다(lib/insight-rules.ts).
  * 흐름이 하나도 안 남으면 null
  */
-function clean(out: RawInsight, items: TodayData['items'], p: Personal, pending: Pending[] = [], marketText = ''): BriefingInsight | null {
+function clean(out: RawInsight, items: TodayData['items'], p: Personal, pending: Pending[] = [], marketText = '', date = ''): BriefingInsight | null {
   const known = new Set(items.map((i) => i.clusterId));
   const byItem = new Map(items.map((i) => [i.clusterId, i]));
   const bases = new Map(p.bases.map((b) => [b.id, b]));
@@ -1215,7 +1217,7 @@ function clean(out: RawInsight, items: TodayData['items'], p: Personal, pending:
   }
   const labels = [...bases.values()].map((x) => basisLabel(x, ''));
   const followups = followupsOf(out, pending, itemText, fix);
-  return { ...leadOf(out, items, bases, fix, flows, strong), ...pushOf(out, items, flows[0]!, fix, labels), flows, checks, personal: personalChecks, ...(followups.length ? { followups } : {}) };
+  return { ...leadOf(out, items, bases, fix, flows, strong), ...pushOf(out, items, flows[0]!, fix, labels, date), flows, checks, personal: personalChecks, ...(followups.length ? { followups } : {}) };
 }
 
 /**
@@ -1424,16 +1426,17 @@ export function insightForScreen(insight: BriefingInsight): BriefingInsight {
 
 /**
  * 알림 제목·본문(16·17). 거르기 규칙은 lib/insight-rules.ts cleanPushLine·cleanPushNote. 제목이 걸러지면 본문도 버린다(다른 사건 줄과 섞이지 않게).
- * 알림은 핵심 이슈(첫 흐름)를 다루니 숫자는 그 흐름 소식 글에 있는 것만(다른 소식의 숫자나 반올림한 숫자가 섞이지 않게)
+ * 알림은 핵심 이슈(첫 흐름)를 다루니 숫자는 그 흐름 소식 글에 있는 것만(다른 소식의 숫자나 반올림한 숫자가 섞이지 않게).
+ * 소식 글이 배경으로 다시 짚은 지난 일(stalePush)이면 버린다(→ 첫 흐름의 핵심 사실로)
  */
-function pushOf(out: RawInsight, items: TodayData['items'], first: BriefingInsight['flows'][number], fix: (t: string) => string, labels: string[]): Pick<BriefingInsight, 'push' | 'pushNote'> {
+function pushOf(out: RawInsight, items: TodayData['items'], first: BriefingInsight['flows'][number], fix: (t: string) => string, labels: string[], date: string): Pick<BriefingInsight, 'push' | 'pushNote'> {
   const mine = new Set(first.ids);
   const source = items
     .filter((i) => mine.has(i.clusterId))
-    .map((i) => `${i.title} ${i.short} ${i.body.join(' ')}`)
-    .join(' ');
+    .map((i) => [i.title, i.short, ...i.body].join('\n'))
+    .join('\n');
   const push = cleanPushLine(fix(str(out.push, 60)), source, labels);
-  if (!push) return {};
+  if (!push || (date && stalePush(push, source, date))) return {};
   const pushNote = cleanPushNote(fix(str(out.pushNote, 80)), source, push);
   return { push, ...(pushNote ? { pushNote } : {}) };
 }
