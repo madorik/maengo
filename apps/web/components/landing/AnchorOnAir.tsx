@@ -17,8 +17,10 @@ import { paraAt, paraStarts } from "@/lib/player/anchor-time";
  * 재생 버튼에 시간은 적지 않는다(사용자 취향). 사진 칸과 버튼 칸은 소개 첫 화면 격자의 다른 칸에 들어가서 둘을 나눠 그린다(휴대폰: 제목 → 사진 → 버튼)
  */
 const ANCHORS = {
-  f: { label: "여자 앵커", photo: anchorFemale, position: "50% 28%", face: "50% 21%" },
-  m: { label: "남자 앵커", photo: anchorMale, position: "50% 34%", face: "52% 30%" },
+  // face·zoom은 듣기 버튼 동그라미 속 얼굴. 여자 사진은 얼굴이 더 작아(눈~턱이 사진 높이의 8%, 남자는 10%) 더 키우고 기준점을 내려
+  // 두 버튼의 얼굴 높이·크기를 남자에 맞춘다(2026-12-07 사용자 '여자 앵커랑 남자앵커 높이가 다르다. 남자처럼 맞춰줘')
+  f: { label: "여자 앵커", photo: anchorFemale, position: "50% 28%", face: "58% 32%", zoom: 2.5 },
+  m: { label: "남자 앵커", photo: anchorMale, position: "50% 34%", face: "52% 30%", zoom: 2.1 },
 } as const;
 type Voice = keyof typeof ANCHORS;
 
@@ -94,7 +96,7 @@ export function AnchorOnAir({ photoClassName = "", controlsClassName = "", child
                 }`}
               >
                 <span className="relative size-11 shrink-0 overflow-hidden rounded-full bg-[#151833]">
-                  <Image src={ANCHORS[v].photo} alt="" fill sizes="110px" className="scale-[2.1] object-cover" style={{ objectPosition: ANCHORS[v].face, transformOrigin: ANCHORS[v].face }} />
+                  <Image src={ANCHORS[v].photo} alt="" fill sizes="120px" className="object-cover" style={{ objectPosition: ANCHORS[v].face, transformOrigin: ANCHORS[v].face, scale: ANCHORS[v].zoom }} />
                 </span>
                 {ANCHORS[v].label}
                 {live ? <IconPause className="size-4" /> : <IconPlay className="size-4" />}

@@ -283,8 +283,11 @@ export async function Landing() {
           AI 가상 앵커와 방송 자막, 여자·남자 앵커 샘플 듣기(AnchorOnAir). 넓은 화면은 [제목·듣기·시작 | 앵커 사진], 휴대폰은 제목 → 사진 → 듣기·시작. 아래 띠는 하루 시간표(시안 A2).
           'AI 앵커'의 망고 글자는 스토어 첫 장의 '앵커'와 같다(남색 위 흰 글자 밑에 형광펜을 그으면 읽기 어렵다, globals.css outcome-mark)
         */}
-        <section aria-labelledby="hero-title" className="keep-light bg-[#1F2340] text-white">
-          <div className="mx-auto grid max-w-[1100px] gap-x-12 gap-y-7 px-5 pt-9 pb-11 md:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] md:grid-rows-[auto_1fr] md:pt-11 md:pb-12 lg:gap-x-16">
+        {/* 넓은 화면은 남색 첫 화면이 머리(64px+선 1px) 아래 화면 높이를 다 채우고 시간표 띠가 화면 맨 아래에 닿는다: 화면이 남으면 아래 칸 제목이 반쯤 걸쳐 보였다
+            (2026-12-07 사용자 '한 페이지에 이렇게 밑에 내용이 잘려??'). 남는 높이는 띠 위 내용의 위아래로 나눈다.
+            높이 820px 이하(short-wide, 노트북)는 위아래 여백·띠를 줄이고 사진을 남는 높이에 맞춰(머리 65 + 여백 56 + 띠 90 = 211px) 720px 화면까지 띠가 다 보이게 한다. 왼쪽 글 칸이 492px라 사진은 그보다 작아지지 않는다 */}
+        <section aria-labelledby="hero-title" className="keep-light bg-[#1F2340] text-white md:flex md:min-h-[calc(100svh-65px)] md:flex-col">
+          <div className="mx-auto grid w-full max-w-[1100px] gap-x-12 gap-y-7 px-5 pt-9 pb-11 md:my-auto md:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] md:grid-rows-[auto_1fr] md:pt-11 md:pb-12 lg:gap-x-16 short-wide:pt-6 short-wide:pb-8">
             <div className="md:self-end">
               {/* 360px 휴대폰부터 넓은 화면까지 줄마다 한 줄(글자 크기를 화면 폭에 맞춘다). 로그인·스토어 첫 장은 '앵커가 브리핑해요' */}
               {/* 글자색은 h1에 바로 준다: 섹션의 .keep-light가 color를 ink(남색)로 되돌려 text-white가 물려 오지 않는다(2026-12-07 남색 위 남색 글자로 '오늘의 경제 뉴스'가 안 보였다) */}
@@ -298,7 +301,7 @@ export async function Landing() {
                 출근 전에 다 읽기 어려운 경제 뉴스, AI 앵커가 3분 안쪽으로 브리핑해 드려요. 같은 사건 기사는 하나로 묶어 요약하고, 그게 나한테 어떤 영향을 주는지 짚어요.
               </p>
             </div>
-            <AnchorOnAir photoClassName="md:col-start-2 md:row-span-2 md:row-start-1 md:self-center" controlsClassName="md:self-start">
+            <AnchorOnAir photoClassName="md:col-start-2 md:row-span-2 md:row-start-1 md:self-center short-wide:max-h-[max(492px,calc(100svh-211px))]" controlsClassName="md:self-start">
               {/* 로그인 전: 가입(2026-11-29 둘러보기 없앰). 로그인 뒤: 내 브리핑. 스토어 링크는 앱 안에는 안 보인다(앱은 이 페이지 대신 로그인·오늘로 간다, proxy.ts).
                   PC(넓은 화면)는 QR을 둔다: 출퇴근길에 쓰는 건 휴대폰이라 찍어서 바로 받게(2026-11-11) */}
               <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-white/12 pt-7">
@@ -317,7 +320,7 @@ export async function Landing() {
             {/* 세 칸 모두 같은 글꼴·크기·줄 높이라 아래 이름 줄이 같은 높이에 온다('월요일 아침'은 360px 휴대폰 한 칸에도 한 줄) */}
             <ul aria-label="맹고가 오는 때" className="mx-auto grid max-w-[1100px] grid-cols-3 divide-x divide-white/10 px-5">
               {SCHEDULE.map(({ time, label }) => (
-                <li key={label} className="py-4 pl-3 first:pl-0 sm:pl-6 md:py-6 md:pl-10">
+                <li key={label} className="py-4 pl-3 first:pl-0 sm:pl-6 md:py-6 md:pl-10 short-wide:py-4">
                   <p className="text-[19px] leading-[1.2] font-extrabold tracking-[-0.03em] whitespace-nowrap text-mango tabular-nums md:text-[26px]">{time}</p>
                   <p className="mt-1 text-[13px] leading-[1.4] font-semibold text-white/72 md:text-[15.5px]">{label}</p>
                 </li>
