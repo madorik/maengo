@@ -167,7 +167,8 @@ export const SUPPORT_EMAIL = "watalabs.help@gmail.com";
  */
 // 2026-12-01 약관 개정(경제·부동산만, 브리핑 시각 고정, 이번 주 리포트·딥리서치·결과 알림·이자 계산기). 유료 회원이 없어 바로 시행(사용자)
 // 2026-12-02 '더 보기' 30개 상한 없앰(제6조의2). 회원에게 유리해 바로 시행
-export const LEGAL_EFFECTIVE_ON = "2026-12-02";
+// 2026-12-08 '지금 받기' 문장 뺌(제6조의2, 기능은 12-04에 없앰, 사용자 '약관 고쳐')
+export const LEGAL_EFFECTIVE_ON = "2026-12-08";
 /** "2026-11-17" → "2026년 11월 17일" */
 export const koDate = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
