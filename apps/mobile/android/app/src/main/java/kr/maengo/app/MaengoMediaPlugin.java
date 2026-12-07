@@ -42,7 +42,9 @@ public class MaengoMediaPlugin extends Plugin {
             Boolean.TRUE.equals(call.getBoolean("playing", false)),
             (long) (call.getDouble("position", 0d) * 1000),
             (long) (call.getDouble("duration", 0d) * 1000),
-            call.getFloat("rate", 1f)
+            call.getFloat("rate", 1f),
+            // 잠금 화면·알림 플레이어 바탕 그림 주소(1.4.4, 없으면 앱 아이콘)
+            call.getString("artwork", null)
         );
         getActivity().runOnUiThread(() -> {
             try {

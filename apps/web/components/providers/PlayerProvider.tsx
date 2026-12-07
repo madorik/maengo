@@ -15,7 +15,7 @@ import { ttsErrorMessage } from "@/lib/player/tts-error";
 import { WAIT_DELAY_MS } from "@/lib/player/labels";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
-import { hideMedia, showMedia, type MediaAction } from "@/lib/native/media";
+import { hideMedia, newsArtwork, showMedia, type MediaAction } from "@/lib/native/media";
 import { PLAYLIST_MAX, playlistAudioUrl, playlistQuery } from "@/lib/playlist";
 import { engineOf, waitSpeechLeftMs, waitUrl } from "@/lib/voice-samples";
 import { advanceWaitTip, peekWaitTip } from "@/lib/player/wait-tip";
@@ -1557,6 +1557,9 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   const title = chapters[cur]?.title;
   const mediaTitle = title ?? (playlist ? `플레이리스트 ${chapters.length || playlist.length}개` : `오늘 ${chapters.length}개 이어 듣기`);
   const mediaAlbum = playlist ? "플레이리스트" : "오늘 소식";
+  // 잠금 화면 바탕: 지금 듣는 소식 사진(오늘 소식에 있는 것), 없으면 고른 목소리의 앵커(2026-12-07 시안 '나', lib/native/media.ts)
+  const curId = chapters[cur]?.clusterId;
+  const mediaPhoto = curId === undefined ? null : (data.items.find((i) => i.clusterId === curId)?.photo?.url ?? null);
   // 플레이리스트 다음 묶음으로 넘어가는 동안에는 챕터 표가 잠깐 비어도 그대로 띄워 둔다
   // 처음 열 때 다음 기다림의 꿀팁 안내 파일을 걸어 둔다(이 기기의 다음 번호, 렌더에서 읽으면 서버와 어긋난다)
   useEffect(() => {
@@ -1578,10 +1581,11 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
         position: audio?.currentTime ?? 0,
         duration: audio && Number.isFinite(audio.duration) ? audio.duration : 0,
         rate,
+        ...newsArtwork(mediaPhoto, voice),
       },
       (action, seekTime) => mediaActionRef.current(action, seekTime),
     );
-  }, [active, status, mediaTitle, mediaAlbum, rate, seeks]);
+  }, [active, status, mediaTitle, mediaAlbum, rate, seeks, mediaPhoto, voice]);
   useEffect(() => () => hideMedia("player"), []);
 
   return (

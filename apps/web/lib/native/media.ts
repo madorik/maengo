@@ -20,10 +20,37 @@ export interface MediaState {
   /** 초. 모르면 0 */
   duration: number;
   rate: number;
+  /**
+   * 잠금 화면·알림 플레이어 바탕(2026-12-07 사용자 '앱 플레이어에 나오는 백그라운드도 바꿀 수 있어?' → 시안 '나'):
+   * 앵커 브리핑은 고른 목소리의 앵커 사진, 오늘 소식은 지금 듣는 소식 사진(없으면 앵커 사진). 없으면 앱 아이콘.
+   * artwork는 iOS·웹 Media Session용(정사각에 가까운 그림), artworkWide는 안드로이드 카드 바탕용(가로, 없으면 artwork). base 붙은 경로나 전체 주소
+   */
+  artwork?: string;
+  artworkWide?: string;
 }
 
+/** 앵커 브리핑·사진 없는 소식의 바탕: 고른 목소리의 앵커(public/artwork, 얼굴 크기·눈높이를 여자·남자 같게 맞춘 그림) */
+export function anchorArtwork(voice: "f" | "m"): Pick<MediaState, "artwork" | "artworkWide"> {
+  return { artwork: withBase(`/artwork/anchor-${voice}.jpg`), artworkWide: withBase(`/artwork/anchor-${voice}-wide.jpg`) };
+}
+
+/** 소식의 바탕: 그 소식 사진(원문 대표 사진), 없으면 앵커 */
+export function newsArtwork(photoUrl: string | null | undefined, voice: "f" | "m"): Pick<MediaState, "artwork" | "artworkWide"> {
+  return photoUrl ? { artwork: photoUrl, artworkWide: photoUrl } : anchorArtwork(voice);
+}
+
+/** 앱(안드로이드)이 받아 오도록 전체 주소로 */
+const absolute = (url: string) => {
+  try {
+    return new URL(url, location.href).href;
+  } catch {
+    return url;
+  }
+};
+
 interface MaengoMediaPlugin {
-  update(state: MediaState & { artist: string }): Promise<void>;
+  /** artwork: 바탕 그림 전체 주소(1.4.4부터 읽는다. 예전 앱은 모르는 칸이라 앱 아이콘 그대로) */
+  update(state: Omit<MediaState, "artwork" | "artworkWide"> & { artist: string; artwork?: string }): Promise<void>;
   stop(): Promise<void>;
   addListener(event: "action", cb: (e: { action: MediaAction; seekTime?: number }) => void): Promise<PluginListenerHandle>;
 }
@@ -62,18 +89,21 @@ export function showMedia(who: string, state: MediaState, onAction: MediaActionH
   owner = who;
   handler = onAction;
   const media = native();
+  const { artwork, artworkWide, ...rest } = state;
   if (media) {
-    void media.update({ ...state, artist: "맹고" }).catch(() => {});
+    const wide = artworkWide ?? artwork;
+    void media.update({ ...rest, artist: "맹고", ...(wide ? { artwork: absolute(wide) } : {}) }).catch(() => {});
     return;
   }
   if (!("mediaSession" in navigator)) return;
   const ms = navigator.mediaSession;
-  if (ms.metadata?.title !== state.title || ms.metadata?.album !== state.album) {
+  const art = artwork ? absolute(artwork) : absolute(withBase("/apple-icon.png"));
+  if (ms.metadata?.title !== state.title || ms.metadata?.album !== state.album || ms.metadata?.artwork[0]?.src !== art) {
     ms.metadata = new MediaMetadata({
       title: state.title,
       artist: "맹고",
       album: state.album,
-      artwork: [{ src: withBase("/apple-icon.png"), sizes: "180x180", type: "image/png" }],
+      artwork: artwork ? [{ src: art }] : [{ src: art, sizes: "180x180", type: "image/png" }],
     });
   }
   ms.playbackState = state.playing ? "playing" : "paused";

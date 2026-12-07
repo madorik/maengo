@@ -5,7 +5,7 @@ import { PREVIEW_TAIL } from "@maengo/core/briefing-script";
 import { slotName } from "@maengo/core/sections";
 import { withBase } from "@/lib/base-path";
 import { requestPlayerExpand, requestPlayerOpen } from "@/lib/float-dock";
-import { hideMedia, showMedia } from "@/lib/native/media";
+import { anchorArtwork, hideMedia, showMedia } from "@/lib/native/media";
 import { paraAt, paraStarts } from "@/lib/player/anchor-time";
 import { setProgram } from "@/lib/player/program";
 import { useWaitVoice } from "@/lib/player/use-wait-voice";
@@ -364,7 +364,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     const a = audioRef.current;
     showMedia(
       "anchor",
-      { title: "앵커 브리핑", album: `${slotLabel} 브리핑`, playing: status !== "paused", position: a?.currentTime ?? 0, duration: durMs / 1000, rate: 1 },
+      // 잠금 화면 바탕은 고른 목소리의 앵커 사진(2026-12-07 시안 '나')
+      { title: "앵커 브리핑", album: `${slotLabel} 브리핑`, playing: status !== "paused", position: a?.currentTime ?? 0, duration: durMs / 1000, rate: 1, ...anchorArtwork(player.voice) },
       (action, seekTime) => {
         const el = audioRef.current;
         if (!el) return;
@@ -375,7 +376,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         else if (action === "seekto" && seekTime !== undefined) el.currentTime = seekTime;
       },
     );
-  }, [active, status, slotLabel, durMs]);
+  }, [active, status, slotLabel, durMs, player.voice]);
   useEffect(() => () => hideMedia("anchor"), []);
 
   const api = useMemo<AnchorApi>(

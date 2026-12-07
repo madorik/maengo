@@ -3,7 +3,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
-import { hideMedia, showMedia, type MediaAction } from "@/lib/native/media";
+import { hideMedia, newsArtwork, showMedia, type MediaAction } from "@/lib/native/media";
 import { IDLE_ITEM, itemAudio } from "@/lib/player/item-audio";
 import { itemQuery } from "@/lib/player/item";
 
@@ -14,7 +14,7 @@ import { itemQuery } from "@/lib/player/item";
  */
 export function ItemAudioHost() {
   const p = usePlayer();
-  const { markListened } = useToday();
+  const { markListened, data } = useToday();
   const s = useSyncExternalStore(itemAudio.subscribe, itemAudio.snapshot, () => IDLE_ITEM);
   const rate = p.rate;
 
@@ -46,6 +46,8 @@ export function ItemAudioHost() {
   });
 
   const who = clusterId === null ? null : `item:${clusterId}`;
+  // 잠금 화면 바탕: 이 소식 사진(오늘 소식에 있을 때), 없으면 고른 목소리의 앵커(2026-12-07 시안 '나')
+  const photo = clusterId === null ? null : (data.items.find((i) => i.clusterId === clusterId)?.photo?.url ?? null);
   const active = s.status === "playing" || s.status === "paused";
   useEffect(() => {
     if (!who) return;
@@ -60,10 +62,11 @@ export function ItemAudioHost() {
         position: a?.currentTime ?? 0,
         duration: a && Number.isFinite(a.duration) ? a.duration : 0,
         rate,
+        ...newsArtwork(photo, p.voice),
       },
       (action, seekTime) => actionRef.current(action, seekTime),
     );
-  }, [who, active, s.status, s.chapter, rate, s.seeks]);
+  }, [who, active, s.status, s.chapter, rate, s.seeks, photo, p.voice]);
   useEffect(() => () => (who ? hideMedia(who) : undefined), [who]);
 
   return null;
