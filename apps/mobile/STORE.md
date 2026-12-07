@@ -7,8 +7,8 @@
 | 항목 | 값 |
 | --- | --- |
 | 앱 이름(홈 화면) | 맹고 |
-| 스토어 제목(Play 제목·App Store 이름, 30자) | 맹고 - 오늘 경제 핵심 요약, 출퇴근길 듣기 |
-| 부제(App Store, 30자) | 뉴스 브리핑부터 이번 주 이슈 리포트까지 |
+| 스토어 제목(Play 제목·App Store 이름, 30자) | 맹고 - AI 앵커 경제 뉴스 브리핑, 출퇴근길 듣기 |
+| 부제(App Store, 30자) | 오늘 핵심 요약부터 이번 주 일정까지 |
 | 패키지·번들 ID | `kr.maengo.app` |
 | 카테고리 | 뉴스 및 잡지(Play) / 뉴스(App Store) |
 | 연락처 이메일 | watalabs.help@gmail.com |
@@ -19,54 +19,59 @@
 | 가격 | 무료(앱 안 결제 있음: Premium 월 ₩3,800 자동 갱신 구독·첫 구독 7일 무료. 맹고 묶음 10·30·50·100은 2026-11-12 판매 중지(packs-off.mjs). [BILLING.md](BILLING.md)) |
 | 키워드(App Store, 100자) | 재테크,주식,증시,시황,미국주식,부동산,청약,대출,금리,환율,경제뉴스,경제신문,경제지표,경제일정,FOMC,금통위,코인,ETF,인사이트,출근길,퇴근길,직장인,오디오,팟캐스트 |
 
+### 제목·부제(2026-12-07 정함)
+'앵커가 경제 뉴스 브리핑하는 느낌'(사용자 12-07)으로 낸 후보 셋 가운데 2번(사용자 '2번으로 하자'): 제목 `맹고 - AI 앵커 경제 뉴스 브리핑, 출퇴근길 듣기`(29자), 부제 `오늘 핵심 요약부터 이번 주 일정까지`(20자). 나머지 후보는 1. `맹고 - 앵커가 브리핑하는 오늘의 경제 뉴스` / `출퇴근길 3분, 핵심 요약과 이번 주 일정`, 3. 11-29 그대로였다. 부제는 제목과 겹치는 낱말이 없고, 키워드에 넣었던 '앵커'는 제목에 들어가서 다시 뺐다. iOS 이름·부제는 1.4.3과 함께 바뀐다
+
 ### 짧은 설명(Play, 80자 이내)
-오늘 경제 뉴스 핵심만 요약해 출퇴근길에 읽어 드려요. 월요일엔 이번 주 주요 이슈 리포트까지 받아요.
+오늘의 경제 뉴스를 AI 앵커가 브리핑해요. 출퇴근길 하루 두 번, 핵심만 귀로 들어요.
 
 ### 홍보 문구(App Store, 170자 이내)
-출근 전에 다 읽기 어려운 경제·부동산 뉴스, 핵심만 요약해 플레이어처럼 들려 드려요. 어제와 오늘을 잇는 흐름과 시장에 미칠 영향을 짚고, 월요일엔 이번 주 주요 경제 일정과 이슈를 미리 알려 드려요.
+출근 전에 다 읽기 어려운 경제 뉴스, AI 앵커가 3분 안쪽으로 브리핑해 드려요. 같은 사건 기사는 하나로 묶어 요약하고, 그게 나한테 어떤 영향을 주는지 짚어요. 월요일엔 이번 주 경제 일정을 미리 정리해 드려요.
 
 ### 전체 설명(Play 전체 설명 / App Store 설명)
-맹고는 오늘 경제 핵심을 요약해 읽어 주는 앱이에요.
-경제·부동산 뉴스 가운데 이슈가 큰 것만 골라 요약하고, 시장에 미칠 영향까지 짚어 줘요.
-출근길·퇴근길엔 귀로 듣고, 월요일엔 이번 주 주요 이슈를 리포트로 미리 받아요.
+맹고는 오늘의 경제 뉴스를 AI 앵커가 브리핑해 주는 앱이에요.
+출근길·퇴근길 하루 두 번, 핵심만 요약해 귀로 들려 드려요.
+월요일엔 이번 주 경제 일정을 미리 정리해 드려요.
 
 
 ■ 이렇게 만들게 됐어요
 
-매일 아침 경제·부동산 뉴스를 찾아봤지만,
+매일 아침 경제 뉴스를 찾아봤지만,
 기사는 대부분 같은 내용이었고 출근 전에 다 읽기도 어려웠어요.
 
-핵심만 요약해서 플레이어처럼 들려주는 서비스가 없어
-직접 만들었어요.
+뉴스 앵커가 그날 핵심을 짚어 주듯,
+출퇴근길에 귀로 듣는 경제 브리핑을 직접 만들었어요.
 
 
 ■ 주요 기능
 
-▶ 핵심 요약과 음성 듣기
-• 경제·부동산 뉴스 중 이슈가 큰 것만 골라 요약해요
-• 같은 사건을 다룬 기사는 하나로 묶어요
+▶ 앵커 브리핑
+• 그날 주요 이슈를 경제 뉴스 앵커 원고 한 편으로 엮어 3분 안쪽으로 들려 드려요
+• 여성·남성 AI 앵커 목소리 가운데 골라요
+• 원고를 보며 듣고, 다 들으면 오늘 소식으로 이어져요
+
+▶ 출근길·퇴근길 브리핑
+• 오전 8시 10분, 오후 5시 10분에 브리핑이 와요(주말은 오전·오후)
+• 브리핑마다 경제 뉴스 10개, 같은 사건을 다룬 기사는 하나로 묶어 요약해요
 • 요약마다 언론사와 원문 링크를 남겨요
-• 화면을 꺼도 다음 뉴스까지 이어서 읽어 줘요
+• 화면을 꺼도 다음 소식까지 이어서 읽어 줘요
 
-▶ 어제와 오늘을 잇는 사건의 흐름
-• 어제 본 뉴스와 오늘 뉴스가 어떻게 이어지는지 알려 줘요
-
-▶ 시장에 미칠 영향, 세 가지로
-• 긍정 요인, 부담 요인, 지켜볼 변수로 나눠 보여 줘요
-• 사거나 팔라는 말은 하지 않아요
+▶ 오늘의 이슈 분석
+• 오늘 소식을 이슈 몇 개로 엮고, 이슈마다 핵심 숫자와 다음에 볼 것을 보여 드려요
+• 그게 나한테 어떤 영향을 주는지 짚어요. 사거나 팔라는 말은 하지 않아요
 
 ▶ 이번 주 리포트
-• 월요일 아침, 이번 주 나올 경제 일정과 주요 이슈를 미리 정리해요
-• 결과가 어느 쪽으로 나오면 무엇이 달라지는지 짚어 줘요
+• 월요일 아침, 이번 주 나올 경제 일정을 미리 정리해요
+• 결과가 어느 쪽으로 나오면 무엇이 달라지는지 짚어 드려요
 
-▶ 내 관심 링크 (Premium)
-• 유튜브 채널·블로그·뉴스레터를 등록하면
-  새 글과 영상을 한국어로 요약해 아침 브리핑에 넣어 줘요
+▶ 알림
+• 골라 둔 일정의 결과가 나오면 바로 알려 드려요(Premium)
+• 평일 장중에 증시가 크게 흔들리면 알려 드려요. 켠 분만 받아요(Premium)
 
 
 ■ 이런 분께 맞아요
 
-• 경제·부동산 뉴스는 챙기고 싶은데 읽을 시간이 없는 직장인
+• 경제 뉴스는 챙기고 싶은데 읽을 시간이 없는 직장인
 • 같은 사건을 여러 기사로 되풀이해 읽는 게 지친 분
 • 운전 중이거나 만원 지하철이라 화면을 보기 어려운 분
 
@@ -77,13 +82,14 @@
 • 브리핑마다 뉴스 10개
 • 하루 한 번, 출근길이나 퇴근길 브리핑을 귀로 끝까지
 • 다른 뉴스 음성 듣기 하루 3개
-• 이번 주 리포트 미리 보기
+• 앵커 브리핑 앞부분 듣기
+• 오늘의 이슈 분석, 이번 주 경제 일정
 
 [Premium] 월 3,800원, 첫 구독 7일 무료
-• 앵커 브리핑: 오늘 핵심을 경제 뉴스 앵커 목소리로
+• 앵커 브리핑 전체
 • 출근길·퇴근길 브리핑 두 번 모두, 지난 뉴스까지 음성 듣기 무제한, 더 자연스러운 AI 목소리
-• 이번 주 리포트 전체와 주요 일정 결과 알림
-• 내 관심 링크
+• 이번 주 리포트 전체(일정마다 시나리오, 딥리서치와 음성)
+• 일정 결과 알림, 장중 급변 알림
 
 
 ■ 구독 안내
@@ -94,6 +100,12 @@
 
 이용약관(EULA): https://watalabs.com/maengo/terms
 개인정보 처리방침: https://watalabs.com/maengo/privacy
+
+### 출시 노트(1.4.3, 초안)
+• 앱 이름을 '맹고 - AI 앵커 경제 뉴스 브리핑, 출퇴근길 듣기'로 바꿨어요.
+• 오늘의 경제 뉴스를 AI 앵커가 3분 안쪽으로 브리핑해요(Premium, Free는 앞부분).
+• 앵커 브리핑을 다 들으면 오늘 소식으로 이어서 들어요.
+• 소개 이미지와 설명을 새로 바꿨어요.
 
 ### 출시 노트(1.3.9, 초안)
 • 앱 이름을 '맹고 - 오늘 경제 핵심 요약, 출퇴근길 듣기'로 바꿨어요.
@@ -207,17 +219,18 @@
 
 2026-10-31 1.3 제출 때 위 표로 답함(검색 기록·진단·제품 개인화를 더함).
 
-### 앱 심사 메모(App Store 심사 정보 > 메모, 1.4.0판 2026-12-01)
-App Review 팀이 영어로 읽는다. 연락처(이름·전화·이메일)는 따로 넣는다. 1.4.0에서 온보딩·알림 시각 설정·맹고 묶음 문장을 빼고(없어진 기능), 핫부스터 구독을 찾는 법을 넣었다.
+### 앱 심사 메모(App Store 심사 정보 > 메모, 1.4.3판 2026-12-07)
+App Review 팀이 영어로 읽는다. 연락처(이름·전화·이메일)는 따로 넣는다. 1.4.0에서 온보딩·알림 시각 설정·맹고 묶음 문장을 빼고(없어진 기능), 핫부스터 구독을 찾는 법을 넣었다. 1.4.3에서 '이번 버전 새 기능'을 앵커 브리핑(듣는 법, 앵커 사진은 AI로 만들어 'AI 가상 앵커'로 표시)으로 바꾸고, 핫부스터 줄은 그대로 두고, 알림 줄에 장중 급변 알림(켠 Premium만)을 더했다(API로 1.4.3 버전 심사 정보에 넣음).
 
 ```
 Maengo summarizes Korean economic news and reads it aloud for the commute. Sign in with Apple or Google creates an account instantly (no demo account needed); today's briefing opens right after sign-in.
 
 Native features beyond the web content:
-- Push notifications: morning (8:10) and evening (17:10) briefing alerts, and result alerts for this week's economic schedule for Premium users (Settings > 알림).
+- Push notifications: morning (8:10) and evening (17:10) briefing alerts, result alerts for this week's economic schedule, and an opt-in intraday market alert (KOSPI/KOSDAQ sidecar, circuit breaker or a 3%+ move, at most once a weekday) for Premium users (Settings > 알림).
 - Background audio: briefings are read aloud by text-to-speech; playback continues with the screen locked or while using other apps, with lock-screen / Control Center controls (Now Playing).
 - In-App Purchase: Premium monthly auto-renewable subscription (7-day free trial), with Restore Purchases and Manage Subscription in Settings > 플랜.
-- New in this version: a discounted Premium monthly subscription (maengo_premium_monthly_boost, KRW 1,900/month, no free trial, in its own subscription group). It is a one-time, 2-hour offer for free users who have never subscribed. To see it: sign in with a new account and tap the 리포트 (Report) tab at the bottom. A popup slides up with a 2-hour countdown; tap '월 1,900원으로 지금 시작', then the purchase button '월 ₩1,900으로 지금 시작' on the Premium page.
+- New in this version: an updated App Store listing for the AI anchor briefing. The anchor briefing is a ~3-minute text-to-speech summary of the day's key economic issues, read in a news-anchor style with the script shown on screen (Premium; free users hear the opening part). To hear it: on the 브리핑 (Briefing) tab, tap the '앵커 브리핑' button. The anchor photos on the sign-in screen and in the screenshots are AI-generated and labeled 'AI 가상 앵커' (AI virtual anchor); the briefing itself is audio, not video.
+- Discounted Premium monthly subscription (maengo_premium_monthly_boost, KRW 1,900/month, no free trial, in its own subscription group). It is still offered as a one-time, 2-hour offer for free users who have never subscribed. To see it: sign in with a new account and tap the 리포트 (Report) tab at the bottom. A popup slides up with a 2-hour countdown; tap '월 1,900원으로 지금 시작', then the purchase button '월 ₩1,900으로 지금 시작' on the Premium page.
 - Sign in with Apple, and account deletion inside the app (Settings > 계정 삭제).
 - Native share sheet on each article (top-right share button).
 
@@ -272,6 +285,7 @@ Content: summaries of public news articles, each linking to the original source.
 - 2026-11-29 **스토어 이미지·소개 글 새로, 재심사**(사용자 '배포하고 앱 소개 글이랑 이미지 새로 만들어서 스토어에 재심사 등록해'): 이미지 6장+Play 그래픽을 지금 앱(경제·부동산만, 이슈 분석 형식 20, 이번 주 리포트)으로 다시 만듦(`~/Desktop/maengo-store/2026-11-29/`, raw6.mjs → compose.mjs, 차례 오늘 → 듣기 → 이번 주 리포트 → 묶어서 요약 → 맹고 분석 → 맹고 AI). **Play**는 `upload.mjs … play`로 글·스크린샷·그래픽·아이콘 커밋(검토). **iOS**는 1.3.8이 판매 중이라 **1.3.9(빌드 16, 네이티브 코드는 1.3.8과 같음)**를 만들어 `asc-version.mjs` → `upload.mjs … asc` → `asc-submit.mjs 1.3.9 16`(WAITING_FOR_REVIEW, 승인되면 바로 출시)
 - 2026-11-29 **Free 소식 수 바로잡음**: 설명의 Free '브리핑마다 뉴스 5개'·Premium '10개'가 틀렸다(운영 plans.daily_items는 Free·Premium 모두 10, 11-27~ 실제 피드도 Free 브리핑당 10개). Free 10개로 고치고 Premium 줄에서 소식 수를 뺐다. Play는 `upload.mjs … play --text`, iOS는 1.3.9를 `asc-cancel.mjs`로 심사에서 빼고 `upload.mjs … asc --text` → `asc-submit.mjs 1.3.9 16`으로 다시 냄
 - 2026-12-02 **스토어 개발자 정보에서 집 주소·개인 메일 빼기**(사용자 '이름은 내 이름 보이게, 집주소랑 이메일은 바꾸자', 이름은 영어 `MinGyun Jeong`으로 맞춤). 개인 계정 그대로(조직 전환은 안 함). **Play**의 공개 '개발자 연락처' 이름·주소는 개발자 계정에 연결된 결제 프로필에서 온다. 결제 센터의 개인 프로필 `watalabs`(1769-9216-0838)를 이름 `MinGyun Jeong`, 주소 `방배로 141, 4층 415-47호(방배동, 텔콤빌딩 내방) 06672`(사업장)로 고침(주소 첫 줄은 한글만 받음). 이 프로필로 바꾸는 전환이 이미 걸려 있어 Play Console > 계정 세부정보 > 내 정보 > 본인 인증(신분증)을 마치면 바뀐다(12-03 사용자가 신분증을 올림, 구글 확인 중이라 며칠 걸리고 끝나면 계정 메일로 알림). 그 전까지는 옛 프로필(정민균·집 주소, 6769-5255-5682)이 보인다. 이메일은 이미 watalabs.help. Play 공개 개발자 이름은 같은 날 사용자가 `와타랩스` → `watalabs`로 바꿈(활동 로그 15:06). **App Store**는 비즈니스 > 규정 준수 > 대한민국 전자상거래법의 연락처 이메일을 개인 Gmail에서 `watalabs.help@gmail.com`으로 바꿈(그 메일로 온 확인 코드는 사용자가 입력, 12-02 활성화됨 확인). 이름 MinGyun Jeong·사업자번호는 그대로, 주소는 안 나옴. 계정 주소는 iOS가 한국에만 있어 EU 디지털 서비스법 칸에도 안 나온다
+- 2026-12-07 **앵커 판 소개 글·이미지, 두 스토어 재심사**(사용자 'ios, android 앱 소개글이랑 이미지도 바꾸자. 최신본으로, 앵커가 경제 뉴스 브리핑하는 느낌으로'): 짧은 설명·홍보 문구·전체 설명을 앵커 브리핑부터로 새로 쓰고(내 관심 링크·어제와 오늘 흐름 줄은 없어진 기능이라 뺌, 결과 알림·장중 급변 알림 더함), 제목·부제는 후보 셋 가운데 2번으로 정함(위, 사용자 '2번으로 하자'), 키워드는 그대로(95자). 이미지 7장+Play 그래픽은 `~/Desktop/maengo-store/2026-12-07/store/`(같은 날 사용자 '알림 받을 수 있는것도 캡쳐해'로 4번째에 받은 알림 화면을 더함: 이번 주 리포트·출근길 브리핑·결과 알림·장중 급변)(compose.mjs 12-07판: 첫 장 AI 가상 앵커 사진+앵커 브리핑 플레이어, 남색 Play 그래픽에 앵커 두 사람). 원본은 블로그 비교 글(12-07)과 같은 로컬 개발 서버 캡처(393×852 ×3)를 iOS·안드로이드 둘 다에 씀. 같은 날 사용자 '앱스토어랑플레이스토어에 재심사 넣어': **Play**는 `upload.mjs … play`로 제목·짧은 설명·전체 설명·스크린샷 7장·그래픽·아이콘 커밋(구글 검토). **iOS**는 1.4.2가 판매 중이라 **1.4.3(빌드 20, 네이티브 코드는 1.4.2와 같음)**: pbxproj·`apps/mobile/package.json` 1.4.3/20 → `cap sync ios` → archive → exportArchive(업로드) → `asc-version.mjs 1.4.3` → `upload.mjs … asc`(이름·부제·설명·키워드·홍보 문구·새 기능·6.7인치 7장) → 심사 메모 1.4.3판(위) → 빌드 처리 뒤 `asc-submit.mjs 1.4.3 20`. 안드로이드 빌드는 그대로 1.4.2(vc13)
 
 ## Play 맞춤 등록정보: 해외 30개국(2026-11-06)
 

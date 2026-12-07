@@ -46,12 +46,14 @@ function inboxHref(path: string): string {
   return /[?&]from=/.test(path) ? path.replace(/([?&])from=[^&]*/, "$1from=inbox") : `${path}${path.includes("?") ? "&" : "?"}from=inbox`;
 }
 
-/** 알림 종류(보낸 경로로 가린다): 결과 알림, 이번 주 리포트, Premium, 그 밖은 브리핑 */
+/** 알림 종류(보낸 경로로 가린다): 결과 알림, 이번 주 리포트, Premium, 장중 급변, 그 밖은 브리핑 */
 function kindOf(path: string | null): { label: string; icon: React.ReactNode } {
   const p = path ?? "";
   if (/[?&]from=result\b/.test(p) || /[?&]follow=/.test(p)) return { label: "결과 알림", icon: <IconFlag className="size-[19px]" /> };
   if (p.startsWith("/report")) return { label: "이번 주 리포트", icon: <IconCalendar className="size-[19px]" /> };
   if (p.startsWith("/premium")) return { label: "Premium", icon: <Crown className="size-[19px]" /> };
+  // 장중 급변 알림(?from=breaking)도 /today로 가지만 브리핑이 아니다(2026-12-07 사용자 '고쳐', 스토어 이미지 받은 알림 장). 급등·급락 모두라 종 아이콘
+  if (/[?&]from=breaking\b/.test(p)) return { label: "장중 급변", icon: <IconBell className="size-[19px]" /> };
   if (p.startsWith("/today") || !p) return { label: "브리핑", icon: <MyMangoIcon className="size-7" /> };
   return { label: "알림", icon: <IconBell className="size-[19px]" /> };
 }

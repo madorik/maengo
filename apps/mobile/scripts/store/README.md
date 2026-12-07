@@ -60,3 +60,10 @@
 - Android 1.4.0 versionCode 11: `gradlew bundleRelease` → `release.mjs <aab> production "<출시 노트>"`(심사 뒤 전체 출시)
 - 출시 노트: 앱을 열 때 보이는 첫 화면을 새로 다듬었어요. / 이번 주 일정과 '다음에 확인할 것'의 결과가 나오면 바로 알려 드려요(Premium).
 
+
+### 2026-12-07 (1.4.3) 앵커 판, 두 스토어 재심사
+- '앵커가 경제 뉴스 브리핑하는 느낌'(사용자): `compose.mjs` 첫 장이 hero(남색 바탕, AI 가상 앵커 사진 + 앵커 브리핑 플레이어 화면), Play 그래픽은 남색 바탕에 앵커 두 사람. 앵커 사진은 `apps/web/app/login/anchor-female.webp`·`anchor-male.webp`를 원본 폴더에 같이 둔다
+- 차례: 앵커(hero) → 앵커 브리핑 원고 → 오늘 출근길 → 받은 알림(데모 계정에 실제 기사로 알림 4줄을 넣고 찍은 뒤 되돌림) → 묶어서 요약 → 이슈 분석('그게 나한테 어떤 영향을 주지?') → 이번 주 리포트. 원본 이름은 `<ios|android>-anchor·today·alerts·article·issue·report.png`
+- 원본은 블로그 비교 글(12-07)에서 찍은 로컬 개발 서버 화면(393×852 ×3)을 iOS·안드로이드에 같이 썼다(`~/Desktop/maengo-store/2026-12-07/store/raw/`). 로그인 화면은 스토어 사진으로 쓰지 않는다(App Store 2.3.3: 로그인 화면만 보여 주는 스크린샷 금지)
+- iOS 1.4.2가 판매 중이라 스크린샷·설명·이름을 바꾸려면 1.4.3 새 빌드가 필요하다(홍보 문구만은 버전 없이 바뀐다)
+- 올리기: Play는 `upload.mjs <결과폴더> apps/mobile/STORE.md <icon-512> play`(빌드 없이). iOS는 pbxproj·`apps/mobile/package.json` 1.4.3/20 → `npx cap sync ios` → archive·exportArchive(ExportOptions: app-store-connect, upload, teamID QYS79FM739, 샌드박스 밖) → `asc-version.mjs 1.4.3 "<새 기능>"` → `upload.mjs … asc` → 심사 메모 1.4.3판(STORE.md, `appStoreReviewDetails` PATCH) → `asc-build-state.mjs 20`이 VALID면 `asc-submit.mjs 1.4.3 20`
