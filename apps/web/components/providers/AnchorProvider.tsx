@@ -16,7 +16,9 @@ import { useToday } from "./TodayProvider";
 // 오늘 소식(PlayerProvider)과는 <audio>를 따로 쓰고, 한쪽이 재생하면 다른 쪽은 멈춘다(소리가 겹치지 않게). 잠금 화면·이어폰 버튼은 공용 자리(lib/native/media.ts)를 'anchor'로 받는다.
 // - 원고: GET /api/briefing/anchor-script(Premium 전부, Free 첫머리만). 음성: Premium /api/briefing/anchor-audio, Free /api/briefing/anchor-preview(첫머리 20~30초)
 // - 누르는 순간 파일 주소를 걸고 play()를 부른다(iOS 자동 재생 정책). 미리 못 만든 음성은 서버가 만든 뒤 그대로 시작된다(수십 초, 그동안 '준비하고 있어요')
-// - Premium이 끝까지 들으면 '다 들으면 오늘 소식 이어 듣기'(기본 켬)대로 오늘 소식으로 넘어가 이어 튼다. Free는 앞부분이 끝나면 창이 Premium·오늘 소식을 묻는다
+// - Premium이 끝까지 들으면 '다 들으면 오늘 소식 이어 듣기'(기본 켬)대로 오늘 소식으로 넘어가 순서대로 이어 튼다. Free는 앞부분이 끝나면 창이 Premium·오늘 소식을 묻는다
+//   화면을 끈 채로도 이어지게(2026-12-07 사용자 '앵커 브리핑 다 들으면 자동으로 오늘 소식 순서대로 재생되게'): 듣는 동안 첫 소식 음성을 미리 만들어 두고,
+//   넘어가는 사이 잠금 화면·안드로이드 알림(포그라운드 서비스)을 내리지 않는다
 // - 이슈 분석 제목 옆 '앵커 브리핑' 버튼(components/today/AnchorButton.tsx)은 start: 앵커 쪽으로 바꾸고 플레이어를 막대로 펼친 뒤 재생
 
 export type AnchorStatus = "idle" | "loading" | "playing" | "paused" | "done" | "error";
@@ -64,6 +66,8 @@ const CONTINUE_KEY = "maengo_anchor_continue";
 const HEARD_SEC = 10;
 /** 음성을 기다리다 실패하면 다시 거는 간격. 서버는 그동안 계속 만들고 저장해 두어 다시 걸면 바로 열린다(안드로이드 앱이 오래 기다리다 실패했다, 2026-12-06) */
 const RETRY_MS = [2000, 5000];
+/** 다 듣고 오늘 소식으로 넘길 때, 오늘 소식이 이 안에 잠금 화면 자리를 가져가지 못했으면(재생이 막힘 등) 앵커 자리를 내린다 */
+const HANDOFF_MS = 10_000;
 
 export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -98,6 +102,10 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   /** 지금 브리핑(날짜·때)과, '들음'을 이미 남긴 브리핑(같은 브리핑은 한 번만) */
   const whereRef = useRef({ date, slot, key });
   const heardRef = useRef("");
+  /** 이어 들을 오늘 소식 첫 소식 음성을 미리 만들라고 한 브리핑(같은 브리핑은 한 번만) */
+  const warmedRef = useRef("");
+  /** 다 듣고 오늘 소식으로 넘기는 중(잠금 화면·알림 자리를 내리지 않고 오늘 플레이어가 가져가게) */
+  const handoffRef = useRef(false);
   useEffect(() => {
     playerRef.current = player;
     continueRef.current = autoContinue;
@@ -219,8 +227,9 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         retryRef.current = 0;
         setStatus("playing");
       }),
-      // 다시 걸 예정이면 멈춤으로 바꾸지 않는다(계속 '준비하고 있어요')
-      on("pause", () => !retryingRef.current && setStatus((s) => (s === "error" || s === "done" ? s : "paused"))),
+      // 다시 걸 예정이면 멈춤으로 바꾸지 않는다(계속 '준비하고 있어요').
+      // 끝까지 들어 멈춘 거면 ended가 정한다(끝나기 직전 '멈춤'이 잠금 화면에 가면 안드로이드 포그라운드 서비스가 내려가 오늘 소식으로 못 넘어간다. 오늘 플레이어와 같게)
+      on("pause", () => !retryingRef.current && !a.ended && setStatus((s) => (s === "error" || s === "done" ? s : "paused"))),
       on("waiting", () => setStatus("loading")),
       on("timeupdate", () => {
         setPosMs(a.currentTime * 1000);
@@ -231,6 +240,12 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
           fetch(withBase("/api/anchor/heard"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: w.date, slot: w.slot }), keepalive: true }).catch(() => {
             heardRef.current = "";
           });
+        }
+        // 다 들으면 오늘 소식으로 넘어갈 거면 그 첫 소식 음성을 지금 미리 만들어 둔다. 넘어가는 순간 음성을 만드느라 소리가 끊기면
+        // 화면을 끈 채로는 앱이 잠들어 오늘 소식이 안 나온다(오늘 플레이어가 다음 소식을 미리 만드는 것과 같은 까닭). 잘못 눌러 바로 끈 것은 빼려고 HEARD_SEC 뒤에
+        if (a.currentTime >= HEARD_SEC && warmedRef.current !== w.key && continueRef.current && !a.src.includes("anchor-preview")) {
+          warmedRef.current = w.key;
+          playerRef.current.warmToday(1);
         }
       }),
       on("loadedmetadata", () => {
@@ -245,6 +260,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         // Premium이 끝까지 들었으면 오늘 소식으로 이어 간다(창의 '다 들으면 오늘 소식 이어 듣기'). Free는 창이 묻는다
         if (!a.src.includes("anchor-preview")) {
           if (continueRef.current) {
+            handoffRef.current = true;
             setProgram("today");
             playerRef.current.playToday();
           }
@@ -281,15 +297,26 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     if (player.status === "playing") audioRef.current?.pause();
   }, [player.status]);
 
-  // 잠금 화면·이어폰 버튼(듣는 동안만 'anchor'가 받는다)
+  // 잠금 화면·이어폰 버튼(듣는 동안만 'anchor'가 받는다). 음성을 받는 중(loading: 처음 열 때·듣다 끊겨 다시 받을 때)도 듣는 중으로 둔다:
+  // 그사이 내리면 안드로이드 앱의 포그라운드 서비스가 내려가고, 화면을 끈 채로는 다시 못 띄워 앱이 얼어 소리가 멈춘다
   const slotLabel = slotName(slot, date);
-  const active = status === "playing" || status === "paused";
+  const active = status === "playing" || status === "paused" || status === "loading";
   useEffect(() => {
-    if (!active) return hideMedia("anchor");
+    if (!active) {
+      if (!handoffRef.current) return hideMedia("anchor");
+      // 다 듣고 오늘 소식으로 넘어가는 중: 오늘 플레이어가 곧 자리를 가져간다(showMedia가 주인을 바꾸면 아래 hideMedia는 아무 일 없다).
+      // 오늘 소식이 시작하지 못했으면 잠시 뒤 앵커 자리를 내린다
+      const t = window.setTimeout(() => {
+        handoffRef.current = false;
+        hideMedia("anchor");
+      }, HANDOFF_MS);
+      return () => window.clearTimeout(t);
+    }
+    handoffRef.current = false;
     const a = audioRef.current;
     showMedia(
       "anchor",
-      { title: "앵커 브리핑", album: `${slotLabel} 브리핑`, playing: status === "playing", position: a?.currentTime ?? 0, duration: durMs / 1000, rate: 1 },
+      { title: "앵커 브리핑", album: `${slotLabel} 브리핑`, playing: status !== "paused", position: a?.currentTime ?? 0, duration: durMs / 1000, rate: 1 },
       (action, seekTime) => {
         const el = audioRef.current;
         if (!el) return;

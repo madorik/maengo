@@ -125,8 +125,8 @@ export interface PlayerApi {
   /** 오늘 소식 전체를 플레이어로 듣는다(오늘 카드의 '전체 듣기'). 플레이리스트를 듣는 중이었으면 오늘로 바꿔 바로 튼다 */
   playToday: () => void;
   /**
-   * 오늘 브리핑을 처음 들을 소식부터 count개 음성만 미리 만든다(재생하지 않는다, 몫도 쓰지 않는다: /api/episode/item/audio?warm=1).
-   * Premium 혜택 보기(lib/premium-tour.ts)가 마지막 '들어 보기' 전에 새 목소리(Gemini)를 준비해 두려고 부른다
+   * 오늘 브리핑을 재생을 누르면 먼저 나올 소식부터 count개 음성만 미리 만든다(재생하지 않는다, 몫도 쓰지 않는다: /api/episode/item/audio?warm=1).
+   * Premium 혜택 보기(lib/premium-tour.ts)가 마지막 '들어 보기' 전에 새 목소리(Gemini)를 준비해 두려고, 앵커 브리핑이 다 듣고 넘어갈 첫 소식을 준비해 두려고 부른다
    */
   warmToday: (count?: number) => void;
   /**
@@ -1013,8 +1013,17 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   };
 
   const warmToday = (count = 2) => {
-    const ids = todayIdsRef.current.filter((id) => !skip || !read.has(id)).slice(0, count);
-    ids.forEach((id) => warmItem(id));
+    // play·playToday가 먼저 틀 소식부터 차례로 만든다(멈춘 소식·듣던 자리·읽은 소식 건너뛰기를 play와 똑같이 따른다. 앵커 브리핑 뒤 이어 들을 첫 소식, 2026-12-07).
+    // 에피소드를 받기 전이거나 플레이리스트를 듣는 중이면 오늘 목록 앞에서부터
+    if (!episode || playlistRef.current) {
+      todayIdsRef.current.filter((id) => !skip || !read.has(id)).slice(0, count).forEach((id) => warmItem(id));
+      return;
+    }
+    let i: number | null = cur >= 0 && status !== "done" ? cur : (resumeAt?.index ?? startIndex(chapters, readSet, skip));
+    for (let n = 0; i !== null && n < count; n++, i = nextPlayable(chapters, i + 1, readSet, skip)) {
+      const ch = chapters[i];
+      if (ch) warmItem(ch.clusterId);
+    }
   };
 
   const playToday = () => {
