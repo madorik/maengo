@@ -62,7 +62,9 @@ test('TTS 글: 말투 지시문 없이 대본 줄만', async () => {
   const lines = templateScript(item);
   const text = ttsText(lines);
   assert.ok(!/처럼|읽어 주세요/.test(text));
-  assert.deepEqual(text.split('\n'), lines.map((l) => l.text));
+  // 줄마다 읽을 글로 다듬은 것(speechText, 된소리 '평가' → '평까' 등)만 보낸다
+  const { speechText } = await import('../ai/speech');
+  assert.deepEqual(text.split('\n'), lines.map((l) => speechText(l.text)));
 });
 
 test('Gemini 음성 묶음: 문단별로 나누고 제목은 첫 문단에 붙인다', async () => {
@@ -88,7 +90,7 @@ test('대본: 마무리 줄 없이 끝나고, 첫 문장이 제목을 거의 그
   const { speechText } = await import('../ai/speech');
   const cases: [string, string][] = [
     ['인공지능(AI)의 연산 능력이 늘었어요.', '인공지능의 연산 능력이 늘었어요.'],
-    ['국제유가, 美 원유 생산량 최대치에 3% 하락', '국제유가, 미국 원유 생산량 최대치에 3% 하락'],
+    ['국제유가, 美 원유 생산량 최대치에 3% 하락', '국제유까, 미국 원유 생산량 최대치에 3% 하락'], // 된소리는 소리 나는 대로(2026-12-07)
     ['비(非)AI 업종도 올랐어요.', '비AI 업종도 올랐어요.'],
     ['성장률 1.9~2.5% 전망', '성장률 1.9에서 2.5% 전망'],
     ['예상치는 8만8,000~9만3,000명이에요.', '예상치는 8만8,000에서 9만3,000명이에요.'],
