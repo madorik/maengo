@@ -71,9 +71,10 @@ export const premiumTts: TtsEngine = geminiTts ?? basicTts;
 
 /**
  * Premium Gemini 음성의 하루(KST) 지출 상한(달러). 넘으면 그날은 Premium도 기본 음성으로 만든다(상한 없는 비용을 막는 안전장치).
- * 요약 쪽 상한(파이프라인 GEMINI_DAILY_USD_CAP)과는 따로 센다: 음성이 많이 나가도 소식 요약이 멈추지 않게
+ * 요약 쪽 상한(파이프라인 GEMINI_DAILY_USD_CAP)과는 따로 센다: 음성이 많이 나가도 소식 요약이 멈추지 않게.
+ * 기본 $2 → $5(2026-12-07 사용자 '프리미엄 음성 하루 상한 5달러로 늘려', 소식 듣기도 앵커 말투로 바꿔 Premium 음성을 다시 만들 때). 운영 환경변수는 두지 않았다
  */
-const TTS_DAILY_USD_CAP = Number(process.env.GEMINI_TTS_DAILY_USD_CAP) || 2;
+const TTS_DAILY_USD_CAP = Number(process.env.GEMINI_TTS_DAILY_USD_CAP) || 5;
 const spend = new Map<UsageEvent['kind'], { at: number; usd: number }>();
 
 /** 오늘(KST) 이 종류의 Gemini 추정 지출(usage_log). 1분 동안은 읽은 값을 다시 쓴다 */
