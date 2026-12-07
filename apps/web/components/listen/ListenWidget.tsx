@@ -215,10 +215,10 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
           onClickCapture={eatClick}
           onClick={(e) => fold(false, e)}
           aria-label={`플레이어 펼치기${anyPlaying ? ", 듣는 중" : ""}`}
-          className={`${slideIn ? "slide-in-r" : "pop"} tile pointer-events-auto relative flex touch-pan-y rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)] hover:bg-snow ${anyPlaying ? "border-mango" : ""}`}
+          className={`${slideIn ? "slide-in-r" : "pop"} tile pointer-events-auto relative flex touch-pan-y rounded-full p-1.5 shadow-[0_8px_24px_rgb(31_35_64/0.16)] hover:bg-snow`}
         >
           {/* 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */}
-          <MyMangoIcon round className={`size-12 ${anyPlaying ? "bob" : ""}`} />
+          <MyMangoIcon round className="size-12" />
           {/* 접혀도 듣기 버튼으로 보이게 오른쪽 아래 재생·일시정지 표시(2026-12-04 점검: 접히면 앱 아이콘 동그라미뿐이라 듣기 입구로 안 보였다). 시간 표시는 하지 않는다 */}
           <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 flex size-[22px] items-center justify-center rounded-full bg-ink text-paper ring-2 ring-paper">
             {anyPlaying ? <IconPause className="size-3" /> : <IconPlay className="ml-px size-3" />}
@@ -477,7 +477,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
         className="flex min-w-0 items-center gap-2.5 rounded-full py-0.5 pl-0.5 pr-2 text-left hover:bg-snow"
       >
         {/* Premium 혜택 보기 마지막 '들어 보기'면 한 번 금빛 맹고로 바뀌는 움직임(PlayerMango) */}
-        <PlayerMango round className={`size-12 shrink-0 ${anyPlaying ? "bob" : ""}`} />
+        <PlayerMango round className="size-12 shrink-0" />
         {/* 글 자리는 늘 같은 폭(2026-11-27 사용자: 출퇴근 브리핑 막대가 짧다, 길게 펼쳐져야 한다). 쉬는 중의 '출근길 브리핑'처럼 짧은 글에도 막대가 줄지 않게 */}
         <span className="w-[170px] min-w-0">
           <span className="block truncate text-[15px] font-bold tracking-[-0.02em]">{barProgram === "anchor" ? "앵커 브리핑" : ch ? ch.title : source}</span>
@@ -525,7 +525,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
             ) : (
               <>
                 <div className="flex items-center gap-3 px-5 pb-1 pt-3">
-                  <MyMangoIcon round className={`size-12 shrink-0 ${playing ? "bob" : ""}`} />
+                  <MyMangoIcon round className="size-12 shrink-0" />
                   <p className="min-w-0 flex-1 truncate text-[13px] font-bold text-sub">{summary}</p>
                   {rateButton}
                 </div>
@@ -554,7 +554,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
           className="rise tile pointer-events-auto flex max-h-[min(660px,calc(100dvh-160px-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] w-[min(380px,calc(100vw-24px))] flex-col overflow-hidden shadow-[0_16px_48px_rgb(31_35_64/0.2)] outline-none"
         >
           <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-            {program === "anchor" ? <BarsMark className="size-10" /> : <MyMangoIcon round className={`size-10 shrink-0 ${playing ? "bob" : ""}`} />}
+            {program === "anchor" ? <BarsMark className="size-10" /> : <MyMangoIcon round className="size-10 shrink-0" />}
             <div className="min-w-0 flex-1">
               <h2 id="listen-widget-title" className="text-[16px] font-bold">
                 {heading}

@@ -129,7 +129,6 @@ function TodayListenScreen() {
             <Script
               lines={active ? (ch?.lines ?? []) : []}
               current={active ? p.lineIndex : -1}
-              playing={playing}
               intro={`소식 ${p.ready ? p.progress.count : data.items.length}개`}
             />
           </>
@@ -203,7 +202,7 @@ function TodayListenScreen() {
 }
 
 /** 지금까지 읽은 문장을 칸으로 쌓는다 */
-function Script({ lines, current, playing, intro }: { lines: { text: string }[]; current: number; playing: boolean; intro: string }) {
+function Script({ lines, current, intro }: { lines: { text: string }[]; current: number; intro: string }) {
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -216,7 +215,7 @@ function Script({ lines, current, playing, intro }: { lines: { text: string }[];
         <div className="max-w-[360px] rounded-2xl bg-snow px-5 py-4">
           <p className="text-[16px] font-bold leading-relaxed">{intro}</p>
         </div>
-        <MyMangoIcon className={`mt-4 size-36 ${playing ? "bob" : ""}`} />
+        <MyMangoIcon className="mt-4 size-36" />
       </section>
     );
   }
@@ -228,7 +227,7 @@ function Script({ lines, current, playing, intro }: { lines: { text: string }[];
         const isCurrent = i === current;
         return (
           <div key={i} className="flex items-end gap-2">
-            <span className="w-12 shrink-0">{i === 0 && <MyMangoIcon className={`size-12 ${isCurrent && playing ? "bob" : ""}`} />}</span>
+            <span className="w-12 shrink-0">{i === 0 && <MyMangoIcon className="size-12" />}</span>
             <div className="flex max-w-[80%] flex-col">
               <div
                 className={`rounded-2xl border-2 px-4 py-2.5 text-[17px] leading-[1.6] ${
@@ -243,7 +242,7 @@ function Script({ lines, current, playing, intro }: { lines: { text: string }[];
       })}
       {current < 0 && (
         <div className="flex items-end gap-2">
-          <MyMangoIcon className={`size-12 shrink-0 ${playing ? "bob" : ""}`} />
+          <MyMangoIcon className="size-12 shrink-0" />
           <div className="rounded-2xl border-2 border-line px-4 py-2.5 text-[17px] font-black tracking-[0.2em] text-faint" aria-label="곧 읽어요">
             ···
           </div>
