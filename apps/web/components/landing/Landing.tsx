@@ -2,8 +2,8 @@ import { archiveLabel, discountPct, type PlanLimits } from "@maengo/core/plans";
 import { FOCUS_SECTIONS, SECTIONS } from "@maengo/core/sections";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import { resultPushTitle } from "@maengo/core/result";
-import { Crown, IconCalendar, IconCheck, IconDoc, IconExternal, IconGlobe, IconList, IconTrendUp } from "@/components/icons";
+import { BRIEFING_TIMES, notifyTimeLabel } from "@maengo/core/kst";
+import { Crown, IconArchive, IconChat, IconCheck, IconExternal, IconHeadphones, IconLayers } from "@/components/icons";
 import { MangoIcon } from "@/components/MangoIcon";
 import { JsonLd } from "@/components/public/PublicPage";
 import { SiteFooter } from "@/components/public/SiteFooter";
@@ -31,14 +31,13 @@ import {
 } from "@/lib/site";
 import { getPlans, monthlyPrice } from "@/lib/server/plans";
 import { AppQr } from "@/components/app-install/AppQr";
+import { AnchorOnAir } from "./AnchorOnAir";
 import { AuthLink } from "./AuthLink";
+import alertsShot from "./app-alerts.webp";
+import anchorShot from "./app-anchor.webp";
 import articleShot from "./app-article.webp";
 import askShot from "./app-ask.webp";
-import deepShot from "./app-deep.webp";
-import libraryShot from "./app-library.webp";
-import listenShot from "./app-listen.webp";
 import reportShot from "./app-report.webp";
-import todayPmShot from "./app-today-pm.webp";
 import todayShot from "./app-today.webp";
 import momentDrive from "./moment-drive.webp";
 import momentSubway from "./moment-subway.webp";
@@ -49,6 +48,9 @@ import momentWinter from "./moment-winter.webp";
 // 출근길·퇴근길 하루 두 번 브리핑, 주간 리포트(Premium). 예전 소개 영상(예전 화면)·내 관심 링크 소개는 뺐다.
 // 2026-11-12 대상 '재테크하는 직장인'(맹고-문서/타겟.md). 핵심(사용자): ① 내 관심 분야 소식 요약 ② 그 소식이 나에게 미칠 영향.
 // 분야를 '금리·환율·주식'처럼 나열하지 않고, 주식·부동산·재테크라는 말을 화면에 대놓고 쓰지 않는다('내게 미칠 영향'으로, 2026-11-12 사용자).
+// 2026-12-07 앵커 판(사용자 '개편된 앱 정보랑 이미지 새로 교체'): 스토어 1.4.3(제목 '맹고 - AI 앵커 경제 뉴스 브리핑, 출퇴근길 듣기')·로그인과 같게
+// 첫 화면은 AI 가상 앵커 사진 + 앵커 브리핑 화면, 큰 제목은 '오늘의 경제 뉴스, 앵커가 브리핑해요'. 화면 사진은 12-07 스토어 원본(앵커·오늘·요약 글·이슈 분석·리포트,
+// ~/Desktop/maengo-store/2026-12-07/store/raw)과 같은 날 로컬 개발 서버로 찍은 보관함·물어보기·일정 분석(데모 계정을 잠깐 Premium '지민'으로, 찍고 되돌림)
 // 검색과 속도를 위해 정적으로 만들고, 로그인 여부에 따라 달라지는 버튼만 AuthLink가 브라우저에서 바꾼다.
 
 /** 첫 화면의 큰 버튼(로그인 전). 2026-11-29 사용자 '로그인 없이 둘러보기 제거해'로 둘러보기(app/try) 대신 가입이 큰 버튼 */
@@ -64,16 +66,17 @@ const SECTION_NAMES = SECTIONS.filter((s) => FOCUS_SECTIONS.includes(s.id)).map(
  * 2026-11-26: Free도 오늘 브리핑은 끝까지 듣고 지난 소식만 하루 몇 개, 맹고 AI 질문 줄은 뺐다(파는 혜택이 아니라서, 기능은 그대로)
  * 2026-12-05: Free는 브리핑 하루 한 번 + '이 글 듣기' 하루 몇 개
  * 2026-12-01 SEO 점검·결제 페이지 개편에 맞춤: 이번 주 리포트는 Free도 받고(일정 미리 보기·딥리서치 요약), Premium은 시나리오 전부·딥리서치 전체와 음성·결과 알림, 무료 체험
+ * 2026-12-07 앵커 판: 스토어 설명 'Free와 Premium'과 같게 Free는 앵커 브리핑 앞부분(components/listen/AnchorPanel), Premium은 앵커 브리핑 전체·장중 급변 알림(켠 분만, pipeline/src/breaking.ts)
  */
 function planItems(l: PlanLimits): string[] {
   const plus = l.id === "plus";
   return [
     `출근길·퇴근길 브리핑마다 소식 ${l.dailyItems}개`,
     ...(l.audio
-      ? ["앵커 브리핑: 오늘 핵심을 경제 뉴스 앵커 목소리로", "출퇴근 브리핑 두 번 모두, 자연스러운 AI 목소리로 소식 듣기 무제한"]
-      : ["브리핑 하루 한 번 귀로 끝까지 듣기", ...(l.dailyListens > 0 ? [`다른 소식 음성 듣기 하루 ${l.dailyListens}개`] : [])]),
+      ? ["앵커 브리핑 전체: 오늘 핵심을 AI 앵커가 3분 안쪽으로", "출퇴근 브리핑 두 번 모두, 자연스러운 AI 목소리로 소식 듣기 무제한"]
+      : ["앵커 브리핑 앞부분 듣기", "브리핑 하루 한 번 귀로 끝까지 듣기", ...(l.dailyListens > 0 ? [`다른 소식 음성 듣기 하루 ${l.dailyListens}개`] : [])]),
     plus ? "이번 주 리포트: 일정마다 시나리오, 딥리서치 전체와 약 2분 음성" : "이번 주 리포트: 경제 일정 미리 보기와 딥리서치 요약",
-    ...(plus ? ["일정의 결과가 나오면 알림"] : []),
+    ...(plus ? ["일정의 결과가 나오면 알림, 평일 장중 급변 알림"] : []),
     l.archiveDays == null ? "받은 소식 무제한 보관" : `받은 소식 ${archiveLabel(l.archiveDays)} 보관, 북마크는 계속`,
     ...(plus ? [`처음 구독하면 ${TRIAL_DAYS}일 무료 체험`] : []),
   ];
@@ -86,14 +89,21 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
   // 영문 이름·만든 회사를 같이 적어 '망고'·비슷한 이름의 다른 서비스와 헷갈리지 않게 한다(2026-11-06)
   [
     "맹고는 어떤 앱인가요?",
-    `${SITE_DEFINITION} 영문 이름은 ${SITE_NAME_EN}이고, ${COMPANY_NAME}(${COMPANY_NAME_EN})가 만들어요. 맹고가 경제·부동산 소식을 골라 출근길·퇴근길 하루 두 번 출처와 함께 요약하고, 그 소식이 나에게 어떤 영향을 줄지 짚어 읽어 드려요. 웹에서 바로 쓰고, ${
+    `${SITE_DEFINITION} 영문 이름은 ${SITE_NAME_EN}이고, ${COMPANY_NAME}(${COMPANY_NAME_EN})가 만들어요. 경제·부동산 소식을 골라 같은 사건 기사는 하나로 묶어 출처와 함께 요약하고, 그 소식이 나에게 어떤 영향을 줄지 짚어 드려요. 웹에서 바로 쓰고, ${
       PLAY_STORE_URL ? "Android·iPhone 앱은 Google Play·App Store에서 받아요." : "iPhone 앱은 App Store에서 받아요. Android 앱은 곧 Google Play에 나와요."
+    }`,
+  ],
+  // 2026-12-07 앵커 판: 앵커 브리핑(스토어 설명 '▶ 앵커 브리핑'과 같은 말). 목소리는 설정 > 목소리(여성·남성, profiles.voice)
+  [
+    "앵커 브리핑은 뭐예요?",
+    `그날 주요 이슈를 경제 뉴스 앵커 원고 한 편으로 엮어 AI 앵커가 3분 안쪽으로 들려 드리는 브리핑이에요. 여성·남성 AI 앵커 목소리 가운데 고르고, 원고를 보며 들을 수 있어요. ${
+      plus.audio && !free.audio ? "Free는 앞부분을 듣고, Premium은 끝까지 들은 뒤 오늘 소식으로 이어서 들어요." : "다 들으면 오늘 소식으로 이어서 들어요."
     }`,
   ],
   // 2026-11-12 재테크하는 직장인: 핵심 질문 '그게 나한테 어떤 영향을 주지?'와 투자 권유를 안 한다는 답을 앞에
   [
     "관심 분야 소식이 나한테 어떤 영향인지도 알려 주나요?",
-    "네. 오늘의 이슈 분석에서 받은 소식을 하나로 엮고, 그 소식이 나에게 부담 요인인지 긍정 요인인지, 아니면 지켜볼 변수인지 짚어 드려요. 내 상황을 알려 주면 더 맞춰지고, 없으면 읽고 듣던 소식과 자주 보는 분야를 바탕으로 짚어요. Free에서도 돼요.",
+    "네. 오늘의 이슈 분석에서 받은 소식을 이슈 몇 개로 엮고, 이슈마다 핵심 숫자와 그게 나에게 부담 요인인지 긍정 요인인지, 아니면 지켜볼 변수인지 짚어 드려요. 변동금리 대출이나 미국 주식처럼 내 사정에 비춰 얼마나 달라지는지도 보여 드려요. 내 상황을 알려 주면 더 맞춰지고, 없으면 읽고 듣던 소식과 자주 보는 분야를 바탕으로 짚어요. Free에서도 돼요.",
   ],
   ["사거나 팔라는 말도 하나요?", "아니요. 맹고는 투자를 권하지 않아요. 소식이 무슨 뜻인지, 무엇을 확인해 보면 좋은지만 짚고, 모든 소식에 원문 출처를 붙여요."],
   [
@@ -112,7 +122,7 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
     free.audio
       ? "네. 브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 주고, 앱에서는 화면을 꺼도 계속 들려요."
       : // 2026-12-05: Free는 브리핑 하루 한 번(그날 먼저 들은 출근길·퇴근길 하나, lib/listen-free.ts) + '이 글 듣기' 하루 몫
-        `네. Free는 하루 한 번, 출근길이나 퇴근길 브리핑 하나를 기본 목소리로 끝까지 들을 수 있어요.${free.dailyListens > 0 ? ` 다른 소식은 '이 글 듣기'로 하루 ${free.dailyListens}개까지예요.` : ""} Premium은 출퇴근 브리핑 두 번 모두, 문장이 자연스럽게 이어지는 AI 목소리로 들어요. 앱에서는 화면을 꺼도 계속 들려요.`,
+        `네. Free는 하루 한 번, 출근길이나 퇴근길 브리핑 하나를 기본 목소리로 끝까지 듣고, 앵커 브리핑은 앞부분을 들어요.${free.dailyListens > 0 ? ` 다른 소식은 '이 글 듣기'로 하루 ${free.dailyListens}개까지예요.` : ""} Premium은 앵커 브리핑 전체와 출퇴근 브리핑 두 번 모두를 문장이 자연스럽게 이어지는 AI 목소리로 들어요. 앱에서는 화면을 꺼도 계속 들려요.`,
   ],
   ["운전 중이나 손을 쓰기 어려울 때도 들을 수 있나요?", "네. 브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 주고, 앱에서는 화면을 꺼도 계속 들려요. 운전할 때는 출발 전에 재생을 눌러 두면 화면을 보지 않고 들을 수 있어요."],
   // 2026-12-01: Free도 일정 전부(첫 일정 시나리오 두 줄·딥리서치 요약), Premium은 시나리오 전부·딥리서치 전체와 음성·결과 알림
@@ -137,8 +147,13 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
     `${monthlyPrice(plus)}${discountPct(plus) > 0 ? `(정가 ${plus.listPriceKrw!.toLocaleString("ko-KR")}원에서 ${discountPct(plus)}% 할인)` : ""}이에요. 처음 구독하면 ${TRIAL_DAYS}일 무료 체험이 있고, 결제는 ${
       PLAY_STORE_URL ? "iPhone·Android" : "iPhone"
     } 맹고 앱에서만 해요. Premium은 이번 주 일정의 결과가 나오면 알림으로 받고, 모든 일정의 시나리오와 딥리서치 전체·약 2분 음성을 봐요.${
-      plus.audio && !free.audio ? " 오늘 핵심은 앵커 브리핑으로, 출퇴근 브리핑은 두 번 모두, 지난 소식도 제한 없이 더 자연스러운 AI 목소리로 들어요." : ""
-    }`,
+      plus.audio && !free.audio ? " 앵커 브리핑은 끝까지, 출퇴근 브리핑은 두 번 모두, 지난 소식도 제한 없이 더 자연스러운 AI 목소리로 들어요." : ""
+    } 평일 장중에 증시가 크게 흔들리면 알려 주는 알림도 켤 수 있어요.`,
+  ],
+  // 2026-12-07: 장중 급변 알림(pipeline/src/breaking.ts: 평일 09:00~15:40, 통신사 기사 제목 그대로, 하루 한 번까지, Premium에서 켠 사람만)
+  [
+    "장중에 증시가 크게 흔들리면 알려 주나요?",
+    "네. Premium에서 설정을 켠 분께만 보내요. 평일 장중에 국내 증시가 크게 흔들리면 통신사 기사 제목 그대로, 하루 한 번까지 바로 알려 드려요.",
   ],
   ["Premium은 언제든 해지할 수 있나요?", "네. 결제한 스토어(App Store·Google Play)의 구독 관리에서 언제든 해지할 수 있어요. 해지해도 이미 결제한 기간이 끝날 때까지는 Premium으로 써요."],
 ];
@@ -146,42 +161,71 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
 /** 소식 하나를 듣는 데 걸리는 시간(분). 둘러보기 소식 10개 음성이 평균 85초(47~101초, 2026-11-10 확인)라 1.5분으로 어림한다 */
 const LISTEN_MIN_PER_ITEM = 1.5;
 
-/** 출처 예시(소개용) */
-const SOURCES = [
-  { kind: "국내 경제지", title: "반도체 수출, 석 달 연속 늘어", Icon: IconDoc },
-  { kind: "해외 매체(영어 → 한국어)", title: "미국 증시 마감, 기술주 강세", Icon: IconGlobe },
-  { kind: "국내 언론사", title: "청약 제도, 이렇게 바뀌어요", Icon: IconDoc },
-];
-
 /**
- * 맞춤 체크 예시(소개용, 2026-11-12, 2026-11-29 경제·부동산만 다루게 되어 AI·반도체 예시를 주식·부동산으로). 실제 소식 내용이 아니라 관심 분야 소식이 재테크에 어떻게 닿는지 보여 주는 일반적인 문장만 쓴다.
- * 사라·팔라는 말은 넣지 않는다(맹고-문서/오늘의-흐름.md)
+ * 첫 화면 아래 남색 띠의 하루 시간표(2026-12-07): 브리핑 시각은 고정(core/kst BRIEFING_TIMES, 2026-12-01), 이번 주 리포트는 월요일 아침.
+ * 셋째 칸은 사용자 '월요일 아침 / 이번주 리포트' → '이번 주 주요 경제 일정 리포트'(2026-12-07 시안 A2)
  */
-const CHECKS = [
-  { about: "자주 보는 주식 소식", body: "미국 고용 지표가 예상보다 강하면 금리 기대가 바뀌어 국내 증시 수급에도 닿을 수 있어요. 발표 날짜를 확인해 보세요." },
-  { about: "자주 보는 부동산 소식", body: "대출 규제가 바뀌면 청약과 내 집 마련 자금 계획에 함께 닿아요. 시행 날짜를 확인해 보세요." },
-  { about: "자주 보는 금리 소식", body: "기준금리 소식은 대출 이자와 예금 금리에 함께 닿아요. 발표 날짜를 확인해 보세요." },
+const clock = (hhmm: string) => {
+  const [h = 0, m = 0] = hhmm.split(":").map(Number);
+  return `${h > 12 ? h - 12 : h}:${String(m).padStart(2, "0")}`;
+};
+const partOf = (hhmm: string) => notifyTimeLabel(hhmm).split(" ")[0];
+const SCHEDULE = [
+  { time: clock(BRIEFING_TIMES.am), label: `${partOf(BRIEFING_TIMES.am)} 출근길 브리핑` },
+  { time: clock(BRIEFING_TIMES.pm), label: `${partOf(BRIEFING_TIMES.pm)} 퇴근길 브리핑` },
+  { time: "월요일 아침", label: "이번 주 주요 경제 일정 리포트" },
 ];
 
 /**
- * 화면을 보기 어려운 순간들(2026-10-27 사용자: 손 시린 날·만원 지하철·운전 중). 듣기가 맹고의 핵심이라 기능보다 먼저 보인다.
- * 2026-12-01 사용자 '실제 사람 이미지로, 한국인'(만원 지하철·운전 중·겨울 출근길 참고 사진): AI(gpt-image-2)로 만든 한국 출퇴근 장면 사진(실존 인물 아님, 아래에 'AI로 만든 이미지' 안내).
- * 전에는 카드마다 앱 아이콘(2026-11-26), 그 전엔 맹고 표정을 그렸다
+ * 서비스 흐름(2026-12-01 사용자 D안: '매일 경제 뉴스를 핵심만 요약해 출퇴근 시간에 브리핑(음성 듣기) → 이번 주 리포트에서 주요 경제 일정과 그 결과에 따라 시장에 미칠 영향을 딥리서치로 → 결과가 나오면 앱 알림').
+ * 2026-12-07 시안 A2(사용자 '여기 공백이 너무 많아'): 따로 있던 큰 제목을 세 칸의 제목으로 나눠 이어 읽힌다('오늘 경제는 핵심만, 이번 주 일정은 깊이, 결과는 알림으로').
+ * 시각은 바로 위 남색 띠에 있어 칸마다 적지 않는다. 단계마다 실제 화면 한 장(오늘 출근길 · 이번 주 리포트 · 받은 알림), 2·3단계는 Premium 왕관(2026-12-01 사용자)
+ */
+const FLOW: { title: string; body: string; shot: StaticImageData; alt: string; premium: boolean }[] = [
+  {
+    title: "오늘 경제는 핵심만,",
+    body: "같은 사건 기사는 하나로 묶고, 그 소식이 내 대출\u2060·\u2060주식\u2060·\u2060집값에 주는 영향까지 앵커가 짚어요.",
+    shot: todayShot,
+    alt: "맹고 출근길 브리핑 화면: 오늘의 핵심 제목과 주택담보대출 금리 그래프, 오늘의 이슈 분석",
+    premium: false,
+  },
+  {
+    title: "이번 주 일정은 깊이,",
+    body: "주요 경제 일정이 무엇을 다루는지, 결과에 따라 시장이 어떻게 움직일지 미리 분석해요.",
+    shot: reportShot,
+    alt: "12월 첫째 주 이번 주 리포트: 미국 FOMC·CPI 등 이번 주 경제 일정",
+    premium: true,
+  },
+  {
+    title: "결과는 알림으로",
+    body: "미리 본 시나리오 가운데 무엇이 됐는지 짚고, 평일 장중에 증시가 크게 흔들려도 바로 알려 드려요.",
+    shot: alertsShot,
+    alt: "받은 알림 화면: 이번 주 리포트, 출근길 브리핑, 11월 수출 결과 알림, 코스피 장중 급변 알림",
+    premium: true,
+  },
+];
+
+/**
+ * 듣고, 읽고, 물어보는 것 세 가지(2026-12-07 사용자 '맹고 AI에게 묻기, 한 사건 소식 묶음, 플레이어 듣기 이런것도 내용 추가하자', 시안 A2).
+ * 이슈 분석(영향)·딥리서치는 위 흐름 칸에 있어 뺐고, 보관함은 제목 옆 한 줄로. 화면 윗부분만 보인다(물어보기는 아래쪽 질문 창이라 아랫부분).
+ * 사거나 팔라는 말은 하지 않는다(맹고-문서/오늘의-흐름.md)
+ */
+const STRENGTHS: { title: string; body: string; shot: StaticImageData; alt: string; Icon: typeof IconHeadphones; bottom?: boolean }[] = [
+  { title: "원고를 보며 플레이어로 듣기", body: "앵커가 읽는 문단을 짚어 주고, 다 들으면 오늘 소식으로 이어져요.", shot: anchorShot, alt: "앵커 브리핑 플레이어: 원고를 보며 듣는 출근길 경제 브리핑", Icon: IconHeadphones },
+  { title: "같은 사건은 소식 하나로", body: "같은 사건을 다룬 기사 여러 개를 요약 하나로 묶고, 언론사와 원문 링크는 그대로 남겨요.", shot: articleShot, alt: "같은 사건을 다룬 기사를 묶어 두 줄로 요약한 11월 수출 소식", Icon: IconLayers },
+  { title: "궁금하면 맹고 AI에게 묻기", body: "소식에 맞춘 예상 질문을 누르거나, 글·말로 직접 물어봐요.", shot: askShot, alt: "소식 화면에서 연 물어보기 창과 예상 질문 세 개", Icon: IconChat, bottom: true },
+];
+
+/**
+ * 화면을 보기 어려운 순간들(2026-10-27 사용자: 손 시린 날·만원 지하철·운전 중). 2026-12-07 사용자 '출퇴근길 만원 지하철, 운전중 듣기, 비오거나 눈이 와도 듣기 가능
+ * 이런걸 설명하는거야': 상황을 제목으로, 기능 소개 뒤 맨 아래에(시안 A2).
+ * 2026-12-01 사용자 '실제 사람 이미지로, 한국인'(만원 지하철·운전 중·겨울 출근길 참고 사진): AI(gpt-image-2)로 만든 한국 출퇴근 장면 사진(실존 인물 아님, 아래에 'AI로 만든 이미지' 안내)
  */
 const MOMENTS: { title: string; body: string; photo: StaticImageData; alt: string }[] = [
-  { title: "손 시린 출근길", body: "듣기를 한 번 누르고 주머니에 넣어 두세요.", photo: momentWinter, alt: "눈 오는 아침, 이어폰을 끼고 버스 정류장 옆 인도를 걷는 롱패딩 차림의 출근길 사람들" },
-  { title: "만원 지하철", body: "화면을 볼 틈이 없어도 이어폰만 있으면 돼요.", photo: momentSubway, alt: "출근 시간 붐비는 지하철에서 손잡이를 잡고 무선 이어폰으로 듣고 있는 직장인" },
-  { title: "운전 중", body: "출발 전에 눌러 두면 도착할 때까지 들려요.", photo: momentDrive, alt: "해 질 녘 운전 중인 사람과 송풍구 거치대에 꽂힌 휴대폰의 재생 화면" },
+  { title: "출근길 만원 지하철에서도", body: "화면 볼 틈이 없어도 이어폰만 꽂으면 오늘 경제 핵심이 들려요.", photo: momentSubway, alt: "출근 시간 붐비는 지하철에서 손잡이를 잡고 무선 이어폰으로 듣고 있는 직장인" },
+  { title: "퇴근길 운전하면서도", body: "출발 전에 한 번 눌러 두면 도착할 때까지 앵커가 읽어 줘요.", photo: momentDrive, alt: "해 질 녘 운전 중인 사람과 송풍구 거치대에 꽂힌 휴대폰의 재생 화면" },
+  { title: "비나 눈이 오는 날에도", body: "우산을 든 채, 휴대폰은 주머니에 넣어 두고 들으면 돼요.", photo: momentWinter, alt: "눈 오는 아침, 이어폰을 끼고 버스 정류장 옆 인도를 걷는 롱패딩 차림의 출근길 사람들" },
 ];
-
-/** 실제 앱 화면 한 장(휴대폰 틀) */
-function Phone({ src, alt = "", className = "", priority = false }: { src: StaticImageData; alt?: string; className?: string; priority?: boolean }) {
-  return (
-    <div className={`rounded-[34px] bg-[#1F2340] p-2 shadow-[0_18px_44px_rgb(31_35_64/0.2)] ${className}`}>
-      <Image src={src} alt={alt} sizes="(min-width: 768px) 240px, 45vw" priority={priority} className="h-auto w-full rounded-[27px]" />
-    </div>
-  );
-}
 
 export async function Landing() {
   const plans = await getPlans();
@@ -193,6 +237,7 @@ export async function Landing() {
     ["무엇", SITE_DEFINITION],
     ["다루는 소식", `${SECTION_NAMES.join("·")} 뉴스. 모든 소식에 원문 출처가 붙어요.`],
     ["브리핑 시각", `매일 ${BRIEFING_AM_LABEL}(출근길)과 ${BRIEFING_PM_LABEL}(퇴근길)`],
+    ["앵커 브리핑", `그날 주요 이슈를 AI 앵커가 3분 안쪽으로 전해요${plus.audio && !free.audio ? "(Free는 앞부분)" : ""}`],
     [
       "브리핑마다",
       plus.dailyItems > free.dailyItems
@@ -233,254 +278,148 @@ export async function Landing() {
       </header>
 
       <main>
-        {/* 첫 화면: 말은 오른쪽, 실제 앱 화면(출근길·퇴근길 두 장)은 왼쪽(모바일은 말이 먼저) */}
-        <section aria-labelledby="hero-title" className="mx-auto grid max-w-[1100px] items-center gap-12 px-5 pb-16 pt-10 md:grid-cols-2 md:gap-16 md:pb-24 md:pt-20">
-          <div className="md:order-2">
-            {/* 큰 제목은 스토어 제목·로그인 화면과 같은 '오늘 경제 핵심 요약, 출퇴근길 듣기'(2026-11-29). 11-12~11-29엔 '내 관심 분야 소식 / 오늘 경제 핵심 요약'. 360px 휴대폰에서 줄마다 한 줄 */}
-            <h1 id="hero-title" className="text-[36px] font-bold leading-[1.22] tracking-[-0.05em] md:text-[54px]">
-              오늘 경제 핵심 요약
-              <br />
-              출퇴근길 듣기
-            </h1>
-            <p className="mt-5 max-w-[470px] text-[17px] font-medium leading-relaxed text-sub md:text-[19px]">
-              오늘 경제 뉴스 가운데 이슈가 큰 것만 맹고가 골라 핵심만 요약하고, 그 소식이 나한테 어떤 영향을 줄지 짚어 드려요. 출근길·퇴근길 하루 두 번, 브리핑 하나를
-              다 들어도 약 {Math.round(plus.dailyItems * LISTEN_MIN_PER_ITEM)}분이에요.
-            </p>
-            <ul aria-label="맹고가 다른 점" className="mt-5 flex flex-col gap-2 text-[15px] font-semibold md:text-[16px]">
-              {[
-                { text: "관심 분야 소식만, 핵심만 요약" },
-                { text: "오늘의 이슈 분석과 맞춤 인사이트까지" },
-                { text: "출근길·퇴근길 하루 두 번, 다 들으면 끝" },
-                // 2026-12-01 새 기능을 첫 화면에도. 이번 주 일정과 딥리서치는 Premium 왕관(2026-12-01 사용자)
-                { text: "이번 주 경제 일정, 미리 보고 결과까지", premium: true },
-                { text: free.audio ? "누구나 귀로 듣기" : "Free도 브리핑은 귀로 끝까지" },
-              ].map(({ text, premium }) => (
-                <li key={text} className="flex items-start gap-2">
-                  <IconCheck className="mt-0.5 size-5 shrink-0 text-mango-deep [stroke-width:3]" />
-                  <span className="flex items-center gap-1.5">
-                    {text}
-                    {premium && (
+        {/*
+          첫 화면(2026-12-07 사용자 '빈 공간이 많아, 서비스의 정체성과 장점을 명확하게' + '브리핑 여자, 남자꺼 하나씩 듣기'): 남색 방송 스튜디오 바탕(앱 아이콘·스토어 첫 장의 남색)에
+          AI 가상 앵커와 방송 자막, 여자·남자 앵커 샘플 듣기(AnchorOnAir). 넓은 화면은 [제목·듣기·시작 | 앵커 사진], 휴대폰은 제목 → 사진 → 듣기·시작. 아래 띠는 하루 시간표(시안 A2).
+          'AI 앵커'의 망고 글자는 스토어 첫 장의 '앵커'와 같다(남색 위 흰 글자 밑에 형광펜을 그으면 읽기 어렵다, globals.css outcome-mark)
+        */}
+        <section aria-labelledby="hero-title" className="keep-light bg-[#1F2340] text-white">
+          <div className="mx-auto grid max-w-[1100px] gap-x-12 gap-y-7 px-5 pt-9 pb-11 md:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] md:grid-rows-[auto_1fr] md:pt-11 md:pb-12 lg:gap-x-16">
+            <div className="md:self-end">
+              {/* 360px 휴대폰부터 넓은 화면까지 줄마다 한 줄(글자 크기를 화면 폭에 맞춘다). 로그인·스토어 첫 장은 '앵커가 브리핑해요' */}
+              {/* 글자색은 h1에 바로 준다: 섹션의 .keep-light가 color를 ink(남색)로 되돌려 text-white가 물려 오지 않는다(2026-12-07 남색 위 남색 글자로 '오늘의 경제 뉴스'가 안 보였다) */}
+              <h1 id="hero-title" className="text-[clamp(28px,8.2vw,40px)] leading-[1.24] font-extrabold tracking-[-0.045em] text-white md:text-[clamp(30px,4.2vw,50px)]">
+                오늘의 경제 뉴스
+                <br />
+                <span className="text-mango">AI 앵커</span>가 브리핑해 줘요
+              </h1>
+              {/* 설명은 스토어 홍보 문구(STORE.md)와 같은 말 */}
+              <p className="mt-4 max-w-[480px] text-[16.5px] leading-relaxed font-medium text-white/75 md:mt-5 md:text-[18px]">
+                출근 전에 다 읽기 어려운 경제 뉴스, AI 앵커가 3분 안쪽으로 브리핑해 드려요. 같은 사건 기사는 하나로 묶어 요약하고, 그게 나한테 어떤 영향을 주는지 짚어요.
+              </p>
+            </div>
+            <AnchorOnAir photoClassName="md:col-start-2 md:row-span-2 md:row-start-1 md:self-center" controlsClassName="md:self-start">
+              {/* 로그인 전: 가입(2026-11-29 둘러보기 없앰). 로그인 뒤: 내 브리핑. 스토어 링크는 앱 안에는 안 보인다(앱은 이 페이지 대신 로그인·오늘로 간다, proxy.ts).
+                  PC(넓은 화면)는 QR을 둔다: 출퇴근길에 쓰는 건 휴대폰이라 찍어서 바로 받게(2026-11-11) */}
+              <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-white/12 pt-7">
+                <AuthLink signedOut={START} signedIn={OPEN} className="btn min-h-14 px-8 text-[17px]" />
+                <div className="flex items-center gap-4">
+                  <AppQr spot="landing" size={76} className="hidden lg:block" />
+                  <p className="flex flex-col">
+                    <StoreLink dark href={APP_STORE_URL} label="App Store에서 받기" />
+                    {PLAY_STORE_URL && <StoreLink dark href={PLAY_STORE_URL} label="Google Play에서 받기" />}
+                  </p>
+                </div>
+              </div>
+            </AnchorOnAir>
+          </div>
+          <div className="border-t border-white/10">
+            {/* 세 칸 모두 같은 글꼴·크기·줄 높이라 아래 이름 줄이 같은 높이에 온다('월요일 아침'은 360px 휴대폰 한 칸에도 한 줄) */}
+            <ul aria-label="맹고가 오는 때" className="mx-auto grid max-w-[1100px] grid-cols-3 divide-x divide-white/10 px-5">
+              {SCHEDULE.map(({ time, label }) => (
+                <li key={label} className="py-4 pl-3 first:pl-0 sm:pl-6 md:py-6 md:pl-10">
+                  <p className="text-[19px] leading-[1.2] font-extrabold tracking-[-0.03em] whitespace-nowrap text-mango tabular-nums md:text-[26px]">{time}</p>
+                  <p className="mt-1 text-[13px] leading-[1.4] font-semibold text-white/72 md:text-[15.5px]">{label}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* 서비스 흐름(2026-12-01 사용자 D안, 2026-12-07 시안 A2): 큰 제목을 세 칸의 제목으로 나눴다. 휴대폰은 단계마다 [글 | 화면] 한 줄 */}
+        <section aria-labelledby="flow-title" className="mx-auto max-w-[1100px] px-5 py-12 md:py-20">
+          <h2 id="flow-title" className="sr-only">
+            맹고가 하는 일
+          </h2>
+          <ol className="grid gap-9 md:grid-cols-3 md:gap-8">
+            {FLOW.map((s) => (
+              <li key={s.title} className="grid grid-cols-[minmax(0,1fr)_40%] items-start gap-4 md:flex md:flex-col md:gap-0">
+                <div>
+                  <h3 className="text-[22px] leading-[1.3] font-extrabold tracking-[-0.045em] md:text-[clamp(24px,2.6vw,30px)]">
+                    {s.title}
+                    {s.premium && (
                       <>
-                        <Crown className="size-4" />
+                        {" "}
+                        <Crown className="inline-block size-[0.8em] align-[-0.1em]" />
                         <span className="sr-only">(Premium)</span>
                       </>
                     )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {/* 로그인 전: 가입(2026-11-29 둘러보기 없앰). 로그인 뒤: 내 브리핑 */}
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <AuthLink signedOut={START} signedIn={OPEN} className="btn btn-ink min-h-14 px-8 text-[17px]" />
-            </div>
-            {/* 스토어 링크(앱은 이 페이지 대신 로그인·오늘로 가므로 앱 안에는 안 보인다, proxy.ts).
-                PC(넓은 화면)는 QR을 앞에 둔다: 출퇴근길에 쓰는 건 휴대폰이라 찍어서 바로 받게(2026-11-11) */}
-            <div className="mt-6 flex items-center gap-4">
-              <AppQr spot="landing" size={92} className="hidden lg:block" />
-              <div className="min-w-0">
-                <p className="hidden text-[15px] font-bold lg:block">휴대폰 카메라로 찍으면 앱을 받아요</p>
-                <p className="flex flex-wrap gap-x-5 gap-y-1 lg:mt-1">
-                  <StoreLink href={APP_STORE_URL} label="App Store에서 iPhone 앱 받기" />
-                  {PLAY_STORE_URL && <StoreLink href={PLAY_STORE_URL} label="Google Play에서 Android 앱 받기" />}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div aria-hidden="true" className="mx-auto flex w-full max-w-[460px] items-start justify-center gap-3 sm:gap-4 md:order-1">
-            {/* 첫 화면 두 장만 대체 글(이미지 검색용, 2026-12-01). 묶음이 aria-hidden이라 화면 읽기 프로그램은 읽지 않는다 */}
-            <Phone src={todayShot} alt="맹고 출근길 브리핑 화면" priority className="w-1/2 max-w-[220px]" />
-            <Phone src={todayPmShot} alt="맹고 퇴근길 브리핑 화면" className="mt-12 w-1/2 max-w-[220px]" />
-          </div>
-        </section>
-
-        {/*
-          서비스 흐름(2026-12-01 사용자 D안: '매일 경제 뉴스를 핵심만 요약해 출퇴근 시간에 브리핑(음성 듣기) → 이번 주 리포트에서 주요 경제 일정과 그 결과에 따라 시장에 미칠 영향을 딥리서치로 → 결과가 나오면 앱 알림').
-          글은 단계마다 제목과 한 줄, 나머지는 실제 앱 화면. 이번 주 일정과 딥리서치·결과 알림엔 Premium 왕관(2026-12-01 사용자). 1단계 화면은 첫 화면(출근길·퇴근길)과 겹치지 않게 요약 글·듣기
-        */}
-        <section aria-labelledby="flow-title" className="mx-auto max-w-[1100px] px-5 py-16 md:py-24">
-          <h2 id="flow-title" className="text-[30px] font-extrabold leading-[1.32] tracking-[-0.05em] md:text-center md:text-[46px] md:leading-[1.28]">
-            오늘 경제는 핵심만,
-            <br />
-            이번 주 일정은 깊이 분석,
-            <br />
-            결과는 알림으로
-          </h2>
-          <ol className="mt-9 flex flex-col gap-14 md:mt-[72px] md:gap-0">
-            <FlowStep
-              n={1}
-              when={`매일 ${BRIEFING_AM_LABEL}, ${BRIEFING_PM_LABEL}`}
-              title={<>경제 뉴스, <br className="max-md:hidden" />핵심만 브리핑</>}
-              body={<>출퇴근 시간에 맞춰 핵심만 요약해 보내고, <br className="max-md:hidden" />음성으로 끝까지 읽어 드려요.</>}
-            >
-              <PhonePair a={{ src: articleShot, alt: "맹고 소식 핵심 요약 화면" }} b={{ src: listenShot, alt: "맹고 브리핑 듣기 화면" }} />
-            </FlowStep>
-            <FlowStep
-              n={2}
-              premium
-              when="매주 월요일 아침"
-              title={<>이번 주 일정과 <br className="max-md:hidden" />딥리서치</>}
-              body={<>주요 경제 일정이 무엇을 다루는지, <br className="max-md:hidden" />결과에 따라 시장이 어떻게 움직일지 정리해요.</>}
-              extra={
-                <ul className="mt-6 hidden flex-col gap-2.5 text-[16px] font-bold md:flex">
-                  {(
-                    [
-                      [IconCalendar, "어떤 일정인지"],
-                      [IconList, "무엇을 다루고 누가 어떻게 보는지"],
-                      [IconTrendUp, "결과에 따라 시장이 어떻게 될지"],
-                    ] as const
-                  ).map(([Icon, text]) => (
-                    <li key={text} className="flex items-center gap-2.5">
-                      <span aria-hidden="true" className="flex size-[26px] items-center justify-center rounded-lg bg-snow">
-                        <Icon className="size-[15px]" />
-                      </span>
-                      {text}
-                    </li>
-                  ))}
-                </ul>
-              }
-            >
-              <PhonePair a={{ src: reportShot, alt: "이번 주 리포트의 젠슨 황 상원 청문회 일정과 결과에 따른 시나리오" }} b={{ src: deepShot, alt: "젠슨 황 상원 청문회 딥리서치 화면" }} />
-            </FlowStep>
-            <FlowStep n={3} last premium when="결과가 나오면" title={<>앱 알림으로 <br className="max-md:hidden" />받아요</>} body={<>미리 본 시나리오 가운데 <br className="max-md:hidden" />무엇이 됐는지까지 짚어요.</>}>
-              {/* 결과 알림 꼴(core/result: 제목 resultPushTitle '{일정 이름}, 결과 나왔어요', 본문 resultPushBody 결과 한 줄). 11-18 엔비디아 실적의 실제 결과 */}
-              <div className="keep-light flex flex-col gap-3 rounded-[24px] bg-[#1F2340] px-4 py-[22px] md:gap-4 md:rounded-[32px] md:px-14 md:py-12">
-                <figure aria-label="결과 알림 예시" className="m-0 rounded-[18px] bg-paper px-[15px] pb-[15px] pt-[13px] text-ink shadow-[0_12px_28px_rgba(0,0,0,0.3)] md:rounded-[22px] md:px-5 md:pb-[18px] md:pt-4">
-                  <div className="flex items-center gap-[7px] text-[12.5px] font-semibold text-sub md:text-[13.5px]">
-                    <MangoIcon className="size-5 md:size-[22px]" round />
-                    <span className="font-bold text-ink">맹고</span>
-                    <span className="ml-auto">지금</span>
-                  </div>
-                  <p className="mt-[7px] text-[15.5px] font-extrabold md:text-[17px]">{resultPushTitle("엔비디아 실적")}</p>
-                  <p className="mt-[3px] text-[14px] font-medium leading-[1.5] text-ink/82 md:text-[15.5px]">젠슨 황 없는 첫 실적에서 매출 1,158억 달러로 예상치를 넘었어요</p>
-                </figure>
-                <figure aria-label="미리 본 시나리오와 결과" className="m-0 rounded-[18px] bg-white/8 px-[15px] pb-1 pt-[13px] md:rounded-[22px] md:px-5 md:pt-4">
-                  <p className="text-[12.5px] font-bold text-white/66 md:text-[13.5px]">엔비디아 실적, 젠슨 황 없이 치르는 첫 시험대</p>
-                  <ul className="mt-1">
-                    <li className="flex items-center gap-[9px] border-b border-white/12 py-2.5 md:py-[11px]">
-                      <span aria-hidden="true" className="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-mango text-[#1F2340] md:size-6">
-                        <IconCheck className="size-[13px] [stroke-width:3] md:size-[14px]" />
-                      </span>
-                      <span className="text-[15px] font-extrabold text-white md:text-[16.5px]">예상보다 좋으면</span>
-                      <span className="ml-auto text-[12.5px] font-extrabold text-mango md:text-[14px]">이렇게 됐어요</span>
-                    </li>
-                    <li className="flex items-center gap-[9px] py-2.5 md:py-[11px]">
-                      <span aria-hidden="true" className="size-[22px] shrink-0 rounded-full border-2 border-white/25 md:size-6" />
-                      <span className="text-[15px] font-semibold text-white/50 md:text-[16.5px]">예상에 못 미치면</span>
-                    </li>
-                  </ul>
-                </figure>
-              </div>
-            </FlowStep>
-          </ol>
-        </section>
-
-        <section aria-labelledby="moments-title" className="border-t border-line">
-          <div className="mx-auto max-w-[1100px] px-5 py-16 md:py-24">
-            <h2 id="moments-title" className="text-[26px] font-extrabold leading-[1.3] tracking-[-0.05em] md:text-center md:text-[40px]">
-              읽을 수 없을 땐, 들으면 돼요
-            </h2>
-            <ul className="mt-5 grid gap-6 md:mt-12 md:grid-cols-3 md:gap-7">
-              {MOMENTS.map(({ title, body, photo, alt }) => (
-                <li key={title}>
-                  <Image src={photo} alt={alt} sizes="(min-width: 768px) 340px, 100vw" className="aspect-[4/3] h-auto w-full rounded-[20px] object-cover md:rounded-[24px]" />
-                  <h3 className="mt-3.5 text-[19px] font-extrabold tracking-[-0.04em] md:mt-5 md:text-[22px]">{title}</h3>
-                  <p className="mt-1 text-[15px] font-medium leading-[1.6] text-sub md:mt-1.5 md:text-[16.5px]">{body}</p>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 text-[12px] font-medium text-faint md:mt-5 md:text-center md:text-[12.5px]">사진은 AI로 만든 이미지예요.</p>
-          </div>
-        </section>
-
-        <section id="features" aria-label="맹고가 해 주는 일" className="scroll-mt-20 border-y border-line bg-snow">
-          <div className="mx-auto flex max-w-[1100px] flex-col gap-20 px-5 py-16 md:gap-28 md:py-24">
-            <Feature
-              title="그게 나한테 어떤 영향을 주지?"
-              body="관심 분야 소식을 하나의 흐름으로 엮고, 그 소식이 나에게 부담 요인인지 긍정 요인인지, 아니면 지켜볼 변수인지 짚어 드려요. 내 상황을 알려 주면 더 맞춰지고, 없으면 읽고 듣던 소식을 바탕으로 짚어요. 사거나 팔라는 말은 하지 않아요."
-            >
-              <div className="tile p-5">
-                <p className="text-[14px] font-semibold text-sub">맞춤 체크 예시</p>
-                <ul className="mt-3 flex flex-col gap-3">
-                  {CHECKS.map(({ about, body }) => (
-                    <li key={about} className="rounded-2xl border border-line bg-paper p-4">
-                      <span className="inline-flex items-center rounded-lg bg-snow px-2 py-0.5 text-[13px] font-semibold text-ink">{about}</span>
-                      <p className="mt-2 text-[16px] font-bold leading-snug">{body}</p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </Feature>
-
-            {/* 2026-11-13 사용자 '뉴스 내용 중에 궁금한 게 있으면 AI 제미나이한테 물어보세요, 이런 것도 넣어줘' → 같은 날 '질문하는 것도 GPT로 바꾸자'(OpenAI gpt-6-luna) → 11-14 '어떤 모델 쓰는지 넣지 말자'로 모델 이름을 뺀다 */}
-            <Feature
-              flip
-              title="궁금한 건 AI에게 물어보세요"
-              body={`소식을 읽다 물어보기 버튼을 누르면, AI가 그 소식을 분석해 궁금해할 만한 예상 질문을 미리 만들어 둬요. 예상 질문을 골라도 되고, 다른 게 궁금하면 글이나 말로 직접 물어봐도 돼요.`}
-            >
-              <Phone src={askShot} className="mx-auto w-[62%] max-w-[240px]" />
-            </Feature>
-
-            <Feature
-              title="모든 소식엔 출처가 있어요"
-              body="국내 경제지와 언론사, 해외 매체에서 모으고(영어 글도 한국어로), 소식마다 원문 링크가 붙어 있어 더 궁금하면 바로 확인할 수 있어요."
-            >
-              <div className="tile p-5">
-                <p className="text-[14px] font-semibold text-sub">소식마다 붙는 출처</p>
-                <ul className="mt-3 flex flex-col gap-3">
-                  {SOURCES.map(({ kind, title, Icon }) => (
-                    <li key={kind} className="rounded-2xl border border-line bg-paper p-4">
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-snow px-2 py-0.5 text-[13px] font-semibold text-ink">
-                        <Icon className="size-3.5" />
-                        {kind}
-                      </span>
-                      <p className="mt-2 text-[16px] font-bold leading-snug">{title}</p>
-                      <p className="mt-1.5 inline-flex items-center gap-1 text-[13px] font-semibold text-sub underline underline-offset-4">
-                        원문 보기
-                        <IconExternal className="size-3.5" />
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </Feature>
-
-            <Feature
-              flip
-              title="지난 소식은 보관함에"
-              body="받은 소식은 보관함에 2주 동안 최신순으로 쌓이고(북마크한 소식은 계속), 분야로 거르거나 찾아서 골라 들을 수 있어요."
-            >
-              <Phone src={libraryShot} className="mx-auto w-[62%] max-w-[240px]" />
-            </Feature>
-          </div>
-        </section>
-
-        <section aria-labelledby="how-title" className="mx-auto max-w-[1100px] px-5 py-16 md:py-24">
-          <h2 id="how-title" className="text-center text-[28px] font-bold tracking-[-0.04em] md:text-[36px]">
-            시작은 1분이면 돼요
-          </h2>
-          <ol className="mt-10 grid gap-4 md:grid-cols-3">
-            {[
-              ["가입하면 바로 시작해요", "고를 것 없이 경제·부동산 소식으로 첫 브리핑을 만들어요. 키워드를 적을 필요도 없어요."],
-              ["맹고가 모으고 골라요", "출근길·퇴근길 전에 소식을 모아 같은 소식은 묶고, 요약하고, 내 관심에 맞는 순서로 골라요."],
-              ["출퇴근길에 들어요", "브리핑이 도착하면 읽어도 되고 이어서 들어도 돼요. 듣고 읽는 만큼 관심사도 더 잘 맞춰져요."],
-            ].map(([title, body], i) => (
-              <li key={title} className="tile flex flex-col gap-3 p-6">
-                <span className="keep-light flex size-11 items-center justify-center rounded-full bg-mango font-round text-[20px] font-black text-ink">{i + 1}</span>
-                <span className="text-[19px] font-bold">{title}</span>
-                <span className="text-[15px] font-medium leading-relaxed text-sub">{body}</span>
+                  </h3>
+                  <p className="mt-2 text-[14.5px] leading-[1.6] font-medium text-pretty text-sub md:mt-3 md:text-[16px]">{s.body}</p>
+                </div>
+                <Image
+                  src={s.shot}
+                  alt={s.alt}
+                  sizes="(min-width: 768px) 340px, 40vw"
+                  className="aspect-[600/860] w-full rounded-[16px] border border-line object-cover object-top md:mt-6 md:rounded-[24px]"
+                />
               </li>
             ))}
           </ol>
         </section>
 
-        {/* '맹고가 다루는 분야'(공개 분야 페이지로 잇는 카드)는 공개 페이지를 없애며 뺐다(2026-12-01). 다루는 소식은 '한눈에 보기'·FAQ에 있다 */}
+        {/* 듣고, 읽고, 물어보는 것(2026-12-07 시안 A2, 사용자 '너무 허전해. 잘 맞춰봐'): 제목은 한 줄, 같은 줄 끝에 보관함. 세 화면을 같은 높이로 나란히(휴대폰은 [글 | 화면]) */}
+        <section aria-labelledby="inside-title" className="border-t border-line">
+          <div className="mx-auto max-w-[1100px] px-5 py-12 md:py-20">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2">
+              <h2 id="inside-title" className="text-[26px] leading-[1.3] font-extrabold tracking-[-0.045em] text-balance md:text-[clamp(28px,3.4vw,40px)]">
+                듣고, 읽고, 물어보는 경제 브리핑
+              </h2>
+              <p className="flex items-center gap-2 text-[14.5px] font-semibold text-sub md:text-[16px]">
+                <IconArchive className="size-[18px] md:size-5" />
+                지난 브리핑과 소식은 보관함에 2주 동안 남아요
+              </p>
+            </div>
+            <ul className="mt-7 grid gap-8 md:mt-9 md:grid-cols-3 md:gap-8">
+              {STRENGTHS.map(({ title, body, shot, alt, Icon, bottom }) => (
+                <li key={title} className="grid grid-cols-[minmax(0,1fr)_40%] items-start gap-4 md:flex md:flex-col md:gap-0">
+                  <div className="md:contents">
+                    <h3 className="flex items-start gap-2 text-[19px] leading-[1.32] font-extrabold tracking-[-0.04em] md:order-2 md:mt-5 md:text-[21px]">
+                      <Icon className="mt-[0.08em] size-[1.15em]" />
+                      <span className="text-balance">{title}</span>
+                    </h3>
+                    <p className="mt-1.5 text-[14.5px] leading-[1.58] font-medium text-pretty text-sub md:order-3 md:mt-2 md:text-[15.5px]">{body}</p>
+                  </div>
+                  <Image
+                    src={shot}
+                    alt={alt}
+                    sizes="(min-width: 768px) 340px, 40vw"
+                    className={`aspect-[600/820] w-full rounded-[16px] border border-line object-cover md:order-1 md:rounded-[24px] ${bottom ? "object-bottom" : "object-top"}`}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section aria-labelledby="moments-title" className="border-t border-line">
+          <div className="mx-auto max-w-[1100px] px-5 py-12 md:py-20">
+            <h2 id="moments-title" className="text-[26px] leading-[1.3] font-extrabold tracking-[-0.045em] text-balance md:text-[clamp(28px,3.4vw,40px)]">
+              읽을 수 없을 땐, 들으면 돼요
+            </h2>
+            <ul className="mt-6 grid gap-5 md:mt-9 md:grid-cols-3 md:gap-8">
+              {MOMENTS.map(({ title, body, photo, alt }) => (
+                <li key={title} className="grid grid-cols-[42%_minmax(0,1fr)] items-center gap-4 md:block">
+                  <Image src={photo} alt={alt} sizes="(min-width: 768px) 340px, 42vw" className="aspect-square h-auto w-full rounded-[16px] object-cover md:aspect-[4/3] md:rounded-[24px]" />
+                  <div>
+                    <h3 className="text-[18px] leading-[1.32] font-extrabold tracking-[-0.04em] md:mt-5 md:text-[21px]">{title}</h3>
+                    <p className="mt-1.5 text-[14.5px] leading-[1.55] font-medium text-pretty text-sub md:mt-2 md:text-[15.5px]">{body}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 text-[12px] font-medium text-sub md:mt-5 md:text-[12.5px]">사진은 AI로 만든 이미지예요.</p>
+          </div>
+        </section>
+
+        {/* '맹고가 다루는 분야'(공개 분야 페이지로 잇는 카드)는 공개 페이지를 없애며 뺐다(2026-12-01). 다루는 소식은 '한눈에 보기'·FAQ에 있다.
+            '시작은 1분이면 돼요' 세 칸은 2026-12-07 뺐다(가입하면 바로 시작한다는 말은 맨 아래 시작하기 칸에 있다) */}
         <section id="pricing" aria-labelledby="pricing-title" className="scroll-mt-20 border-y border-line bg-snow">
-          <div className="mx-auto max-w-[880px] px-5 py-16 md:py-24">
-            <h2 id="pricing-title" className="text-center text-[28px] font-bold tracking-[-0.04em] md:text-[36px]">
+          <div className="mx-auto max-w-[880px] px-5 py-14 md:py-20">
+            <h2 id="pricing-title" className="text-center text-[28px] font-extrabold tracking-[-0.045em] md:text-[40px]">
               요금
             </h2>
-            <div className="mt-10 grid gap-5 md:grid-cols-2">
+            <div className="mt-9 grid gap-5 md:grid-cols-2">
               <Plan name="Free" price="0원" items={planItems(free)} cta={{ signedOut: START, signedIn: OPEN, ghost: true }} />
               <Plan
                 featured
@@ -496,57 +435,59 @@ export async function Landing() {
           </div>
         </section>
 
-        <section aria-labelledby="facts-title" className="mx-auto max-w-[760px] px-5 pt-16 md:pt-24">
-          <h2 id="facts-title" className="text-center text-[28px] font-bold tracking-[-0.04em] md:text-[36px]">
-            맹고 한눈에 보기
-          </h2>
-          <dl className="mt-8 border-t border-line">
-            {FACTS.map(([k, v]) => (
-              <div key={k} className="flex flex-col gap-1 border-b border-line py-4 sm:flex-row sm:gap-6">
-                <dt className="shrink-0 text-[15px] font-bold text-sub sm:w-[120px]">{k}</dt>
-                <dd className="text-[16px] font-medium leading-relaxed">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        {/* 한눈에 보기와 자주 묻는 질문: 넓은 화면은 나란히(2026-12-07, 한 줄씩 아래로 길게 이어져 빈 곳이 컸다) */}
+        <div className="mx-auto grid max-w-[1100px] gap-14 px-5 pt-14 md:pt-20 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-16">
+          <section aria-labelledby="facts-title">
+            <h2 id="facts-title" className="text-[28px] font-extrabold tracking-[-0.045em] md:text-[34px]">
+              맹고 한눈에 보기
+            </h2>
+            <dl className="mt-6 border-t border-line">
+              {FACTS.map(([k, v]) => (
+                <div key={k} className="flex flex-col gap-1 border-b border-line py-3.5 sm:flex-row sm:gap-5">
+                  <dt className="shrink-0 text-[14.5px] font-bold text-sub sm:w-[104px]">{k}</dt>
+                  <dd className="text-[15.5px] leading-relaxed font-medium">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
 
-        <section aria-labelledby="faq-title" className="mx-auto max-w-[760px] px-5 pt-16 md:pt-24">
-          <h2 id="faq-title" className="text-center text-[28px] font-bold tracking-[-0.04em] md:text-[36px]">
-            자주 묻는 질문
-          </h2>
-          <div className="mt-8 flex flex-col gap-3">
-            {FAQ.map(([q, a]) => (
-              <details key={q} className="tile group p-5 [&_summary::-webkit-details-marker]:hidden">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[17px] font-bold">
-                  {q}
-                  <span aria-hidden="true" className="text-[22px] font-bold text-sub transition-transform group-open:rotate-45">
-                    +
-                  </span>
-                </summary>
-                <p className="mt-3 text-[15px] font-medium leading-relaxed text-sub">{a}</p>
-              </details>
-            ))}
-          </div>
-          {/* 질문 목록에 없는 건 문의하기 양식으로(로그인 없이도 된다) */}
-          {SUPPORT_EMAIL && (
-            <div className="tile mt-6 flex flex-col items-center gap-4 p-5 text-center sm:flex-row sm:justify-between sm:text-left">
-              <div className="min-w-0">
-                <p className="text-[17px] font-bold">더 궁금한 게 있나요?</p>
-                <p className="mt-1 break-all text-[14px] font-medium text-sub">{SUPPORT_EMAIL}</p>
-              </div>
-              <Link href="/contact" className="btn btn-ghost min-h-12 shrink-0 px-6 text-[15px] no-underline">
-                문의하기
-              </Link>
+          <section aria-labelledby="faq-title">
+            <h2 id="faq-title" className="text-[28px] font-extrabold tracking-[-0.045em] md:text-[34px]">
+              자주 묻는 질문
+            </h2>
+            <div className="mt-6 flex flex-col gap-2.5">
+              {FAQ.map(([q, a]) => (
+                <details key={q} className="tile group p-5 [&_summary::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[16.5px] font-bold">
+                    {q}
+                    <span aria-hidden="true" className="text-[22px] font-bold text-sub transition-transform group-open:rotate-45">
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-3 text-[15px] leading-relaxed font-medium text-sub">{a}</p>
+                </details>
+              ))}
             </div>
-          )}
-        </section>
+            {/* 질문 목록에 없는 건 문의하기 양식으로(로그인 없이도 된다) */}
+            {SUPPORT_EMAIL && (
+              <div className="mt-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="min-w-0 text-[15px] font-semibold text-sub">
+                  더 궁금한 게 있으면 <span className="break-all text-ink">{SUPPORT_EMAIL}</span>
+                </p>
+                <Link href="/contact" className="btn btn-ghost min-h-11 shrink-0 px-5 text-[15px] no-underline">
+                  문의하기
+                </Link>
+              </div>
+            )}
+          </section>
+        </div>
 
-        <section aria-labelledby="cta-title" className="mx-auto max-w-[1100px] px-5 py-16 md:py-24">
-          <div className="keep-light flex flex-col items-center gap-6 rounded-3xl bg-mango px-6 py-12 text-center md:flex-row md:px-14 md:text-left">
+        <section aria-labelledby="cta-title" className="mx-auto max-w-[1100px] px-5 py-14 md:py-20">
+          <div className="keep-light flex flex-col items-center gap-6 rounded-3xl bg-mango px-6 py-10 text-center md:flex-row md:px-12 md:py-11 md:text-left">
             {/* 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */}
-            <MangoIcon className="size-28 shrink-0 md:size-36" />
+            <MangoIcon className="size-24 shrink-0 md:size-28" />
             <div className="flex-1">
-              <h2 id="cta-title" className="text-[26px] font-bold leading-snug tracking-[-0.04em] md:text-[34px]">
+              <h2 id="cta-title" className="text-[26px] leading-snug font-extrabold tracking-[-0.045em] md:text-[34px]">
                 오늘 퇴근길부터 들어 보세요
               </h2>
               <p className="mt-2 text-[16px] font-medium text-ink/75">가입하면 고를 것 없이 첫 브리핑을 바로 보여 드려요.</p>
@@ -557,87 +498,6 @@ export async function Landing() {
       </main>
 
       <SiteFooter />
-    </div>
-  );
-}
-
-/**
- * 서비스 흐름 한 단계(D안). 넓은 화면은 [번호·세로줄 | 글 | 화면] 세 칸, 휴대폰은 번호·때 한 줄 → 제목·글 → 화면.
- * 3단계(결과 알림)만 망고색 번호(흐름의 끝), Premium 단계는 왕관과 'Premium'
- */
-function FlowStep({
-  n,
-  when,
-  title,
-  body,
-  premium = false,
-  last = false,
-  extra,
-  children,
-}: {
-  n: number;
-  when: string;
-  title: React.ReactNode;
-  body: React.ReactNode;
-  premium?: boolean;
-  last?: boolean;
-  extra?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  const mark = (
-    <>
-      <Crown className="size-4" />
-      Premium
-    </>
-  );
-  return (
-    <li className="md:grid md:grid-cols-[56px_minmax(0,1fr)_minmax(0,560px)] md:gap-10">
-      <div className="flex items-center gap-2.5 md:flex-col md:gap-0">
-        <span
-          aria-hidden="true"
-          className={`flex size-9 shrink-0 items-center justify-center rounded-full text-[17px] font-extrabold md:size-12 md:text-[21px] ${last ? "bg-mango text-[#1F2340]" : "bg-[#1F2340] text-mango"}`}
-        >
-          {n}
-        </span>
-        <span className="text-[14.5px] font-extrabold text-mango-deep md:hidden">{when}</span>
-        {premium && <span className="ml-auto flex items-center gap-1 text-[13px] font-bold text-sub md:hidden">{mark}</span>}
-        {!last && <span aria-hidden="true" className="hidden w-0.5 flex-1 bg-line md:mt-3 md:block" />}
-      </div>
-      <div className="md:pt-1.5">
-        <p className="hidden text-[16px] font-extrabold text-mango-deep md:block">{when}</p>
-        <h3 className="mt-3.5 text-[26px] font-extrabold leading-[1.3] tracking-[-0.05em] md:mt-2 md:text-[36px] md:leading-[1.26]">
-          <span className="sr-only">{n}단계. </span>
-          {title}
-        </h3>
-        <p className="mt-2 text-[16px] font-medium leading-[1.6] text-sub md:mt-4 md:max-w-[340px] md:text-[18px] md:leading-[1.65]">{body}</p>
-        {extra}
-        {premium && <p className="mt-[18px] hidden items-center gap-1.5 text-[15px] font-bold text-sub md:flex">{mark}</p>}
-      </div>
-      <div className={`mt-5 md:mt-0 ${last ? "" : "md:pb-[88px]"}`}>{children}</div>
-    </li>
-  );
-}
-
-/** 실제 앱 화면 두 장(둘째는 조금 아래로) */
-function PhonePair({ a, b }: { a: { src: StaticImageData; alt: string }; b: { src: StaticImageData; alt: string } }) {
-  return (
-    <div className="flex items-start justify-center gap-3 md:gap-6">
-      <Phone src={a.src} alt={a.alt} className="w-1/2 max-w-[250px]" />
-      <Phone src={b.src} alt={b.alt} className="mt-8 w-1/2 max-w-[250px] md:mt-14" />
-    </div>
-  );
-}
-
-function Feature({ title, body, flip = false, children }: { title: string; body: string; flip?: boolean; children: React.ReactNode }) {
-  return (
-    <div className="grid items-center gap-8 md:grid-cols-2 md:gap-16">
-      <div className={flip ? "md:order-2" : ""}>
-        <h2 className="text-[26px] font-bold leading-snug tracking-[-0.04em] md:text-[34px]">{title}</h2>
-        <p className="mt-4 max-w-[460px] text-[16px] font-medium leading-relaxed text-sub md:text-[17px]">{body}</p>
-      </div>
-      <div aria-hidden="true" className={`mx-auto w-full max-w-[460px] ${flip ? "md:order-1" : ""}`}>
-        {children}
-      </div>
     </div>
   );
 }
@@ -693,9 +553,15 @@ function Plan({
   );
 }
 
-function StoreLink({ href, label }: { href: string; label: string }) {
+/** 스토어 링크. dark는 남색 첫 화면 위(흰 글자) */
+function StoreLink({ href, label, dark = false }: { href: string; label: string; dark?: boolean }) {
   return (
-    <a href={href} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold text-sky-dark no-underline hover:underline">
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener"
+      className={`inline-flex min-h-10 items-center gap-1 text-[15px] font-semibold no-underline hover:underline ${dark ? "text-white/85" : "text-sky-dark"}`}
+    >
       {label}
       <IconExternal className="size-3.5" />
     </a>

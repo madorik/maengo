@@ -164,3 +164,9 @@ export const IconShare = (p: Props) => (
 export const IconLink = (p: Props) => (
   <Line {...p}><path d="M10 13.5a4.5 4.5 0 0 0 6.4 0l2.6-2.6a4.5 4.5 0 0 0-6.4-6.4l-1.4 1.4" /><path d="M14 10.5a4.5 4.5 0 0 0-6.4 0L5 13.1a4.5 4.5 0 0 0 6.4 6.4l1.4-1.4" /></Line>
 );
+/** 겹친 층: 같은 사건 기사를 소식 하나로 묶음(소개 페이지, 2026-12-07) */
+export const IconLayers = (p: Props) => <Line {...p}><path d="M12 3.5l8.5 4.75L12 13 3.5 8.25z" /><path d="M3.5 13l8.5 4.75L20.5 13" /></Line>;
+/** 말풍선: 맹고 AI에게 묻기(소개 페이지, 2026-12-07) */
+export const IconChat = (p: Props) => (
+  <Line {...p}><path d="M5.5 5h13A1.5 1.5 0 0 1 20 6.5v8a1.5 1.5 0 0 1-1.5 1.5H12l-4.5 3.5V16h-2A1.5 1.5 0 0 1 4 14.5v-8A1.5 1.5 0 0 1 5.5 5z" /></Line>
+);
