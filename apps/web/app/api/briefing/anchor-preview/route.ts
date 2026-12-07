@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { previewOf } from "@maengo/core/briefing-script";
+import { previewSpeech } from "@maengo/core/briefing-script";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
 import { audioStore } from "@/lib/server/audio-store";
 import { redirectToFile, ttsFailure } from "@/lib/server/file-response";
@@ -11,7 +11,7 @@ export const maxDuration = 300;
 
 /**
  * GET ?d=YYYY-MM-DD&slot=am|pm&voice=f → 앵커 브리핑 미리 듣기(첫머리 20~30초, 누구나. 2026-12-05 '남은 것도 해': Free가 끝까지 듣고 싶게).
- * 원고는 Premium과 같은 것(lib/server/anchor.ts anchorScript), 음성은 첫머리만(previewOf). 끝까지는 api/briefing/anchor-audio(Premium)
+ * 원고는 Premium과 같은 것(lib/server/anchor.ts anchorScript), 음성은 첫머리만에 끝 한 마디(previewSpeech, 2026-12-07). 끝까지는 api/briefing/anchor-audio(Premium)
  */
 export async function GET(request: NextRequest) {
   const profile = await currentProfile();
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
   try {
     const script = await anchorScript(profile, date, slot);
     if (!script) return new NextResponse(null, { status: 404 });
-    const key = await anchorAudioObject(previewOf(script), params.voice, profile.id);
+    const key = await anchorAudioObject(previewSpeech(script), params.voice, profile.id);
     return redirectToFile(request, await audioStore.url(key));
   } catch (e) {
     return ttsFailure(e);

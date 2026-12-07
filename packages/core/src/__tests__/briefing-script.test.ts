@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { briefingEditPrompt, judgeIssues, previewOf, sameAmounts } from '../briefing-script';
+import { briefingEditPrompt, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts } from '../briefing-script';
 
 test('미리 듣기: 첫머리를 문장 단위로 230자 안쪽까지(2026-12-05)', () => {
   const script = [
@@ -40,4 +40,12 @@ test('다듬기 입력: 짚은 곳이 있으면 [고칠 곳]을 붙인다', () =
   const withIssues = briefingEditPrompt(['가.'], [{ paragraph: 1, sentence: '가.', problem: '어색함' }]);
   assert.ok(withIssues.includes('[고칠 곳]'));
   assert.ok(withIssues.includes("1문단 '가.': 어색함"));
+});
+
+test('Free 미리 듣기 음성은 첫머리 뒤에 앵커 끝 한 마디(화면 원고는 첫머리만)', () => {
+  const script = ['12월 7일 출근길 경제 브리핑입니다. 코스피가 2% 올랐습니다.', '환율은 1,380원대로 내려왔습니다.'];
+  const speech = previewSpeech(script);
+  assert.deepEqual(speech.slice(0, -1), previewOf(script));
+  assert.equal(speech.at(-1), PREVIEW_TAIL);
+  assert.match(PREVIEW_TAIL, /습니다\.$/);
 });

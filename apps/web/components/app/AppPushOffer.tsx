@@ -2,10 +2,13 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { BRIEFING_TIMES, notifyTimeLabel } from "@maengo/core/kst";
+import { addDays, BRIEFING_TIMES, kstDate, notifyTimeLabel } from "@maengo/core/kst";
+import { slotName } from "@maengo/core/sections";
 import { setPushEnabled } from "@/app/actions";
 import { BrandMango } from "@/components/abilities/MyTier";
 import { IconClose } from "@/components/icons";
+import { useAnchor } from "@/components/providers/AnchorProvider";
+import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { useTourSeen } from "@/components/today/FeatureTour";
 import { Spinner } from "@/components/ui/Spinner";
@@ -22,6 +25,9 @@ import { registerThisBrowser } from "@/lib/web-push";
 //   - 가려지지 않고 3초 보였거나 답했을 때만 물은 것으로 남긴다(그 전에 앱을 닫으면 다음에 다시 뜬다)
 //   - 사용자 '앱을 종료했다가 다시 들어왔을 때도 가끔씩 알림 켜서 출퇴근 시간에 브리핑 받으시겠어요? 라고 물어보자':
 //     마지막으로 물은 지 3일이 지났으면 앱을 다시 열거나 다시 앞으로 올 때 그 문구로 다시 묻는다(✕를 눌렀어도, 모두 다섯 번까지. lib/push-offer.ts)
+// 2026-12-07 들은 직후에도 한 번(사용자 '위에 고칠것 전부 다 고쳐' — 서비스 핵심 점검 2번): 11-26~12-06 가입 31명 중 알림 켠 11명은 6명이 다음 날 다시 들었고
+// 끈 20명은 0명이었다. 11-29 온보딩을 없애며 '시작하기를 누를 때 알림 묻기'가 빠진 뒤 켜는 비율이 8명 중 6명 → 23명 중 5명으로 줄었다.
+// 그래서 듣고 난 순간(오늘 소식 둘을 끝까지 들었거나·오늘 소식을 다 들었거나·앵커 브리핑을 끝까지 들었을 때) '내일 출근길에도 알려 드릴까요?'를 이 기기에서 한 번 묻는다(화면 상관없이)
 
 /** 이 기기 기록. 저장소를 못 쓰면 undefined(매번 뜨지 않게 띄우지 않는다) */
 const readRecord = (): OfferRecord | null | undefined => {
@@ -40,6 +46,17 @@ const markAsked = () => {
 const dialogOpen = () => document.querySelector("dialog[open]") !== null;
 /** 가려지지 않고 이만큼 보였으면 물은 것으로 남긴다 */
 const SEEN_MS = 3000;
+/** 들은 직후 묻기를 이 기기에서 이미 했는지 */
+const LISTEN_ASK_KEY = "maengo_push_after_listen";
+const listenAsked = () => {
+  try {
+    return localStorage.getItem(LISTEN_ASK_KEY) === "1";
+  } catch {
+    return true;
+  }
+};
+/** 이번에 앱을 연 뒤 오늘 소식을 이만큼 끝까지 들었으면 '들은 직후'로 본다 */
+const LISTEN_MOMENT_ITEMS = 2;
 
 /**
  * pushOn: 계정은 알림을 켰는지. 켰으면 이 휴대폰이 등록되지 않았을 때만 '이 휴대폰에서 알림이 꺼져 있어요'로 묻는다(2026-12-04 점검:
@@ -48,11 +65,14 @@ const SEEN_MS = 3000;
 export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { data } = useToday();
+  const { data, listened } = useToday();
+  const { status: playerStatus } = usePlayer();
+  const anchor = useAnchor();
   const tourSeen = useTourSeen();
   // 가입 7일 안 회원은 기능 안내가 끝난 뒤에(이어서 뜨는 가입 축하 팝업은 아래에서 창이 닫히길 기다린다)
   const waitTour = !!data.signupGift && !tourSeen;
-  const [kind, setKind] = useState<OfferKind | null>(null);
+  // 'listen': 들은 직후 묻기(2026-12-07)
+  const [kind, setKind] = useState<OfferKind | "listen" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   /** 앱이 다시 앞으로 온 횟수(홈 화면에서 돌아오면 다시 따진다) */
@@ -63,7 +83,26 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     if (counted.current) return;
     counted.current = true;
     markAsked();
+    if (kind === "listen") markListenAsked();
   };
+  const markListenAsked = () => {
+    try {
+      localStorage.setItem(LISTEN_ASK_KEY, "1");
+    } catch {}
+  };
+
+  // 들은 직후: 이번에 연 뒤 오늘 소식을 둘 끝까지 들었거나, 오늘 소식을 다 들었거나(듣는 중 → 끝), 앵커 브리핑을 끝까지 들었을 때(Free 앞부분 말고)
+  const listenedAtMount = useRef(listened.size);
+  const prevPlayer = useRef(playerStatus);
+  const [listenMoment, setListenMoment] = useState(false);
+  useEffect(() => {
+    const was = prevPlayer.current;
+    prevPlayer.current = playerStatus;
+    if (listenMoment) return;
+    const finishedToday = was === "playing" && playerStatus === "done";
+    const finishedAnchor = anchor.status === "done" && !anchor.preview;
+    if (finishedToday || finishedAnchor || listened.size - listenedAtMount.current >= LISTEN_MOMENT_ITEMS) setListenMoment(true);
+  }, [playerStatus, anchor.status, anchor.preview, listened, listenMoment]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -72,6 +111,41 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
+
+  // 들은 직후 묻기: 화면 상관없이, 위에 뜬 창이 없을 때(있으면 1초마다 다시 본다). 기능 안내 전(가입 7일 안)이면 안내의 알림 묻기에 맡긴다
+  useEffect(() => {
+    if (!listenMoment || kind || waitTour || listenAsked()) return;
+    let alive = true;
+    let t = 0;
+    const check = async () => {
+      if (!alive) return;
+      if (dialogOpen()) {
+        t = window.setTimeout(check, 1000);
+        return;
+      }
+      const ok = await import("@/lib/native/push")
+        .then(async (m) => (!pushOn || !m.thisDeviceRegistered()) && (await m.canAskPush()))
+        .catch(() => false);
+      if (!alive) return;
+      if (!ok) {
+        // 이미 켰거나 물을 수 없는 기기면 다시 보지 않는다
+        markListenAsked();
+        return;
+      }
+      if (dialogOpen()) {
+        t = window.setTimeout(check, 1000);
+        return;
+      }
+      counted.current = false;
+      setKind("listen");
+    };
+    t = window.setTimeout(check, 800);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 들은 순간에 한 번
+  }, [listenMoment, waitTour, pushOn]);
 
   // 띄울 때를 기다린다: 오늘 화면에서 자리 잡은 뒤(1.5초), 위에 뜬 창이 없을 때(있으면 1초마다 다시 본다)
   useEffect(() => {
@@ -118,6 +192,7 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
       if (!counted.current) {
         counted.current = true;
         markAsked();
+        if (kind === "listen") markListenAsked();
       }
     }, 500);
     return () => window.clearInterval(id);
@@ -139,7 +214,7 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
         return;
       }
       const res = await setPushEnabled(true);
-      track("notify_toggle", { on: res.enabled, where: pushOn ? "today_offer_device" : kind === "again" ? "today_offer_again" : "today_offer" });
+      track("notify_toggle", { on: res.enabled, where: kind === "listen" ? "after_listen" : pushOn ? "today_offer_device" : kind === "again" ? "today_offer_again" : "today_offer" });
       if (res.enabled) {
         setKind(null);
         router.refresh();
@@ -147,6 +222,8 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     });
 
   if (!kind) return null;
+  // 들은 직후 묻기 문구: 웹의 같은 자리(WebAppNudges after_listen)와 같은 '내일 출근길에도 알려 드릴까요?'(내일이 주말이면 오전·오후)
+  const listenTitle = `내일 ${slotName(data.slot, addDays(kstDate(), 1))}에도 알려 드릴까요?`;
   // 문구(2026-12-02 사용자): '알림 받기'처럼 시키는 말은 거부감이 들어 묻고 답하는 말로. 처음·다시 묻기 모두 같은 문구.
   // 시각은 '5시 / 10분'처럼 중간에서 끊기지 않게 하나씩 묶는다
   return (
@@ -155,7 +232,7 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
         <div className="flex items-center gap-3">
           <BrandMango className="size-10 shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] font-bold leading-snug text-balance">{pushOn ? "이 휴대폰에서 알림이 꺼져 있어요. 다시 켜 드릴까요?" : "핵심 요약 브리핑 나오면 알려 드릴까요?"}</p>
+            <p className="text-[14px] font-bold leading-snug text-balance">{kind === "listen" ? listenTitle : pushOn ? "이 휴대폰에서 알림이 꺼져 있어요. 다시 켜 드릴까요?" : "핵심 요약 브리핑 나오면 알려 드릴까요?"}</p>
             <p className="mt-0.5 text-[12px] font-medium text-sub">
               <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.am)}</span>·<wbr />
               <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.pm)}에 나와요</span>
@@ -163,7 +240,7 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
           </div>
           <button type="button" disabled={busy} onClick={turnOn} className="btn btn-ink min-h-9 shrink-0 px-3.5 text-[14px]">
             {busy && <Spinner />}
-            {pushOn ? "네, 켤게요" : "네, 받을게요"}
+            {pushOn && kind !== "listen" ? "네, 켤게요" : "네, 받을게요"}
           </button>
           <button type="button" aria-label="닫기" onClick={close} className="-ml-1 flex size-8 shrink-0 items-center justify-center rounded-full text-sub">
             <IconClose className="size-4" />

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { PREVIEW_TAIL } from "@maengo/core/briefing-script";
 import { slotName } from "@maengo/core/sections";
 import { withBase } from "@/lib/base-path";
 import { requestPlayerExpand, requestPlayerOpen } from "@/lib/float-dock";
@@ -17,7 +18,9 @@ import { useToday } from "./TodayProvider";
 // 오늘 소식(PlayerProvider)과는 <audio>를 따로 쓰고, 한쪽이 재생하면 다른 쪽은 멈춘다(소리가 겹치지 않게). 잠금 화면·이어폰 버튼은 공용 자리(lib/native/media.ts)를 'anchor'로 받는다.
 // - 원고: GET /api/briefing/anchor-script(Premium 전부, Free 첫머리만). 음성: Premium /api/briefing/anchor-audio, Free /api/briefing/anchor-preview(첫머리 20~30초)
 // - 누르는 순간 파일 주소를 걸고 play()를 부른다(iOS 자동 재생 정책). 미리 못 만든 음성은 서버가 만든 뒤 그대로 시작된다(수십 초, 그동안 '준비하고 있어요')
-// - Premium이 끝까지 들으면 '다 들으면 오늘 소식 이어 듣기'(기본 켬)대로 오늘 소식으로 넘어가 순서대로 이어 튼다. Free는 앞부분이 끝나면 창이 Premium·오늘 소식을 묻는다
+// - Premium이 끝까지 들으면 '다 들으면 오늘 소식 이어 듣기'(기본 켬)대로 오늘 소식으로 넘어가 순서대로 이어 튼다.
+//   Free는 앞부분(끝에 앵커가 '끝까지는 프리미엄에서…' 한 마디)이 끝나면 오늘 소식을 무료로 들을 수 있을 때 저절로 이어 간다(2026-12-07 사용자 '위에 고칠것 전부 다 고쳐' — 서비스 핵심 점검 3번:
+//   알림을 누르고 들어온 Free가 20초 뒤 소리가 끊겨 화면을 끈 채로는 거기서 끝났다). 그날 무료 브리핑을 이미 다른 때 들었으면 전처럼 창이 Premium을 묻는다
 //   화면을 끈 채로도 이어지게(2026-12-07 사용자 '앵커 브리핑 다 들으면 자동으로 오늘 소식 순서대로 재생되게'): 듣는 동안 첫 소식 음성을 미리 만들어 두고,
 //   넘어가는 사이 잠금 화면·안드로이드 알림(포그라운드 서비스)을 내리지 않는다
 // - 이슈 분석 제목 옆 '앵커 브리핑' 버튼(components/today/AnchorButton.tsx)은 start: 앵커 쪽으로 바꾸고 플레이어를 막대로 펼친 뒤 재생
@@ -37,6 +40,8 @@ export interface AnchorScript {
 export interface AnchorApi {
   /** Free: 첫머리만 듣는다 */
   preview: boolean;
+  /** 오늘 소식을 무료로 끝까지 들을 수 있는지(Premium이거나 Free의 오늘 무료 브리핑, lib/listen-free.ts) */
+  todayFree: boolean;
   status: AnchorStatus;
   posMs: number;
   durMs: number;
@@ -76,7 +81,9 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const player = usePlayer();
   const preview = !useProfile().audio;
-  const { data } = useToday();
+  const { data, briefingFree } = useToday();
+  const firstToday = data.items[0]?.clusterId;
+  const todayFree = firstToday != null && briefingFree(firstToday);
   const date = data.date;
   const slot = data.slot ?? "am";
   const key = `${date}:${slot}`;
@@ -101,6 +108,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const retryingRef = useRef(false);
   const playerRef = useRef(player);
   const continueRef = useRef(autoContinue);
+  const todayFreeRef = useRef(todayFree);
   const loadScriptRef = useRef<() => void>(() => {});
   /** 지금 브리핑(날짜·때)과, '들음'을 이미 남긴 브리핑(같은 브리핑은 한 번만) */
   const whereRef = useRef({ date, slot, key });
@@ -115,6 +123,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     waitRef.current = wait;
     playerRef.current = player;
     continueRef.current = autoContinue;
+    todayFreeRef.current = todayFree;
     whereRef.current = { date, slot, key };
   });
 
@@ -194,7 +203,11 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const skipBy = useCallback((d: number) => seekTo((audioRef.current?.currentTime ?? 0) * 1000 + d), [seekTo]);
 
-  const starts = useMemo(() => paraStarts(script?.paragraphs ?? [], durMs), [script, durMs]);
+  // Free 미리 듣기 음성은 끝에 앵커 한 마디(PREVIEW_TAIL)가 더 있다(화면 원고엔 없다)
+  const starts = useMemo(() => {
+    const ps = script?.paragraphs ?? [];
+    return paraStarts(preview && ps.length ? [...ps, PREVIEW_TAIL] : ps, durMs).slice(0, ps.length);
+  }, [script, durMs, preview]);
   const cur = durMs ? paraAt(starts, posMs) : 0;
   const goPara = useCallback(
     (i: number) => {
@@ -267,7 +280,9 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         }
         // 다 들으면 오늘 소식으로 넘어갈 거면 그 첫 소식 음성을 지금 미리 만들어 둔다. 넘어가는 순간 음성을 만드느라 소리가 끊기면
         // 화면을 끈 채로는 앱이 잠들어 오늘 소식이 안 나온다(오늘 플레이어가 다음 소식을 미리 만드는 것과 같은 까닭). 잘못 눌러 바로 끈 것은 빼려고 HEARD_SEC 뒤에
-        if (a.currentTime >= HEARD_SEC && warmedRef.current !== w.key && continueRef.current && !a.src.includes("anchor-preview")) {
+        // Free 미리 듣기(20~30초)는 짧아서 3초 뒤에, 오늘 소식을 무료로 이어 들을 수 있을 때만(2026-12-07)
+        const isPreview = a.src.includes("anchor-preview");
+        if (a.currentTime >= (isPreview ? 3 : HEARD_SEC) && warmedRef.current !== w.key && (isPreview ? todayFreeRef.current : continueRef.current)) {
           warmedRef.current = w.key;
           playerRef.current.warmToday(1);
         }
@@ -290,7 +305,15 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
           }
           return;
         }
-        // Free 앞부분이 끝나면 창을 열어 'Premium으로 끝까지 / 오늘 소식은 무료로'를 묻는다(막대만으로는 안 보인다)
+        // Free 앞부분이 끝나면 오늘 소식을 무료로 들을 수 있을 때 그대로 이어 간다(앵커가 끝에 '끝까지는 프리미엄에서…'라고 말한다).
+        // 앵커 탭으로 돌아오면 'Premium으로 끝까지'를 묻는 칸이 남아 있다
+        if (todayFreeRef.current) {
+          handoffRef.current = true;
+          setProgram("today");
+          playerRef.current.playToday();
+          return;
+        }
+        // 오늘 무료 브리핑을 이미 다른 때 들었으면 창을 열어 Premium을 묻는다(막대만으로는 안 보인다)
         requestPlayerOpen();
       }),
       on("error", () => {
@@ -356,8 +379,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => () => hideMedia("anchor"), []);
 
   const api = useMemo<AnchorApi>(
-    () => ({ preview, status, posMs, durMs, script, scriptState, starts, cur, slotLabel, date, autoContinue, setAutoContinue, loadScript, toggle, play, pause, seekTo, skipBy, goPara, start, continueToday }),
-    [preview, status, posMs, durMs, script, scriptState, starts, cur, slotLabel, date, autoContinue, setAutoContinue, loadScript, toggle, play, pause, seekTo, skipBy, goPara, start, continueToday],
+    () => ({ preview, todayFree, status, posMs, durMs, script, scriptState, starts, cur, slotLabel, date, autoContinue, setAutoContinue, loadScript, toggle, play, pause, seekTo, skipBy, goPara, start, continueToday }),
+    [preview, todayFree, status, posMs, durMs, script, scriptState, starts, cur, slotLabel, date, autoContinue, setAutoContinue, loadScript, toggle, play, pause, seekTo, skipBy, goPara, start, continueToday],
   );
 
   return (

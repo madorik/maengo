@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, withTrailingSilence } from '@maengo/core/audio';
-import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewOf, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { SLOT_LABEL, slotName } from '@maengo/core/sections';
 import type { Voice } from '@maengo/core/types';
@@ -228,54 +228,75 @@ export async function anchorAudioObject(script: readonly string[], voice: Voice,
   return job;
 }
 
-/** 브리핑을 만든 지 이 시간 안의 Premium만 미리 만든다 */
+/** 브리핑을 만든 지 이 시간 안의 사람만 미리 만든다 */
 const RECENT_MS = 3 * 3600_000;
-/** 한 사람(원고 루나 두 번 + 음성 합성)에 드는 시간(여유 포함). 마감까지 이보다 적게 남으면 그만둔다 */
-const PER_USER_MS = 90_000;
-const MAX_PER_RUN = 6;
+/** 한 사람(원고 루나 두 번 + 음성 합성)에 드는 시간(여유 포함). 마감까지 이보다 적게 남으면 그 사람은 시작하지 않는다. Free는 첫머리 음성만이라 짧다 */
+const PER_USER_MS = { premium: 90_000, free: 45_000 } as const;
+const MAX_PER_RUN = 24;
+const PARALLEL = 3;
+/** Free: 최근 이만큼 안에 온 사람(알림을 받는 사람은 더 넓게, 알림을 누르면 앵커 쪽이 먼저 열린다) */
+const FREE_ACTIVE_DAYS = 2;
+const FREE_NOTIFIED_ACTIVE_DAYS = 6;
 
 /**
  * 배송 직후(app/api/cron/deliveries): 오늘 브리핑을 받은 Premium의 앵커 원고와 음성을 미리 만든다(누르면 바로 나오게, 사용자 '비용보다 사용성').
- * 남는 시간에 최근 2일 안에 온 Free의 원고와 미리 듣기 음성(첫머리)도 만든다(2026-12-05 Free 미리 듣기). Premium이 먼저다.
- * 오늘의 흐름(이슈 분석)이 있어야 쓴다(prewarmInsights 뒤에 돈다). 이미 원고와 음성이 있으면 건너뛴다. 못 한 사람은 다음 실행이나 누를 때 만든다
+ * Free는 원고와 미리 듣기 음성(첫머리)을 만든다(2026-12-05 Free 미리 듣기). Premium이 먼저다.
+ * 2026-12-07 넓힘(사용자 '위에 고칠것 전부 다 고쳐' — 서비스 핵심 점검 4번): 알림을 받는 Free 약 19명 중 대부분이 누를 때 만들어
+ * 원고만 14초쯤 기다렸다(최근 2일 안에 온 사람·한 번에 6명·한 명씩). 이제 알림을 받는 Free는 최근 7일 안에 온 사람까지, 셋씩 함께 만든다.
+ * 오늘의 흐름(이슈 분석)이 있어야 쓴다(prewarmInsights 뒤에 돈다. 알림을 받는 사람은 알림 문구를 만들 때 흐름이 생긴다). 이미 원고와 음성이 있으면 건너뛴다. 못 한 사람은 다음 실행이나 누를 때 만든다
  */
 export async function prewarmAnchors(deadline: number): Promise<{ candidates: number; made: number; failed: number }> {
   const out = { candidates: 0, made: 0, failed: 0 };
   const date = kstDate();
   const { data: jobs, error } = await db
     .from('delivery_jobs')
-    .select('user_id,slot')
+    .select('user_id,slot,status')
     .eq('date', date)
     // 알림을 끈 사람(muted)도(2026-12-06, 이슈 분석 미리 만들기와 같게)
     .in('status', ['ready', 'sending', 'sent', 'no_device', 'muted'])
     .gte('built_at', new Date(Date.now() - RECENT_MS).toISOString());
   if (error || !jobs?.length) return out;
-  const rows = jobs as { user_id: string; slot: 'am' | 'pm' | null }[];
+  const rows = jobs as { user_id: string; slot: 'am' | 'pm' | null; status: string }[];
   const ids = [...new Set(rows.map((r) => r.user_id))];
   const [{ data: plus }, { data: visits }] = await Promise.all([
     db.from('profiles').select('id,premium_until').in('id', ids).eq('plan', 'plus'),
-    db.from('visits').select('user_id').in('user_id', ids).gte('date', addDays(date, -2)),
+    db.from('visits').select('user_id,date').in('user_id', ids).gte('date', addDays(date, -FREE_NOTIFIED_ACTIVE_DAYS)),
   ]);
   const premium = new Set(((plus ?? []) as { id: string; premium_until: string | null }[]).filter((p) => !p.premium_until || Date.parse(p.premium_until) > Date.now()).map((p) => p.id));
-  const active = new Set(((visits ?? []) as { user_id: string }[]).map((v) => v.user_id));
-  // Premium 먼저, 그다음 최근 2일 안에 온 Free(미리 듣기)
-  const targets = [...rows.filter((r) => premium.has(r.user_id)), ...rows.filter((r) => !premium.has(r.user_id) && active.has(r.user_id))].slice(0, MAX_PER_RUN);
+  const lastVisit = new Map<string, string>();
+  for (const v of (visits ?? []) as { user_id: string; date: string }[]) if ((lastVisit.get(v.user_id) ?? '') < v.date) lastVisit.set(v.user_id, v.date);
+  const recent = addDays(date, -FREE_ACTIVE_DAYS);
+  // 알림을 받는(받을) 사람: 보냈거나 보낼 차례(ready·sending). 알림을 끈 사람(muted)·기기 없음은 최근 2일 안에 온 사람만
+  const freeWanted = (r: (typeof rows)[number]) => {
+    const last = lastVisit.get(r.user_id);
+    if (!last) return false;
+    return last >= recent || ['ready', 'sending', 'sent'].includes(r.status);
+  };
+  // Premium 먼저, 그다음 Free(최근에 온 사람부터)
+  const free = rows.filter((r) => !premium.has(r.user_id) && freeWanted(r)).sort((a, b) => (lastVisit.get(b.user_id) ?? '').localeCompare(lastVisit.get(a.user_id) ?? ''));
+  const targets = [...rows.filter((r) => premium.has(r.user_id)), ...free].slice(0, MAX_PER_RUN);
   out.candidates = targets.length;
-  for (const t of targets) {
-    if (deadline - Date.now() < PER_USER_MS) break;
-    try {
-      const profile = await loadProfile(t.user_id, { provider: 'google', email: null, avatarUrl: null, demo: false });
-      if (!profile) continue;
-      const script = await anchorScript(profile, date, t.slot ?? 'am');
-      if (!script) continue;
-      // Premium은 전체, Free는 첫머리만(미리 듣기)
-      await anchorAudioObject(profile.limits.audio ? script : previewOf(script), profile.voice, profile.id);
-      out.made++;
-    } catch (e) {
-      out.failed++;
-      console.warn('[anchor] 미리 만들기 실패', String((e as Error)?.message ?? e).slice(0, 160));
+  let next = 0;
+  const worker = async () => {
+    while (next < targets.length) {
+      const t = targets[next]!;
+      if (deadline - Date.now() < PER_USER_MS[premium.has(t.user_id) ? 'premium' : 'free']) break;
+      next++;
+      try {
+        const profile = await loadProfile(t.user_id, { provider: 'google', email: null, avatarUrl: null, demo: false });
+        if (!profile) continue;
+        const script = await anchorScript(profile, date, t.slot ?? 'am');
+        if (!script) continue;
+        // Premium은 전체, Free는 첫머리와 끝 한 마디(미리 듣기, api/briefing/anchor-preview와 같은 글)
+        await anchorAudioObject(profile.limits.audio ? script : previewSpeech(script), profile.voice, profile.id);
+        out.made++;
+      } catch (e) {
+        out.failed++;
+        console.warn('[anchor] 미리 만들기 실패', String((e as Error)?.message ?? e).slice(0, 160));
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
   if (out.candidates) console.log(`[anchor] 미리 만들기 ${out.made}/${out.candidates}${out.failed ? `, 실패 ${out.failed}` : ''}`);
   return out;
 }

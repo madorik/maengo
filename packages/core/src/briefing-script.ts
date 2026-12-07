@@ -218,6 +218,17 @@ export const briefingScriptSeconds = (script: readonly string[]) => Math.round(s
  * Free 미리 듣기(2026-12-05 '남은 것도 해'): 원고 첫머리를 20~30초 분량(약 230자, 7.8자/초)까지 문장 단위로 자른다.
  * 첫 문단이 짧으면 다음 문단 문장을 더한다. 끝까지는 Premium(오늘 화면 Free 카드가 끝나면 Premium 안내, apps/web/components/today/AnchorListen.tsx)
  */
+/**
+ * Free 미리 듣기 끝에 앵커가 덧붙이는 한 마디(2026-12-07 사용자 '위에 고칠것 전부 다 고쳐' — 서비스 핵심 점검 3번).
+ * 앞부분이 끝나면 오늘 소식(무료로 끝까지)으로 저절로 이어 가서, 앵커 브리핑이 왜 끊겼는지를 앵커 목소리로 알린다. 화면 원고에는 넣지 않는다
+ */
+export const PREVIEW_TAIL = '끝까지는 프리미엄에서 들으실 수 있습니다.';
+
+/** Free 미리 듣기 음성으로 읽을 글: 첫머리(previewOf) + 끝 한 마디 */
+export function previewSpeech(script: readonly string[]): string[] {
+  return [...previewOf(script), PREVIEW_TAIL];
+}
+
 export function previewOf(script: readonly string[], max = 230): string[] {
   const out: string[] = [];
   let len = 0;

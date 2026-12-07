@@ -118,10 +118,15 @@ export function AnchorPanel({ big }: { big: boolean }) {
             <Link href="/premium?from=anchor" className="btn btn-ink mt-3 min-h-12 w-full text-[15px] no-underline">
               네, Premium으로 들을게요
             </Link>
-            <p className="mt-4 text-[13.5px] font-semibold text-sub">오늘 소식은 무료로 끝까지 들을 수 있어요</p>
-            <button type="button" onClick={a.continueToday} className="btn btn-ghost mt-2 min-h-12 w-full border border-line-dark text-[15px]">
-              오늘 소식 듣기
-            </button>
+            {/* 그날 무료 브리핑을 이미 다른 때 들었으면 오늘 소식도 Premium이라 권하지 않는다 */}
+            {a.todayFree && (
+              <>
+                <p className="mt-4 text-[13.5px] font-semibold text-sub">오늘 소식은 무료로 끝까지 들을 수 있어요</p>
+                <button type="button" onClick={a.continueToday} className="btn btn-ghost mt-2 min-h-12 w-full border border-line-dark text-[15px]">
+                  오늘 소식 듣기
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
