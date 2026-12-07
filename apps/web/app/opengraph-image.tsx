@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { SITE_TITLE } from "@/lib/site";
 
-// 링크를 공유할 때 보이는 카드 이미지(1200×630). 빌드 때 한 번 만든다.
+// 링크를 공유할 때 보이는 카드 이미지(1200×630). 빌드 때 한 번 만들고, 운영에서 다시 그릴 때도 있다(그때 쓸 파일은 next.config에서 함수에 넣는다).
 // 한글을 그리려면 글꼴이 필요해서 Pretendard OTF를 직접 넣는다.
 // 2026-11-29 스토어 제목과 같은 말, 바탕은 망고색(연노랑 바탕은 쓰지 않는다).
 // 2026-12-07 앵커 판(사용자 'og는 새로 만들자 ai 여자 앵커가 나오는것도 좋겟네'): 소개 첫 화면과 같은 남색 방송 스튜디오 바탕에
@@ -16,7 +16,9 @@ export const contentType = "image/png";
 const NAVY = "#1F2340";
 
 export default async function OpengraphImage() {
-  const fonts = join(process.cwd(), "node_modules/pretendard/dist/public/static");
+  // 글꼴은 공유 소식 카드(app/s/[token])와 같이 assets/fonts에서. node_modules/pretendard는 배포된 함수에 없어 다시 그릴 때 ENOENT가 났다
+  // (2026-12-07 운영 로그 하루 5번, next.config outputFileTracingIncludes)
+  const fonts = join(process.cwd(), "assets/fonts");
   const [black, bold, icon, anchor] = await Promise.all([
     readFile(join(fonts, "Pretendard-Black.otf")),
     readFile(join(fonts, "Pretendard-Bold.otf")),

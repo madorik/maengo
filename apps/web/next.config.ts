@@ -13,9 +13,10 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@maengo/core", "@maengo/pipeline"],
   // 공유한 소식의 카드 이미지(app/s/[id]/opengraph-image.tsx)는 요청 때 그려서 글꼴·아이콘 파일을 함수에 같이 넣어야 한다.
   // 글꼴은 assets/fonts에 복사해 둔 것을 쓴다(pnpm의 node_modules 링크는 배포된 함수 안에 없다, 2026-10-23 운영 ENOENT).
-  // 맹고 기본 카드 이미지(app/opengraph-image.tsx)는 빌드 때 한 번 그려서 필요 없다
+  // 맹고 기본 카드 이미지(app/opengraph-image.tsx)는 빌드 때 그리지만 운영에서 다시 그릴 때가 있어 같이 넣는다(2026-12-07 운영 ENOENT, 앵커 사진 포함)
   outputFileTracingIncludes: {
     "/s/**": ["./assets/fonts/*.otf", "./app/icon.svg"],
+    "/opengraph-image": ["./assets/fonts/*.otf", "./app/icon.svg", "./app/_og/*.jpg"],
   },
   // 유튜브 썸네일
   images: { remotePatterns: [{ protocol: "https", hostname: "i.ytimg.com", pathname: "/vi/**" }] },
