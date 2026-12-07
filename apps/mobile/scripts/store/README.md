@@ -15,6 +15,7 @@
 6. 빌드 올리기: `node release.mjs <aab> [트랙=internal] [출시 노트]`(Play), `node release.mjs --ios`(iOS 빌드 처리 상태. 올리기는 xcodebuild -exportArchive)
 7. 인앱 상품(App Store Connect): `node asc-products.mjs`, 심사용 스크린숏 `node asc-products.mjs --shot <구독 화면 png> <묶음 화면 png>`
 8. 인앱 상품(Play): `node play-products.mjs`(판매자 계정이 있어야 한다)
+9. 리뷰: `node reviews.mjs`(두 스토어 리뷰·답글 여부, 읽기만), 답글은 `node reviews.mjs reply <asc|play> <리뷰 ID> "<답글>"`. Play API는 최근 7일 안의 리뷰만 주고 답글은 350자까지. App Store 답글은 고칠 수 없어서 `node reviews.mjs replace asc <리뷰 ID> "<답글>"`로 옛 답글을 지우고 새로 단다(Play는 reply가 덮어쓴다)
 
 키는 모두 저장소 밖 `~/.maengo/`에 있다: App Store Connect API 키(`AuthKey_<키 ID>_Connect.p8`)와 키 ID·Issuer ID·앱 ID(`store-api.json`), Play 서비스 계정 JSON(`play-service-account.json`). 공개 저장소라 값은 여기 적지 않는다.
 
