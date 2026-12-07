@@ -98,6 +98,17 @@ test('결과 다듬기: 결과가 아니면 null, 숫자는 기사에 있는 것
   assert.equal(r2.scenario, null); // 없는 시나리오 번호
 });
 
+test('결과 형광펜: 뜻 문장 안의 구절만, 뜻을 비우면 구절도 없다(2026-12-07)', () => {
+  const base = { source: SOURCE, articles, scenarios: 2, model: 'm', at: '2026-12-02T14:50:00Z' };
+  const headline = '국회가 818조 2천억 원 규모 예산안을 본회의에서 통과시켰어요';
+  const meaning = '미리 본 합의 처리 시나리오대로 집행 불확실성이 줄어드는 쪽에 무게가 실려요.';
+  assert.equal(cleanResult({ decided: true, headline, scenario: 'S1', meaning, mark: '집행 불확실성이 줄어드는 쪽', refs: ['N1'] }, base)!.mark, '집행 불확실성이 줄어드는 쪽');
+  assert.equal(cleanResult({ decided: true, headline, scenario: 'S1', meaning, mark: '뜻 문장에 없는 구절이에요', refs: ['N1'] }, base)!.mark, undefined);
+  const bad = cleanResult({ decided: true, headline, scenario: 'S1', meaning: '이제 코스피는 반드시 오를 거예요. 확실해요 정말로 그래요 믿어도 돼요.', mark: '코스피는 반드시 오를 거예요', refs: ['N1'] }, base)!;
+  assert.equal(bad.meaning, '');
+  assert.equal('mark' in bad, false);
+});
+
 test('의견 꼭지(사설·칼럼·노트)는 결과의 근거가 아니다', async () => {
   const { opinionPiece } = await import('../result');
   assert.ok(opinionPiece('[디깅노트] 증안펀드 증액론…금융지주의 자본은 화수분인가'));

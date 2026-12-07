@@ -247,14 +247,29 @@ export function ResultLocked({ at, className = "" }: { at: string; className?: s
  * Free에게는 'Premium은 결과가 나온 그때 알림으로 받아요' 한 줄(결제할 이유가 생기는 순간).
  * 2026-12-04: 회색 면 대신 체크 표시 + 글(사용자 '회색 카드 쓰지 말라고 했지', 결과 기록 탭과 같은 모양)
  */
-export function ResultNote({ result, free = false, className = "" }: { result: Pick<OutlookResult, "at" | "headline" | "meaning">; free?: boolean; className?: string }) {
+export function ResultNote({
+  result,
+  signal,
+  free = false,
+  className = "",
+}: {
+  result: Pick<OutlookResult, "at" | "headline" | "meaning" | "mark">;
+  /** 맞은 시나리오의 신호(형광펜 색). 없으면 망고 */
+  signal?: OutlookSignal;
+  free?: boolean;
+  className?: string;
+}) {
   return (
     <section aria-label="결과" className={`grid grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 ${className}`}>
       <CheckMark className="mt-px size-[22px]" />
       <div>
         <p className="text-[12.5px] font-bold text-mango-deep tabular-nums">{`결과 · ${resultAt(result.at)}`}</p>
         <p className="mt-0.5 text-[16px] font-extrabold leading-[1.5] tracking-[-0.03em] text-pretty">{result.headline}</p>
-        {result.meaning && <p className="mt-1.5 text-[14.5px] font-medium leading-[1.62] text-ink/78 text-pretty">{result.meaning}</p>}
+        {result.meaning && (
+          <p className="mt-1.5 text-[14.5px] font-medium leading-[1.62] text-ink/78 text-pretty">
+            <Marked text={result.meaning} mark={result.mark} signal={signal} />
+          </p>
+        )}
         {free && <p className="mt-2.5 text-[12.5px] font-bold text-mango-deep">Premium은 결과가 나온 그때 알림으로 받아요</p>}
       </div>
     </section>

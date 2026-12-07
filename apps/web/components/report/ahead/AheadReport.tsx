@@ -94,7 +94,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
             <Marked text={e.teaser} mark={full.mark} />
           </p>
           <Figures date={e.date} list={deep?.figures?.length ? deep.figures : e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : []} />
-          {result && <ResultNote result={result} className="mt-4" />}
+          {result && <ResultNote result={result} signal={result.scenario !== null ? (deep?.scenarios ?? full.paths)?.[result.scenario]?.signal : undefined} className="mt-4" />}
           {c.quizzes[e.k] && <QuizPick start={c.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-4" />}
           <Outcome paths={full.paths} detail={full.detail} deep={deep ? deepHref(c.start, e.k) : undefined} />
           <NewsLinks ids={full.ids} items={outlook.items} />
@@ -372,7 +372,9 @@ function Personal({ list, events }: { list: NonNullable<AheadData["personal"]>; 
           <li key={p.about} className="border-t border-line py-3.5 first:border-t-0">
             <p className="text-[13px] font-extrabold text-mango-deep">{p.about}</p>
             <h3 className="mt-1 break-keep text-[16.5px] font-extrabold leading-[1.45] tracking-[-0.03em] text-balance">{p.title}</h3>
-            <p className="mt-1 break-keep text-[14.5px] font-medium leading-[1.65] text-ink/80">{p.text}</p>
+            <p className="mt-1 break-keep text-[14.5px] font-medium leading-[1.65] text-ink/80">
+              <Marked text={p.text} mark={p.mark} />
+            </p>
             {/* 이어진 일정은 한 줄에 하나(예전엔 쉼표로 이었는데 제목에도 쉼표가 있어 어디서 끊기는지 몰랐다, 2026-12-07) */}
             {p.events.length > 0 && (
               <ul className="mt-1.5">
@@ -542,7 +544,7 @@ function ResultsPanel({
 }: {
   today: string;
   events: Ev[];
-  resultOf: (k: number) => Pick<OutlookResult, "headline" | "meaning"> | undefined;
+  resultOf: (k: number) => Pick<OutlookResult, "headline" | "meaning" | "mark"> | undefined;
   scenarioOf?: (k: number, r: OutlookResult) => OutlookPath | undefined;
   recap?: Outlook["recap"];
   /** Free: 첫 결과의 한 줄만 흐려지며 보이고, 나머지 결과 글은 같은 자리에 흐린 가짜 글 */
@@ -622,7 +624,12 @@ function ResultsPanel({
                 ) : (
                   <>
                     <p className="mt-0.5 break-keep text-[15.5px] font-bold leading-[1.55] tabular-nums">{keepNumbers(r.headline)}</p>
-                    {r.meaning && <p className="mt-1 break-keep text-[13.5px] font-medium leading-[1.6] text-sub">{keepNumbers(r.meaning)}</p>}
+                    {r.meaning && (
+                      <p className="mt-1 break-keep text-[13.5px] font-medium leading-[1.6] text-sub">
+                        {/* 형광펜 구절도 같은 숫자 붙이기를 거쳐야 글 안에서 찾는다 */}
+                        <Marked text={keepNumbers(r.meaning)} mark={r.mark && keepNumbers(r.mark)} signal={seen?.signal} />
+                      </p>
+                    )}
                   </>
                 )}
               </div>

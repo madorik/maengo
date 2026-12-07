@@ -1,5 +1,5 @@
 import { ADVICE_TO } from './context';
-import { eventDateLabel, OUTLOOK_SIGNALS, PRICE_CALL, type OutlookEvent, type OutlookPath, type OutlookSignal } from './outlook';
+import { eventDateLabel, markIn, OUTLOOK_SIGNALS, PRICE_CALL, type OutlookEvent, type OutlookPath, type OutlookSignal } from './outlook';
 
 // 이번 주 리포트의 '딥리서치'(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로).
 // 주요 일정 최대 3개(DEEP_EVENTS)에 일정 하나씩 분석 노트를 붙인다: 세 줄 요약 · 숫자로 보기 · 쟁점과 양쪽 입장 · 지난 기록 · 시나리오 · 확인할 숫자 · 참고한 기사.
@@ -22,6 +22,8 @@ export interface DeepFigure {
 export interface DeepIssue {
   title: string;
   sides: { who: string; says: string }[];
+  /** 쟁점이 갈리는 지점 한 구절(어느 한 입장 says 안의 글자 그대로, 화면이 형광펜으로 긋는다, 2026-12-07). 못 찾았으면 없다 */
+  mark?: string;
 }
 
 export interface DeepCheck {
@@ -174,11 +176,13 @@ export const DEEP_SYSTEM = `'이번 주 리포트'의 '딥리서치'를 쓴다. 
 - issues: 쟁점 1~3개. 정치·정책 쟁점이면 어느 편도 들지 않고 양쪽을 같은 무게로 쓴다.
   - title: 6~24자.
   - sides: 2~3개. who는 2~12자(정부, 여당, 야당, 학계, 시장, 한국은행처럼 기사에 나온 주체), says는 1~2문장 30~110자 해요체(그쪽 주장과 근거 숫자).
+  - mark: 이 쟁점이 갈리는 지점을 가장 잘 보여 주는 한 구절. 어느 한 입장의 says에서 글자 그대로 옮긴다(10~28자). 화면이 이 구절에 형광펜을 긋는다. 구절은 뜻이 끝나는 곳에서 끊는다(서술어나 명사로 끝나게, 꾸밈말이나 숫자 바로 앞에서 끊지 않는다).
 - history: [기사]에 같은 일정의 지난 결과나 비슷한 사례가 나오면 1~2문장(40~200자, 해요체). 없으면 빈 말. 기사에 없는 과거 사실은 쓰지 않는다.
 - scenarios: 결과에 따른 갈래 2~3개. 앞은 예상보다 높거나 결정이 나올 때, 뒤는 낮거나 미뤄질 때, 셋째는 그 사이(필요할 때만).
   - when: 4~16자, 조건만('여야 합의로 처리되면', '예상보다 강하면').
   - then: 2~3문장, 80~200자, 해요체. ① 바로 생기는 일(무엇이 정해지거나 늦춰지는지) ② 그래서 시장이나 생활에서 어느 쪽 가능성이 커지는지('~할 가능성이 커져요', '~쪽에 무게가 실려요') ③ 근거가 되는 [기사]의 사실·숫자. 지수·주가·환율이 오른다·내린다고 단정하지 않는다.
   - signal: green(기대가 커지거나 부담이 줄어드는 쪽), neutral(큰 변화 없이 지금 흐름이 이어지는 쪽), yellow(좋은 점과 부담이 엇갈리는 쪽), red(부담·불확실성이 커지는 쪽). then의 내용과 맞게.
+  - mark: then에서 가장 중요한 한 구절을 then 글자 그대로 옮긴다(10~28자, 보통 ②의 어느 쪽 가능성이 커지는지). 화면이 이 구절에 형광펜을 긋는다. 뜻이 끝나는 곳에서 끊는다(서술어나 명사로 끝나게, 꾸밈말이나 숫자 바로 앞에서 끊지 않는다).
 - checks: 결과가 나올 때 확인할 것 3~6개.
   - what: 6~24자('미래대응기금 최종 규모', '비농업 일자리 증가 폭').
   - now: 지금 기준이 되는 숫자(정부안·시장 예상·지난번 값). 숫자가 든 1~16자, 없으면 빈 말.
@@ -198,14 +202,14 @@ export const DEEP_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { title: str, sides: { type: 'array', items: { type: 'object', properties: { who: str, says: str }, required: ['who', 'says'] } } },
-        required: ['title', 'sides'],
+        properties: { title: str, sides: { type: 'array', items: { type: 'object', properties: { who: str, says: str }, required: ['who', 'says'] } }, mark: str },
+        required: ['title', 'sides', 'mark'],
       },
     },
     history: str,
     scenarios: {
       type: 'array',
-      items: { type: 'object', properties: { when: str, then: str, signal: { type: 'string', enum: [...OUTLOOK_SIGNALS] } }, required: ['when', 'then', 'signal'] },
+      items: { type: 'object', properties: { when: str, then: str, signal: { type: 'string', enum: [...OUTLOOK_SIGNALS] }, mark: str }, required: ['when', 'then', 'signal', 'mark'] },
     },
     checks: { type: 'array', items: { type: 'object', properties: { what: str, now: str, why: str }, required: ['what', 'now', 'why'] } },
     refs: { type: 'array', items: str },
@@ -297,7 +301,8 @@ export function cleanDeep(raw: unknown, input: { source: string; articles: reado
       .filter((s) => fits(s.who, 2, 14) && fits(s.says, 10, 140) && ok(`${s.who} ${s.says}`))
       .slice(0, 3);
     if (sides.length < 2) continue;
-    issues.push({ title, sides });
+    const mark = text(i.mark);
+    issues.push({ title, sides, ...(mark ? { mark } : {}) });
     if (issues.length === 3) break;
   }
 
@@ -311,7 +316,8 @@ export function cleanDeep(raw: unknown, input: { source: string; articles: reado
     if (!fits(when, 2, 20) || !fits(then, 30, 240) || PRICE_CALL.test(then) || !ok(`${when} ${then}`)) continue;
     if (scenarios.some((x) => x.when === when)) continue;
     const signal = OUTLOOK_SIGNALS.includes(s.signal as OutlookSignal) ? (s.signal as OutlookSignal) : undefined;
-    scenarios.push({ when, then, ...(signal ? { signal } : {}) });
+    const mark = text(s.mark);
+    scenarios.push({ when, then, ...(signal ? { signal } : {}), ...(mark ? { mark } : {}) });
     if (scenarios.length === 3) break;
   }
 
@@ -339,9 +345,21 @@ export function cleanDeep(raw: unknown, input: { source: string; articles: reado
     newsUntil,
     summary: summary.map(f),
     figures: figures.length >= 2 ? figures.map((x) => ({ label: x.label, value: f(x.value), note: f(x.note) })) : [],
-    issues: issues.map((i) => ({ title: f(i.title), sides: i.sides.map((x) => ({ who: x.who, says: f(x.says) })) })),
+    issues: issues.map(({ mark, ...i }) => {
+      const sides = i.sides.map((x) => ({ who: x.who, says: f(x.says) }));
+      // 형광펜 구절은 금액 띄어쓰기(f)를 같이 맞춘 뒤 어느 한 입장 글에 그대로 있을 때만
+      const m = mark ? sides.map((x) => markIn(f(mark), x.says)).find(Boolean) : undefined;
+      return { title: f(i.title), sides, ...(m ? { mark: m } : {}) };
+    }),
     history: f(history),
-    scenarios: scenarios.length >= 2 ? scenarios.map((x) => ({ ...x, then: f(x.then) })) : [],
+    scenarios:
+      scenarios.length >= 2
+        ? scenarios.map(({ mark, ...x }) => {
+            const then = f(x.then);
+            const m = mark ? markIn(f(mark), then) : undefined;
+            return { ...x, then, ...(m ? { mark: m } : {}) };
+          })
+        : [],
     checks: checks.map((c) => ({ what: c.what, now: f(c.now), why: f(c.why) })),
     sources,
     model: input.model,

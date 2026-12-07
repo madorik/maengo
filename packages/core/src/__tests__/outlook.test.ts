@@ -174,6 +174,10 @@ test('관심사별로 보면: E번호를 일정 차례로, 권유·모르는 번
   };
   assert.deepEqual(cleanAhead(raw, 3), [{ about: '변동금리 대출', title: '금요일 고용 숫자에 걸린 대출 금리', text: raw.personal[0]!.text, events: [0] }]);
   assert.deepEqual(cleanAhead({}, 3), []);
+  // 형광펜 구절은 글에 그대로 있을 때만(2026-12-07)
+  const marked = cleanAhead({ personal: [{ ...raw.personal[0]!, mark: '변동금리 대출 이자에도 닿을 수 있어요' }, { ...raw.personal[2]!, about: '국고채', mark: '글에 없는 구절을 지어냈어요' }] }, 3);
+  assert.equal(marked[0]!.mark, '변동금리 대출 이자에도 닿을 수 있어요');
+  assert.equal(marked[1]!.mark, undefined);
   const prompt = aheadPrompt(outlook, ['변동금리 대출이 있어요'], ['반도체'], []);
   assert.match(prompt, /E1 12월 4일\(금\) 미국 고용보고서/);
   assert.match(prompt, /\[지난주 읽은 소식\] 없음/);

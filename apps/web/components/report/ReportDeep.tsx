@@ -7,7 +7,7 @@ import { kstDate } from "@maengo/core/kst";
 import { IconChevronRight } from "@/components/icons";
 import { CalendarDate, EventWhen } from "./blocks";
 import { DeepListen, DeepListenLocked } from "./DeepListen";
-import { GhostLines, OutcomeList, ResultLocked, ResultNote } from "./Outcome";
+import { GhostLines, Marked, OutcomeList, ResultLocked, ResultNote } from "./Outcome";
 import { figureText, keepNumbers } from "@/lib/insight-card";
 import { Signed } from "@/components/ui/Signed";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
@@ -135,7 +135,7 @@ export function ReportDeep({
   return (
     <article className="flex flex-col gap-10">
       <DeepHead event={event} deep={deep} />
-      {result && <ResultNote result={result} className="-mt-4" />}
+      {result && <ResultNote result={result} signal={result.scenario !== null ? deep.scenarios[result.scenario]?.signal : undefined} className="-mt-4" />}
       {follow !== undefined && <FollowRow start={start} index={index} on={follow} premium />}
       {/* 딥리서치 듣기(출근길 3분, 2026-12-01). 대본이 있을 때만 */}
       {!!deep.script?.length && (
@@ -156,7 +156,9 @@ export function ReportDeep({
                   {i.sides.map((s) => (
                     <div key={s.who} className="flex gap-3">
                       <dt className="w-[72px] shrink-0 pt-[2px] text-[13.5px] font-extrabold text-sub">{s.who}</dt>
-                      <dd className="min-w-0 flex-1 text-[15px] font-medium leading-[1.62] text-ink/80 text-pretty">{s.says}</dd>
+                      <dd className="min-w-0 flex-1 text-[15px] font-medium leading-[1.62] text-ink/80 text-pretty">
+                        <Marked text={s.says} mark={i.mark} />
+                      </dd>
                     </div>
                   ))}
                 </dl>

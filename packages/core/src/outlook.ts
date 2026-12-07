@@ -143,6 +143,8 @@ export interface AheadPersonal {
   about: string;
   title: string;
   text: string;
+  /** text 안의 핵심 한 구절(글자 그대로, 화면이 망고 형광펜으로 긋는다, 2026-12-07 사용자 '이번주 관심사 요약에는 밑줄 안 만들었네?'). 못 찾았으면 없다 */
+  mark?: string;
   /** 닿는 일정(Outlook.events 차례 번호) */
   events: number[];
 }
@@ -515,6 +517,7 @@ export const AHEAD_SYSTEM = `'이번 주 리포트'의 '내 관심사에 닿는 
   - about: 근거의 짧은 이름(사정이면 '국내 주식'·'변동금리 대출', 관심 분야면 '반도체', 읽은 소식이면 '읽던 금리 소식'). 20자 안.
   - title: 16~28자. 이번 주 그 사정에 무엇이 걸려 있는지 일정 이름을 넣어 구체적으로(예: '금요일 고용 숫자에 걸린 대출 금리'). '맞춤'·'나에게' 같은 꼬리표는 붙이지 않는다. 물음표로 끝내지 않는다.
   - text: 2문장, 100~150자, 해요체. 어느 일정이 어떤 길(이자·환율·실적·규제·요금)로 이 사정에 닿는지, 결과를 무엇으로 보면 되는지.
+  - mark: text에서 가장 중요한 한 구절을 text 글자 그대로 옮긴다(10~28자, 화면 한 줄에 들어갈 만큼). 보통 이 사정에 어떻게 닿는지. 화면이 이 구절에 형광펜을 긋는다. 구절은 뜻이 끝나는 곳에서 끊는다('~해요'·'~있어요' 같은 서술어나 '~의 흐름' 같은 명사로 끝나게, 꾸밈말이나 숫자 바로 앞에서 끊지 않는다).
   - refs: 닿는 [이번 주 일정] 번호(E1 같은) 1~2개.
 - 근거 없는 연결은 지어내지 않는다. 닿는 일정이 하나도 없으면 빈 배열.
 - 사라·팔라, 비중·포트폴리오를 바꾸라, 투자를 점검·대비하라는 말과 가격 전망·수익 장담은 쓰지 않는다. '재테크'·'돈'이라는 말과 읽는 사람을 부르는 말은 쓰지 않는다.
@@ -527,8 +530,8 @@ export const AHEAD_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { about: { type: 'string' }, title: { type: 'string' }, text: { type: 'string' }, refs: stringArray },
-        required: ['about', 'title', 'text', 'refs'],
+        properties: { about: { type: 'string' }, title: { type: 'string' }, text: { type: 'string' }, mark: { type: 'string' }, refs: stringArray },
+        required: ['about', 'title', 'text', 'mark', 'refs'],
       },
     },
   },
@@ -557,7 +560,8 @@ export function cleanAhead(raw: unknown, eventCount: number): AheadPersonal[] {
     const events = [...new Set((Array.isArray(o.refs) ? o.refs : []).map((v) => Number(/^E(\d+)$/.exec(str(v))?.[1]) - 1).filter((n) => Number.isInteger(n) && n >= 0 && n < eventCount))].slice(0, 2);
     if (!about || title.length < 4 || title.length > 40 || text.length < 15 || text.length > 240 || !events.length || isAdvice(`${title} ${text}`)) continue;
     if (out.some((p) => norm(p.about) === norm(about))) continue;
-    out.push({ about, title, text, events });
+    const mark = markIn(o.mark, text);
+    out.push({ about, title, text, ...(mark ? { mark } : {}), events });
     if (out.length === 3) break;
   }
   return out;
@@ -587,7 +591,7 @@ export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' |
   /** 이 일정의 차례 번호(Outlook.events, 결과 맞히기가 쓴다) */
   index: number;
   /** 결과가 나왔으면 그 결과(모두에게 보인다, 알림만 Premium) */
-  result?: Pick<OutlookResult, 'at' | 'headline' | 'meaning'>;
+  result?: Pick<OutlookResult, 'at' | 'headline' | 'meaning' | 'mark'>;
   /** 딥리서치가 있으면 그 일정의 차례 번호(Outlook.events, 딥리서치 화면 주소 ?e=) */
   deep?: number;
   /** '결과에 따라' 칸의 갈래 수. 갈래 없는 예전 정리는 1, 결과 글이 없으면 0(칸을 그리지 않는다) */
@@ -609,7 +613,7 @@ export interface AheadPreview {
   locked: { label: string; count: number | null }[];
 }
 
-const pickResult = (r: OutlookResult) => ({ at: r.at, headline: r.headline, meaning: r.meaning });
+const pickResult = (r: OutlookResult) => ({ at: r.at, headline: r.headline, meaning: r.meaning, ...(r.mark ? { mark: r.mark } : {}) });
 
 /** '결과에 따라' 앞부분으로 보낼 글의 최대 길이(15px 글자로 모바일 두 줄쯤, 화면은 두 줄에서 자르고 흐리게) */
 const PEEK_MAX = 60;

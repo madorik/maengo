@@ -183,3 +183,22 @@ test('음성 대본 다듬기: 기호·자료에 없는 숫자가 든 문단은 
   assert.equal(scriptMinutes(['가'.repeat(957)]), 2); // 시험 합성 2분 3초
   assert.equal(scriptMinutes(['가'.repeat(1400)]), 3);
 });
+
+test('딥리서치 형광펜: 쟁점은 어느 한 입장 글 안의 구절만, 시나리오는 그 글 안의 구절만(2026-12-07)', () => {
+  const marked = {
+    ...good,
+    issues: [
+      { ...good.issues[0]!, mark: '국채 상환에 먼저 써야 한다고 해요' }, // 야당 글 안
+      { title: '집행 속도', sides: [{ who: '정부', says: '사업 집행이 늦어지면 예산 효과가 줄어든다고 해요.' }, { who: '야당', says: '기금 운용 규칙을 먼저 정해야 한다는 입장이에요.' }], mark: '어느 쪽 글에도 없는 구절이에요' },
+    ],
+    scenarios: [
+      { ...good.scenarios[0]!, mark: '운용 규칙이 좁아질 가능성이 커요.' },
+      { when: '처리가 미뤄지면', then: '사업 집행 일정이 늦춰질 수 있어요. 기금 논쟁이 해를 넘길 가능성이 커요.', signal: 'red', mark: '집행 일정이 늦춰질 수 있어요' },
+      { when: '단독 처리되면', then: '집행 일정은 예정대로 가지만 기금 운용 논란은 이어질 가능성이 커요.', signal: 'yellow', mark: '' },
+    ],
+  };
+  const d = cleanDeep(marked, { source: SOURCE, articles, model: 'm', asOf: 'x' })!;
+  assert.equal(d.issues[0]!.mark, '국채 상환에 먼저 써야 한다고 해요');
+  assert.equal(d.issues[1]!.mark, undefined); // 글에 없는 구절은 버린다
+  assert.deepEqual(d.scenarios.map((s) => s.mark), ['운용 규칙이 좁아질 가능성이 커요', '집행 일정이 늦춰질 수 있어요', undefined]); // 끝 마침표는 뗀다
+});
