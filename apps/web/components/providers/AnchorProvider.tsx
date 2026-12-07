@@ -7,6 +7,7 @@ import { requestPlayerExpand, requestPlayerOpen } from "@/lib/float-dock";
 import { hideMedia, showMedia } from "@/lib/native/media";
 import { paraAt, paraStarts } from "@/lib/player/anchor-time";
 import { setProgram } from "@/lib/player/program";
+import { useWaitVoice } from "@/lib/player/use-wait-voice";
 import { usePlayer } from "./PlayerProvider";
 import { useProfile } from "./ProfileProvider";
 import { useToday } from "./TodayProvider";
@@ -20,6 +21,8 @@ import { useToday } from "./TodayProvider";
 //   화면을 끈 채로도 이어지게(2026-12-07 사용자 '앵커 브리핑 다 들으면 자동으로 오늘 소식 순서대로 재생되게'): 듣는 동안 첫 소식 음성을 미리 만들어 두고,
 //   넘어가는 사이 잠금 화면·안드로이드 알림(포그라운드 서비스)을 내리지 않는다
 // - 이슈 분석 제목 옆 '앵커 브리핑' 버튼(components/today/AnchorButton.tsx)은 start: 앵커 쪽으로 바꾸고 플레이어를 막대로 펼친 뒤 재생
+// - 음성을 기다리는 동안 오늘 소식과 같은 안내 음성을 들려준다(lib/player/use-wait-voice.ts, 2026-12-07 사용자 '특히 프리가 오래걸려. 안내 문구 들려주자').
+//   미리 만든 음성(1~2초)은 안내 없이 바로 나온다
 
 export type AnchorStatus = "idle" | "loading" | "playing" | "paused" | "done" | "error";
 
@@ -106,7 +109,10 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const warmedRef = useRef("");
   /** 다 듣고 오늘 소식으로 넘기는 중(잠금 화면·알림 자리를 내리지 않고 오늘 플레이어가 가져가게) */
   const handoffRef = useRef(false);
+  const wait = useWaitVoice(!preview);
+  const waitRef = useRef(wait);
   useEffect(() => {
+    waitRef.current = wait;
     playerRef.current = player;
     continueRef.current = autoContinue;
     whereRef.current = { date, slot, key };
@@ -123,6 +129,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const a = audioRef.current;
     if (!a || srcKeyRef.current === "" || srcKeyRef.current.startsWith(`${key}:`)) return;
+    waitRef.current.stop();
     a.pause();
     a.removeAttribute("src");
     a.load();
@@ -161,13 +168,22 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     if (status === "done") a.currentTime = 0;
     if (player.status === "playing") player.pause();
     setStatus("loading");
+    // 아직 열리지 않은 음성(서버가 만드는 중일 수 있다)이면 기다림 안내를 걸어 둔다(탭 안에서)
+    if (a.readyState < 2) wait.start();
     // 재생이 거절되면(소리를 못 여는 등) 오류로. 다른 재생으로 끊긴 것(AbortError)은 이벤트가 정한다
-    a.play().catch((e: unknown) => (e as Error)?.name !== "AbortError" && !retryingRef.current && setStatus("error"));
+    a.play().catch((e: unknown) => {
+      if ((e as Error)?.name === "AbortError" || retryingRef.current) return;
+      wait.stop();
+      setStatus("error");
+    });
     // 원고는 원고가 이미 있을 때만 바로 받고, 없으면 소리가 열린 뒤에 받는다(음성 요청과 원고 요청이 원고를 두 번 쓰지 않게)
     if (loaded.key === key || a.readyState > 0) loadScript();
-  }, [key, date, slot, preview, player, status, loadScript, loaded.key]);
+  }, [key, date, slot, preview, player, status, loadScript, loaded.key, wait]);
 
-  const pause = useCallback(() => audioRef.current?.pause(), []);
+  const pause = useCallback(() => {
+    waitRef.current.stop();
+    audioRef.current?.pause();
+  }, []);
   const toggle = useCallback(() => (status === "playing" || status === "loading" ? pause() : play()), [status, pause, play]);
 
   const seekTo = useCallback((ms: number) => {
@@ -197,6 +213,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   );
 
   const continueToday = useCallback(() => {
+    waitRef.current.stop();
     audioRef.current?.pause();
     setProgram("today");
     playerRef.current.playToday();
@@ -225,11 +242,18 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     const offs = [
       on("playing", () => {
         retryRef.current = 0;
+        // 기다림 안내가 말하는 중이면 그 말을 끝낸 뒤 튼다(그동안 '준비하고 있어요' 그대로)
+        if (waitRef.current.ready(a)) return;
         setStatus("playing");
       }),
       // 다시 걸 예정이면 멈춤으로 바꾸지 않는다(계속 '준비하고 있어요').
       // 끝까지 들어 멈춘 거면 ended가 정한다(끝나기 직전 '멈춤'이 잠금 화면에 가면 안드로이드 포그라운드 서비스가 내려가 오늘 소식으로 못 넘어간다. 오늘 플레이어와 같게)
-      on("pause", () => !retryingRef.current && !a.ended && setStatus((s) => (s === "error" || s === "done" ? s : "paused"))),
+      on("pause", () => {
+        // 안내가 하던 말을 끝내려고 멈춘 것은 멈춤이 아니다(곧 다시 튼다)
+        if (waitRef.current.holding()) return;
+        waitRef.current.stop();
+        if (!retryingRef.current && !a.ended) setStatus((s) => (s === "error" || s === "done" ? s : "paused"));
+      }),
       on("waiting", () => setStatus("loading")),
       on("timeupdate", () => {
         setPosMs(a.currentTime * 1000);
@@ -283,6 +307,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
           }, RETRY_MS[n]);
           return;
         }
+        waitRef.current.stop();
         setStatus("error");
       }),
     ];

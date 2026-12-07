@@ -6,10 +6,12 @@ import { IconPause, IconPlay } from "@/components/icons";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { withBase } from "@/lib/base-path";
+import { useWaitVoice } from "@/lib/player/use-wait-voice";
 
 // 딥리서치 듣기(2026-12-01 사용자: 결제할 이유 2번 '딥리서치를 귀로', 출근길 3분). 오늘 듣기 플레이어와 따로 <audio> 하나에 파일 하나만 튼다
 // (파일을 바꿔 끼우지 않아 잠금 화면에서도 이어진다). 누르는 순간 파일 주소를 걸고 play()를 불러 두면(iOS 자동 재생 정책), 처음 듣는 딥리서치는
 // 서버가 음성을 만든 뒤 그대로 재생이 시작된다. 틀 때 오늘 듣기 플레이어는 멈춘다. 음성은 api/report/deep-audio(Premium).
+// 만드는 동안 오늘 소식과 같은 기다림 안내 음성을 들려준다('딥리서치도 귀로' 꿀팁은 건너뛴다, lib/player/use-wait-voice.ts, 2026-12-07 사용자 '안내 문구 들려주자')
 
 type State = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -22,6 +24,12 @@ export function DeepListen({ start, index }: { start: string; index: number }) {
   const [state, setState] = useState<State>("idle");
   const [pos, setPos] = useState(0);
   const [dur, setDur] = useState(0);
+  // 딥리서치 듣기는 Premium만(Free는 DeepListenLocked)
+  const wait = useWaitVoice(true, { skipPremiumTip: true });
+  const waitRef = useRef(wait);
+  useEffect(() => {
+    waitRef.current = wait;
+  });
 
   useEffect(() => {
     const a = ref.current;
@@ -31,8 +39,16 @@ export function DeepListen({ start, index }: { start: string; index: number }) {
       return () => a.removeEventListener(type, fn);
     };
     const offs = [
-      on("playing", () => setState("playing")),
-      on("pause", () => setState((s) => (s === "error" ? s : "paused"))),
+      on("playing", () => {
+        // 기다림 안내가 말하는 중이면 그 말을 끝낸 뒤 튼다
+        if (waitRef.current.ready(a)) return;
+        setState("playing");
+      }),
+      on("pause", () => {
+        if (waitRef.current.holding()) return;
+        waitRef.current.stop();
+        setState((s) => (s === "error" ? s : "paused"));
+      }),
       on("waiting", () => setState("loading")),
       on("timeupdate", () => setPos(a.currentTime)),
       on("loadedmetadata", () => setDur(Number.isFinite(a.duration) ? a.duration : 0)),
@@ -41,7 +57,10 @@ export function DeepListen({ start, index }: { start: string; index: number }) {
         setPos(0);
         a.currentTime = 0;
       }),
-      on("error", () => setState("error")),
+      on("error", () => {
+        waitRef.current.stop();
+        setState("error");
+      }),
     ];
     return () => offs.forEach((off) => off());
   }, []);
@@ -50,6 +69,7 @@ export function DeepListen({ start, index }: { start: string; index: number }) {
     const a = ref.current;
     if (!a) return;
     if (state === "playing" || state === "loading") {
+      wait.stop();
       a.pause();
       return;
     }
@@ -59,7 +79,12 @@ export function DeepListen({ start, index }: { start: string; index: number }) {
     // 오늘 듣기를 틀고 있었으면 멈춘다(소리가 겹치지 않게)
     if (player.status === "playing") player.pause();
     setState("loading");
-    a.play().catch(() => setState("error"));
+    // 아직 열리지 않은 음성(처음 듣는 딥리서치는 서버가 만든다)이면 기다림 안내를 걸어 둔다(탭 안에서)
+    if (a.readyState < 2) wait.start();
+    a.play().catch(() => {
+      wait.stop();
+      setState("error");
+    });
   };
 
   const started = state !== "idle";
