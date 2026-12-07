@@ -1,5 +1,6 @@
 import type { ScriptLine } from '../types';
 import { josa } from '../util/josa';
+import { hapsyo } from './hapsyo';
 import type { ScriptInput } from './types';
 
 // 듣기 대본(아나운서). LLM 없이 요약 본문을 그대로 읽고 앞뒤에 짧은 연결 문장만 붙인다(대본 호출 비용 0).
@@ -55,5 +56,7 @@ export function repeatsTitle(title: string, first: string | undefined): boolean 
  */
 export function templateScript(input: ScriptInput): ScriptLine[] {
   const body = bodyLines(input.body);
-  return repeatsTitle(input.title, body[0]?.text) ? body : [{ text: withPeriod(input.title) }, ...body];
+  const lines = repeatsTitle(input.title, body[0]?.text) ? body : [{ text: withPeriod(input.title) }, ...body];
+  // 말투는 앵커 브리핑처럼 합쇼체(2026-12-07 사용자 '뉴스 읽어주는것도 지금 브리핑 말투처럼 다 바꿔'). 화면의 요약 글은 해요체 그대로, 듣기 대본 줄만
+  return lines.map((l) => ({ ...l, text: hapsyo(l.text) }));
 }

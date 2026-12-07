@@ -27,7 +27,7 @@ import { loadProfile, type Profile } from './profile';
 
 const VERSION = 1;
 
-/** 앵커 말투(Gemini 음성 지시). 2026-12-05 사용자 '브리핑 뉴스 앵커 같은 목소리로 말해야 해'. 소개 페이지 샘플(scripts/landing-anchor-samples.ts)도 같은 말투 */
+/** 앵커 말투(Gemini 음성 지시). 2026-12-05 사용자 '브리핑 뉴스 앵커 같은 목소리로 말해야 해'. 소개 페이지 샘플(scripts/landing-anchor-samples.ts)과 소식 듣기(episode.ts, 2026-12-07)도 같은 말투 */
 export const ANCHOR_STYLE =
   'Read this as a Korean TV economic news anchor delivering a commute business briefing: clear, confident and trustworthy, a steady professional pace (neither rushed nor slow), crisp articulation and measured authority. Polished broadcast tone with natural Korean news intonation and short natural pauses between paragraphs. Keep sentence endings firm and clean; do not raise, stretch or sing the final syllables.';
 

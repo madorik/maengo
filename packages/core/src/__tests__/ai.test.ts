@@ -26,8 +26,8 @@ test('대본: 본문을 문장 단위로 읽고 문단 번호를 단다', () => 
   const lines = templateScript(item);
   assert.deepEqual(lines.filter((l) => l.para !== undefined).map((l) => [l.para, l.text]), [
     [0, '실패한 대화를 모읍니다.'],
-    [0, '사람이 고친 답이 곧 정답이에요.'],
-    [1, '처음부터 완벽한 정답셋을 만들 필요는 없어요.'],
+    [0, '사람이 고친 답이 곧 정답입니다.'], // 듣기 대본은 합쇼체(2026-12-07, core/ai/hapsyo.ts)
+    [1, '처음부터 완벽한 정답셋을 만들 필요는 없습니다.'],
   ]);
 });
 
@@ -81,10 +81,10 @@ test('요약 언어 검사: 원어 이름이 섞인 한국어는 통과, 영어 
 });
 
 test('대본: 마무리 줄 없이 끝나고, 첫 문장이 제목을 거의 그대로 담으면 제목 줄을 읽지 않는다(2026-12-04)', async () => {
-  assert.equal(templateScript(item).at(-1)!.text, '처음부터 완벽한 정답셋을 만들 필요는 없어요.');
+  assert.equal(templateScript(item).at(-1)!.text, '처음부터 완벽한 정답셋을 만들 필요는 없습니다.');
   assert.equal(templateScript(item)[0]!.text, '에이전트 평가, 정답셋 없이 시작하는 법.');
   const crash = { model: 'm', title: '코스피 4.8% 급락하며 매도 사이드카 발동', short: '', body: ['4일 오후 2시 15분경 코스피 지수가 4.8% 급락하며 매도 사이드카가 발동됐어요. 프로그램 매매가 5분 멈췄어요.'] };
-  assert.equal(templateScript(crash)[0]!.text, '4일 오후 2시 15분경 코스피 지수가 4.8% 급락하며 매도 사이드카가 발동됐어요.');
+  assert.equal(templateScript(crash)[0]!.text, '4일 오후 2시 15분경 코스피 지수가 4.8% 급락하며 매도 사이드카가 발동됐습니다.');
   const { speechText } = await import('../ai/speech');
   const cases: [string, string][] = [
     ['인공지능(AI)의 연산 능력이 늘었어요.', '인공지능의 연산 능력이 늘었어요.'],

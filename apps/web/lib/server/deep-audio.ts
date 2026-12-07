@@ -1,9 +1,11 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
+import { hapsyo, splitSentences } from '@maengo/core/ai';
 import { PERSONA, SEGMENT_TAIL_MS, withTrailingSilence } from '@maengo/core/audio';
 import type { OutlookDeep } from '@maengo/core/deep';
 import type { Voice } from '@maengo/core/types';
 import { basicTts, ttsEngineFor, type TtsEngine } from './ai';
+import { ANCHOR_STYLE } from './anchor';
 import { audioStore } from './audio-store';
 import { recordUse } from './limits';
 import { encodeMp3 } from './mp3';
@@ -12,7 +14,12 @@ import { encodeMp3 } from './mp3';
 // 처음 듣는 Premium 회원이 누를 때 Premium 목소리로 한 번 합성해 저장소(audio/deep/<대본·목소리 해시>.mp3)에 두고, 그다음부터는 그 파일을 준다.
 // 대본은 모두에게 같아서 목소리(여·남)마다 한 번씩만 만든다. 전날 밤 딥리서치를 다시 만들면 대본이 바뀌어 새 파일이 된다.
 
-const VERSION = 1;
+// 2: 앵커 브리핑 말투로(2026-12-07 사용자 '뉴스 읽어주는것도 지금 브리핑 말투처럼 다 바꿔'). 대본(해요체, core/deep.ts DEEP_SCRIPT_SYSTEM)은 그대로 두고
+//    합성할 때 문장 끝을 합쇼체로 바꾸고(core/ai/hapsyo.ts) 앵커 말투 지시(ANCHOR_STYLE)를 얹는다. 대본은 화면에 글로 보이지 않는다
+const VERSION = 2;
+
+/** 문단 하나의 문장 끝을 모두 합쇼체로 */
+const spoken = (paragraph: string) => splitSentences(paragraph).map(hapsyo).join(' ');
 const g = globalThis as typeof globalThis & { __maengoDeepAudio?: Map<string, Promise<string>> };
 const inflight = (g.__maengoDeepAudio ??= new Map());
 
@@ -25,7 +32,7 @@ function keyOf(script: readonly string[], voice: Voice, engine: TtsEngine): stri
 }
 
 async function synth(script: readonly string[], voice: Voice, engine: TtsEngine, key: string, userId: string | null): Promise<string> {
-  const speech = await engine.client.speak({ model: engine.model, persona: PERSONA, voice, lines: script.map((text) => ({ text })) });
+  const speech = await engine.client.speak({ model: engine.model, persona: PERSONA, voice, lines: script.map((p) => ({ text: spoken(p) })), styleExtra: ANCHOR_STYLE });
   if (speech.bitsPerSample !== 16) throw new Error('16비트 PCM만 MP3로 바꿀 수 있어요');
   const mp3 = encodeMp3(withTrailingSilence(speech.pcm, speech.sampleRate, 16, SEGMENT_TAIL_MS), speech.sampleRate);
   await audioStore.put(key, mp3, 'audio/mpeg');

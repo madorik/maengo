@@ -9,6 +9,7 @@ import { isLinkTopicId } from '@maengo/core/topics';
 import type { Chapter, Persona, ScriptLine, Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
 import { basicTts, ttsEngineFor, type TtsEngine } from './ai';
+import { ANCHOR_STYLE } from './anchor';
 import { TtsQuotaError } from './google-tts';
 import { audioStore } from './audio-store';
 import { db, must } from './db';
@@ -54,8 +55,10 @@ export interface Episode {
  * 4: 문장마다가 아니라 문단마다 한 번에 합성, 아나운서 빠르기 1.05 → 1(2026-10-26, google-tts.ts)
  * 5: 문단 음성 앞뒤 무음을 잘라 내고 이음매 쉼을 줄임(2026-10-29, 이음매마다 1초 가까이 비어 뚝뚝 끊겨 들렸다)
  * (안 올림) Premium Gemini를 한 번에서 문단별 동시 합성으로(2026-11-06, core gemini.ts): 목소리·말투가 같아 이미 만든 음성을 그대로 쓴다
+ * 6: 앵커 브리핑 말투로(2026-12-07 사용자 '뉴스 읽어주는것도 지금 브리핑 말투처럼 다 바꿔'). 대본 끝맺음을 합쇼체로(core/ai/hapsyo.ts),
+ *    Premium(Gemini)은 앵커 브리핑과 같은 말투 지시(ANCHOR_STYLE)를 얹는다. Free(Chirp)는 말투 지시를 받지 않아 합쇼체 대본만 바뀐다
  */
-const SCRIPT_VERSION = 5;
+const SCRIPT_VERSION = 6;
 /** 무료 등급 TTS 분당 한도를 넘지 않게 한 번에 세 개까지만 만든다 */
 const TTS_CONCURRENCY = 3;
 /** R2 전에 로컬에 WAV(PCM)로 만들어 둔 음성. 있으면 TTS를 다시 부르지 않고 MP3로 옮긴다 */
@@ -162,7 +165,8 @@ function generateSegment(item: FeedItem, persona: Persona, voice: Voice, key: st
   // 음성을 만든다. 기본 음성이 한도에 걸리면 알려 준 시각까지(모르면 Google은 5분, Gemini는 하루 한도라 한 시간) TTS를 부르지 않는다
   const speak = async (e: TtsEngine) => {
     try {
-      return await withTtsSlot(() => e.client.speak({ model: e.model, persona, voice, lines }));
+      // 앵커 브리핑과 같은 말투 지시(Gemini만 쓴다, Chirp는 받지 않는다)
+      return await withTtsSlot(() => e.client.speak({ model: e.model, persona, voice, lines, styleExtra: ANCHOR_STYLE }));
     } catch (err) {
       if (e === basicTts && (err instanceof GeminiQuotaError || err instanceof TtsQuotaError)) {
         const minutes = err.retryMs ? Math.min(24 * 60, Math.ceil(err.retryMs / 60_000)) : err instanceof TtsQuotaError ? 5 : 60;
