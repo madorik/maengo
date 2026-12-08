@@ -76,6 +76,17 @@ test('Gemini 음성 묶음: 문단별로 나누고 제목은 첫 문단에 붙�
   assert.deepEqual(ttsRuns([{ para: 0 }, { para: 1 }, { para: 1 }, { para: 2 }, {}]), [[0], [1, 2], [3, 4]]);
 });
 
+test('Gemini 음성 묶음 합치기: 글자 수 상한 안이면 요청 하나, 넘으면 차례대로 나눈다', async () => {
+  const { mergeRuns, ttsRuns } = await import('../ai/gemini');
+  const lines = templateScript(item);
+  // 소식 하나는 한 번에(2026-12-08, 하루 요청 상한 100번)
+  assert.deepEqual(mergeRuns(ttsRuns(lines), lines, 2000), [lines.map((_, i) => i)]);
+  const ten = (n: number) => ({ text: 'ㄱ'.repeat(n) });
+  // 600 + 600 = 1200 ≤ 1300, 그다음 600은 넘어서 새 묶음. 상한보다 긴 묶음 하나는 그대로 혼자
+  assert.deepEqual(mergeRuns([[0], [1], [2], [3]], [ten(600), ten(600), ten(600), ten(1500)], 1300), [[0, 1], [2], [3]]);
+  assert.deepEqual(mergeRuns([], [], 2000), []);
+});
+
 test('요약 언어 검사: 원어 이름이 섞인 한국어는 통과, 영어 요약은 막는다', () => {
   assert.equal(isKoreanSummary('OpenAI, ChatGPT 음성 모델 GPT-Live-1.1 배포 PostgreSQL 19 출시가 11월로 미뤄졌어요.'), true);
   assert.equal(isKoreanSummary('Import AI 477: In which I tell the IMF the Singularity has begun. Jack Clark writes about RSI.'), false);

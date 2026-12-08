@@ -34,7 +34,9 @@ export function isKoreanSummary(text: string): boolean {
  * TTS 목소리(Gemini). name은 기본 목소리 이름이나 목소리 라이브러리 id, style은 말투 지시(소리로 읽지 않는다),
  * languageCode는 읽을 언어 고정(영어 목소리가 한국어 대본을 영어로 읽거나 지어내지 않게). 사용자 확정:
  * - 여성(2026-10-30): 라이브러리 ko-kr-podcaster-6(31세 서울 기자, 높은 톤) + 젊은 기상캐스터 말투. 후보 3개 중 고름.
- *   전에 쓰던 Fola(en-us-fola, 37세)는 나이 들어 들린다고 바꿈
+ *   전에 쓰던 Fola(en-us-fola, 37세)는 나이 들어 들린다고 바꿈.
+ *   2026-12-08 말투를 기상캐스터(밝고 웃는) → 경제 뉴스 앵커로(사용자 '우리의 핵심인 목소리와 앵커, 아나운서의 말투가 계속 어긋난다면 서비스의 품질이나 본질이 흔들리는거야').
+ *   앵커 브리핑·소식 듣기가 얹는 앵커 말투(apps/web anchor.ts ANCHOR_STYLE)와 부딪쳐 톤이 들쭉날쭉했다. 목소리(podcaster-6)는 그대로
  * - 남성(2026-11-04): 라이브러리 ko-kr-podcaster-8(35세 서울 기자) + 35세 저녁 뉴스 앵커 말투(차분·중립, 문장 끝을 끌지 않음). 후보 3개 중 고름.
  *   전에 쓰던 ko-kr-podcaster-9(41세 라디오 진행자)는 느끼하다고 바꿈
  * 한국어 목소리는 'ko'를 주면 거절한다(No matching speaker voice ... language: ko)라 고정하지 않는다
@@ -43,7 +45,8 @@ export function isKoreanSummary(text: string): boolean {
 export const GEMINI_TTS_VOICES: Record<'f' | 'm', { name: string; style?: string; languageCode?: string }> = {
   f: {
     name: 'ko-kr-podcaster-6',
-    style: 'Young Korean TV weather forecaster in her mid-20s: bright, clear and friendly, a light smile in the voice, crisp diction, steady upbeat pace.',
+    style:
+      'Korean female TV economic news anchor in her early 30s: clear, bright and credible, poised rather than bubbly. Crisp articulation and a steady medium pace. No smile or giggle in the voice, no breathiness, no drawn-out or sing-song sentence endings; finish each sentence cleanly and firmly.',
   },
   m: {
     name: 'ko-kr-podcaster-8',
@@ -69,9 +72,14 @@ export function ttsText(lines: { text: string }[]): string {
 const TTS_LENGTH_RANGE = { min: 0.3, max: 2.5, slackMs: 8_000 };
 
 /*
- * 듣기 음성은 문단마다 따로 만들어 동시에 받고 이어 붙인다(2026-11-06). 대본 전체를 한 번에 보내면 85초짜리 음성에 12초쯤 걸렸는데
+ * 듣기 음성은 문단마다 따로 만들어 동시에 받고 이어 붙였다(2026-11-06). 대본 전체를 한 번에 보내면 85초짜리 음성에 12초쯤 걸렸는데
  * 문단 4개를 동시에 보내니 5초쯤(같은 소식 #20320으로 비교, 사용자가 들어 보고 고름). 문단 사이 쉼은 Chirp와 같게 둔다(apps/web google-tts.ts)
+ * 2026-12-08 다시 한 번에(TTS_RUN_MAX_CHARS 안이면 요청 하나): 이 모델은 Tier 1에서 하루 요청 100번이 상한
+ * (generate_requests_per_model_per_day)인데 소식 하나에 3~5번씩 써서 아침 출근길마다 바닥나 Premium이 기본 음성으로 떨어졌고,
+ * 문단마다 따로 만든 음성은 톤이 문단마다 달라졌다(사용자 '목소리와 톤이 너무 다른게 섞여있어'). 한 번에 보내다 실패하면 문단별로 다시 한다
  */
+/** 요청 하나에 보낼 대본 글자 수 상한. 앵커 원고(1,350자 안)와 소식 하나는 한 번에 간다 */
+const TTS_RUN_MAX_CHARS = 2000;
 /** 문단 사이 쉼 */
 const TTS_PARA_GAP_MS = 380;
 /** 이어 붙일 때 문단 음성 앞뒤에 남기는 무음(말끝이 잘리지 않게) */
@@ -93,6 +101,24 @@ export function ttsRuns(lines: { para?: number }[]): number[][] {
     if (line.para !== undefined) para = line.para;
   });
   return runs;
+}
+
+/** 문단 묶음(ttsRuns)을 글자 수 상한 안에서 차례대로 합친다. 상한 안이면 묶음 하나(요청 하나) */
+export function mergeRuns(runs: number[][], lines: { text: string }[], maxChars: number): number[][] {
+  const out: number[][] = [];
+  let size = 0;
+  for (const run of runs) {
+    const chars = run.reduce((n, i) => n + (lines[i]?.text.length ?? 0), 0);
+    const last = out.at(-1);
+    if (last && size + chars <= maxChars) {
+      last.push(...run);
+      size += chars;
+    } else {
+      out.push([...run]);
+      size = chars;
+    }
+  }
+  return out;
 }
 
 /** 하루 할당량이 없거나 다 썼다. 같은 실행 안에서 다시 불러도 소용없다(무료 등급의 Pro 모델은 할당량이 0) */
@@ -630,17 +656,33 @@ export function createGeminiAi(opts: GeminiOptions): GeminiAi {
         return { pcm, sampleRate };
       };
 
-      const runs = ttsRuns(input.lines);
-      const parts: { pcm: Uint8Array; sampleRate: number }[] = new Array(runs.length);
-      let next = 0;
-      await Promise.all(
-        Array.from({ length: Math.min(TTS_PARALLEL, runs.length) }, async () => {
-          while (next < runs.length) {
-            const r = next++;
-            parts[r] = await speakRun(runs[r]!.map((i) => input.lines[i]!));
-          }
-        }),
-      );
+      /** 묶음마다 음성을 받는다(묶음이 여럿이면 TTS_PARALLEL씩 동시에) */
+      const speakRuns = async (runs: number[][]) => {
+        const out: { pcm: Uint8Array; sampleRate: number }[] = new Array(runs.length);
+        let next = 0;
+        await Promise.all(
+          Array.from({ length: Math.min(TTS_PARALLEL, runs.length) }, async () => {
+            while (next < runs.length) {
+              const r = next++;
+              out[r] = await speakRun(runs[r]!.map((i) => input.lines[i]!));
+            }
+          }),
+        );
+        return out;
+      };
+      // 한 번에(상한 안이면 요청 하나). 그게 실패하면 문단별로 다시 한다. 할당량·크레딧이 없으면 다시 해도 소용없어 그대로 던진다
+      const paraRuns = ttsRuns(input.lines);
+      let runs = mergeRuns(paraRuns, input.lines, TTS_RUN_MAX_CHARS);
+      let parts: { pcm: Uint8Array; sampleRate: number }[];
+      try {
+        parts = await speakRuns(runs);
+      } catch (e) {
+        // GeminiBlockedError(크레딧 없음)도 GeminiQuotaError다
+        if (e instanceof GeminiQuotaError || runs.length >= paraRuns.length) throw e;
+        log(`gemini tts 한 번에 합성 실패, 문단별로 다시: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+        runs = paraRuns;
+        parts = await speakRuns(runs);
+      }
       const sampleRate = parts[0]!.sampleRate;
       if (parts.some((p) => p.sampleRate !== sampleRate)) throw new Error('문단 음성의 샘플레이트가 서로 달라요');
 

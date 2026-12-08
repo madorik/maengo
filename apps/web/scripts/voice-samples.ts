@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { basicTts, premiumTts } from "../lib/server/ai";
+import { ANCHOR_STYLE } from "../lib/server/anchor";
 import { encodeMp3 } from "../lib/server/mp3";
 import { SAMPLE_LINES, SAMPLES, samplePath, waitCues, waitPath, waitTipCount } from "../lib/voice-samples";
 import { composeWait } from "./wait-chime";
@@ -63,7 +64,8 @@ for (const { engine, persona, voice, file: rel, lines, wait, tip } of jobs) {
     console.log(`만듦 ${path.basename(file)} 말 ${cues.length}개 ${(WAIT_TOTAL_MS / 1000).toFixed(0)}초 ${(mp3.length / 1024).toFixed(0)}KB`);
     continue;
   }
-  const speech = await engine.client.speak({ model: engine.model, persona, voice, lines });
+  // Premium 미리 듣기도 앵커 브리핑·소식 듣기와 같은 앵커 말투로(2026-12-08 사용자 '목소리와 앵커, 아나운서의 말투가 계속 어긋난다면…')
+  const speech = await engine.client.speak({ model: engine.model, persona, voice, lines, ...(engine === premiumTts && premiumTts !== basicTts ? { styleExtra: ANCHOR_STYLE } : {}) });
   const mp3 = encodeMp3(speech.pcm, speech.sampleRate);
   writeFileSync(file, mp3);
   console.log(`만듦 ${path.basename(file)} ${(speech.durationMs / 1000).toFixed(1)}초 ${(mp3.length / 1024).toFixed(0)}KB`);
