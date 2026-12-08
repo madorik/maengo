@@ -1,7 +1,7 @@
 import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
 import { INTRO_ELIGIBILITY_STATUS, Purchases, type PurchasesPackage } from "@revenuecat/purchases-capacitor";
-import { BOOST_PRODUCT, MAENGO_PACKS, PREMIUM_PRODUCT } from "@maengo/core/plans";
+import { BOOST_FIRST_MONTH_SINCE, BOOST_PRODUCT, MAENGO_PACKS, PREMIUM_ENTITLEMENT, PREMIUM_PRODUCT } from "@maengo/core/plans";
 import { withBase } from "@/lib/base-path";
 
 // 앱 안 결제(RevenueCat → 애플 인앱 결제·구글 플레이 결제). 웹 브라우저에서는 쓰지 않는다.
@@ -45,6 +45,8 @@ export interface StoreItem {
   maengo: number | null;
   /** 이 사람이 받을 수 있는 무료 체험 일수(스토어 첫 구독 7일 무료, 결정 D3). 없거나 이미 써 봤으면 null */
   trialDays: number | null;
+  /** 이 사람이 받을 수 있는 첫 기간 할인 가격(핫부스터 첫 달 ₩1,900, 2026-12-08). 없거나 이미 받았으면 null — 그러면 price가 매달 가격이다 */
+  first?: { price: string; krw: number | null } | null;
 }
 
 const baseId = (id: string) => id.split(":")[0]!;
@@ -58,7 +60,15 @@ function trialOf(pkg: PurchasesPackage): number | null {
   return (UNIT_DAYS[intro.periodUnit] ?? 0) * intro.periodNumberOfUnits * Math.max(1, intro.cycles) || null;
 }
 
-/** iOS는 체험을 이미 써 본 사람에게도 상품에 체험이 붙어 와서 따로 묻는다(구글은 받을 수 있는 체험만 준다) */
+/** 돈을 받는 첫 기간 할인(0원 체험이 아니고 매달 가격보다 싼 첫 가격). 핫부스터 첫 달 ₩1,900 */
+function paidIntroOf(pkg: PurchasesPackage): { price: string; krw: number | null } | null {
+  const p = pkg.product;
+  const intro = p.introPrice;
+  if (!intro || intro.price <= 0 || intro.price >= p.price) return null;
+  return { price: intro.priceString, krw: p.currencyCode === "KRW" ? intro.price : null };
+}
+
+/** iOS는 체험·첫 기간 할인을 이미 받은 사람에게도 상품에 붙어 와서 따로 묻는다(구글은 받을 수 있는 것만 준다) */
 async function trialEligible(productId: string): Promise<boolean> {
   if (Capacitor.getPlatform() !== "ios") return true;
   const res = await Purchases.checkTrialOrIntroductoryPriceEligibility({ productIdentifiers: [productId] }).catch(() => null);
@@ -76,7 +86,8 @@ function testTrialDays(): number | null {
 
 /**
  * 지금 오퍼링에서 Premium과 맹고 묶음을 꺼낸다(가격은 스토어가 그 나라 통화로 준다).
- * boost: 핫부스터 상품(체험 없음, 계속 월 ₩1,900 = 정가 대비 67%, 2026-12-01). 오퍼링에 없으면 null(화면은 정가 상품만)
+ * boost: 핫부스터 상품(체험 없음, 2026-12-08부터 첫 달 ₩1,900 = 정가 대비 67%, 다음 달부터 기본 가격). 오퍼링에 없으면 null(화면은 정가 상품만).
+ *   스토어에 첫 달 할인이 걸려 있고 이 사람이 받을 수 있으면 first에 그 가격(화면은 '첫 달 ₩1,900, 다음 달부터 월 ₩3,800'), 없으면 price가 매달 가격
  */
 export async function loadStore(userId: string): Promise<{ premium: StoreItem | null; boost: StoreItem | null; packs: StoreItem[] }> {
   await ready(userId);
@@ -93,9 +104,14 @@ export async function loadStore(userId: string): Promise<{ premium: StoreItem | 
     if (days && (await trialEligible(premium.pkg.product.identifier))) premium.trialDays = days;
     else premium.trialDays = testTrialDays();
   }
+  const boost = items.find((i) => i.productId === BOOST_PRODUCT) ?? null;
+  if (boost) {
+    const intro = paidIntroOf(boost.pkg);
+    boost.first = intro && (await trialEligible(boost.pkg.product.identifier)) ? intro : null;
+  }
   return {
     premium,
-    boost: items.find((i) => i.productId === BOOST_PRODUCT) ?? null,
+    boost,
     packs: items.filter((i) => i.maengo !== null).sort((a, b) => a.maengo! - b.maengo!),
   };
 }
@@ -171,6 +187,19 @@ export async function activeProductId(userId: string): Promise<string | null> {
   await ready(userId);
   const { customerInfo } = await Purchases.getCustomerInfo();
   return customerInfo.activeSubscriptions?.[0]?.split(":")[0] ?? null;
+}
+
+/**
+ * 해지해도 다시 받을 수 없는 핫부스터 가격으로 쓰고 있는지: 첫 달만 할인으로 바꾸기(BOOST_FIRST_MONTH_SINCE) 전에 산 핫부스터는
+ * 스토어가 ₩1,900을 해지할 때까지 그대로 받는다. 그 뒤에 산 사람은 둘째 달부터 기본 가격이라 아니다(2026-12-08)
+ */
+export async function onLegacyBoost(userId: string): Promise<boolean> {
+  await ready(userId);
+  const { customerInfo } = await Purchases.getCustomerInfo();
+  const id = customerInfo.activeSubscriptions?.[0];
+  if (!id || id.split(":")[0] !== BOOST_PRODUCT) return false;
+  const since = customerInfo.entitlements.active[PREMIUM_ENTITLEMENT]?.originalPurchaseDateMillis;
+  return typeof since === "number" && since < Date.parse(BOOST_FIRST_MONTH_SINCE);
 }
 
 /** 스토어의 구독 관리 화면(해지·결제 수단) */

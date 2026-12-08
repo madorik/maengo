@@ -1,5 +1,5 @@
 // Play 인앱 상품 만들기(BILLING.md '상품' 표, asc-products.mjs의 Play판). node play-products.mjs
-// 구독 maengo_premium_monthly(기본 요금제 monthly: 매월 자동 갱신 ₩3,800, 혜택 free-trial-7d: 신규 고객 7일 무료) + 핫부스터 구독 maengo_premium_monthly_boost(monthly ₩1,900, 혜택 없음) + 일회성 maengo_pack_10·30·50·100.
+// 구독 maengo_premium_monthly(기본 요금제 monthly: 매월 자동 갱신 ₩3,800, 혜택 free-trial-7d: 신규 고객 7일 무료) + 핫부스터 구독 maengo_premium_monthly_boost(monthly ₩1,900로 만듦, 2026-12-08부터 기본 ₩3,800 + 첫 달 ₩1,900 혜택은 boost-first-month.mjs) + 일회성 maengo_pack_10·30·50·100.
 // 이미 있는 것은 건너뛰고 활성화만 맞춘다(여러 번 돌려도 된다). 가격은 한국(KR) 기준이고 다른 나라는 구글 환산 가격으로 맞춘다.
 // 판매자 계정(결제 프로필)이 없으면 만들기에서 오류가 난다.
 import { play, PKG } from "./stores.mjs";

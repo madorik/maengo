@@ -1,6 +1,6 @@
 "use client";
 
-import { BOOST_PRODUCT, discountPct, krwLabel } from "@maengo/core/plans";
+import { discountPct, krwLabel } from "@maengo/core/plans";
 import type { Plan } from "@maengo/core/types";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -14,7 +14,7 @@ import { announcePurchase } from "./PurchaseDone";
 import { TRIAL_AGREE_TEXT, TrialConsent, trialChargeDay, trialNotice } from "./TrialConsent";
 import { useCountdown } from "./useCountdown";
 
-/** 핫부스터(2026-12-01, lib/server/booster.ts ActiveBooster): 이 때까지 결제하면 계속 할인 가격(월 ₩1,900, 정가 대비 67%) */
+/** 핫부스터(2026-12-01, lib/server/booster.ts ActiveBooster): 이 때까지 결제하면 할인 가격(2026-12-08부터 첫 달만 ₩1,900, 정가 대비 67%) */
 export type BoostOffer = { expiresAt: string; priceKrw: number } | null;
 
 // /premium 페이지의 앱 안 결제 조각. 웹 브라우저에서는 앱에서 살 수 있다는 것만 알린다(웹 결제는 없다).
@@ -82,17 +82,21 @@ export function TrialLine({ uid, sub, className = "", dark = false }: { uid: str
 export function PremiumPrice({ uid, priceKrw, listPriceKrw, boost = null }: { uid: string; priceKrw: number; listPriceKrw: number | null; boost?: BoostOffer }) {
   const s = useStore(uid);
   const left = useCountdown(boost?.expiresAt);
-  // 핫부스터가 떠 있으면 할인가와 남은 시간(앱은 스토어의 핫부스터 상품 가격, 스토어에 그 상품이 없으면 평소 가격)
-  const boostProduct = s.inApp ? s.store?.boost?.pkg.product : undefined;
+  // 핫부스터가 떠 있으면 할인가와 남은 시간(앱은 스토어의 핫부스터 상품 가격, 스토어에 그 상품이 없으면 평소 가격).
+  // 2026-12-08부터 첫 달만 할인: 스토어가 첫 달 가격(first)을 주면 그 가격을 크게, 아래에 다음 달부터 매달 가격. 웹은 첫 달 ₩1,900·다음 달부터 Premium 가격
+  const boostItem = s.inApp ? s.store?.boost : undefined;
+  const boostProduct = boostItem?.pkg.product;
   if (boost && left !== null && listPriceKrw && !(s.inApp && s.store && !s.store.boost)) {
-    const bPrice = boostProduct?.priceString ?? krwLabel(boost.priceKrw);
-    const bKrw = boostProduct ? (boostProduct.currencyCode === "KRW" ? boostProduct.price : null) : boost.priceKrw;
+    const first = boostProduct ? (boostItem?.first ?? null) : { price: krwLabel(boost.priceKrw), krw: boost.priceKrw };
+    const bPrice = first?.price ?? boostProduct?.priceString ?? krwLabel(boost.priceKrw);
+    const bKrw = first ? first.krw : boostProduct ? (boostProduct.currencyCode === "KRW" ? boostProduct.price : null) : boost.priceKrw;
     const bPct = bKrw != null ? discountPct({ priceKrw: bKrw, listPriceKrw }) : 0;
+    const renew = boostProduct?.priceString ?? krwLabel(priceKrw);
     return (
       <>
         <p className="mt-6 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className="text-[34px] font-extrabold leading-none tracking-[-0.04em]">{bPrice}</span>
-          <span className="text-[15px] font-bold text-white/62">/ 월</span>
+          <span className="text-[15px] font-bold text-white/62">{first ? "/ 첫 달" : "/ 월"}</span>
           {bPct > 0 && (
             <>
               <del className="ml-1 text-[15px] font-semibold text-white/45">{boostProduct ? `₩${listPriceKrw.toLocaleString("ko-KR")}` : krwLabel(listPriceKrw)}</del>
@@ -100,7 +104,7 @@ export function PremiumPrice({ uid, priceKrw, listPriceKrw, boost = null }: { ui
             </>
           )}
         </p>
-        <p className="mt-2 text-[14px] font-semibold text-white/72">지금 결제하면 계속 이 가격으로 결제돼요</p>
+        <p className="mt-2 text-[14px] font-semibold text-white/72">{first ? `다음 달부터 월 ${renew}` : "지금 결제하면 계속 이 가격으로 결제돼요"}</p>
         {left && (
           <p className="mt-1 text-[14px] font-extrabold text-mango">
             남은 시간 <span className="tabular-nums">{left}</span>
@@ -212,7 +216,7 @@ export function PremiumBuy({
       },
       "결제하지 못했어요. 다시 시도해 주세요.",
     );
-    if (ok) announcePurchase({ kind: "premium", trialDays: null, chargeLabel: null, price: boostItem.price });
+    if (ok) announcePurchase({ kind: "premium", trialDays: null, chargeLabel: null, price: boostItem.first?.price ?? boostItem.price });
   };
 
   const purchase = async (trial: { chargeLabel: string } | null) => {
@@ -252,7 +256,7 @@ export function PremiumBuy({
       {boostItem && (
         <>
           <button type="button" onClick={buyBoost} disabled={s.busy !== null} className="btn min-h-14 w-full text-[17px]">
-            {s.busy === boostItem.productId ? "결제 중" : `월 ${boostItem.price}으로 지금 시작`}
+            {s.busy === boostItem.productId ? "결제 중" : boostItem.first ? `첫 달 ${boostItem.first.price}으로 지금 시작` : `월 ${boostItem.price}으로 지금 시작`}
           </button>
           <p className={`mt-2 text-center text-[13px] font-bold ${dark ? "text-mango" : "text-mango-deep"}`}>
             {left ? (
@@ -260,7 +264,7 @@ export function PremiumBuy({
                 남은 시간 <span className="tabular-nums">{left}</span> ·{" "}
               </>
             ) : null}
-            체험 없이 바로, 계속 이 가격으로 결제돼요
+            {boostItem.first ? `체험 없이 바로 결제, 다음 달부터 월 ${boostItem.price}` : "체험 없이 바로, 계속 이 가격으로 결제돼요"}
           </p>
         </>
       )}
@@ -407,14 +411,14 @@ export function ManageSubscription({ uid }: { uid: string }) {
 function ManageButton({ uid }: { uid: string }) {
   const m = useOpenManage(uid);
   // 해지하려 할 때 지금 받고 있는 혜택을 먼저 보여 준다(2026-12-01 사용자 '구독 종료하려고 하면 기존에 받고 있던 혜택들이 보여지면 돼').
-  // 핫부스터 가격으로 쓰는 사람에겐 그 가격을 맨 위에(해지하면 다시 받을 수 없다)
+  // 핫부스터 가격으로 쓰는 사람에겐 그 가격을 맨 위에(해지하면 다시 받을 수 없다). 2026-12-08 첫 달만 할인으로 바꾸기 전에 산 사람만(뒤에 산 사람은 둘째 달부터 기본 가격)
   const [keep, setKeep] = useState(false);
   const [boosted, setBoosted] = useState(false);
   const ask = () => {
     setKeep(true);
     void import("@/lib/native/billing")
-      .then((b) => b.activeProductId(uid))
-      .then((id) => setBoosted(id === BOOST_PRODUCT))
+      .then((b) => b.onLegacyBoost(uid))
+      .then(setBoosted)
       .catch(() => {});
   };
   return (

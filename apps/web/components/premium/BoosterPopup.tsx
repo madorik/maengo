@@ -17,8 +17,8 @@ import { loadOnce, useInApp } from "./useStore";
 // ✕·바깥 누르기·Esc·뒤로 가기·아래로 밀기로 닫는다. 한 번 닫으면 이 앱 실행 동안은 다시 안 띄운다(시간 안에 앱을 다시 열면 한 번 더).
 // 결제 페이지는 그 자리에 가격·타이머가 있어 띄우지 않는다. 모두에게 뜨는 게 아니라서 '오픈 기념'이라 하지 않고, 뜬 까닭에 맞춘 문장을 쓴다.
 
-/** nowPriceKrw: 지금 Premium 가격(정가 → 지금 → 핫부스터 계단의 가운데) */
-type Booster = { expiresAt: string; priceKrw: number; listPriceKrw: number | null; nowPriceKrw?: number | null; reason: BoostReason };
+/** nowPriceKrw: 지금 Premium 가격(정가 → 지금 → 핫부스터 계단의 가운데). renew: 첫 달만 할인이면 다음 달부터 매달 가격(스토어 값, 2026-12-08), 계속 할인이면 null */
+type Booster = { expiresAt: string; priceKrw: number; listPriceKrw: number | null; nowPriceKrw?: number | null; reason: BoostReason; renew?: string | null };
 /** GET은 아직 타이머를 걸지 않았으면 expiresAt이 null */
 type Offer = Omit<Booster, "expiresAt"> & { expiresAt: string | null };
 
@@ -68,7 +68,10 @@ export function BoosterPopup() {
       if (!live || !store?.boost) return;
       const b = offer.expiresAt ? offer : await ask("POST");
       if (!live || !b?.expiresAt || !b.listPriceKrw) return;
-      const shown = { ...b, expiresAt: b.expiresAt };
+      // 첫 달만 할인(2026-12-08): 스토어가 이 사람에게 첫 달 가격을 주면 다음 달부터 매달 가격을 함께 적는다. 스토어에 첫 달 할인이 없으면(바꾸기 전) 예전처럼 계속 할인
+      const p = store.boost.pkg.product;
+      const renew = store.boost.first ? (p.currencyCode === "KRW" ? won(p.price) : p.priceString) : null;
+      const shown = { ...b, expiresAt: b.expiresAt, renew };
       setBooster(shown);
       let seen = false;
       try {
@@ -141,7 +144,8 @@ export function BoosterPopup() {
   const pct = discountPct({ priceKrw: booster.priceKrw, listPriceKrw: booster.listPriceKrw });
   const perDay = Math.round(booster.priceKrw / 30);
   const now = booster.nowPriceKrw && booster.nowPriceKrw > booster.priceKrw && booster.nowPriceKrw < booster.listPriceKrw ? booster.nowPriceKrw : null;
-  const cta = `월 ${won(booster.priceKrw)}으로 지금 시작`;
+  const renew = booster.renew ?? null;
+  const cta = `${renew ? "첫 달" : "월"} ${won(booster.priceKrw)}으로 지금 시작`;
   const ctaClass =
     "mt-4 flex min-h-[58px] w-full items-center justify-center rounded-2xl bg-[#FFC23D] text-[17.5px] font-extrabold tracking-[-0.03em] text-[#1F2340] no-underline active:scale-[0.98] focus-visible:outline-white";
   const [hhmm, ss] = left ? [left.slice(0, 5), left.slice(6)] : ["00:00", "00"];
@@ -234,7 +238,7 @@ export function BoosterPopup() {
         */}
         <p className="sr-only">
           정가 월 {won(booster.listPriceKrw)}
-          {now ? `, 지금 월 ${won(now)}` : ""}에서 {BOOST_HOURS}시간 동안 월 {won(booster.priceKrw)}
+          {now ? `, 지금 월 ${won(now)}` : ""}에서 {BOOST_HOURS}시간 동안 {renew ? `첫 달 ${won(booster.priceKrw)}, 다음 달부터 월 ${renew}` : `월 ${won(booster.priceKrw)}`}
         </p>
         <div aria-hidden className="mt-[18px] flex flex-wrap items-start gap-x-2 gap-y-1">
           <PriceStep label="정가" delay={450}>
@@ -249,11 +253,15 @@ export function BoosterPopup() {
               <StepArrow delay={1050} />
             </>
           )}
-          <PriceStep label={`${BOOST_HOURS}시간만`} delay={now ? 1150 : 800} last>
-            <span className="text-[min(30px,7.8vw)] font-extrabold leading-none tracking-[-0.04em]">월 {won(booster.priceKrw)}</span>
+          {/* 첫 달만 할인이면(2026-12-08) 이름을 '첫 달'로, 가격은 '월' 없이(타이머가 2시간을 보여 준다) */}
+          <PriceStep label={renew ? "첫 달" : `${BOOST_HOURS}시간만`} delay={now ? 1150 : 800} last>
+            <span className="text-[min(30px,7.8vw)] font-extrabold leading-none tracking-[-0.04em]">
+              {renew ? "" : "월 "}
+              {won(booster.priceKrw)}
+            </span>
           </PriceStep>
         </div>
-        <p className="mt-1 text-[14px] font-semibold text-white/66">하루 약 {perDay}원꼴, 해지할 때까지 계속</p>
+        <p className="mt-1 text-[14px] font-semibold text-white/66">{renew ? `다음 달부터 월 ${renew}` : `하루 약 ${perDay}원꼴, 해지할 때까지 계속`}</p>
 
         <p role="timer" className="mt-5 flex items-baseline justify-between gap-2.5 border-t border-white/12 pt-3.5">
           <span className="whitespace-nowrap text-[14.5px] font-extrabold text-[#FF8A1F]">이 가격이 닫히기까지</span>

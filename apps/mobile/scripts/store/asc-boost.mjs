@@ -1,5 +1,6 @@
 // App Store Connect 핫부스터 구독 만들기(BILLING.md '핫부스터', 2026-12-01). node asc-boost.mjs [--shot <심사용 화면 png>] [--submit]
 // 정가 Premium과 '따로' 구독 그룹(맹고 Premium 할인)에 maengo_premium_monthly_boost(1개월, ₩1,900, 무료 체험 없음)를 만든다.
+// 2026-12-08부터 기본 ₩3,800 + 첫 달 ₩1,900 유입 혜택(boost-first-month.mjs). 이 스크립트는 가격이 없는 나라에만 넣어서 다시 돌려도 되돌리지 않는다.
 // 같은 그룹에 두면 아이폰 설정 > 구독에서 정가 구독자도 ₩1,900으로 갈아탈 수 있어서 따로 둔다(사용자 2026-12-01 '따로 그룹').
 // 이미 있는 것은 건너뛴다(여러 번 돌려도 된다). --shot은 심사용 화면, --submit은 심사 제출(운영에 핫부스터 화면이 배포된 뒤에 낸다).
 import { createHash } from "node:crypto";

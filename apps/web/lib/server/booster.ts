@@ -22,7 +22,7 @@ import type { Profile } from './profile';
 // 구독한 적 없는 Free에게. 띄우는 때: 브리핑을 3번 들었을 때(markRead), 결제 페이지에 두 번 왔을 때(/premium), 리포트에 두 번 들어왔을 때(/report, 2026-12-03 사용자 '처음 들어온 순간 뜨면 어리둥절').
 // 무료 체험만 하고 결제 없이 끝난 사람도 받는다(2026-12-07 사용자 '결제 취소 예약 걸어둔 사람들한테 … 혜택줄테니까'): 앱에 다시 오면 바로 띄운다(까닭 trial_ended, core/plans boostAudience).
 // 2시간 안에 결제하지 않고 계속 쓰면 3일(core/plans BOOST_AGAIN_DAYS, 처음 7일에서 같은 날 사용자가 3일로) 뒤 다시 쓸 때(위 셋 중 하나) 한 번 더 띄운다(2026-12-03 사용자 '결제 안 하고 계속 쓸 때도 가끔씩'). 몇 번째인지는 boosters.offers.
-// 처음 보여 줄 때 2시간 타이머(core/plans BOOST_HOURS)가 시작되고, 그 안에 핫부스터 상품(체험 없음, 계속 월 ₩1,900 = 정가 대비 67%)으로 결제할 수 있다. 표 boosters·booster_signals(마이그레이션 20261201210000).
+// 처음 보여 줄 때 2시간 타이머(core/plans BOOST_HOURS)가 시작되고, 그 안에 핫부스터 상품(체험 없음, 첫 달 ₩1,900 = 정가 대비 67%, 다음 달부터 기본 가격 — 2026-12-08부터)으로 결제할 수 있다. 표 boosters·booster_signals(마이그레이션 20261201210000).
 // 팝업(components/premium/BoosterPopup.tsx)은 앱 안에서, 스토어가 핫부스터 상품을 팔 때만 뜬다(iOS는 애플 승인 전엔 상품을 안 준다, 심사 환경은 준다).
 // 그래서 타이머는 읽을 때(GET) 걸지 않고, 팝업이 뜰 수 있다고 확인한 뒤 따로 건다(startBooster).
 
