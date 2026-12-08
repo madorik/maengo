@@ -4,7 +4,7 @@ import type { Chapter, Persona, Voice } from "@maengo/core/types";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { savePlayerPrefs } from "@/app/actions";
 import {
-  chapterAt, heldOffset, lineAt, nextPlayable, positionAt, prevPlayable, progress as progressOf, startIndex, tick, withRealChapter, type Progress,
+  chapterAt, heldOffset, itemProgress, itemSeekMs, lineAt, nextPlayable, prevPlayable, progress as progressOf, startIndex, tick, withRealChapter, type Progress,
 } from "@/lib/player/machine";
 import { ITEM_PLAY_EVENT, itemAudioUrl, itemInfoUrl, itemQuery, itemWarmUrl } from "@/lib/player/item";
 import { initialRate, nextRate } from "@/lib/player/rate";
@@ -75,6 +75,8 @@ export interface PlayerApi {
   cur: number;
   posMs: number;
   progress: Progress;
+  /** 재생 막대: 지금 소식(시작 전이면 먼저 나올 소식) 하나 안의 진행(2026-12-08, 10개 전체가 아니라) */
+  itemProgress: { elapsedMs: number; totalMs: number };
   lineIndex: number;
   persona: Persona;
   voice: Voice;
@@ -101,8 +103,8 @@ export interface PlayerApi {
   seek: (ms: number) => void;
   /** 에피소드의 한 시각(ms)으로 옮긴다. 재생·멈춤은 그대로 */
   seekTo: (ms: number) => void;
-  /** 진행 막대의 자리(progress.elapsedMs 단위)로 옮긴다 */
-  seekProgress: (elapsedMs: number) => void;
+  /** 재생 막대의 자리(지금 소식 처음부터 ms, itemProgress 단위)로 옮긴다. 다른 소식으로 넘어가지 않는다 */
+  seekItem: (offsetMs: number) => void;
   /** 앞뒤로 옮긴다(±15초 버튼) */
   skipBy: (deltaMs: number) => void;
   /** 음성을 기다리는 중에 그만둔다. 다 만들어져도 저절로 시작하지 않는다 */
@@ -917,9 +919,9 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     const end = chapters.at(-1)?.endMs ?? 0;
     moveTo(Math.min(Math.max(0, posMs + deltaMs), Math.max(0, end - 500)), false);
   };
-  const seekProgress = (elapsedMs: number) => {
-    const at = positionAt(chapters, elapsedMs, readSet, skip);
-    if (at) moveTo(at.ms, false);
+  const seekItem = (offsetMs: number) => {
+    const ch = chapters[cur];
+    if (ch) moveTo(itemSeekMs(ch, offsetMs), false);
   };
 
   // 고른 소식이 없으면(쉬는 중) 재생을 누르면 나올 소식을 기준으로 앞뒤를 고른다
@@ -1462,6 +1464,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   };
 
   const live = !idle;
+  const firstIndex = playlist ? 0 : (resumeAt?.index ?? startIndex(chapters, readSet, skip));
   const api: PlayerApi = {
     enabled,
     locked,
@@ -1478,6 +1481,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     cur,
     posMs,
     progress: progressOf(chapters, cur, posMs, readSet, skip),
+    itemProgress: itemProgress(chapters, cur >= 0 ? cur : firstIndex, posMs, cur >= 0),
     lineIndex: lineAt(chapters[cur], posMs),
     persona,
     voice,
@@ -1486,7 +1490,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     rate,
     canPrev: cur >= 0 || prevIndex !== null,
     canNext: nextIndex !== null,
-    firstIndex: playlist ? 0 : (resumeAt?.index ?? startIndex(chapters, readSet, skip)),
+    firstIndex,
     skips: (id) => skip && readSet.has(id),
     canSeek: !!episode && cur >= 0 && status !== "done" && !preparing && live,
     toggle: () => (status === "playing" ? pause() : play()),
@@ -1497,7 +1501,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     playOne,
     seek,
     seekTo,
-    seekProgress,
+    seekItem,
     skipBy,
     cancel,
     retry,
@@ -1548,15 +1552,17 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
         return a.skipBy(15000);
       case "seekto": {
         if (seekTime === undefined) return;
-        // 잠금 화면의 시각은 지금 걸린 파일 안의 시각이다(첫 소식만 먼저 들을 때는 그 소식 파일)
-        const l = leadRef.current;
-        return a.seekTo((l ? (a.chapters[l.index]?.startMs ?? 0) : 0) + seekTime * 1000);
+        // 잠금 화면의 시각도 지금 소식 하나 안의 시각이다(앱 안 재생 막대와 같게, 2026-12-08)
+        return a.seekItem(seekTime * 1000);
       }
     }
   });
   const title = chapters[cur]?.title;
   const mediaTitle = title ?? (playlist ? `플레이리스트 ${chapters.length || playlist.length}개` : `오늘 ${chapters.length}개 이어 듣기`);
   const mediaAlbum = playlist ? "플레이리스트" : "오늘 소식";
+  /** 잠금 화면 진행 막대의 소식 하나 구간(에피소드 시각) */
+  const mediaItemStartMs = chapters[cur]?.startMs;
+  const mediaItemEndMs = chapters[cur]?.endMs;
   // 잠금 화면 바탕: 지금 듣는 소식 사진(오늘 소식에 있는 것), 없으면 고른 목소리의 앵커(2026-12-07 시안 '나', lib/native/media.ts)
   const curId = chapters[cur]?.clusterId;
   const mediaPhoto = curId === undefined ? null : (data.items.find((i) => i.clusterId === curId)?.photo?.url ?? null);
@@ -1572,20 +1578,27 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   useEffect(() => {
     if (!active) return hideMedia("player");
     const audio = audioRef.current;
+    // 잠금 화면 진행도 지금 소식 하나 기준(앱 안 재생 막대와 같게, 2026-12-08). 소식이 바뀌면(cur) 다시 건다.
+    // 첫 소식만 먼저 들을 때는 걸린 파일이 그 소식 하나라 파일 시각 그대로, 이어 붙인 파일이면 그 소식 시작만큼 뺀다
+    const fileSec = audio?.currentTime ?? 0;
+    const fileDur = audio && Number.isFinite(audio.duration) ? audio.duration : 0;
+    const itemStartSec = leadRef.current ? 0 : (mediaItemStartMs ?? 0) / 1000;
+    const itemDurSec =
+      mediaItemStartMs === undefined || mediaItemEndMs === undefined ? fileDur : leadRef.current && fileDur > 0 ? fileDur : (mediaItemEndMs - mediaItemStartMs) / 1000;
     showMedia(
       "player",
       {
         title: mediaTitle,
         album: mediaAlbum,
         playing: status === "playing",
-        position: audio?.currentTime ?? 0,
-        duration: audio && Number.isFinite(audio.duration) ? audio.duration : 0,
+        position: Math.max(0, fileSec - itemStartSec),
+        duration: itemDurSec,
         rate,
         ...newsArtwork(mediaPhoto, voice),
       },
       (action, seekTime) => mediaActionRef.current(action, seekTime),
     );
-  }, [active, status, mediaTitle, mediaAlbum, rate, seeks, mediaPhoto, voice]);
+  }, [active, status, mediaTitle, mediaAlbum, rate, seeks, mediaPhoto, voice, cur, mediaItemStartMs, mediaItemEndMs]);
   useEffect(() => () => hideMedia("player"), []);
 
   return (

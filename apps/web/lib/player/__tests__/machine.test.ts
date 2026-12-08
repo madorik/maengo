@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Chapter } from '@maengo/core/types';
-import { chapterAt, heldOffset, lineAt, nextPlayable, positionAt, progress, startIndex, tick, withRealChapter } from '../machine';
+import { chapterAt, heldOffset, itemProgress, itemSeekMs, lineAt, nextPlayable, progress, startIndex, tick, withRealChapter } from '../machine';
 
 // 10초짜리 챕터 5개. clusterId = 101~105
 const chapters: Chapter[] = [0, 1, 2, 3, 4].map((i) => ({
@@ -69,16 +69,19 @@ test('대본 줄 위치: 줄 사이 쉼에서는 직전 줄을 유지', () => {
   assert.equal(lineAt(chapters[0], 4_600), 1);
 });
 
-test('진행 막대 자리 → 챕터와 시각(건너뛴 챕터는 빼고 센다)', () => {
-  assert.deepEqual(positionAt(chapters, 0, none, false), { index: 0, ms: 0 });
-  assert.deepEqual(positionAt(chapters, 25_000, none, false), { index: 2, ms: 25_000 });
-  // 101을 읽어 건너뛰면 막대의 0초는 102의 처음, 15초는 103의 5초
-  const read = new Set([101]);
-  assert.deepEqual(positionAt(chapters, 0, read, true), { index: 1, ms: 10_000 });
-  assert.deepEqual(positionAt(chapters, 15_000, read, true), { index: 2, ms: 25_000 });
-  // 끝까지 끌면 마지막 항목 끝 조금 앞
-  assert.deepEqual(positionAt(chapters, 99_000, none, false), { index: 4, ms: 49_500 });
-  assert.equal(positionAt([], 1_000, none, false), null);
+test('재생 막대: 지금 소식 하나 기준(10개 전체가 아니라), 옮겨도 다른 소식으로 넘어가지 않는다', () => {
+  // 셋째 소식(20~30초)의 5초를 듣는 중
+  assert.deepEqual(itemProgress(chapters, 2, 25_000, true), { elapsedMs: 5_000, totalMs: 10_000 });
+  // 시작 전이면 먼저 나올 소식의 처음
+  assert.deepEqual(itemProgress(chapters, 1, 0, false), { elapsedMs: 0, totalMs: 10_000 });
+  // 다른 소식 자리에 있는 시각이 와도 그 소식 안으로 자른다
+  assert.deepEqual(itemProgress(chapters, 2, 99_000, true), { elapsedMs: 10_000, totalMs: 10_000 });
+  assert.deepEqual(itemProgress(chapters, 9, 0, true), { elapsedMs: 0, totalMs: 0 });
+  // 막대 자리 → 에피소드 시각: 그 소식 안에서만, 끝까지 끌면 끝 0.5초 앞(다음 소식으로 넘어가지 않게)
+  assert.equal(itemSeekMs(chapters[2]!, 3_000), 23_000);
+  assert.equal(itemSeekMs(chapters[2]!, 99_000), 29_500);
+  assert.equal(itemSeekMs(chapters[2]!, -1), 20_000);
+  assert.equal(chapterAt(chapters, itemSeekMs(chapters[2]!, 99_000)), 2);
 });
 
 test('첫 소식 먼저 듣기: 어림값 챕터를 실제 시각표로 바꿔 끼운다', () => {

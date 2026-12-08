@@ -105,6 +105,23 @@ export function progress(chapters: Chapter[], cur: number, ms: number, read: Rea
 }
 
 /**
+ * 재생 막대: 지금 소식 하나 안의 진행(2026-12-08 사용자: 막대가 10개 전체 기준이라 옮기면 듣던 소식이 아니라 다른 소식으로 갔다).
+ * started가 아니면(시작 전) 0부터. 챕터가 없으면 0/0
+ */
+export function itemProgress(chapters: Chapter[], index: number, ms: number, started: boolean): { elapsedMs: number; totalMs: number } {
+  const c = chapters[index];
+  if (!c) return { elapsedMs: 0, totalMs: 0 };
+  const totalMs = Math.max(0, c.endMs - c.startMs);
+  return { elapsedMs: started ? Math.round(Math.min(totalMs, Math.max(0, ms - c.startMs))) : 0, totalMs };
+}
+
+/** 소식 하나 안의 자리(그 소식 처음부터 ms)를 에피소드 시각으로. 끝까지 끌어도 다음 소식으로 넘어가지 않게 끝보다 조금 앞에 둔다 */
+export function itemSeekMs(chapter: Chapter, offsetMs: number): number {
+  const d = Math.max(0, chapter.endMs - chapter.startMs);
+  return chapter.startMs + Math.min(Math.max(0, offsetMs), Math.max(0, d - END_GUARD_MS));
+}
+
+/**
  * 첫 소식을 그 소식 하나짜리 파일로 먼저 들을 때: 어림값 챕터 하나를 실제 대본 시각표(그 파일 기준, 0부터)로 바꿔 끼운다.
  * 시작 시각은 그대로 두고 끝·줄 시각만 실제 값으로 옮긴다(다른 챕터는 그대로)
  */
@@ -136,33 +153,8 @@ export function heldOffset(
   return Math.max(0, (fileMs ?? posMs) - ch.startMs);
 }
 
-/** 진행 막대 끝까지 끌어도 바로 끝나지 않게 마지막 항목 끝에서 이만큼 앞에 둔다 */
+/** 재생 막대를 끝까지 끌어도 바로 끝나 다음 소식으로 넘어가지 않게 그 소식 끝에서 이만큼 앞에 둔다(itemSeekMs) */
 const END_GUARD_MS = 500;
-
-/**
- * 진행 막대의 한 자리(건너뛰지 않는 항목만 이어 센 시각, progress의 elapsedMs와 같은 단위) → 그 챕터와 에피소드 시각.
- * 진행 막대를 끌어 옮길 때 쓴다. 들을 항목이 없으면 null
- */
-export function positionAt(
-  chapters: Chapter[],
-  elapsedMs: number,
-  read: ReadonlySet<number>,
-  skipRead: boolean,
-): { index: number; ms: number } | null {
-  let acc = 0;
-  let last = -1;
-  for (let i = 0; i < chapters.length; i++) {
-    const c = chapters[i]!;
-    if (isSkipped(c, read, skipRead)) continue;
-    const d = c.endMs - c.startMs;
-    if (elapsedMs < acc + d) return { index: i, ms: c.startMs + Math.max(0, elapsedMs - acc) };
-    acc += d;
-    last = i;
-  }
-  if (last < 0) return null;
-  const c = chapters[last]!;
-  return { index: last, ms: Math.max(c.startMs, c.endMs - END_GUARD_MS) };
-}
 
 /** 125000 → '2:05' */
 export function formatClock(ms: number): string {

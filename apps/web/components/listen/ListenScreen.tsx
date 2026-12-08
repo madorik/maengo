@@ -60,9 +60,9 @@ function TodayListenScreen() {
       {p.enabled ? (
         <div className="min-w-0 flex-1">
           <SeekBar
-            valueMs={p.progress.elapsedMs}
-            totalMs={p.progress.totalMs}
-            onSeek={p.seekProgress}
+            valueMs={p.itemProgress.elapsedMs}
+            totalMs={p.itemProgress.totalMs}
+            onSeek={p.seekItem}
             disabled={!p.canSeek}
             label="재생 위치"
             className="h-4"

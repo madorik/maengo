@@ -289,9 +289,9 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
         {ch?.title ?? (p.status === "done" ? doneText : first?.title)}
       </p>
       <SeekBar
-        valueMs={p.progress.elapsedMs}
-        totalMs={p.progress.totalMs}
-        onSeek={p.seekProgress}
+        valueMs={p.itemProgress.elapsedMs}
+        totalMs={p.itemProgress.totalMs}
+        onSeek={p.seekItem}
         disabled={!p.canSeek}
         label="재생 위치"
         className={big ? "mt-2 h-4" : "mt-0.5 h-3"}
