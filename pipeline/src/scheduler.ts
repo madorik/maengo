@@ -160,11 +160,14 @@ async function runTask(task: Task, now: Date, deadline: number, hooks: Scheduler
     const insightCut = new Date(now.getTime() + 9 * 3600_000 - 14 * 86_400_000).toISOString().slice(0, 10);
     const { count: insights, error: insightError } = await db.from('briefing_insights').delete({ count: 'exact' }).lt('date', insightCut);
     if (insightError) console.error('[daily] briefing_insights 정리 실패', insightError.message);
+    // 앵커 브리핑 공통 원고(마이그레이션 20261208200000)도 오늘의 흐름과 같이 14일. 표가 아직 없으면(코드 먼저 배포) 넘어간다
+    const { count: anchors, error: anchorError } = await db.from('briefing_anchors').delete({ count: 'exact' }).lt('date', insightCut);
+    if (anchorError) console.warn('[daily] briefing_anchors 정리 실패', anchorError.message);
     // 이슈 카드(같은 날 같은 소식은 같은 분석, 마이그레이션 20261204200000)는 그날·다음 날만 쓰니 7일 지난 것은 지운다. 표가 아직 없으면(코드 먼저 배포) 넘어간다
     const cardCut = new Date(now.getTime() + 9 * 3600_000 - 7 * 86_400_000).toISOString().slice(0, 10);
     const { count: cards, error: cardError } = await db.from('issue_cards').delete({ count: 'exact' }).lt('date', cardCut);
     if (cardError) console.warn('[daily] issue_cards 정리 실패', cardError.message);
-    return { stats: { ...premium, snapshot, archive, pruned, insights: insights ?? 0, cards: cards ?? 0 }, unfinished };
+    return { stats: { ...premium, snapshot, archive, pruned, insights: insights ?? 0, anchors: anchors ?? 0, cards: cards ?? 0 }, unfinished };
   }
   if (task.name === 'trial_reminder') return remindTrialEnding(now, deadline);
   if (task.name === 'reports') return runReports(now, deadline);

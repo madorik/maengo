@@ -10,7 +10,7 @@ import { TodayList } from "@/components/today/TodayList";
 import { BreakingOffer } from "@/components/today/BreakingOffer";
 import { breakingPushOf } from "@/lib/server/profile";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
-import { previewOf } from "@maengo/core/briefing-script";
+import { previewSpeech } from "@maengo/core/briefing-script";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
@@ -116,10 +116,12 @@ async function TodayFlows() {
   // 앵커 브리핑은 플레이어의 '앵커 브리핑' 탭으로 듣는다(2026-12-06, 입구는 이슈 분석 제목 옆 버튼·브리핑 알림). 화면을 보낸 뒤 원고와 음성을 미리 만들어 둔다
   // (Free는 첫머리, Premium은 전부). 같은 날 사용자 'Free 계정에서 준비하고 있어요만 나오고 음성이 안 나와': 누를 때 만들면 원고·합성에 20~30초 걸려
   // 그동안 소리가 없고, 안드로이드 앱은 그사이 재생기가 실패했다. 이미 있으면 읽기·확인만 한다(원고 루나 두 번 약 $0.002, 음성 한 번)
+  // 2026-12-08부터 Premium 원고·음성은 배송 직후 미리 만들지 않고 여기서만 만든다(사용자 '미리 만들지말고 앱 실행했을때 안만들어져있으면 만들게하자'). Free는 공통 원고라 대개 이미 있다
   after(async () => {
     try {
       const script = await anchorScript(profile, date, slot);
-      if (script) await anchorAudioObject(profile.limits.audio ? script : previewOf(script), profile.voice, profile.id);
+      // Free는 미리 듣기 주소(api/briefing/anchor-preview)가 트는 글과 같아야 같은 파일이다(첫머리 + 끝 한 마디, 2026-12-08 전엔 첫머리만이라 듣지 않는 파일을 따로 만들었다)
+      if (script) await anchorAudioObject(profile.limits.audio ? script : previewSpeech(script), profile.voice, profile.id);
     } catch (e) {
       console.warn("[today] 앵커 미리 만들기 실패", String((e as Error)?.message ?? e).slice(0, 160));
     }

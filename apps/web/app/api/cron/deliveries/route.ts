@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
       if (result !== "busy" && result.failed > 0) Sentry.captureMessage("배송 실패가 있어요", { level: "warning", extra: { ...result } });
       // 오늘 브리핑을 받은 사람(최근 3일 안에 온 사람만)의 오늘의 흐름을 미리 만든다(열면 바로 보이게, lib/server/insight-prewarm.ts). 남은 시간 안에서만
       // 같은 때 브리핑 첫 소식 음성도 미리 만든다(첫 재생 15~19초 기다림, lib/server/episode.ts prewarmFirstAudio, 2026-12-04). 둘은 다른 API라 함께 돈다
-      // 오늘의 흐름을 만든 뒤 Premium의 앵커 브리핑 원고·음성도 미리 만든다(원고는 이슈 분석으로 쓴다, lib/server/anchor.ts prewarmAnchors, 2026-12-05)
+      // 오늘의 흐름을 만든 뒤 Free 앵커 미리 듣기(브리핑마다 공통 원고 하나)를 미리 만든다(lib/server/anchor.ts prewarmAnchors). Premium 앵커는 2026-12-08부터 앱을 열 때 만든다
       if (result !== "busy")
         await Promise.all([
           (async () => {

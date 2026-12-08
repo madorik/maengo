@@ -6,6 +6,7 @@ import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@mae
 import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { SLOT_LABEL, slotName } from '@maengo/core/sections';
+import { isLinkTopicId } from '@maengo/core/topics';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
 import { basicTts, logUsage, premiumTts, ttsEngineFor, type TtsEngine } from './ai';
@@ -24,6 +25,13 @@ import { loadProfile, type Profile } from './profile';
 // - 원고는 그 브리핑의 분석 줄(briefing_insights.data.anchor)에 둔다: 브리핑마다 한 번, 보관은 그 줄과 같이 14일(따로 표를 두지 않는다).
 // - 음성은 저장소 audio/anchor/<원고·목소리 해시>.mp3. 원고가 같으면 다시 만들지 않는다.
 // - 배송 직후(app/api/cron/deliveries) Premium의 원고와 음성을 미리 만들어 둔다(prewarmAnchors). 못 만들었으면 누를 때 만든다(수십 초).
+// - 2026-12-08 Free는 공통 원고(사용자 '기다림없이 줄일수있는곳 하자. 1, 2' → 같은 날 '프리미엄은 지금처럼 개별로 하고, 프리만 공통으로' → '응').
+//   Free 미리 듣기는 첫머리 20초만 들려주는데 최근 온 Free마다 하루 두 번 3분 원고 전체(루나)와 첫머리 음성을 따로 만들었다.
+//   이제 Free는 그날 그 브리핑마다 원고 하나(sharedAnchor, 표 briefing_anchors)의 첫머리를 듣고, 음성은 원고·목소리마다 한 번이라 브리핑마다 둘을 넘지 않는다.
+//   Premium(체험 포함)은 그대로 그 회원 이슈 분석으로 쓴 원고(ownScript, 화면 이슈 분석과 같은 이슈·차례).
+//   같은 날 사용자 '개별로 만들어놨는데 안들어올수도있잖아? 미리 만들지말고 앱 실행했을때 안만들어져있으면 만들게하자': Premium 원고·음성은 배송 직후 미리 만들지 않고
+//   앱을 열어 오늘 화면을 보낸 뒤 만든다(app/(app)/(main)/today/page.tsx). 그 전에 알림을 눌러 앵커부터 들으면 그 자리에서 만든다(원고 약 10초 + 음성, 기다림 안내가 나온다).
+//   공통 원고를 못 쓰면(표가 아직 없음·실패) Free도 예전처럼 그 회원 것으로 쓴다.
 
 const VERSION = 1;
 
@@ -40,13 +48,12 @@ async function readRow(userId: string, date: string, slot: 'am' | 'pm'): Promise
   return (data as Row | null)?.data ?? null;
 }
 
-/** 그 브리핑 이슈 이름 앞 둘(플레이어 '앵커 브리핑' 탭 제목 '…부터 …까지'). 분석이 없으면 빈 배열 */
-export async function anchorTopics(userId: string, date: string, slot: 'am' | 'pm'): Promise<string[]> {
-  const { data, error } = await db.from('briefing_insights').select('t0:data->flows->0->>title,t1:data->flows->1->>title').eq('user_id', userId).eq('date', date).eq('slot', slot).maybeSingle();
-  if (error || !data) return [];
-  const row = data as { t0?: string | null; t1?: string | null };
-  return [row.t0, row.t1].filter((t): t is string => typeof t === 'string' && t.length > 0);
-}
+/** 이슈 이름 앞 둘(플레이어 '앵커 브리핑' 탭 제목 '…부터 …까지'). 분석이 없으면 빈 배열 */
+const topicsOf = (flows: readonly { title?: string }[] | undefined): string[] =>
+  (flows ?? [])
+    .slice(0, 2)
+    .map((f) => f.title)
+    .filter((t): t is string => typeof t === 'string' && t.length > 0);
 
 const dateLabel = (date: string) => {
   const d = new Date(`${date}T00:00:00Z`);
@@ -155,33 +162,213 @@ export async function anchorInput(profile: Profile, date: string, slot: 'am' | '
   };
 }
 
-const g = globalThis as typeof globalThis & { __maengoAnchorScript?: Map<string, Promise<string[] | null>>; __maengoAnchorAudio?: Map<string, Promise<string>> };
+type SharedAnchor = {
+  v: number;
+  paragraphs: string[];
+  /** 탭 제목 '…부터 …까지'(원고에 넣은 이슈 앞 둘) */
+  topics: string[];
+  /** 원고에 넣은 이슈의 대표 소식 번호(차례대로) */
+  ids: number[];
+  /** 고를 때 본 그 브리핑의 이슈 분석 수(회원 수) */
+  rows: number;
+  at: string;
+};
+
+const g = globalThis as typeof globalThis & {
+  __maengoAnchorScript?: Map<string, Promise<string[] | null>>;
+  __maengoAnchorAudio?: Map<string, Promise<string>>;
+  __maengoSharedAnchor?: Map<string, Promise<SharedAnchor | null>>;
+  __maengoSharedAnchorFail?: Map<string, number>;
+};
 const scriptInflight = (g.__maengoAnchorScript ??= new Map());
 const audioInflight = (g.__maengoAnchorAudio ??= new Map());
+const sharedInflight = (g.__maengoSharedAnchor ??= new Map());
+const sharedFailedAt = (g.__maengoSharedAnchorFail ??= new Map());
+
+/** 공통 원고에 넣는 이슈 수(회원 이슈 분석과 같게 넷까지) */
+const SHARED_MAX_ISSUES = 4;
+/** 공통 원고를 못 썼으면 이만큼 지나 다시 해 본다(그동안은 회원마다 예전 방식, 실패한 루나를 사람마다 다시 부르지 않게) */
+const SHARED_RETRY_MS = 10 * 60_000;
+/** 대표를 고를 때 차례로 해 보는 회원 수(그 회원의 소식을 못 읽으면 다음 회원) */
+const SHARED_CANDIDATES = 3;
+
+const okParagraphs = (p: unknown): p is string[] => Array.isArray(p) && p.length > 0 && p.every((x) => typeof x === 'string');
+
+/** 저장된 공통 원고. 없으면 null, 표를 못 읽으면(마이그레이션 전) undefined */
+async function readShared(date: string, slot: 'am' | 'pm'): Promise<SharedAnchor | null | undefined> {
+  const { data, error } = await db.from('briefing_anchors').select('data').eq('date', date).eq('slot', slot).maybeSingle();
+  if (error) {
+    console.warn('[anchor] 공통 원고 읽기 실패', error.message);
+    return undefined;
+  }
+  const a = (data as { data?: SharedAnchor } | null)?.data;
+  return a && okParagraphs(a.paragraphs) ? { ...a, topics: Array.isArray(a.topics) ? a.topics : [] } : null;
+}
+
+const idsOf = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n)) : []);
 
 /**
- * 그 브리핑의 앵커 원고. 저장된 것이 있으면 그것을, 없으면 이슈 분석과 소식으로 써서 저장한다. 분석이 없거나 소식이 2개 미만이면 null.
- * items를 주면(오늘 화면이 이미 읽은 소식) 다시 읽지 않는다
+ * 공통 원고 재료. 그 브리핑의 이슈 분석을 모두 보고, 이슈(흐름의 대표 소식)마다 받은 회원 수를 센다.
+ * 많이 받은 이슈를 가장 많이 가진 회원을 대표로 골라 그 회원의 흐름과 소식으로 쓰되,
+ * - 이슈는 둘 이상이 받은 것만(혼자 받은 이슈는 그 회원 관심 때문일 수 있다). 회원이 하나뿐이거나 둘 넘게 안 남으면 그 회원 흐름 그대로
+ * - 흐름에서는 이슈 부분(제목·핵심·사실·근거·숫자·다음에 볼 것, lib/insight-rules.ts ISSUE_CARD_KEYS)만. 회원마다 다른 큰 제목·나에게 미치는 의미는 넣지 않는다
+ * - 내 관심 링크 소식(그 링크를 넣은 회원만 받는다)은 소식에서도 이슈에서도 뺀다
+ * 시험(scripts/shared-anchor-try.ts)도 같은 재료를 쓴다
  */
+export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit<SharedAnchor, 'v' | 'paragraphs' | 'at'> & { input: BriefingScriptInput } | null> {
+  const { data, error } = await db
+    .from('briefing_insights')
+    .select('user_id,f0:data->flows->0->ids,f1:data->flows->1->ids,f2:data->flows->2->ids,f3:data->flows->3->ids,f4:data->flows->4->ids')
+    .eq('date', date)
+    .eq('slot', slot);
+  if (error) throw new Error(`briefing_insights: ${error.message}`);
+  const rows = ((data ?? []) as Record<string, unknown>[])
+    .map((r) => ({ userId: String(r.user_id), keys: [r.f0, r.f1, r.f2, r.f3, r.f4].map(idsOf).filter((a) => a.length).map((a) => a[0]!) }))
+    .filter((r) => r.keys.length >= 2);
+  if (!rows.length) return null;
+  const pop = new Map<number, number>();
+  for (const r of rows) for (const k of new Set(r.keys)) pop.set(k, (pop.get(k) ?? 0) + 1);
+  const top = new Set([...pop].sort((a, b) => b[1] - a[1]).slice(0, SHARED_MAX_ISSUES).map(([k]) => k));
+  const score = (r: (typeof rows)[number]) => [r.keys.filter((k) => top.has(k)).length, r.keys.reduce((n, k) => n + (pop.get(k) ?? 0), 0)] as const;
+  const ranked = [...rows].sort((a, b) => score(b)[0] - score(a)[0] || score(b)[1] - score(a)[1]);
+  const min = rows.length > 1 ? 2 : 1;
+  for (const cand of ranked.slice(0, SHARED_CANDIDATES)) {
+    const [row, profile] = await Promise.all([readRow(cand.userId, date, slot), loadProfile(cand.userId, { provider: 'google', email: null, avatarUrl: null, demo: false })]);
+    if (!row?.flows?.length || !profile) continue;
+    const all = (await pastBriefingItems(profile, date, slot)) ?? [];
+    const linkIds = new Set(all.filter((i) => isLinkTopicId(i.topicId)).map((i) => i.clusterId));
+    const items = all.filter((i) => !linkIds.has(i.clusterId));
+    if (items.length < 2) continue;
+    const flows = row.flows.filter((f) => f.ids?.length && !f.ids.every((id) => linkIds.has(id)));
+    const common = flows.filter((f) => (pop.get(f.ids[0]!) ?? 0) >= min);
+    // 차례는 받은 회원이 많은 이슈부터(대표 회원 화면 차례를 따르면 그 회원만 맨 위에 둔 이슈로 시작했다: 12-08 퇴근길 페이코 유출, 34명 중 1명만 맨 위)
+    const chosen = (common.length >= 2 ? common : flows)
+      .map((f, k) => ({ f, k, n: pop.get(f.ids[0]!) ?? 0 }))
+      .sort((a, b) => b.n - a.n || a.k - b.k)
+      .map((x) => x.f)
+      .slice(0, SHARED_MAX_ISSUES);
+    if (!chosen.length) continue;
+    return {
+      input: {
+        dateLabel: dateLabel(date),
+        slotLabel: slotName(slot, date),
+        headline: '',
+        issues: chosen.map((f) => ({
+          title: f.title,
+          claim: f.claim,
+          fact: f.fact,
+          reasons: f.reasons,
+          figure: f.figure,
+          watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
+        })),
+        items: items.map((i) => ({ title: i.title, short: i.short, body: i.body })),
+      },
+      topics: topicsOf(chosen),
+      ids: chosen.map((f) => f.ids[0]!),
+      rows: rows.length,
+    };
+  }
+  return null;
+}
+
+/**
+ * 그날 그 브리핑(출근길·퇴근길)의 공통 앵커 원고. 저장된 것이 있으면 그것을, 없으면 써서 저장한다(먼저 적은 것이 남고 모두 그것을 쓴다).
+ * 표가 없거나(마이그레이션 전) 못 쓰면 null: 부르는 쪽이 회원마다 쓰는 예전 방식으로 간다
+ */
+export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<SharedAnchor | null> {
+  const key = `${date}:${slot}`;
+  const running = sharedInflight.get(key);
+  if (running) return running;
+  const job = (async (): Promise<SharedAnchor | null> => {
+    const saved = await readShared(date, slot);
+    if (saved !== null) return saved ?? null;
+    const failed = sharedFailedAt.get(key);
+    if (failed && Date.now() - failed < SHARED_RETRY_MS) return null;
+    const built = await sharedInput(date, slot);
+    const paragraphs = built ? await writeScript(built.input) : null;
+    if (!built || !paragraphs) {
+      sharedFailedAt.set(key, Date.now());
+      return null;
+    }
+    const anchor: SharedAnchor = { v: VERSION, paragraphs, topics: built.topics, ids: built.ids, rows: built.rows, at: new Date().toISOString() };
+    const { error } = await db.from('briefing_anchors').upsert({ date, slot, data: anchor }, { onConflict: 'date,slot', ignoreDuplicates: true });
+    if (error) {
+      console.error('[anchor] 공통 원고 저장 실패', error.message);
+      return anchor;
+    }
+    console.log(`[anchor] 공통 원고 ${date} ${slot} 이슈 ${built.ids.length}개(회원 ${built.rows}명 기준) ${paragraphs.join('').length}자`);
+    // 동시에 다른 곳이 먼저 적었으면 그것을 쓴다(모두 같은 원고, 같은 음성 파일)
+    return (await readShared(date, slot)) || anchor;
+  })()
+    .catch((e) => {
+      console.warn('[anchor] 공통 원고 실패', String((e as Error)?.message ?? e).slice(0, 160));
+      sharedFailedAt.set(key, Date.now());
+      return null;
+    })
+    .finally(() => sharedInflight.delete(key));
+  sharedInflight.set(key, job);
+  return job;
+}
+
+/** 그 회원 줄에 예전 방식으로 이미 써 둔 원고(공통 원고 전에 만든 것, 다시 쓰지 않고 그대로 쓴다) */
+function ownSaved(row: Row['data'], date: string, slot: 'am' | 'pm'): string[] | null {
+  // 주말 원고인데 '출근길·퇴근길'로 쓴 것(2026-12-06 오전·오후로 바꾸기 전)은 다시 쓴다
+  const stale = slotName(slot, date) !== SLOT_LABEL[slot] && /출근길|퇴근길/.test(row?.anchor?.paragraphs?.[0] ?? '');
+  return row?.anchor?.v === VERSION && row.anchor.paragraphs.length && !stale ? row.anchor.paragraphs : null;
+}
+
+/**
+ * 그 브리핑의 앵커 원고와 탭 제목 이슈 둘. 그 회원 줄에 이미 써 둔 원고가 있으면 그것(Premium 원고, 공통 원고 전에 만든 Free 원고).
+ * Premium(체험 포함)은 그 회원 이슈 분석으로 쓴다(못 쓰면 공통 원고라도). Free는 공통 원고(못 쓰면 예전처럼 그 회원 것).
+ * 원고를 못 쓰면 paragraphs가 null. items를 주면(오늘 화면이 이미 읽은 소식) 그 회원 원고를 쓸 때 다시 읽지 않는다
+ */
+export async function anchorBriefing(profile: Profile, date: string, slot: 'am' | 'pm', items?: FeedItem[]): Promise<{ paragraphs: string[] | null; topics: string[] }> {
+  const row = await readRow(profile.id, date, slot);
+  const own = ownSaved(row, date, slot);
+  if (own) return { paragraphs: own, topics: topicsOf(row?.flows) };
+  const flows = row?.flows?.length ? row.flows : null;
+  if (profile.limits.audio && flows) {
+    const paragraphs = await ownScript(profile, date, slot, items);
+    if (paragraphs) return { paragraphs, topics: topicsOf(flows) };
+  }
+  const shared = await sharedAnchor(date, slot);
+  if (shared) return { paragraphs: shared.paragraphs, topics: shared.topics };
+  if (!profile.limits.audio && flows) return { paragraphs: await ownScript(profile, date, slot, items), topics: topicsOf(flows) };
+  return { paragraphs: null, topics: [] };
+}
+
+/** 그 브리핑의 앵커 원고(anchorBriefing의 원고만) */
 export async function anchorScript(profile: Profile, date: string, slot: 'am' | 'pm', items?: FeedItem[]): Promise<string[] | null> {
+  return (await anchorBriefing(profile, date, slot, items)).paragraphs;
+}
+
+/**
+ * 그 회원 이슈 분석과 소식으로 원고를 써서 그 회원 줄에 저장한다. 분석이 없거나 소식이 2개 미만이면 null.
+ * Premium 원고. Free는 공통 원고를 못 쓸 때만(표가 아직 없음·실패)
+ */
+async function ownScript(profile: Profile, date: string, slot: 'am' | 'pm', items?: FeedItem[]): Promise<string[] | null> {
   const key = `${profile.id}:${date}:${slot}`;
   const running = scriptInflight.get(key);
   if (running) return running;
   const job = (async () => {
     const row = await readRow(profile.id, date, slot);
-    // 주말 원고인데 '출근길·퇴근길'로 쓴 것(2026-12-06 오전·오후로 바꾸기 전)은 다시 쓴다
-    const stale = slotName(slot, date) !== SLOT_LABEL[slot] && /출근길|퇴근길/.test(row?.anchor?.paragraphs?.[0] ?? '');
-    if (row?.anchor?.v === VERSION && row.anchor.paragraphs.length && !stale) return row.anchor.paragraphs;
+    const own = ownSaved(row, date, slot);
+    if (own) return own;
     const input = await anchorInput(profile, date, slot, items, row);
     if (!input) return null;
     const paragraphs = await writeScript(input);
     if (!paragraphs) return null;
     // 그 사이 결과 알림·연 표시(marks)가 바뀌었을 수 있어 다시 읽어 합친다(앵커만 더한다)
     const latest = await readRow(profile.id, date, slot);
+    // 다른 곳이 그사이 먼저 써 두었으면 그것을 쓴다(먼저 적은 것이 남는다). Premium은 앱을 열 때 만들어서(2026-12-08) 오늘 화면을 연 뒤 만들기와
+    // 플레이어의 원고·음성 요청이 다른 서버에서 동시에 쓸 수 있다: 서로 다른 원고를 쓰면 화면 원고와 들리는 음성이 어긋난다
+    const first = ownSaved(latest, date, slot);
+    if (first) return first;
     if (latest) {
       const anchor: Anchor = { v: VERSION, paragraphs, at: new Date().toISOString() };
       const { error } = await db.from('briefing_insights').update({ data: { ...latest, anchor } }).eq('user_id', profile.id).eq('date', date).eq('slot', slot);
       if (error) console.error('[anchor] 원고 저장 실패', error.message);
+      else return ownSaved(await readRow(profile.id, date, slot), date, slot) ?? paragraphs;
     }
     return paragraphs;
   })().finally(() => scriptInflight.delete(key));
@@ -197,7 +384,7 @@ function audioKey(script: readonly string[], voice: Voice, engine: TtsEngine): s
   return `audio/anchor/${hash}.mp3`;
 }
 
-async function synth(script: readonly string[], voice: Voice, engine: TtsEngine, key: string, userId: string): Promise<string> {
+async function synth(script: readonly string[], voice: Voice, engine: TtsEngine, key: string, userId: string | null): Promise<string> {
   const speech = await engine.client.speak({ model: engine.model, persona: PERSONA, voice, lines: script.map((text) => ({ text })), styleExtra: ANCHOR_STYLE });
   if (speech.bitsPerSample !== 16) throw new Error('16비트 PCM만 MP3로 바꿀 수 있어요');
   const mp3 = encodeMp3(withTrailingSilence(speech.pcm, speech.sampleRate, 16, SEGMENT_TAIL_MS), speech.sampleRate);
@@ -207,8 +394,11 @@ async function synth(script: readonly string[], voice: Voice, engine: TtsEngine,
   return key;
 }
 
-/** 앵커 브리핑 음성 파일의 저장소 키. 없으면 만든다(Premium 목소리 + 앵커 말투, 실패하면 기본 목소리) */
-export async function anchorAudioObject(script: readonly string[], voice: Voice, userId: string): Promise<string> {
+/**
+ * 앵커 브리핑 음성 파일의 저장소 키. 없으면 만든다(Premium 목소리 + 앵커 말투, 실패하면 기본 목소리).
+ * 키는 원고·목소리 해시라 공통 원고(sharedAnchor)면 같은 목소리끼리 한 파일을 같이 듣는다. userId는 새로 만든 음성 기록(미리 만들기는 null)
+ */
+export async function anchorAudioObject(script: readonly string[], voice: Voice, userId: string | null): Promise<string> {
   const engine = await ttsEngineFor(true);
   const key = audioKey(script, voice, engine);
   if (await audioStore.exists(key)) return key;
@@ -287,8 +477,10 @@ const FREE_NOTIFIED_ACTIVE_DAYS = 6;
  * 배송 직후(app/api/cron/deliveries): 오늘 브리핑을 받은 Premium의 앵커 원고와 음성을 미리 만든다(누르면 바로 나오게, 사용자 '비용보다 사용성').
  * Free는 원고와 미리 듣기 음성(첫머리)을 만든다(2026-12-05 Free 미리 듣기). Premium이 먼저다.
  * 2026-12-07 넓힘(사용자 '위에 고칠것 전부 다 고쳐' — 서비스 핵심 점검 4번): 알림을 받는 Free 약 19명 중 대부분이 누를 때 만들어
- * 원고만 14초쯤 기다렸다(최근 2일 안에 온 사람·한 번에 6명·한 명씩). 이제 알림을 받는 Free는 최근 7일 안에 온 사람까지, 셋씩 함께 만든다.
- * 오늘의 흐름(이슈 분석)이 있어야 쓴다(prewarmInsights 뒤에 돈다. 알림을 받는 사람은 알림 문구를 만들 때 흐름이 생긴다). 이미 원고와 음성이 있으면 건너뛴다. 못 한 사람은 다음 실행이나 누를 때 만든다
+ * 원고만 14초쯤 기다렸다(최근 2일 안에 온 사람·한 번에 6명·한 명씩). 이제 알림을 받는 Free는 최근 7일 안에 온 사람까지 만든다.
+ * 2026-12-08 Free는 브리핑마다 공통 원고 하나(sharedAnchor)로 목소리별 미리 듣기 음성 하나씩. 공통 원고를 못 쓴 브리핑의 Free만 예전처럼 사람마다 만든다.
+ * 같은 날 Premium은 미리 만들지 않는다(사용자 '개별로 만들어놨는데 안들어올수도있잖아? 미리 만들지말고 앱 실행했을때 안만들어져있으면 만들게하자'): 앱을 열 때 만든다.
+ * 오늘의 흐름(이슈 분석)이 있어야 쓴다(prewarmInsights 뒤에 돈다. 알림을 받는 사람은 알림 문구를 만들 때 흐름이 생긴다). 이미 원고와 음성이 있으면 건너뛴다. 못 한 것은 다음 실행이나 누를 때 만든다
  */
 export async function prewarmAnchors(deadline: number): Promise<{ candidates: number; made: number; failed: number }> {
   const out = { candidates: 0, made: 0, failed: 0 };
@@ -303,11 +495,13 @@ export async function prewarmAnchors(deadline: number): Promise<{ candidates: nu
   if (error || !jobs?.length) return out;
   const rows = jobs as { user_id: string; slot: 'am' | 'pm' | null; status: string }[];
   const ids = [...new Set(rows.map((r) => r.user_id))];
-  const [{ data: plus }, { data: visits }] = await Promise.all([
-    db.from('profiles').select('id,premium_until').in('id', ids).eq('plan', 'plus'),
+  const [{ data: people }, { data: visits }] = await Promise.all([
+    db.from('profiles').select('id,plan,premium_until,voice').in('id', ids),
     db.from('visits').select('user_id,date').in('user_id', ids).gte('date', addDays(date, -FREE_NOTIFIED_ACTIVE_DAYS)),
   ]);
-  const premium = new Set(((plus ?? []) as { id: string; premium_until: string | null }[]).filter((p) => !p.premium_until || Date.parse(p.premium_until) > Date.now()).map((p) => p.id));
+  const list = (people ?? []) as { id: string; plan: string | null; premium_until: string | null; voice: string | null }[];
+  const premium = new Set(list.filter((p) => p.plan === 'plus' && (!p.premium_until || Date.parse(p.premium_until) > Date.now())).map((p) => p.id));
+  const voiceOf = new Map(list.map((p) => [p.id, (p.voice === 'm' ? 'm' : 'f') as Voice]));
   const lastVisit = new Map<string, string>();
   for (const v of (visits ?? []) as { user_id: string; date: string }[]) if ((lastVisit.get(v.user_id) ?? '') < v.date) lastVisit.set(v.user_id, v.date);
   const recent = addDays(date, -FREE_ACTIVE_DAYS);
@@ -317,12 +511,43 @@ export async function prewarmAnchors(deadline: number): Promise<{ candidates: nu
     if (!last) return false;
     return last >= recent || ['ready', 'sending', 'sent'].includes(r.status);
   };
-  // Premium 먼저, 그다음 Free(최근에 온 사람부터)
+  // Free(최근에 온 사람부터). Premium은 앱을 열 때 만든다
   const free = rows.filter((r) => !premium.has(r.user_id) && freeWanted(r)).sort((a, b) => (lastVisit.get(b.user_id) ?? '').localeCompare(lastVisit.get(a.user_id) ?? ''));
-  const targets = [...rows.filter((r) => premium.has(r.user_id)), ...free].slice(0, MAX_PER_RUN);
-  out.candidates = targets.length;
+  out.candidates = free.length;
+  if (!out.candidates) return out;
   // 넘어가는 말(목소리마다 한 번만 만든다. 이미 있으면 저장소 확인 두 번)
-  if (targets.length) await Promise.all((['f', 'm'] as const).map((v) => bridgeAudioObject(v, null).catch((e) => console.warn('[anchor] 넘어가는 말 실패', v, String((e as Error)?.message ?? e).slice(0, 160)))));
+  await Promise.all((['f', 'm'] as const).map((v) => bridgeAudioObject(v, null).catch((e) => console.warn('[anchor] 넘어가는 말 실패', v, String((e as Error)?.message ?? e).slice(0, 160)))));
+  // Free: 브리핑(출근길·퇴근길)마다 공통 원고 하나 → 받을 사람들 목소리별 미리 듣기(첫머리와 끝 한 마디, api/briefing/anchor-preview와 같은 글) 하나씩
+  const fallback: typeof free = [];
+  const freeShared = async () => {
+    for (const slot of [...new Set(free.map((t) => t.slot ?? 'am'))]) {
+      const mine = free.filter((t) => (t.slot ?? 'am') === slot);
+      const shared = await sharedAnchor(date, slot);
+      if (!shared) {
+        fallback.push(...mine);
+        continue;
+      }
+      for (const voice of new Set(mine.map((t) => voiceOf.get(t.user_id) ?? 'f'))) {
+        if (deadline - Date.now() < PER_USER_MS.free) break;
+        try {
+          await anchorAudioObject(previewSpeech(shared.paragraphs), voice, null);
+          out.made++;
+        } catch (e) {
+          out.failed++;
+          console.warn('[anchor] 미리 듣기 미리 만들기 실패', String((e as Error)?.message ?? e).slice(0, 160));
+        }
+      }
+    }
+  };
+  await freeShared();
+  // 공통 원고를 못 쓴 브리핑의 Free는 예전처럼 사람마다(남은 시간 안에서)
+  if (fallback.length) await prewarmEach(fallback.slice(0, MAX_PER_RUN), premium, date, deadline, out);
+  console.log(`[anchor] 미리 만들기 ${out.made}개(Free ${free.length}명 공통${fallback.length ? `, 공통 원고 못 써 예전 방식 ${fallback.length}명` : ''})${out.failed ? `, 실패 ${out.failed}` : ''}`);
+  return out;
+}
+
+/** 사람마다 원고와 음성을 만든다(공통 원고를 못 쓴 브리핑의 Free). 셋씩 함께 */
+async function prewarmEach(targets: { user_id: string; slot: 'am' | 'pm' | null }[], premium: Set<string>, date: string, deadline: number, out: { made: number; failed: number }): Promise<void> {
   let next = 0;
   const worker = async () => {
     while (next < targets.length) {
@@ -344,6 +569,4 @@ export async function prewarmAnchors(deadline: number): Promise<{ candidates: nu
     }
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
-  if (out.candidates) console.log(`[anchor] 미리 만들기 ${out.made}/${out.candidates}${out.failed ? `, 실패 ${out.failed}` : ''}`);
-  return out;
 }

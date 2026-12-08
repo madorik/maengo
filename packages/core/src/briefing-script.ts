@@ -20,7 +20,7 @@ export interface BriefingScriptInput {
   /** 이슈 분석의 큰 제목(오늘의 한 줄). 없으면 빈 글 */
   headline: string;
   /** 이슈 분석의 흐름(차례대로) */
-  issues: { title: string; claim?: string; fact?: string; effect?: string; figure?: { label: string; value: string }; watch?: { text: string; date?: string }[] }[];
+  issues: { title: string; claim?: string; fact?: string; effect?: string; reasons?: string[]; figure?: { label: string; value: string }; watch?: { text: string; date?: string }[] }[];
   /** 그 브리핑의 소식(차례대로): 제목·요약·본문 */
   items: { title: string; short: string; body: string[] }[];
 }
@@ -65,7 +65,7 @@ export function briefingScriptSystem(): string {
   · 표현은 경제 방송 뉴스에서 실제로 쓰는 말로, 정확하게 쓴다. 구어·속된 말·모호한 비유('싸 보이는 숫자', '볼 게 아니라', '반토막', '마이너스로 돌아섰다')는 쓰지 않는다 → '주가수익비율이 낮아졌다는 이유만으로', '~만으로 판단하기보다', '절반 넘게 떨어졌다', '감소로 돌아섰다'. 경제 용어는 방송에서 쓰는 이름 그대로 쓴다('잉여현금흐름', '주가수익비율'). 영어 줄임말은 우리말 이름이 있으면 그것으로('PER' → '주가수익비율'). 다만 'AI'처럼 말로도 그렇게 부르는 말은 그대로 쓴다.
   · 다음에 볼 것은 두 가지까지만 골라 '~가 ~할지', '~에서 ~가 나올지'처럼 말로 푼다. 나열하지 않는다. 이 문단에도 명사를 '과'·'의'로 잇는 말('A와 B의 차이')을 쓰지 않는다.
   · 다 쓴 뒤 소리 내어 읽듯 다시 보고, 숨이 막히는 긴 명사 덩어리나 앞뒤가 안 이어지는 문장이 있으면 고친다.
-- 의미와 영향은 [브리핑]의 핵심·의미·사실에 있는 것만 전문가 시각으로 다듬는다. 새 전망이나 사실을 지어내지 않는다.
+- 의미와 영향은 [브리핑]의 핵심·의미·근거·사실에 있는 것만 전문가 시각으로 다듬는다. 새 전망이나 사실을 지어내지 않는다.
 - 말투 예시(경제 뉴스 앵커 원고). 말투와 문장 잇는 법만 따르고, ○○ 자리의 내용·숫자는 쓰지 않는다:
 ${ANCHOR_SAMPLE}
 - 한 문장은 100자 안쪽, 한 문장에 숫자는 셋까지. 듣는 원고라 괄호, 쌍점, 물결표, 가운뎃점 나열, 화살표, 영문 약어 풀이, 표처럼 늘어놓는 말투를 쓰지 않는다. 숫자는 '4.8%', '1,321원', '236조 원'처럼 쓰되 값과 표기는 [브리핑]에 있는 그대로('8천50만 달러'면 그대로).
@@ -168,6 +168,9 @@ export function briefingScriptPrompt(input: BriefingScriptInput): string {
     if (f.claim) lines.push(`핵심: ${f.claim}`);
     if (f.fact && f.fact !== f.claim) lines.push(`사실: ${f.fact}`);
     if (f.effect) lines.push(`의미: ${f.effect}`);
+    // 공통 원고(apps/web/lib/server/anchor.ts sharedAnchor)는 회원마다 다른 의미(effect) 대신 이슈 카드의 판단 근거를 준다
+    const reasons = (f.reasons ?? []).filter(Boolean);
+    if (reasons.length) lines.push(`근거: ${reasons.join(' / ')}`);
     if (f.figure?.value) lines.push(`숫자: ${f.figure.label} ${f.figure.value}`);
     const watch = (f.watch ?? []).filter((w) => w.text);
     if (watch.length) lines.push(`다음에 볼 것: ${watch.map((w) => (w.date ? `${w.date} ${w.text}` : w.text)).join(' / ')}`);
