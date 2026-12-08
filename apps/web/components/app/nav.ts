@@ -1,5 +1,5 @@
 import { IconAbility, IconArchive, IconHash, IconHome, IconLink, IconTrendUp, IconWon } from "@/components/icons";
-import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS } from "@/lib/interest-ui";
+import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS, SHOW_KEYWORDS_PAGE } from "@/lib/interest-ui";
 
 /**
  * 아래 메뉴 네 칸(2026-11-26 사용자 '메뉴를 밑으로 내리자', 2026-11-25 6안): 브리핑·보관함·리포트·능력치.
@@ -27,11 +27,12 @@ const NAV_PARENT: Record<string, string> = {
 /** 좌우로 밀어 옮기는 탭(앱). 능력치는 육각형을 누르고 끄는 화면이라 빼고 브리핑·보관함·리포트만(예전엔 설정을 뺐다) */
 export const SWIPE_TABS = NAV.filter((n) => n.href !== "/abilities");
 
-/** 데스크톱 왼쪽 메뉴 아래쪽 링크(모바일은 설정 안에서 들어간다). 요금은 Premium이면 뺀다(NavLinks) */
+/** 데스크톱 왼쪽 메뉴 아래쪽 링크(모바일은 설정 안에서 들어간다). 요금은 Premium이면 뺀다(NavLinks).
+ *  내 관심 키워드 화면은 보일 것이 있을 때만(2026-12-08 내 관심 링크도 화면에서 뺌, lib/interest-ui.ts) */
 export const NAV_MORE = [
-  { href: "/keywords", label: KEYWORDS_PAGE_NAME, Icon: SHOW_INTEREST_PICKERS ? IconHash : IconLink },
+  ...(SHOW_KEYWORDS_PAGE ? [{ href: "/keywords", label: KEYWORDS_PAGE_NAME, Icon: SHOW_INTEREST_PICKERS ? IconHash : IconLink }] : []),
   { href: "/premium", label: "요금", Icon: IconWon },
-] as const;
+];
 
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 

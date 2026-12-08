@@ -26,7 +26,7 @@ import { demoRebuildFeed, demoReset } from "@/app/actions";
 import { receivedTotal, toProfileView } from "@/lib/server/feed";
 import { BenefitTourRow } from "@/components/premium/BenefitTourRow";
 import { ShareApp } from "@/components/settings/ShareApp";
-import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS } from "@/lib/interest-ui";
+import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS, SHOW_KEYWORDS_PAGE } from "@/lib/interest-ui";
 import { requireProfile } from "@/lib/server/session";
 import { demoToolsEnabled, isDemoAccount } from "@/lib/server/demo";
 import { breakingPushOf, entitlements, webPushTokens } from "@/lib/server/profile";
@@ -52,7 +52,8 @@ export default async function SettingsPage() {
     webPushTokens(profile.id),
     receivedTotal(profile).catch(() => null),
     subscriptionView(profile.id),
-    userTopics(profile).catch(() => []),
+    // 관심 링크 줄의 개수 설명에만 쓴다(줄을 감추면 읽지 않는다, 2026-12-08)
+    SHOW_KEYWORDS_PAGE ? userTopics(profile).catch(() => []) : [],
     breakingPushOf(profile.id).catch(() => null),
   ]);
   const view = toProfileView(profile);
@@ -119,16 +120,18 @@ export default async function SettingsPage() {
           )}
         </Section>
 
-        {/* 예전 서랍 메뉴에 있던 내 관심 키워드(2026-11-26 메뉴를 아래로 내림) */}
-        <Section id="interest" title={SHOW_INTEREST_PICKERS ? "관심사" : "관심 링크"}>
-          <Link href="/keywords" className="flex min-h-12 items-center justify-between gap-3 text-ink no-underline hover:underline">
-            <span className="min-w-0">
-              <span className="block font-bold">{KEYWORDS_PAGE_NAME}</span>
-              <span className="block truncate text-[13px] font-semibold text-sub">{interestNote}</span>
-            </span>
-            <IconChevronRight className="size-4 shrink-0 text-sub" />
-          </Link>
-        </Section>
+        {/* 예전 서랍 메뉴에 있던 내 관심 키워드(2026-11-26 메뉴를 아래로 내림). 2026-12-08 내 관심 링크도 화면에서 빼서 보일 것이 없으면 줄째 감춘다 */}
+        {SHOW_KEYWORDS_PAGE && (
+          <Section id="interest" title={SHOW_INTEREST_PICKERS ? "관심사" : "관심 링크"}>
+            <Link href="/keywords" className="flex min-h-12 items-center justify-between gap-3 text-ink no-underline hover:underline">
+              <span className="min-w-0">
+                <span className="block font-bold">{KEYWORDS_PAGE_NAME}</span>
+                <span className="block truncate text-[13px] font-semibold text-sub">{interestNote}</span>
+              </span>
+              <IconChevronRight className="size-4 shrink-0 text-sub" />
+            </Link>
+          </Section>
+        )}
 
         <Section id="listen" title="목소리">
           <ListenPrefs />
