@@ -2,13 +2,13 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
-import { PERSONA, SEGMENT_TAIL_MS, withTrailingSilence } from '@maengo/core/audio';
+import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
 import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { SLOT_LABEL, slotName } from '@maengo/core/sections';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
-import { basicTts, logUsage, ttsEngineFor, type TtsEngine } from './ai';
+import { basicTts, logUsage, premiumTts, ttsEngineFor, type TtsEngine } from './ai';
 import { audioStore } from './audio-store';
 import type { BriefingInsight } from './briefing-insight';
 import { db } from './db';
@@ -228,6 +228,51 @@ export async function anchorAudioObject(script: readonly string[], voice: Voice,
   return job;
 }
 
+/**
+ * 앵커 브리핑을 다 듣고 오늘 소식으로 넘어갈 때 앵커가 하는 말(2026-12-08 사용자 '다음은 오늘 소식입니다. 라고하자', '문장 앞 뒤 쉬는 듯한 텀은 둬야해. 자연스럽게').
+ * 앵커 브리핑과 같은 목소리·말투(Premium 목소리 + ANCHOR_STYLE)로 목소리마다 한 번만 만들어 저장한다(말투를 바꾸면 키가 바뀌어 새로 만든다).
+ * 앞뒤 쉼은 파일 안에 넣는다: 화면을 끈 채로는 타이머로 쉬는 동안 앱이 잠들어 오늘 소식이 안 나올 수 있다(components/providers/AnchorProvider.tsx)
+ */
+export const BRIDGE_TEXT = '다음은 오늘 소식입니다.';
+const BRIDGE_VERSION = 1;
+/** 앞 쉼. 앵커 음성 끝에 이미 무음 1초(SEGMENT_TAIL_MS)가 있어 짧게 둔다 */
+const BRIDGE_LEAD_MS = 400;
+/** 뒤 쉼. 이어서 첫 소식이 열리는 시간(미리 만들어 둔 파일, 1초 안팎)이 더해진다 */
+const BRIDGE_TAIL_MS = 900;
+/** 이보다 길면 대본대로 읽지 않은 것으로 본다(짧은 글은 지어내 읽을 수 있다, core gemini.ts ttsRuns 설명) */
+const BRIDGE_MAX_SPEECH_MS = 5000;
+const bridgeInflight = new Map<string, Promise<string>>();
+
+/** 넘어가는 말 음성 파일의 저장소 키. 없으면 만든다. Premium 목소리로만(못 만들면 던진다: 앵커와 다른 목소리로 이어 붙이지 않는다) */
+export async function bridgeAudioObject(voice: Voice, userId: string | null): Promise<string> {
+  const engine = premiumTts;
+  const hash = createHash('sha256')
+    .update(JSON.stringify({ v: BRIDGE_VERSION, text: BRIDGE_TEXT, voice, style: ANCHOR_STYLE, engine: engine.id, model: engine.model, voiceId: engine.voiceId(voice) ?? null, lead: BRIDGE_LEAD_MS, tail: BRIDGE_TAIL_MS }))
+    .digest('hex')
+    .slice(0, 32);
+  const key = `audio/anchor/bridge-${hash}.mp3`;
+  if (await audioStore.exists(key)) return key;
+  const running = bridgeInflight.get(key);
+  if (running) return running;
+  const job = (async () => {
+    const speech = await engine.client.speak({ model: engine.model, persona: PERSONA, voice, lines: [{ text: BRIDGE_TEXT }], styleExtra: ANCHOR_STYLE });
+    if (speech.bitsPerSample !== 16) throw new Error('16비트 PCM만 MP3로 바꿀 수 있어요');
+    const rate = speech.sampleRate;
+    const said = trimSilence(speech.pcm, rate, 30);
+    const saidMs = (said.length / (rate * 2)) * 1000;
+    if (saidMs > BRIDGE_MAX_SPEECH_MS) throw new Error(`넘어가는 말이 너무 길어요(${Math.round(saidMs / 100) / 10}초)`);
+    const silence = (ms: number) => Math.round((rate * ms) / 1000) * 2;
+    const pcm = new Uint8Array(silence(BRIDGE_LEAD_MS) + said.length + silence(BRIDGE_TAIL_MS));
+    pcm.set(said, silence(BRIDGE_LEAD_MS));
+    await audioStore.put(key, encodeMp3(pcm, rate), 'audio/mpeg');
+    await recordUse(userId, 'voice');
+    console.log(`[anchor] 넘어가는 말 ${voice} ${engine.id} ${(saidMs / 1000).toFixed(1)}초 ${key}`);
+    return key;
+  })().finally(() => bridgeInflight.delete(key));
+  bridgeInflight.set(key, job);
+  return job;
+}
+
 /** 브리핑을 만든 지 이 시간 안의 사람만 미리 만든다 */
 const RECENT_MS = 3 * 3600_000;
 /** 한 사람(원고 루나 두 번 + 음성 합성)에 드는 시간(여유 포함). 마감까지 이보다 적게 남으면 그 사람은 시작하지 않는다. Free는 첫머리 음성만이라 짧다 */
@@ -276,6 +321,8 @@ export async function prewarmAnchors(deadline: number): Promise<{ candidates: nu
   const free = rows.filter((r) => !premium.has(r.user_id) && freeWanted(r)).sort((a, b) => (lastVisit.get(b.user_id) ?? '').localeCompare(lastVisit.get(a.user_id) ?? ''));
   const targets = [...rows.filter((r) => premium.has(r.user_id)), ...free].slice(0, MAX_PER_RUN);
   out.candidates = targets.length;
+  // 넘어가는 말(목소리마다 한 번만 만든다. 이미 있으면 저장소 확인 두 번)
+  if (targets.length) await Promise.all((['f', 'm'] as const).map((v) => bridgeAudioObject(v, null).catch((e) => console.warn('[anchor] 넘어가는 말 실패', v, String((e as Error)?.message ?? e).slice(0, 160)))));
   let next = 0;
   const worker = async () => {
     while (next < targets.length) {

@@ -26,6 +26,8 @@ import { useToday } from "./TodayProvider";
 // - 이슈 분석 제목 옆 '앵커 브리핑' 버튼(components/today/AnchorButton.tsx)은 start: 앵커 쪽으로 바꾸고 플레이어를 막대로 펼친 뒤 재생
 // - 음성을 기다리는 동안 오늘 소식과 같은 안내 음성을 들려준다(lib/player/use-wait-voice.ts, 2026-12-07 사용자 '특히 프리가 오래걸려. 안내 문구 들려주자').
 //   미리 만든 음성(1~2초)은 안내 없이 바로 나온다
+// - 오늘 소식으로 저절로 넘어갈 때는 사이에 앵커가 '다음은 오늘 소식입니다.'라고 한다(2026-12-08 사용자, api/briefing/bridge). 앞뒤 쉼은 파일 안에 있다.
+//   같은 <audio>로 이어 틀어 화면을 끈 채로도 끊기지 않게 하고, 그 말이 끝나면 오늘 소식을 듣다 만 자리부터 튼다(playToday). 말을 못 받으면 말 없이 넘어간다
 
 export type AnchorStatus = "idle" | "loading" | "playing" | "paused" | "done" | "error";
 
@@ -117,6 +119,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const warmedRef = useRef("");
   /** 다 듣고 오늘 소식으로 넘기는 중(잠금 화면·알림 자리를 내리지 않고 오늘 플레이어가 가져가게) */
   const handoffRef = useRef(false);
+  /** 넘어가는 말('다음은 오늘 소식입니다.')을 트는 중. 그동안 앵커의 위치·길이·상태를 건드리지 않는다 */
+  const bridgingRef = useRef(false);
   const wait = useWaitVoice(!preview);
   const waitRef = useRef(wait);
   useEffect(() => {
@@ -138,6 +142,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const a = audioRef.current;
     if (!a || srcKeyRef.current === "" || srcKeyRef.current.startsWith(`${key}:`)) return;
+    bridgingRef.current = false;
     waitRef.current.stop();
     a.pause();
     a.removeAttribute("src");
@@ -168,6 +173,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     const a = audioRef.current;
     if (!a) return;
     const srcKey = `${key}:${player.voice}:${preview ? "p" : "f"}`;
+    // 넘어가는 말을 트던 중이면 그만두고 앵커 파일을 다시 건다(srcKeyRef는 넘어갈 때 비워 둔다)
+    bridgingRef.current = false;
     if (srcKeyRef.current !== srcKey || status === "error") {
       srcUrlRef.current = withBase(`/api/briefing/${preview ? "anchor-preview" : "anchor-audio"}?d=${date}&slot=${slot}&voice=${player.voice}`);
       a.src = srcUrlRef.current;
@@ -226,6 +233,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   );
 
   const continueToday = useCallback(() => {
+    bridgingRef.current = false;
     waitRef.current.stop();
     audioRef.current?.pause();
     setProgram("today");
@@ -252,8 +260,31 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       a.addEventListener(type, fn);
       return () => a.removeEventListener(type, fn);
     };
+    // 넘어가는 말을 트는 동안은 앵커의 상태·위치·길이를 그대로 둔다(앵커는 '다 들음')
+    const quiet = (fn: () => void) => () => {
+      if (!bridgingRef.current) fn();
+    };
+    /** 오늘 소식으로 넘어가 듣다 만 자리부터 튼다(잠금 화면 자리는 오늘 플레이어가 가져간다) */
+    const toToday = () => {
+      bridgingRef.current = false;
+      handoffRef.current = true;
+      setProgram("today");
+      playerRef.current.playToday();
+    };
+    /** 같은 <audio>로 '다음은 오늘 소식입니다.'를 튼 뒤 오늘 소식으로(ended). 못 틀면 말 없이 넘어간다 */
+    const bridgeThenToday = () => {
+      handoffRef.current = true;
+      bridgingRef.current = true;
+      // 앵커 탭에서 다시 누르면 앵커 파일을 다시 건다
+      srcKeyRef.current = "";
+      a.src = withBase(`/api/briefing/bridge?voice=${playerRef.current.voice}`);
+      a.play().catch(() => {
+        if (bridgingRef.current) toToday();
+      });
+    };
     const offs = [
       on("playing", () => {
+        if (bridgingRef.current) return;
         retryRef.current = 0;
         // 기다림 안내가 말하는 중이면 그 말을 끝낸 뒤 튼다(그동안 '준비하고 있어요' 그대로)
         if (waitRef.current.ready(a)) return;
@@ -261,14 +292,21 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       }),
       // 다시 걸 예정이면 멈춤으로 바꾸지 않는다(계속 '준비하고 있어요').
       // 끝까지 들어 멈춘 거면 ended가 정한다(끝나기 직전 '멈춤'이 잠금 화면에 가면 안드로이드 포그라운드 서비스가 내려가 오늘 소식으로 못 넘어간다. 오늘 플레이어와 같게)
-      on("pause", () => {
-        // 안내가 하던 말을 끝내려고 멈춘 것은 멈춤이 아니다(곧 다시 튼다)
-        if (waitRef.current.holding()) return;
-        waitRef.current.stop();
-        if (!retryingRef.current && !a.ended) setStatus((s) => (s === "error" || s === "done" ? s : "paused"));
-      }),
-      on("waiting", () => setStatus("loading")),
+      on(
+        "pause",
+        quiet(() => {
+          // 안내가 하던 말을 끝내려고 멈춘 것은 멈춤이 아니다(곧 다시 튼다)
+          if (waitRef.current.holding()) return;
+          waitRef.current.stop();
+          if (!retryingRef.current && !a.ended) setStatus((s) => (s === "error" || s === "done" ? s : "paused"));
+        }),
+      ),
+      on(
+        "waiting",
+        quiet(() => setStatus("loading")),
+      ),
       on("timeupdate", () => {
+        if (bridgingRef.current) return;
         setPosMs(a.currentTime * 1000);
         // 소리가 실제로 HEARD_SEC 넘게 나면 '앵커 들음'을 남긴다(관리자 '가입 다음 날 다시 들은 사람'에 같이 센다, app/api/anchor/heard)
         const w = whereRef.current;
@@ -287,36 +325,37 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
           playerRef.current.warmToday(1);
         }
       }),
-      on("loadedmetadata", () => {
-        setDurMs(Number.isFinite(a.duration) ? a.duration * 1000 : 0);
-        loadScriptRef.current();
-      }),
-      on("durationchange", () => setDurMs(Number.isFinite(a.duration) ? a.duration * 1000 : 0)),
+      on(
+        "loadedmetadata",
+        quiet(() => {
+          setDurMs(Number.isFinite(a.duration) ? a.duration * 1000 : 0);
+          loadScriptRef.current();
+        }),
+      ),
+      on(
+        "durationchange",
+        quiet(() => setDurMs(Number.isFinite(a.duration) ? a.duration * 1000 : 0)),
+      ),
       on("ended", () => {
+        // 넘어가는 말이 끝났다: 오늘 소식으로
+        if (bridgingRef.current) return toToday();
         setStatus("done");
         setPosMs(0);
         a.currentTime = 0;
         // Premium이 끝까지 들었으면 오늘 소식으로 이어 간다(창의 '다 들으면 오늘 소식 이어 듣기'). Free는 창이 묻는다
         if (!a.src.includes("anchor-preview")) {
-          if (continueRef.current) {
-            handoffRef.current = true;
-            setProgram("today");
-            playerRef.current.playToday();
-          }
+          if (continueRef.current) bridgeThenToday();
           return;
         }
         // Free 앞부분이 끝나면 오늘 소식을 무료로 들을 수 있을 때 그대로 이어 간다(앵커가 끝에 '끝까지는 프리미엄에서…'라고 말한다).
         // 앵커 탭으로 돌아오면 'Premium으로 끝까지'를 묻는 칸이 남아 있다
-        if (todayFreeRef.current) {
-          handoffRef.current = true;
-          setProgram("today");
-          playerRef.current.playToday();
-          return;
-        }
+        if (todayFreeRef.current) return bridgeThenToday();
         // 오늘 무료 브리핑을 이미 다른 때 들었으면 창을 열어 Premium을 묻는다(막대만으로는 안 보인다)
         requestPlayerOpen();
       }),
       on("error", () => {
+        // 넘어가는 말을 못 받았으면 말 없이 오늘 소식으로
+        if (bridgingRef.current) return toToday();
         // 기다리다 실패했으면 잠시 뒤 같은 음성을 다시 건다(두 번까지). 그래도 안 되면 '다시 눌러 주세요'
         const n = retryRef.current;
         if (n < RETRY_MS.length && srcUrlRef.current) {
