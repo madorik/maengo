@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  ppDelta,
+  retentionPoints,
+  revisitSeries,
   type AdminFeatures,
   type Trial,
   avgLabel,
@@ -320,4 +323,18 @@ test('이번 달 항목별 비용: 큰 것부터, Google TTS는 무료 한도 �
   );
   assert.equal(k[3]!.note, '기록상 1,288원, 무료 한도 안은 0원');
   assert.equal(costKinds({ 'new:kind': 0.01 }, 0)[0]!.name, 'new:kind');
+});
+
+test('재방문율·리텐션: %p 차이, 곡선 점, 날마다 비율(2026-12-08)', () => {
+  assert.deepEqual(ppDelta(6 / 11, 0.5), { text: '+5%p', dir: 'up' });
+  assert.deepEqual(ppDelta(0.5, 0.5), { text: '그대로', dir: 'same' });
+  assert.equal(ppDelta(null, 0.5), null);
+  const pts = retentionPoints({ from: '2026-10-19', n: 40, d1Base: 38, d1: 15, d7Base: 30, d7: 8, d30Base: 0, d30: 0 });
+  assert.deepEqual(pts.map((p) => p.label), ['가입한 날', '다음 날', '7일 뒤', '30일 뒤']);
+  assert.deepEqual(pts.map((p) => (p.share === null ? null : Math.round(p.share * 100))), [100, 39, 27, null]);
+  assert.equal(retentionPoints({ from: '2026-10-19', n: 0, d1Base: 0, d1: 0, d7Base: 0, d7: 0, d30Base: 0, d30: 0 })[0]!.share, null);
+  assert.deepEqual(revisitSeries([{ date: '2026-12-07', base: 11, back: 6 }, { date: '2026-12-08', base: 0, back: 0 }]), [
+    { date: '2026-12-07', v: 55 },
+    { date: '2026-12-08', v: null },
+  ]);
 });

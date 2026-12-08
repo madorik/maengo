@@ -1,12 +1,13 @@
 /** @jsxRuntime automatic */
 // 관리자 한눈에 탭 보기(2026-12-03 개편, 시안 '한눈에'). 숫자는 admin_overview(껍데기 OverviewTab.tsx가 부른다).
-// 맨 위 남색 판 하나에 가장 먼저 보는 숫자(가입 다음 날 다시 들은 사람), 그 아래 기간 숫자 7개, 방문 → 다시 듣기 단계, 체험·취소 예약, 30일 흐름.
+// 맨 위 남색 판 하나에 가장 먼저 보는 숫자(가입 다음 날 다시 들은 사람), 그 아래 기간 숫자 6개, 재방문율·리텐션·결제 전환율(RatesBlock, 2026-12-08), 방문 → 다시 듣기 단계, 체험·취소 예약, 30일 흐름.
 // 남색 판은 리포트 VerdictFrame처럼 다크 모드에서도 같은 남색. 점으로 사람을 그리면 사람이 늘 때 못 쓰므로 비율 막대로(2026-12-03 사용자).
 
 import Link from "next/link";
 import type { AdminRange } from "../../lib/admin-range";
 import {
   type AdminOverview,
+  type AdminRates,
   WATCH_HIGH,
   WATCH_LOW,
   avgLabel,
@@ -21,14 +22,17 @@ import {
   pct,
   periodLabels,
   ratio,
+  revisitSeries,
   toKrw,
   trialRow,
   won,
 } from "../../lib/admin-stats";
+import { RatesBlock } from "./RatesBlock";
 import { BarChart, Block, Delta, Figure, Figures, Foot, Mark, RowBar, WatchMeter } from "./view-parts";
 
 export function OverviewView({
   data,
+  rates = null,
   range,
   today,
   trend,
@@ -38,6 +42,8 @@ export function OverviewView({
   nowIso,
 }: {
   data: AdminOverview;
+  /** 재방문율·리텐션·결제 전환율(admin_rates). 못 읽었으면 null(그 구역만 안내) */
+  rates?: AdminRates | null;
   range: AdminRange;
   today: string;
   /** 추이 그래프 기간(trendRange) */
@@ -60,6 +66,9 @@ export function OverviewView({
   const guestClip = clipMax(guestSeries.map((d) => d.v));
   const signupMax = niceMax(Math.max(0, ...data.daily.map((d) => d.signups)));
   const activeMax = niceMax(Math.max(0, ...data.daily.map((d) => d.active)));
+  const revisit = rates ? revisitSeries(rates.revisit.daily) : [];
+  const revisitMax = niceMax(Math.max(0, ...revisit.map((d) => d.v ?? 0)));
+  const revisitCur = rates ? ratio(rates.revisit.cur.back, rates.revisit.cur.base) : null;
   const firstGuest = data.daily.find((d) => d.guests !== null)?.date ?? null;
   const counting = data.daily.length > 0 && firstGuest !== data.daily[0]!.date;
 
@@ -141,11 +150,6 @@ export function OverviewView({
             <br />
             {label.prev} {num(prev.signups)}명
           </Figure>
-          <Figure label={label.days === 7 ? "두 주 연속 온 회원" : "앞 기간에도 온 회원"} value={`${num(cur.returning)}명`}>
-            <Delta d={deltaLabel(cur.returning, prev.returning)} />
-            <br />
-            {label.prev} {num(prev.returning)}명
-          </Figure>
           <Figure label="하루 평균 활동" value={`${avgLabel(cur.dauAvg)}명`}>
             {label.days === 1 ? `활동한 회원 ${num(cur.active)}명` : `${label.days}일 동안 ${num(cur.active)}명`}
             <br />
@@ -162,6 +166,9 @@ export function OverviewView({
           </Figure>
         </Figures>
       </Block>
+
+      {/* 재방문율·리텐션·결제 전환율(2026-12-08). 예전 '앞 기간에도 온 회원' 칸은 재방문율의 '몇 명 중 몇 명'으로 옮겼다 */}
+      <RatesBlock rates={rates} prevLabel={label.prev} />
 
       <div className="flex flex-wrap gap-x-14 gap-y-10 border-t border-line pt-8">
         <div className="min-w-0 flex-[1_1_420px]">
@@ -218,7 +225,8 @@ export function OverviewView({
       </div>
 
       <Block id="trend-title" title={`${dayKo(trend.from)} ~ ${dayKo(trend.to)} 흐름`} desc="진한 막대가 고른 기간, 옅은 막대는 그 앞">
-        <div className="grid gap-8 md:grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
+        {/* 그래프 넷이라 넓으면 두 칸씩(셋+하나로 빈 반쪽이 남지 않게) */}
+        <div className="grid gap-8 md:grid-cols-2">
           <BarChart
             title="로그인 전 방문자"
             sum={cur.guests === null ? "세기 전" : `고른 기간 ${num(cur.guests)}명`}
@@ -253,13 +261,24 @@ export function OverviewView({
             )}
             aria={`하루 활동 회원, ${dayKo(trend.from)}부터 ${dayKo(trend.to)}까지`}
           />
+          {rates && (
+            <BarChart
+              title="재방문율"
+              sum={`고른 기간 ${pct(revisitCur)}`}
+              top={`${revisitMax}%`}
+              unit="%"
+              empty="전날 온 회원 없음"
+              bars={bars(revisit, revisitMax, trendSel)}
+              aria={`날마다 재방문율(전날 온 회원 중 그날도 온 비율), ${dayKo(trend.from)}부터 ${dayKo(trend.to)}까지`}
+              note="날마다 전날 온 회원 중 그날도 온 비율. 오늘 칸은 하루가 끝나기 전이라 낮게 나와요"
+            />
+          )}
         </div>
       </Block>
 
       <div className="border-t border-line pt-4">
         <Foot>
-          운영자·시험 계정은 모든 숫자에서 빼요. 방문자 = 로그인 전 순방문자(날마다 센 값의 합) + 앱을 연 회원. 앞 기간에도 온 회원 = 고른 기간과 바로 앞 같은 길이 기간에 모두 활동한
-          회원. 활동 = 앱을 열었거나 읽었거나 들은 것. 매출은 환불을 뺀 실제 스토어 결제(수수료 전), 비용은 쓴 만큼 드는 API만(Google 음성 무료 한도 안은 빼고).
+          운영자·시험 계정은 모든 숫자에서 빼요. 방문자 = 로그인 전 순방문자(날마다 센 값의 합) + 앱을 연 회원. 활동 = 앱을 열었거나 읽었거나 들은 것. 매출은 환불을 뺀 실제 스토어 결제(수수료 전), 비용은 쓴 만큼 드는 API만(Google 음성 무료 한도 안은 빼고).
         </Foot>
       </div>
     </>

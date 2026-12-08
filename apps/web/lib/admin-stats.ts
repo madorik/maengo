@@ -143,6 +143,19 @@ export interface AdminSales {
   cost: { daily: { date: string; usd: number }[]; monthByKind: Record<string, number>; ttsMonthChars: number };
 }
 
+/**
+ * public.admin_rates(p_from, p_to, p_trend_from) — 한눈에 '재방문율·리텐션·결제 전환율'(2026-12-08 사용자 'admin 페이지에 재방문율, 리텐션, 결제 전환율도 보여주자').
+ * 정의는 supabase/migrations/20261208150000_admin_rates.sql 머리말.
+ */
+export interface AdminRates {
+  /** base = 앞 기간에 활동한 회원, back = 그중 이번 기간에도 활동한 회원. prev는 앞 기간의 같은 값 */
+  revisit: { cur: { base: number; back: number }; prev: { base: number; back: number }; daily: { date: string; base: number; back: number }[] };
+  /** 회원 탭 가입 주별 재방문을 합친 값(from = 묶음 첫 주 월요일) */
+  retention: { from: string; n: number; d1Base: number; d1: number; d7Base: number; d7: number; d30Base: number; d30: number };
+  /** 지금까지. trialsEnded = 체험이 끝난 사람, trialPaid = 그중 결제, payersNoTrial = 체험 없이 바로 결제한 사람 */
+  conversion: { members: number; payers: number; trials: number; trialsEnded: number; trialPaid: number; payersNoTrial: number };
+}
+
 /** 운영 탭(admin_stats_ops, 그대로) */
 export interface OpsStats {
   tasks: {
@@ -289,6 +302,35 @@ export function flowSteps(f: AdminOverview['flow']): FlowStep[] {
     { label: '다음 날 들음', note: f.returned ? `다시 온 ${num(f.returned)}명 중 ${pct(listen)}` : '다시 온 사람 없음', n: f.listened, share: listen },
   ];
 }
+
+// ── 재방문율·리텐션·결제 전환율 ──────────────────────────────────────────
+
+/** 두 비율의 차이를 %p로('+5%p'·'−3%p'·'그대로'). 하나라도 모르면 null. 반올림한 퍼센트끼리 빼서 화면의 두 숫자와 맞는다 */
+export function ppDelta(cur: number | null, prev: number | null): { text: string; dir: 'up' | 'down' | 'same' } | null {
+  if (cur === null || prev === null) return null;
+  return deltaLabel(Math.round(cur * 100), Math.round(prev * 100), '%p');
+}
+
+export interface RetentionPoint {
+  label: string;
+  /** 0~1, 아직 셀 사람이 없으면 null */
+  share: number | null;
+  n: number;
+  base: number;
+}
+
+/** 리텐션 곡선 점: 가입한 날(100%) → 다음 날 → 7일 뒤 → 30일 뒤(회원 탭 표와 같은 이름) */
+export function retentionPoints(r: AdminRates['retention']): RetentionPoint[] {
+  return [
+    { label: '가입한 날', share: r.n > 0 ? 1 : null, n: r.n, base: r.n },
+    { label: '다음 날', share: ratio(r.d1, r.d1Base), n: r.d1, base: r.d1Base },
+    { label: '7일 뒤', share: ratio(r.d7, r.d7Base), n: r.d7, base: r.d7Base },
+    { label: '30일 뒤', share: ratio(r.d30, r.d30Base), n: r.d30, base: r.d30Base },
+  ];
+}
+
+/** 날마다 재방문율(퍼센트, 반올림). 전날 온 회원이 없으면 null */
+export const revisitSeries = (daily: AdminRates['revisit']['daily']) => daily.map((d) => ({ date: d.date, v: d.base > 0 ? Math.round((d.back / d.base) * 100) : null }));
 
 // ── 체험·취소 예약 ─────────────────────────────────────────────────────
 

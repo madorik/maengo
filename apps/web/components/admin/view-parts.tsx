@@ -77,7 +77,7 @@ export function RowBar({ label, note, share, value, labelWidth = "9.5rem" }: { l
 }
 
 /** 날마다 막대(30일 또는 고른 기간). 튄 날은 꼭대기에서 잘라 끊긴 표시를 넣고 값만 막대 위에 적는다 */
-export function BarChart({ title, sum, top, bars, aria, note, height = 120, unit = "명" }: { title: string; sum: string; top: string; bars: Bar[]; aria: string; note?: ReactNode; height?: number; unit?: string }) {
+export function BarChart({ title, sum, top, bars, aria, note, height = 120, unit = "명", empty = "세기 전" }: { title: string; sum: string; top: string; bars: Bar[]; aria: string; note?: ReactNode; height?: number; unit?: string; /** 값이 없는 칸에 마우스를 올렸을 때 */ empty?: string }) {
   const first = bars[0]?.date;
   const mid = bars[Math.floor((bars.length - 1) / 2)]?.date;
   const last = bars.at(-1)?.date;
@@ -94,7 +94,7 @@ export function BarChart({ title, sum, top, bars, aria, note, height = 120, unit
         </span>
         <div role="img" aria-label={aria} className="flex items-end gap-[3px] border-b border-line-dark" style={{ height }}>
           {bars.map((b) => (
-            <div key={b.date} title={b.value === null ? `${dayKo(b.date)} 세기 전` : `${dayKo(b.date)} ${num(b.value)}${unit}`} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-end">
+            <div key={b.date} title={b.value === null ? `${dayKo(b.date)} ${empty}` : `${dayKo(b.date)} ${num(b.value)}${unit}`} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-end">
               {b.over && <span className="absolute -top-[17px] whitespace-nowrap text-[10.5px] font-extrabold">{num(b.value!)}</span>}
               {b.h !== null && b.h > 0 && (
                 <div className={`relative w-full max-w-[10px] rounded-t-[4px] ${b.on ? "bg-ink" : "bg-line-dark"}`} style={{ height: Math.max(3, Math.round(b.h * height)) }}>

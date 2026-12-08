@@ -8,7 +8,7 @@ import { FeaturesView } from '../../components/admin/FeaturesView';
 import { MembersView } from '../../components/admin/MembersView';
 import { OverviewView } from '../../components/admin/OverviewView';
 import { SalesView } from '../../components/admin/SalesView';
-import type { AdminFeatures, AdminMembers, AdminOverview, AdminSales, Period, Trial } from '../admin-stats';
+import type { AdminFeatures, AdminMembers, AdminOverview, AdminRates, AdminSales, Period, Trial } from '../admin-stats';
 
 const today = '2026-12-03';
 const range = { from: '2026-11-27', to: today };
@@ -51,17 +51,44 @@ const overview: AdminOverview = {
   daily: D30.map((date, i) => ({ date, guests: guests[i]!, signups: signups[i]!, active: active[i]! })),
 };
 
+const rates: AdminRates = {
+  revisit: { cur: { base: 8, back: 5 }, prev: { base: 4, back: 2 }, daily: D30.map((date, i) => ({ date, base: active[i]!, back: Math.floor(active[i]! / 2) })) },
+  retention: { from: '2026-10-13', n: 40, d1Base: 38, d1: 15, d7Base: 30, d7: 8, d30Base: 12, d30: 2 },
+  conversion: { members: 45, payers: 2, trials: 4, trialsEnded: 1, trialPaid: 0, payersNoTrial: 2 },
+};
+
 const render = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
 
 test('한눈에: 가장 먼저 보는 숫자, 기간 숫자, 단계, 체험, 흐름', () => {
   const html = render(
-    createElement(OverviewView, { data: overview, range, today, trend, watchLabel: '12월 24일까지 보는 숫자', salesHref: '/admin?tab=sales', membersHref: '/admin?tab=members', nowIso: NOW }),
+    createElement(OverviewView, { data: overview, rates, range, today, trend, watchLabel: '12월 24일까지 보는 숫자', salesHref: '/admin?tab=sales', membersHref: '/admin?tab=members', nowIso: NOW }),
   );
-  for (const s of ['12월 24일까지 보는 숫자', '가입 다음 날 다시 들은 사람', '27%', '최근 7일 동안', '259명', '+12명', '두 주 연속 온 회원', '7.1명', '방문의 7%', '12분 만에', '23시간 만에', '7일 만에', '가격 인상에 동의 안 함, 결제 안 됨', '튄 날', '11월 8일부터 셉니다', '매출 탭에서 보기', '2,348원']) {
+  for (const s of ['12월 24일까지 보는 숫자', '가입 다음 날 다시 들은 사람', '27%', '최근 7일 동안', '259명', '+12명', '7.1명', '방문의 7%', '12분 만에', '23시간 만에', '7일 만에', '가격 인상에 동의 안 함, 결제 안 됨', '튄 날', '11월 8일부터 셉니다', '매출 탭에서 보기', '2,348원']) {
     assert.ok(html.includes(s), `없음: ${s}`);
   }
   // 튄 날 값은 막대 위에 적는다
   assert.ok(html.includes('>268<'));
+  // 재방문율·리텐션·결제 전환율(2026-12-08): 앞 7일 8명 중 5명(63%, 앞 기간 50%에서 +13%p), 곡선 넷, 가입 45명 중 2명(4%)
+  for (const s of ['재방문율·리텐션·결제 전환율', '앞 7일에 온 8명 중 5명이 다시 왔어요', '63%', '+13%p', '10월 13일 주부터 가입한 40명', '39%', '27%', '17%', '30일 뒤', '4%', '체험이 끝난 1명 중 0명, 체험 중 3명', '>2명<', '날마다 전날 온 회원 중']) {
+    assert.ok(html.includes(s), `없음: ${s}`);
+  }
+  assert.ok(html.includes('<polyline'), '점이 셋 이상이면 꺾은선');
+  // 겹치던 칸은 뺐다
+  assert.ok(!html.includes('두 주 연속 온 회원'));
+});
+
+test('한눈에: 비율을 못 읽었거나 셀 사람이 적으면', () => {
+  const none = render(createElement(OverviewView, { data: overview, rates: null, range, today, trend, watchLabel: 'x', salesHref: '#', membersHref: '#', nowIso: NOW }));
+  assert.ok(none.includes('admin_rates가 운영에 들어갔는지'));
+  const thin: AdminRates = {
+    revisit: { cur: { base: 0, back: 0 }, prev: { base: 0, back: 0 }, daily: [] },
+    retention: { from: '2026-10-13', n: 3, d1Base: 2, d1: 1, d7Base: 0, d7: 0, d30Base: 0, d30: 0 },
+    conversion: { members: 3, payers: 0, trials: 0, trialsEnded: 0, trialPaid: 0, payersNoTrial: 0 },
+  };
+  const html = render(createElement(OverviewView, { data: overview, rates: thin, range, today, trend, watchLabel: 'x', salesHref: '#', membersHref: '#', nowIso: NOW }));
+  for (const s of ['앞 7일에 온 회원이 없어요', '아직 체험한 회원이 없어요', '아직']) assert.ok(html.includes(s), `없음: ${s}`);
+  // 점이 둘(가입한 날·다음 날)이면 선을 긋지 않는다
+  assert.ok(!html.includes('<polyline'));
 });
 
 test('한눈에: 빈 값(가입자·체험·방문 기록 없음)도 그린다', () => {
