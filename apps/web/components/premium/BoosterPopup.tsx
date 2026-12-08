@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { IconClose } from "@/components/icons";
 import { useProfile } from "@/components/providers/ProfileProvider";
+import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { useCountdown } from "./useCountdown";
 import { loadOnce, useInApp } from "./useStore";
@@ -93,6 +94,8 @@ export function BoosterPopup() {
     if (!open || !d || !panel || !scrim || d.open) return;
     closing.current = false;
     d.showModal();
+    // 뜬 까닭별로 띄움 → 결제 페이지로(click)·닫음(close)을 센다(2026-12-08)
+    if (booster) track("booster", { action: "show", reason: booster.reason });
     // 첫 포커스는 카드에(브라우저가 ✕에 주면 열자마자 포커스 테두리가 보인다). 화면 읽기는 카드 제목부터 읽는다
     panel.focus({ preventScroll: true });
     // 카드가 화면보다 길면(가로 화면 등) 안쪽 스크롤에 손짓을 맡긴다
@@ -109,6 +112,7 @@ export function BoosterPopup() {
       easing: "cubic-bezier(.2,.9,.3,1.1)",
       fill: "backwards",
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   /** 아래로 내려가며 닫는다. from: 손가락으로 밀어 둔 자리(px) */
@@ -118,6 +122,7 @@ export function BoosterPopup() {
     const scrim = scrimRef.current;
     if (!d?.open || closing.current) return;
     closing.current = true;
+    track("booster", { action: "close", reason: booster?.reason });
     const done = () => d.close();
     if (!panel || !scrim) return done();
     scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: "forwards" });
@@ -271,7 +276,14 @@ export function BoosterPopup() {
           </span>
         </p>
         {/* 앱 안에서만 뜨므로 결제 페이지로 바로 간다(거기 할인 결제 버튼이 있다) */}
-        <Link href="/premium?from=booster" onClick={() => dialogRef.current?.close()} className={ctaClass}>
+        <Link
+          href="/premium?from=booster"
+          onClick={() => {
+            track("booster", { action: "click", reason: booster.reason });
+            dialogRef.current?.close();
+          }}
+          className={ctaClass}
+        >
           {cta}
         </Link>
         <p className="mt-3 text-center text-[13px] font-medium text-white/50">체험 기간 없이 바로 결제돼요</p>

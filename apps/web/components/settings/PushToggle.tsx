@@ -63,7 +63,7 @@ export function PushToggle({ enabled, webTokens }: { enabled: boolean; webTokens
       // 끄면 서버가 이 사람의 기기 토큰을 모두 지운다. 앱은 다음에 열 때 다시 등록하지 않게 잊는다
       if (!res.enabled && isAppUserAgent(navigator.userAgent)) (await import("@/lib/native/push")).forgetApp();
       setOn(res.enabled);
-      track("notify_toggle", { on: res.enabled, ...(viaSettings ? { via: "settings" } : {}) });
+      track("notify_toggle", { on: res.enabled, where: "settings", ...(viaSettings ? { via: "settings" } : {}) });
       setError(res.error ?? null);
     });
 

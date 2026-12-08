@@ -103,7 +103,7 @@ export function PlaylistView({ entries, locked }: { entries: LibraryEntry[]; loc
           <BrandMango className="size-24 shrink-0" />
           <div className="flex-1 rounded-2xl bg-snow px-5 py-4">
             <p className="text-[16px] font-bold leading-relaxed">플레이리스트는 Premium에서 쓸 수 있어요.</p>
-            <Link href="/premium" className="mt-2 inline-flex items-center gap-1 text-[15px] font-extrabold text-sky">
+            <Link href="/premium?from=playlist" className="mt-2 inline-flex items-center gap-1 text-[15px] font-extrabold text-sky">
               Premium 알아보기
               <PremiumBadge />
             </Link>

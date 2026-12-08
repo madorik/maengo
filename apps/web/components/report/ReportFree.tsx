@@ -56,7 +56,7 @@ export function ReportFree({ period, preview }: { period: ReportPeriod; preview:
             </ul>
           </>
         )}
-        <Link href="/premium" className="btn mt-5 w-full">
+        <Link href="/premium?from=report_free" className="btn mt-5 w-full">
           Premium으로 더 보기
         </Link>
       </section>

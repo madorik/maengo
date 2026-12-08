@@ -93,7 +93,7 @@ export default async function SettingsPage() {
               {profile.limits.name}
             </p>
             {view.plan === "free" ? (
-              <Link href="/premium" className="btn min-h-11 shrink-0 px-4 text-[14px]">
+              <Link href="/premium?from=settings" className="btn min-h-11 shrink-0 px-4 text-[14px]">
                 <Crown className="size-4" />
                 Premium 알아보기
               </Link>

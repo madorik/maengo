@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { ABILITY, daysLeftLine, gainsBetween, shownDelta, stampLine, TIERS, tierUpLine, type AbilityScores, type TierId } from "@maengo/core/abilities";
 import { kstDate } from "@maengo/core/kst";
+import { track } from "@/lib/analytics";
 import { TIER_EVENT } from "@/lib/gains";
 import { RiseItems } from "./ScoreRise";
 import { TierBadge } from "./TierBadge";
@@ -40,6 +41,11 @@ export function StampToast({ stamp, onDone }: { stamp: Stamp; onDone: () => void
   useEffect(() => {
     if (stamp.tierAfter !== stamp.tierBefore) window.dispatchEvent(new CustomEvent(TIER_EVENT, { detail: stamp.tierAfter }));
   }, [stamp.tierAfter, stamp.tierBefore]);
+  // 도장이 뜰 때 한 번(2026-12-08): 몇 번째 도장인지(count)·등급(kind)·등급이 올랐는지(action)
+  useEffect(() => {
+    track("stamp", { slot: stamp.slot, count: stamp.stampDays, kind: stamp.tierAfter, action: stamp.tierAfter !== stamp.tierBefore ? "tier_up" : "stamp" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // 라이트 맹고 전 도장: 내일 또 오게(2026-12-02, 가입 다음 날 다시 듣는 비율). 12-03부터 3일이라 '2일 더 들으면', '내일도 들으면'
   const lightDays = TIERS[1].need.days;
   const tomorrow = !up && stamp.tierAfter === "green" && stamp.stampDays >= 1 && stamp.stampDays < lightDays ? `${daysLeftLine(lightDays, stamp.stampDays)} 라이트 맹고로 익어요` : "";

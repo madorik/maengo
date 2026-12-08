@@ -6,19 +6,22 @@ import { db } from './db';
 import { startWithFocus } from './onboarding';
 import { redirectInApp } from './redirect';
 import { AFTER_LOGIN_COOKIE, SESSION_COOKIE, SIGNED_IN_HINT } from '../session-cookie';
+import { AUTH_EVENT_COOKIE } from '../analytics';
 import { supabaseAuth } from '../supabase/server';
 
 /**
  * 로그인이 끝난 뒤: 데모 세션을 지우고 로그인 힌트를 남긴 다음, 처음이면 경제·부동산으로 바로 시작시키고(2026-11-29 온보딩 화면을 뺐다, lib/server/onboarding.ts)
  * 오늘 피드로 보낸다. 둘러보기에서 'Premium 무료 체험하기'를 누르고 왔으면 오늘 대신 요금제로
  */
-export async function afterSignIn(userId: string): Promise<NextResponse> {
+export async function afterSignIn(userId: string, provider: string): Promise<NextResponse> {
   const jar = await cookies();
   jar.delete(SESSION_COOKIE);
   jar.set(SIGNED_IN_HINT, '1', { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
   const { data: profile } = await db.from('profiles').select('onboarded_at').eq('id', userId).maybeSingle();
   const first = !profile?.onboarded_at;
   if (first) await startWithFocus(userId);
+  // 가입·로그인 완료를 GA4로(2026-12-08). 다음에 여는 화면이 읽고 지운다(components/SignInEvent.tsx). 화면이 못 읽으면 10분 뒤 사라진다
+  jar.set(AUTH_EVENT_COOKIE, `${first ? 'sign_up' : 'login'}:${provider === 'apple' ? 'apple' : 'google'}`, { path: '/', sameSite: 'lax', maxAge: 600 });
   return redirectInApp(await landingPath(first));
 }
 
@@ -54,5 +57,5 @@ export async function signInWithGoogleIdToken(idToken: string): Promise<NextResp
     console.error('[auth] 구글 ID 토큰 로그인 실패', error?.message);
     return redirectInApp('/login?error=oauth');
   }
-  return afterSignIn(data.user.id);
+  return afterSignIn(data.user.id, 'google');
 }

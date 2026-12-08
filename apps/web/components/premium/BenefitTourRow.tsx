@@ -13,7 +13,7 @@ export function BenefitTourRow() {
       type="button"
       onClick={() => {
         startTour();
-        track("premium_tour", { step: 1, from: "settings" });
+        track("premium_tour", { step: 1, where: "settings" });
         router.push("/report");
       }}
       className="tile mt-4 flex w-full items-center gap-3 p-4 text-left hover:bg-snow"

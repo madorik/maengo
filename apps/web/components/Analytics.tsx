@@ -1,5 +1,6 @@
 import Script from "next/script";
 import { NaverAnalytics } from "@/components/NaverAnalytics";
+import { SignInEvent } from "@/components/SignInEvent";
 import { VercelWebAnalytics } from "@/components/VercelWebAnalytics";
 import { GA4_MEASUREMENT_ID, INTERNAL_DEVICE_KEY, LIVE_HOSTS } from "@/lib/analytics";
 import { BASE_PATH } from "@/lib/base-path";
@@ -22,6 +23,7 @@ export function Analytics() {
     <>
       <VercelWebAnalytics />
       <NaverAnalytics />
+      <SignInEvent />
       {GTM_ID && process.env.NODE_ENV === "production" ? (
         <Script id="gtm" strategy="afterInteractive">
           {`(function(){${gate}(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var load=function(){var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);};if(w.requestIdleCallback)w.requestIdleCallback(load,{timeout:3000});else w.setTimeout(load,1500);})(window,document,'script','dataLayer','${GTM_ID}');})();`}

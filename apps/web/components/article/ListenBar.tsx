@@ -62,7 +62,7 @@ export function ListenBar({ ctl, free = false }: { ctl: ListenBarCtl; free?: boo
     // Free: 듣기 자리는 두고, 누르면 결제 페이지로
     body = (
       <Link
-        href="/premium"
+        href="/premium?from=article_listen"
         aria-label="이 글 듣기, Premium에서 쓸 수 있어요"
         className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-line bg-snow text-[17px] font-extrabold text-faint no-underline"
       >

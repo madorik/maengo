@@ -235,7 +235,7 @@ export function ReportDeepFree({ start, event, preview, result, followOpen = fal
               </li>
             ))}
           </ul>
-          <Link href="/premium" className="btn mt-6 w-full">
+          <Link href="/premium?from=report_deep" className="btn mt-6 w-full">
             Premium으로 전부 보기
           </Link>
         </section>

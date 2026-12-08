@@ -265,7 +265,7 @@ export function IssueSheet({
         )}
         {hasListen && !canListen && (
           <Link
-            href="/premium"
+            href="/premium?from=issue_listen"
             onClick={onClose}
             aria-label="이 이슈부터 듣기, Premium에서 들을 수 있어요"
             className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#1F2340] text-[16px] font-bold text-white no-underline"
@@ -289,7 +289,7 @@ export function IssueSheet({
             </button>
           ) : (
             <Link
-              href="/premium"
+              href="/premium?from=issue_briefing"
               onClick={onClose}
               aria-label="브리핑 듣기, Premium에서 들을 수 있어요"
               className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#1F2340] text-[16px] font-bold text-white no-underline"

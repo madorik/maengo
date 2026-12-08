@@ -152,7 +152,7 @@ export function FillToday({
   const [state, setState] = useState<State>({ kind: "idle" });
 
   const start = async (e: React.MouseEvent<HTMLButtonElement>) => {
-    track(mode === "more" ? "today_more" : "today_fill", { remaining });
+    track(mode === "more" ? "today_more" : "today_fill", { count: remaining });
     // 키보드(Enter·Space)로 누른 클릭은 detail이 0이다
     onExpect?.(e.detail === 0);
     setState({ kind: "running", p: { stage: "finding" } });

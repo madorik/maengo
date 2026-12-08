@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BrandMango } from "@/components/abilities/MyTier";
 import { Confetti } from "@/components/ui/Confetti";
+import { track } from "@/lib/analytics";
 
 /** 이 기기에서 본 가입 선물(받은 시각). 같은 선물은 한 번만 띄운다 */
 const SEEN_KEY = "maengo_signup_gift_seen";
@@ -75,7 +76,8 @@ export function SignupGift({ gift }: { gift: { amount: number; at: string } }) {
             autoFocus
             onClick={() => {
               ref.current?.close();
-              router.push("/premium?trial=1");
+              track("upsell_click", { where: "signup_gift" });
+              router.push("/premium?trial=1&from=signup_gift");
             }}
             className="btn mt-6 min-h-[52px] w-full text-[17px]"
           >

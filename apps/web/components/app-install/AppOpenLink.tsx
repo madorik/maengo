@@ -22,7 +22,7 @@ export function AppOpenLink({ where, installed = false, path, className, childre
         }
         e.preventDefault();
         const opened = openAppOrInstall({ where, path: appScreenOf(path ?? pathname), installed });
-        track("app_install_click", { where, open: opened ? 1 : 0 });
+        track("app_install_click", { where, kind: opened ? "app" : "store" });
       }}
       className={className}
     >

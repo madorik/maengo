@@ -54,7 +54,7 @@ export function BreakingOffer() {
           onClick={() =>
             start(async () => {
               const res = await setBreakingPush(true).catch(() => ({ on: false }));
-              track("breaking_toggle", { on: res.on, from: "today_offer" });
+              track("breaking_toggle", { on: res.on, where: "today_offer" });
               if (res.on) {
                 toast.showError("장중 급변이 있으면 바로 알려 드릴게요");
                 close();

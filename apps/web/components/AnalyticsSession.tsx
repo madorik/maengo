@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { markInternalDevice, platformOf, track } from "@/lib/analytics";
+import { markInternalDevice, platformOf, screenOf, track } from "@/lib/analytics";
 import { stripBase } from "@/lib/base-path";
 import { requestPlayerExpand } from "@/lib/float-dock";
 import { setProgram } from "@/lib/player/program";
@@ -29,5 +29,20 @@ export function AnalyticsSession({ uid, plan, internal = false }: { uid: string;
     if (from === "push") track("push_open");
     if (from === "widget") track("widget_open");
   }, [uid, plan, internal]);
+
+  // 결제 페이지(/premium)로 가는 링크를 누르면 어디서 갔는지 남긴다(2026-12-08). 링크에 ?from=이 있으면 그것, 없으면 지금 화면 이름(today·report…).
+  // 잠금·권유 링크마다 from을 붙여 두었다(components 곳곳). 결제 페이지 안에서 누른 것은 세지 않는다
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a[href]");
+      if (!(a instanceof HTMLAnchorElement)) return;
+      const to = new URL(a.href, location.href);
+      const here = stripBase(location.pathname);
+      if (to.origin !== location.origin || stripBase(to.pathname) !== "/premium" || here.startsWith("/premium")) return;
+      track("upsell_click", { where: to.searchParams.get("from") ?? screenOf(here) });
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
   return null;
 }

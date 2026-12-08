@@ -14,6 +14,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Signed } from "@/components/ui/Signed";
 import { useToast } from "@/components/ui/Toast";
 import { showGains, type GainShow } from "@/lib/gains";
+import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { arrowSign, figureText, keepNumbers } from "@/lib/insight-card";
 import { DIR_TEXT, dDay, figureParts, marketTile, railDate, railItems, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
@@ -91,9 +92,10 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
       })
       .catch(() => null);
 
-  // 연 것을 남긴다(흐름마다 한 번, 2026-11-28 상세를 여는지 몰랐다)
-  const openFlow = (k: number, t: IssueTab = "core") => {
+  // 연 것을 남긴다(흐름마다 한 번, 2026-11-28 상세를 여는지 몰랐다). GA4엔 열 때마다(where: 기능 안내·혜택 보기가 연 것은 tour, 2026-12-08)
+  const openFlow = (k: number, t: IssueTab = "core", where?: "tour") => {
     if (!flows[k]) return;
+    track("issue_open", { kind: t, count: k + 1, where });
     setTab(t);
     setOpen(k);
     if (sentOpen.current.has(k) || marks.opened?.includes(k)) return;
@@ -169,12 +171,12 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
       if (!t || t.step !== 2 || t.insightOpened) return;
       if (firstWatch < 0) return setTourState({ ...t, step: 3, played: [...t.played, 2] });
       setTourState({ ...t, insightOpened: true });
-      openFlow(firstWatch, "next");
+      openFlow(firstWatch, "next", "tour");
     };
     const followAll = async () => {
       const k = open ?? firstWatch;
       if (k < 0) return;
-      if (open === null) openFlow(k, "next");
+      if (open === null) openFlow(k, "next", "tour");
       else setTab("next");
       const already = new Set((marks.follow ?? []).filter((x) => x.flow === k).map((x) => x.text));
       let ok = true;
@@ -184,7 +186,7 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
     const onFollowAll = () => void followAll();
     const close = () => setOpen(null);
     const onOpenWatch = () => {
-      if (firstWatch >= 0) openFlow(firstWatch, "next");
+      if (firstWatch >= 0) openFlow(firstWatch, "next", "tour");
     };
     openForTour();
     const off = subscribeTour(openForTour);

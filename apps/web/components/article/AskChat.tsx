@@ -384,7 +384,7 @@ export function AskChat({ target, variant, autoAsk }: { target: AskTarget; varia
             ) : profile.plan === "free" ? (
               <>
                 오늘은 다 물어봤어요.{" "}
-                <Link href="/premium" className="text-sky-dark underline underline-offset-2">
+                <Link href="/premium?from=ask_limit" className="text-sky-dark underline underline-offset-2">
                   Premium은 하루 {ASK_DAILY.plus}번
                 </Link>
               </>

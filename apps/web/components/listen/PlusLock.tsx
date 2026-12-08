@@ -12,7 +12,7 @@ export function PlusLock() {
         </p>
       </div>
       <BrandMango className="mt-4 size-36" />
-      <Link href="/premium" className="btn mt-8 min-w-[240px]">
+      <Link href="/premium?from=plus_lock" className="btn mt-8 min-w-[240px]">
         Premium 알아보기
       </Link>
     </div>

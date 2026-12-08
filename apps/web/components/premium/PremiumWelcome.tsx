@@ -53,7 +53,7 @@ export function PremiumWelcome({ trialEnds, onDone }: { trialEnds: string | null
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
-    track("premium_welcome", { trial: trialEnds ? 1 : 0 });
+    track("premium_welcome", { kind: trialEnds ? "trial" : "paid" });
   }, [trialEnds]);
 
   const goTour = () => {
@@ -61,7 +61,7 @@ export function PremiumWelcome({ trialEnds, onDone }: { trialEnds: string | null
     leaving.current = true;
     // 화면을 옮기기 전에 풀리는 표시를 붙여야 리포트가 처음부터 잠긴 모습으로 그려진다
     startTour();
-    track("premium_tour", { step: 1, from: "welcome" });
+    track("premium_tour", { step: 1, where: "welcome" });
     ref.current?.close();
     onDone();
     router.push("/report");

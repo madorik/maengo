@@ -21,11 +21,11 @@ export function ShareApp({ url }: { url: string }) {
     const text = `${SHARE_LINE}\n${url}`;
     if (canShareToApps()) {
       const r = await shareToApps({ title: SHARE_TITLE, text });
-      if (r === "shared") track("share", { action: "app", place: "settings" });
+      if (r === "shared") track("share", { action: "app", where: "settings" });
       if (r !== "failed") return;
     }
     if (await copyText(text)) {
-      track("share", { action: "app_copy", place: "settings" });
+      track("share", { action: "app_copy", where: "settings" });
       setNote("소개 글과 링크를 복사했어요. 원하는 곳에 붙여 넣어 주세요.");
     } else setNote("공유하지 못했어요. 잠시 뒤 다시 눌러 주세요.");
   };

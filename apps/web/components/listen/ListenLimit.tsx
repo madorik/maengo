@@ -14,7 +14,7 @@ export function ListenLimit({ className = "" }: { className?: string }) {
       <p role="status" className="min-w-0 flex-1 text-[13.5px] font-bold leading-relaxed">
         무료 브리핑은 하루 한 번이에요
       </p>
-      <Link href="/premium" className="btn btn-ink min-h-11 shrink-0 gap-1.5 px-3 text-[14px] no-underline">
+      <Link href="/premium?from=listen_limit" className="btn btn-ink min-h-11 shrink-0 gap-1.5 px-3 text-[14px] no-underline">
         Premium으로 듣기
         <PremiumBadge />
       </Link>

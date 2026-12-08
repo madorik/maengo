@@ -121,7 +121,7 @@ export function AccountMenu({ placement }: { placement: "up" | "down" }) {
           {!premium && (
             <div className="mx-2 mb-2 flex items-center justify-between gap-2">
               <span className="rounded-lg bg-snow px-2 py-0.5 text-[12px] font-extrabold text-sub">Free</span>
-              <Link href="/premium" onClick={() => setOpen(false)} className="inline-flex items-center gap-1 text-[13px] font-extrabold text-mango-deep no-underline hover:underline">
+              <Link href="/premium?from=account_menu" onClick={() => setOpen(false)} className="inline-flex items-center gap-1 text-[13px] font-extrabold text-mango-deep no-underline hover:underline">
                 <Crown className="size-3.5" />
                 Premium 알아보기
               </Link>

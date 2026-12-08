@@ -98,7 +98,7 @@ function ReplaySection({ replay }: { replay: EmptyReplay }) {
       <SectionHead id="again-title" title="다시 듣기" />
       <div className="mt-0.5 px-1.5">
         {!profile.audio ? (
-          <Link href="/premium" aria-label={`${replay.title}, Premium에서 들을 수 있어요`} className={card}>
+          <Link href="/premium?from=empty_replay" aria-label={`${replay.title}, Premium에서 들을 수 있어요`} className={card}>
             {body}
             <span className={`${face} relative`}>
               <IconPlay className="ml-0.5 size-[18px]" />

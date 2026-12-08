@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { PREVIEW_TAIL } from "@maengo/core/briefing-script";
 import { slotName } from "@maengo/core/sections";
+import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { requestPlayerExpand, requestPlayerOpen } from "@/lib/float-dock";
 import { anchorArtwork, hideMedia, showMedia } from "@/lib/native/media";
@@ -182,6 +183,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       retryRef.current = 0;
     }
     if (status === "done") a.currentTime = 0;
+    // 처음(또는 다 들은 뒤 다시) 틀 때만 센다. 멈췄다 다시 누른 것은 빼고(오늘 플레이어와 같게), Free 앞부분은 anchor_preview
+    if (status === "idle" || status === "done") track("listen_start", { mode: preview ? "anchor_preview" : "anchor", slot });
     if (player.status === "playing") player.pause();
     setStatus("loading");
     // 아직 열리지 않은 음성(서버가 만드는 중일 수 있다)이면 기다림 안내를 걸어 둔다(탭 안에서)
@@ -339,6 +342,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       on("ended", () => {
         // 넘어가는 말이 끝났다: 오늘 소식으로
         if (bridgingRef.current) return toToday();
+        track("listen_complete", { mode: a.src.includes("anchor-preview") ? "anchor_preview" : "anchor", slot: whereRef.current.slot });
         setStatus("done");
         setPosMs(0);
         a.currentTime = 0;

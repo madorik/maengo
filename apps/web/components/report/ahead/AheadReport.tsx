@@ -424,7 +424,7 @@ const FAKE_VALUE: Record<string, string> = { kospi: "5,000.00", usdkrw: "1,300.0
 function FreeAll({ what, firstSub }: { what: "수치" | "결과"; firstSub: boolean }) {
   return (
     <div className="mt-6">
-      <Link href="/premium" className="btn w-full gap-1.5 no-underline">
+      <Link href="/premium?from=report_tab" className="btn w-full gap-1.5 no-underline">
         <PremiumBadge className="[&_svg]:size-[18px]" />
         Premium 구독하고 {what} 전부 보기
       </Link>
@@ -709,7 +709,7 @@ function FreeMore({ locked }: { locked: AheadPreview["locked"] }) {
       <p className="mt-1 break-keep text-[14px] font-medium leading-[1.6] text-ink/80">
         {locked.map((l) => (l.count ? `${l.label} ${l.count}개` : l.label)).join(", ")}
       </p>
-      <Link href="/premium" className="btn mt-4 w-full">
+      <Link href="/premium?from=report_end" className="btn mt-4 w-full">
         Premium으로 이번 주 전부 보기
       </Link>
     </section>

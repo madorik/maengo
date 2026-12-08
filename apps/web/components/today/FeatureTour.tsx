@@ -315,7 +315,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   const finish = useCallback(
     (how: "done" | "skip" | "push_on" | "push_later" | "push_fail") => {
       if (!state) return;
-      track("tour_end", { step: step + 1, how });
+      track("tour_end", { step: step + 1, action: how });
       try {
         localStorage.setItem(TOUR_KEY, "1");
       } catch {}

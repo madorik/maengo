@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { IconPause, IconPlay } from "@/components/icons";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
+import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { useWaitVoice } from "@/lib/player/use-wait-voice";
 
@@ -53,6 +54,7 @@ export function DeepListen({ start, index }: { start: string; index: number }) {
       on("timeupdate", () => setPos(a.currentTime)),
       on("loadedmetadata", () => setDur(Number.isFinite(a.duration) ? a.duration : 0)),
       on("ended", () => {
+        track("listen_complete", { mode: "deep" });
         setState("paused");
         setPos(0);
         a.currentTime = 0;
@@ -76,6 +78,7 @@ export function DeepListen({ start, index }: { start: string; index: number }) {
     if (!a.getAttribute("src") || state === "error") {
       a.src = withBase(`/api/report/deep-audio?d=${start}&e=${index}&voice=${player.voice}`);
     }
+    if (state === "idle") track("listen_start", { mode: "deep" });
     // 오늘 듣기를 틀고 있었으면 멈춘다(소리가 겹치지 않게)
     if (player.status === "playing") player.pause();
     setState("loading");
@@ -123,7 +126,7 @@ export function DeepListen({ start, index }: { start: string; index: number }) {
 /** Free: 딥리서치 듣기는 Premium(왕관과 함께 Premium 안내로) */
 export function DeepListenLocked() {
   return (
-    <Link href="/premium" className="flex items-center gap-3 border-y border-line py-3.5 no-underline">
+    <Link href="/premium?from=deep_listen" className="flex items-center gap-3 border-y border-line py-3.5 no-underline">
       <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-snow">
         <IconPlay className="size-5 text-faint" />
       </span>

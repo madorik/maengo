@@ -157,7 +157,7 @@ function Item({
       <li ref={liRef} style={style} className={`tile relative flex items-center ${handle ? "pl-1" : ""} ${current ? "border-mango" : ""}`}>
         {handle}
         <Link
-          href="/premium"
+          href="/premium?from=player_locked"
           aria-label={`${row.title} 듣기, Premium에서 들을 수 있어요`}
           className={`grid min-h-12 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[inherit] py-2.5 text-left no-underline hover:bg-snow ${handle ? "pl-1 pr-3" : "px-3"}`}
         >

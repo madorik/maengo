@@ -33,5 +33,5 @@ export async function GET(request: NextRequest) {
   }
   // Supabase OAuth로 구글 로그인했으면 구글 접근 토큰(provider_token)으로 유튜브 구독을 읽는다(애플은 건너뛴다)
   if (data.user.app_metadata?.provider === "google") await keepYoutubeSections(await youtubeSections(data.session?.provider_token));
-  return afterSignIn(data.user.id);
+  return afterSignIn(data.user.id, data.user.app_metadata?.provider === "apple" ? "apple" : "google");
 }

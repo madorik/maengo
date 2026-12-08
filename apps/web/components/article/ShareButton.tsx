@@ -55,7 +55,7 @@ export function ShareButton({
     setError(null);
     if (await copyText(url)) {
       setCopied(true);
-      track("share", { category: item.category, action: "copy_link", place });
+      track("share", { category: item.category, action: "copy_link", where: place });
     } else setError("링크를 복사하지 못했어요");
   };
   const toApps = async () => {
@@ -64,7 +64,7 @@ export function ShareButton({
     const text = `${item.title}\n\n${item.short}\n\n${url}`;
     const r = await shareToApps({ title: item.title, text });
     if (r === "shared") {
-      track("share", { category: item.category, action: "shared", place });
+      track("share", { category: item.category, action: "shared", where: place });
       setOpen(false);
     } else if (r === "failed") setError("공유하지 못했어요");
   };

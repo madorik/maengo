@@ -3,6 +3,7 @@
 import { notifyTimeLabel, PUSH_TIME_RANGE, PUSH_TIME_STEP_MIN } from "@maengo/core/kst";
 import { useState, useTransition } from "react";
 import { savePushTime } from "@/app/actions";
+import { track } from "@/lib/analytics";
 import { IconChevronRight } from "@/components/icons";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
@@ -70,6 +71,7 @@ export function PushTimeRows({ names, pushAt }: { names: Record<Slot, string>; p
         return;
       }
       setSaved((s) => ({ ...s, [slot]: r.at }));
+      track("push_time", { slot, time: r.at });
       setOpen(null);
       toast.showInfo(`${r.fromToday ? "오늘부터" : "내일부터"} ${notifyTimeLabel(r.at)}에 알려 드릴게요`);
     });

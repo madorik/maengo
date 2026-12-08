@@ -417,6 +417,8 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
                 : "다 들었어요"
               : dayLabel;
   const pick = (to: Program) => {
+    // 탭을 바꾼 것만 센다(Free가 앵커 탭을 얼마나 열어 보는지, 2026-12-08)
+    if (to !== program) track("player_tab", { kind: to });
     setProgram(to);
     if (to === "anchor") a.loadScript();
   };

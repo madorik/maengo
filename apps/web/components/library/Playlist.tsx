@@ -66,7 +66,7 @@ export function LibraryHeader({ total }: { total: number }) {
       <h1 className="flex-1 text-[28px] font-extrabold tracking-[-0.05em]">보관함</h1>
       {total > 0 &&
         (!profile.audio ? (
-          <Link href="/premium" aria-label="골라 듣기, Premium에서 쓸 수 있어요" className={`${pill} border-line bg-snow text-ink hover:bg-line`}>
+          <Link href="/premium?from=library_pick" aria-label="골라 듣기, Premium에서 쓸 수 있어요" className={`${pill} border-line bg-snow text-ink hover:bg-line`}>
             <IconHeadphones className="size-[17px]" />
             골라 듣기
             <PremiumBadge />

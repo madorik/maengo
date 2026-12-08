@@ -38,7 +38,7 @@ export function KeywordSlots({ keywords, limit, total }: { keywords: UserTopic[]
       {limit <= 0 && (
         <div className="flex min-h-12 items-center justify-between gap-3">
           <span className="text-sub">목록에 없는 키워드 넣기</span>
-          <Link href="/premium" className="no-underline" aria-label="목록에 없는 키워드 넣기, Premium에서 쓸 수 있어요">
+          <Link href="/premium?from=keyword_add" className="no-underline" aria-label="목록에 없는 키워드 넣기, Premium에서 쓸 수 있어요">
             <PremiumBadge />
           </Link>
         </div>
@@ -186,7 +186,7 @@ function LockedRow({ keyword, last, onRemoved }: RowProps & { keyword: UserTopic
       <div className="flex gap-2">
         <div className="tile flex min-h-12 min-w-0 flex-1 items-center gap-2 bg-snow px-4">
           <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-faint">{keyword.name}</span>
-          <Link href="/premium" className="no-underline" aria-label={`${keyword.name}, Premium에서 다시 받을 수 있어요`}>
+          <Link href="/premium?from=keyword_restore" className="no-underline" aria-label={`${keyword.name}, Premium에서 다시 받을 수 있어요`}>
             <PremiumBadge />
           </Link>
         </div>

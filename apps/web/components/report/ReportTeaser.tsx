@@ -51,7 +51,7 @@ export function ReportTeaser() {
         </ul>
       </div>
 
-      <Link href="/premium" className="btn mt-8 w-full">
+      <Link href="/premium?from=report_teaser" className="btn mt-8 w-full">
         Premium으로 받기
       </Link>
     </div>

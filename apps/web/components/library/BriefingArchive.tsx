@@ -257,7 +257,7 @@ function PlayThumb({ b, title }: { b: ArchivedBriefing; title: string }) {
   const heardLabel = b.heard >= b.ids.length ? "다 들음" : `${b.ids.length}개 중 ${b.heard}개 들음`;
   if (!profile.audio) {
     return (
-      <Link href="/premium" aria-label={`${title} 듣기, Premium에서 들을 수 있어요. ${heardLabel}`} className={cls}>
+      <Link href="/premium?from=archive" aria-label={`${title} 듣기, Premium에서 들을 수 있어요. ${heardLabel}`} className={cls}>
         {/* 썸네일 위 왕관은 뺐다(2026-12-05 사용자 '보관함 브리핑 썸네일에 왕관 아이콘 제거해'). 누르면 Premium 안내로 가는 건 그대로 */}
         {face}
       </Link>

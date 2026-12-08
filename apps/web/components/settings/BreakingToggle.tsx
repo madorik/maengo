@@ -22,7 +22,7 @@ export function BreakingToggle({ on: initial, premium, pushOn = true }: { on: bo
   );
   if (!premium) {
     return (
-      <Link href="/premium" aria-label="장중 급변 알림, Premium에서 켤 수 있어요" className="flex min-h-12 items-center justify-between gap-3 border-t border-line text-ink no-underline">
+      <Link href="/premium?from=breaking" aria-label="장중 급변 알림, Premium에서 켤 수 있어요" className="flex min-h-12 items-center justify-between gap-3 border-t border-line text-ink no-underline">
         {name}
         {/* 모양만(누를 수도 탭으로 갈 수도 없게) */}
         <span aria-hidden="true" inert className="pointer-events-none opacity-50">
@@ -44,7 +44,7 @@ export function BreakingToggle({ on: initial, premium, pushOn = true }: { on: bo
             setOn(next);
             const res = await setBreakingPush(next).catch(() => ({ on: !next }));
             setOn(res.on);
-            track("breaking_toggle", { on: res.on });
+            track("breaking_toggle", { on: res.on, where: "settings" });
           })
         }
       />
