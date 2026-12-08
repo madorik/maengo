@@ -15,7 +15,7 @@ import { EmptyToday } from "./EmptyToday";
 import { FillToday } from "./FillToday";
 import { SignupGift } from "./SignupGift";
 import { Thumb } from "./Thumb";
-import { startTour, useTourSeen } from "./FeatureTour";
+import { useTourSeen } from "./FeatureTour";
 import type { FeedItem } from "@/lib/types";
 
 /**
@@ -51,11 +51,8 @@ export function TodayList({
   const { expect, settle } = useMoreArrival(data.items.map((i) => i.clusterId));
   const received = Math.min(data.items.length, data.dailyLimit);
   const remaining = data.dailyLimit - received;
+  // 처음 온 회원의 기능 안내는 이슈 분석 판이 그려진 뒤에 시작한다(issue/IssueBoard.tsx). 가입 축하 팝업은 안내를 본 뒤에
   const tourSeen = useTourSeen();
-  const newMember = !!data.signupGift;
-  useEffect(() => {
-    if (newMember && game.total > 0 && !tourSeen) startTour();
-  }, [newMember, game.total, tourSeen]);
   const items = data.items;
   // 오늘 브리핑 전이라 지난 브리핑을 보여 주는 중이면 더 받기·더 보기를 숨긴다
   const carried = !!data.carried;

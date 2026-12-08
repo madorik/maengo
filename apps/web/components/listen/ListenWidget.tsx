@@ -12,6 +12,7 @@ import { useAnchor } from "@/components/providers/AnchorProvider";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
+import { useTourSeen } from "@/components/today/FeatureTour";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { Spinner } from "@/components/ui/Spinner";
 import { Sheet } from "@/components/ui/Sheet";
@@ -111,10 +112,18 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
     setOpen(true);
   }, [floating.playerRequest]);
 
-  // 가입하고 첫 브리핑이 막 만들어졌으면(소식이 들어와 플레이어가 뜨는 때) 재생 목록으로 편다(lib/float-dock.ts)
+  // 가입하고 첫 브리핑이 막 만들어졌으면(소식이 들어와 플레이어가 뜨는 때) 재생 목록으로 편다(lib/float-dock.ts).
+  // 처음 온 회원의 기능 안내(components/today/FeatureTour.tsx)를 아직 안 봤으면 안내가 끝난 뒤에 편다
+  // (2026-12-08 갤럭시 사용자 캡처: 스스로 펴진 창 위에 안내 2단계가 짚을 곳 없이 떴다)
+  const tourSeen = useTourSeen();
+  const tourAhead = !!data.signupGift && !tourSeen;
+  const openAfterTour = useRef(false);
   useEffect(() => {
-    if (!hidden && takePlayerOpenWhenReady()) requestPlayerOpen();
-  }, [hidden]);
+    if (!hidden && takePlayerOpenWhenReady()) openAfterTour.current = true;
+    if (!openAfterTour.current || tourAhead) return;
+    openAfterTour.current = false;
+    requestPlayerOpen();
+  }, [hidden, tourAhead]);
 
   // 출퇴근 알림을 눌러 들어오면 접어 둔 플레이어를 막대로 펼친다(2026-11-26 사용자: 플레이어 모양을 펼쳐 주고 사용자가 재생시키게, lib/float-dock.ts).
   // 창은 열지 않고 재생도 하지 않는다. 접어 둔 설정(쿠키)은 그대로라 알림 없이 다시 열면 전처럼 접혀 있다

@@ -136,7 +136,8 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
       )}
 
       {canMake && (
-        <section aria-labelledby="report-make" className="mt-5 border-y border-line py-5">
+        // 처음 온 회원의 기능 안내 4단계가 짚는 곳(리포트가 아직 없으면 이 칸, 있으면 '이번 주 한 줄', components/today/FeatureTour.tsx)
+        <section aria-labelledby="report-make" data-tour="report-week" className="mt-5 border-y border-line py-5">
           <p className="text-[13px] font-extrabold text-mango-deep">이번 주 리포트</p>
           <h2 id="report-make" className="mt-1.5 text-[19px] font-extrabold leading-snug tracking-[-0.04em]">
             이번 주 리포트를 지금 만들 수 있어요
@@ -188,7 +189,7 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
       ) : (
         !canMake && (
           <>
-            <div className="mt-6 flex items-center gap-3.5 border-y border-line py-5">
+            <div data-tour="report-week" className="mt-6 flex items-center gap-3.5 border-y border-line py-5">
               <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-mango text-[#17181C]">
                 <IconTrendUp className="size-5" />
               </span>

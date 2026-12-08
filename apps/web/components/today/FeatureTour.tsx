@@ -5,13 +5,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from "react-dom";
 import { setPushEnabled } from "@/app/actions";
 import { useProfile } from "@/components/providers/ProfileProvider";
+import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { track } from "@/lib/analytics";
 import { isAppUserAgent } from "@/lib/app-client";
 import { TOUR_CLOSE_INSIGHT_EVENT } from "@/lib/premium-tour";
 import { nextOfferRecord, OFFER_KEY, parseOfferRecord } from "@/lib/push-offer";
 import { registerThisBrowser } from "@/lib/web-push";
-import { ISSUE_OPEN_WATCH_EVENT } from "./issue/IssueBoard";
 
 /**
  * 처음 온 회원(가입 선물이 있는 7일)에게 실제 화면을 옮겨 다니며 한 단계씩 짚어 준다(2026-11-06 처음, 2026-12-06 사용자 '페이지 이동하면서 알려 주는 방식으로' → 시안 6단계 '진행해').
@@ -23,9 +23,18 @@ import { ISSUE_OPEN_WATCH_EVENT } from "./issue/IssueBoard";
  *   6 브리핑: '브리핑이 오면 알려 드릴까요?' → 네, 받을게요(휴대폰 알림 허용) / 나중에. 알림을 이미 켰거나 물을 수 없는 기기면 이 단계 없이 5에서 끝
  * 화면을 옮길 때는 그 화면으로 가서 짚을 곳이 그려질 때까지 기다린다. '건너뛰기'는 알림 묻기(없으면 끝)로.
  * 그리기는 맨 위에 열린 <dialog>(이슈 시트) 안, 없으면 body(혜택 보기 components/premium/PremiumTour.tsx와 같다): 나중에 열린 시트에 가리지 않게.
- * 시작은 오늘 화면(TodayList startTour), 그리기는 (app) 레이아웃의 TourHost라 화면을 옮겨도 이어진다. 본 것은 이 기기에만 남기고, 진행 단계는 sessionStorage에 둔다.
- * 끝나면 가입 축하(7일 무료 체험) 팝업은 그날이 아니라 다음 날, 또는 첫 브리핑을 다 들은 뒤에 뜬다(components/today/TodayList.tsx)
+ * 시작은 오늘 화면의 이슈 분석(issue/IssueBoard.tsx startTour: 앵커 버튼이 그려진 뒤), 그리기는 (app) 레이아웃의 TourHost라 화면을 옮겨도 이어진다. 본 것은 이 기기에만 남기고, 진행 단계는 sessionStorage에 둔다.
+ * 끝나면 가입 축하(7일 무료 체험) 팝업은 그날이 아니라 다음 날, 또는 첫 브리핑을 다 들은 뒤에 뜬다(components/today/TodayList.tsx).
+ * 가입하고 첫 브리핑이 만들어지면 플레이어가 스스로 펴지던 것은 안내가 끝난 뒤로 미룬다(components/listen/ListenWidget.tsx).
+ * 2026-12-08 갤럭시 S24+ 사용자 '1번 2번 페이지 나올 때에도, 3번→4번 넘어갈 때처럼 빈 화면만 나오다가 팝업이 뜨길래 뭐지': 안내가 이슈 분석보다 먼저 시작해
+ * 짚을 곳 없이 4초씩 어두운 화면만 있었고(그 위로 스스로 펴진 플레이어), 새로 온 회원은 이번 주 리포트가 아직 없어 8초를 기다렸다. 그래서
+ *   - 첫 카드 전에는 화면을 덮지 않고, 다음 단계를 기다리는 동안은 앞 카드를 그 자리에 두고 '다음'에 도는 고리를 단다
+ *   - 짚을 곳이 다른 창(듣던 플레이어 등)에 가렸으면 첫 카드는 그 창이 닫힐 때까지 기다린다
+ *   - 다음에 확인할 것이 있는 이슈가 없으면 2단계를 뺀다. 리포트가 없으면 '지금 만들 수 있어요' 칸을 짚는다
  */
+
+/** 기능 안내 2단계: 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열어 달라는 창 이벤트(issue/IssueBoard.tsx가 연다) */
+export const ISSUE_OPEN_WATCH_EVENT = "maengo:open-issue-watch";
 
 const TOUR_KEY = "maengo_feature_tour_seen";
 const STATE_KEY = "maengo_feature_tour_state";
@@ -33,8 +42,8 @@ const STATE_KEY = "maengo_feature_tour_state";
 type Page = "today" | "report" | "abilities";
 type Step = { page: Page; target: string | null; title: string; body: string; open?: "watch"; ask?: true };
 
-function steps(audio: boolean, ask: boolean): Step[] {
-  const list: Step[] = [
+function steps(audio: boolean, ask: boolean, watch: boolean): Step[] {
+  const all: Step[] = [
     {
       page: "today",
       target: '[data-tour="anchor"]',
@@ -59,13 +68,15 @@ function steps(audio: boolean, ask: boolean): Step[] {
     { page: "report", target: '[data-tour="report-week"]', title: "이번 주 꼭 볼 일정", body: "리포트에서는 이번 주 경제 일정을 미리 보고, 결과가 나오면 바로 알려 드려요." },
     { page: "abilities", target: '[data-tour="stamps"]', title: "출석체크가 쌓여요", body: "앱을 열거나 브리핑을 들은 날마다 출석이 체크되고 능력치가 자라요." },
   ];
+  const list = all.filter((x) => watch || x.open !== "watch");
   if (ask) list.push({ page: "today", target: null, ask: true, title: "브리핑이 오면 알려 드릴까요?", body: "하루 두 번, 출근길과 퇴근길에만 보내요. 설정에서 언제든 끌 수 있어요." });
   return list;
 }
 
 // ---------- 진행 상태(화면을 옮겨도 이어지게 모듈에 두고, 새로 고침에 대비해 sessionStorage에도) ----------
 
-type TourState = { step: number } | null;
+/** watch: 다음에 확인할 것이 있는 이슈가 있는지(없으면 2단계를 뺀다) */
+type TourState = { step: number; watch: boolean } | null;
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => {
   listeners.add(l);
@@ -76,8 +87,8 @@ const subscribe = (l: () => void) => {
 function load(): TourState {
   if (typeof window === "undefined") return null;
   try {
-    const v = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? "null") as { step?: unknown } | null;
-    return v && typeof v.step === "number" ? { step: v.step } : null;
+    const v = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? "null") as { step?: unknown; watch?: unknown } | null;
+    return v && typeof v.step === "number" ? { step: v.step, watch: v.watch !== false } : null;
   } catch {
     return null;
   }
@@ -99,10 +110,10 @@ const tourSeenHere = () => {
   }
 };
 
-/** 오늘 화면에서 처음 온 회원이면 부른다. 이미 봤거나 진행 중이면 아무것도 안 한다 */
-export function startTour() {
+/** 오늘 화면 이슈 분석이 그려지면(처음 온 회원) 부른다. 이미 봤거나 진행 중이면 아무것도 안 한다 */
+export function startTour({ watch }: { watch: boolean }) {
   if (state || tourSeenHere()) return;
-  setTour({ step: 0 });
+  setTour({ step: 0, watch });
 }
 
 /** 이 기기에서 기능 안내를 이미 봤는지(가입 축하 팝업은 그 뒤에 뜬다). 끝나는 순간 바뀐다. 서버에서는 안 본 것으로 */
@@ -134,6 +145,12 @@ function isPinned(el: HTMLElement): boolean {
 function topLayer(): HTMLElement {
   const open = document.querySelectorAll<HTMLDialogElement>("dialog[open]");
   return open.length ? open[open.length - 1]! : document.body;
+}
+
+/** 짚을 곳이 그 위에 열린 다른 창(앱의 플레이어 시트 등)에 가렸는지 */
+function isCovered(el: HTMLElement): boolean {
+  const top = topLayer();
+  return top !== document.body && !top.contains(el);
 }
 function useLayer(): HTMLElement | null {
   const sub = useCallback((cb: () => void) => {
@@ -168,6 +185,13 @@ type Rect = { top: number; left: number; width: number; height: number };
 const PAD = 8;
 const EDGE = 6;
 
+/** 안내 카드 자리: 짚은 곳이 화면 위쪽이면 그 아래, 아래쪽이면 그 위. 짚을 곳이 없으면(알림 묻기) 화면 가운데 */
+function cardPosOf(rect: Rect | null, target: string | null): React.CSSProperties {
+  if (!rect || !target) return { top: "50%", transform: "translateY(-50%)" };
+  const vh = window.innerHeight;
+  return rect.top + rect.height / 2 < vh * 0.55 ? { top: Math.min(rect.top + rect.height + 12, vh - 260) } : { bottom: Math.max(vh - rect.top + 12, 16) };
+}
+
 /** (app) 레이아웃에 하나. 진행 중인 기능 안내를 어느 화면에서든 그린다 */
 export function TourHost({ pushOn }: { pushOn: boolean }) {
   const { audio } = useProfile();
@@ -182,7 +206,8 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   const toast = useToast();
   /** 알림을 물을 수 있는지(모르는 동안은 묻는 단계를 둔다) */
   const [askable, setAskable] = useState<boolean | null>(null);
-  const list = useMemo(() => steps(audio, askable !== false), [audio, askable]);
+  const watch = tour?.watch ?? true;
+  const list = useMemo(() => steps(audio, askable !== false, watch), [audio, askable, watch]);
   const [rect, setRect] = useState<Rect | null>(null);
   // 짚을 곳을 찾고 자리를 잡은 단계(그 전에는 카드를 숨기고 화면만 어둡게)
   const [readyFor, setReadyFor] = useState<string | null>(null);
@@ -191,6 +216,10 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   const nextRef = useRef<HTMLButtonElement>(null);
   const navigatedFor = useRef<number | null>(null);
   const openedFor = useRef<number | null>(null);
+  /** 이번 안내에서 카드를 한 번이라도 보였는지(그 전에는 화면을 덮지 않는다) */
+  const started = useRef(false);
+  /** 다음 단계를 기다리는 동안 그 자리에 두는 앞 카드(빈 화면이 아니게 '다음'에 도는 고리를 단다) */
+  const [held, setHeld] = useState<{ step: number; pos: React.CSSProperties } | null>(null);
 
   const step = tour ? Math.min(tour.step, list.length - 1) : 0;
   const s = tour ? list[step] : null;
@@ -214,10 +243,12 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   useEffect(() => {
     if (!tour || !s || !want || !key) return;
     if (!here) {
+      // 첫 카드를 보이기 전에 다른 화면으로 옮겼으면 이번엔 접는다(끌고 오지 않게). 오늘 화면 이슈 분석이 다시 그려지면 처음부터
+      if (step === 0 && !started.current) return setTour(null);
       if (navigatedFor.current !== step) {
         navigatedFor.current = step;
         router.push(want);
-      }
+      } else setHeld(null); // 옮긴 뒤 뒤로 가기 등으로 다른 화면이면 앞 카드도 치운다(돌아오면 이어서)
       return;
     }
     track("tour_step", { step: step + 1 });
@@ -245,14 +276,22 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     let settle: ReturnType<typeof setTimeout> | undefined;
     // 리포트는 늦게 뜰 수 있어 넉넉히(8초), 나머지는 4초 기다린다. 못 찾으면 짚지 않고 카드만
     const poll = setInterval(() => {
-      el = s.target ? findTarget(s.target) : null;
+      const found = s.target ? findTarget(s.target) : null;
+      const covered = !!found && isCovered(found);
+      // 첫 카드 전에는 짚을 곳을 덮은 창(듣던 플레이어 등)이 닫힐 때까지 조용히 기다린다(그동안 화면을 덮지 않는다)
+      if (covered && !started.current) return;
+      el = covered ? null : found;
       if (s.target && !el && ++tries < (s.page === "report" ? 80 : 40)) return;
       clearInterval(poll);
       if (el && !isPinned(el)) el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       follow();
       settle = setTimeout(() => {
-        follow();
+        // 다음 프레임(follow)을 기다리지 않고 바로 잰다: 기다리면 시트가 올라오던 때 잰 자리로 먼저 그려 테두리가 아래에서 올라왔다(2026-12-08)
+        cancelAnimationFrame(raf);
+        measure();
+        started.current = true;
         setReadyFor(key);
+        setHeld(null);
         nextRef.current?.focus();
       }, s.open ? 600 : 400);
     }, 100);
@@ -284,6 +323,9 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
       setTour(null);
       navigatedFor.current = null;
       openedFor.current = null;
+      started.current = false;
+      setHeld(null);
+      setReadyFor(null);
       setError(null);
       if (pathname !== "/today") router.push("/today");
     },
@@ -301,8 +343,10 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   }, [tour, finish]);
 
   const go = (to: number) => {
+    // 다음 카드가 준비될 때까지 지금 카드를 그 자리에 둔다
+    setHeld({ step, pos: cardPosOf(rect, s?.target ?? null) });
     closeSheet();
-    setTour({ step: to });
+    setTour({ step: to, watch });
   };
   const next = () => (step >= list.length - 1 ? finish("done") : go(step + 1));
   const skip = () => {
@@ -338,73 +382,78 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
 
   if (!tour || !s || !layer) return null;
   const ready = readyFor === key && here;
-  const last = step === list.length - 1;
-  // 안내 카드 자리: 짚은 곳이 화면 위쪽이면 그 아래, 아래쪽이면 그 위. 짚을 곳이 없으면(알림 묻기) 화면 가운데
-  const vh = window.innerHeight;
-  const below = rect ? rect.top + rect.height / 2 < vh * 0.55 : false;
-  const cardPos: React.CSSProperties = !rect || !s.target
-    ? { top: "50%", transform: "translateY(-50%)" }
-    : below
-      ? { top: Math.min(rect.top + rect.height + 12, vh - 260) }
-      : { bottom: Math.max(vh - rect.top + 12, 16) };
+  // 다음 단계를 기다리는 중이면 앞 카드를, 첫 카드 전이면 아무것도 그리지 않는다(어두운 빈 화면이 아니게)
+  const wait = !ready && held && held.step !== step ? held : null;
+  const shown = ready ? { at: step, pos: cardPosOf(rect, s.target) } : wait ? { at: wait.step, pos: wait.pos } : null;
+  const c = shown ? list[shown.at] : null;
+  if (!shown || !c) return null;
+  const last = shown.at === list.length - 1;
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-labelledby="feature-tour-title" aria-describedby="feature-tour-body" className="fixed inset-0 z-[70]">
-      {/* 짚은 곳만 밝게: 둘레 그림자로 나머지를 어둡게 덮는다 */}
+    <div role="dialog" aria-modal="true" aria-labelledby="feature-tour-title" aria-describedby="feature-tour-body" aria-busy={!ready} className="fixed inset-0 z-[70]">
+      {/* 짚은 곳만 밝게: 둘레 그림자로 나머지를 어둡게 덮는다. 기다리는 동안의 어두운 판과 key를 달리해 테두리가 제자리에서 새로 나타나게 한다
+          (같은 요소를 다시 쓰면 위치 전환 효과 때문에 테두리가 화면 맨 위에서 짚을 곳까지 미끄러져 내려왔다, 2026-12-08 단계 넘김 확인) */}
       {ready && rect && s.target ? (
         <div
+          key="spot"
           aria-hidden="true"
           className="pointer-events-none fixed shadow-[0_0_0_9999px_rgb(31_35_64/0.62)] ring-4 ring-mango motion-safe:transition-[top,left,width,height,border-radius] motion-safe:duration-300"
           // 작은 동그란 버튼은 알약 모양으로, 카드·묶음은 카드 모서리에 맞춘다
           style={{ ...rect, borderRadius: Math.min(rect.width, rect.height) < 80 ? 9999 : 22 }}
         />
       ) : (
-        <div aria-hidden="true" className="pointer-events-none fixed inset-0 bg-[rgb(31_35_64/0.62)]" />
+        <div key="dim" aria-hidden="true" className="pointer-events-none fixed inset-0 bg-[rgb(31_35_64/0.62)]" />
       )}
 
-      {ready && (
-        <div className="fixed inset-x-4 mx-auto max-w-[380px]" style={cardPos}>
-          <div key={step} className="pop rounded-[24px] bg-paper p-5 text-ink shadow-[0_24px_60px_rgb(31_35_64/0.35)]">
-            <h2 id="feature-tour-title" className="break-keep text-[19px] font-black leading-snug tracking-[-0.03em]">
-              {s.title}
-            </h2>
-            <p id="feature-tour-body" className="mt-1.5 break-keep text-[15px] font-semibold leading-relaxed text-sub">
-              {s.body}
-            </p>
-            {s.ask ? (
-              <>
-                {error && (
-                  <p role="alert" className="mt-3 text-[13.5px] font-bold text-cherry">
-                    {error}
-                  </p>
+      <div className="fixed inset-x-4 mx-auto max-w-[380px]" style={shown.pos}>
+        {/* 새 카드만 톡 튀어나온다(기다리는 앞 카드는 그릴 곳이 바뀌어도 그대로) */}
+        <div key={shown.at} className={`${ready ? "pop " : ""}rounded-[24px] bg-paper p-5 text-ink shadow-[0_24px_60px_rgb(31_35_64/0.35)]`}>
+          <h2 id="feature-tour-title" className="break-keep text-[19px] font-black leading-snug tracking-[-0.03em]">
+            {c.title}
+          </h2>
+          <p id="feature-tour-body" className="mt-1.5 break-keep text-[15px] font-semibold leading-relaxed text-sub">
+            {c.body}
+          </p>
+          {c.ask ? (
+            <>
+              {error && (
+                <p role="alert" className="mt-3 text-[13.5px] font-bold text-cherry">
+                  {error}
+                </p>
+              )}
+              <div className="mt-5 flex items-center gap-2">
+                <button type="button" onClick={error ? () => finish("push_fail") : later} disabled={!ready} className="min-h-12 px-4 text-[15px] font-extrabold text-sub hover:underline">
+                  {error ? "닫기" : "나중에"}
+                </button>
+                {!error && (
+                  <button ref={ready ? nextRef : undefined} type="button" onClick={() => void turnOn()} disabled={busy || !ready} className="btn min-h-12 flex-1 text-[16px]">
+                    네, 받을게요
+                  </button>
                 )}
-                <div className="mt-5 flex items-center gap-2">
-                  <button type="button" onClick={error ? () => finish("push_fail") : later} className="min-h-12 px-4 text-[15px] font-extrabold text-sub hover:underline">
-                    {error ? "닫기" : "나중에"}
-                  </button>
-                  {!error && (
-                    <button ref={nextRef} type="button" onClick={() => void turnOn()} disabled={busy} className="btn min-h-12 flex-1 text-[16px]">
-                      네, 받을게요
-                    </button>
-                  )}
-                </div>
-              </>
-            ) : (
-              <div className="mt-5 flex items-center justify-between gap-3">
-                <span className="text-[13px] font-extrabold tabular-nums text-faint">{`${step + 1} / ${list.length}`}</span>
-                <div className="flex items-center gap-1">
-                  <button type="button" onClick={skip} className="min-h-11 px-3 text-[15px] font-extrabold text-sub hover:underline">
-                    건너뛰기
-                  </button>
-                  <button ref={nextRef} type="button" onClick={next} className="btn btn-ink min-h-11 px-5 text-[15px]">
-                    {last ? "시작하기" : "다음"}
-                  </button>
-                </div>
               </div>
-            )}
-          </div>
+            </>
+          ) : (
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <span className="text-[13px] font-extrabold tabular-nums text-faint">{`${shown.at + 1} / ${list.length}`}</span>
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={skip} disabled={!ready} className="min-h-11 px-3 text-[15px] font-extrabold text-sub hover:underline">
+                  건너뛰기
+                </button>
+                <button ref={ready ? nextRef : undefined} type="button" onClick={next} disabled={!ready} className="btn btn-ink min-h-11 px-5 text-[15px]">
+                  {ready ? (
+                    last ? "시작하기" : "다음"
+                  ) : (
+                    <>
+                      <Spinner className="size-4" />
+                      <span className="sr-only">다음 화면을 불러오고 있어요</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>,
     layer,
   );

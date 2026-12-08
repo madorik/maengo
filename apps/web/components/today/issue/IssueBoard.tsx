@@ -19,6 +19,7 @@ import { arrowSign, figureText, keepNumbers } from "@/lib/insight-card";
 import { DIR_TEXT, dDay, figureParts, marketTile, railDate, railItems, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
 import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
+import { ISSUE_OPEN_WATCH_EVENT, startTour as startFeatureTour, useTourSeen } from "../FeatureTour";
 import { CheckMark, WatchBell } from "./parts";
 import { IssueSheet, type IssueTab } from "./IssueSheet";
 
@@ -33,15 +34,13 @@ import { IssueSheet, type IssueTab } from "./IssueSheet";
 
 /** 머리 근거 그래프·사진을 누르면 보내는 창 이벤트(detail: { flow, tab }) */
 export const ISSUE_OPEN_EVENT = "maengo:open-issue";
-/** 처음 온 회원의 기능 안내(components/today/FeatureTour.tsx) 2단계: 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 연다 */
-export const ISSUE_OPEN_WATCH_EVENT = "maengo:open-issue-watch";
 /** 알림이 열어 달라고 한 이슈(이 탭 sessionStorage)와 기다리는 시간 */
 const OPEN_ISSUE_KEY = "maengo_open_issue";
 const OPEN_ISSUE_MS = 120_000;
 
 
 export function IssueBoard({ insight, week, personalOff }: { insight: BriefingInsight; week: WeekEvent[]; personalOff: boolean }) {
-  const { data } = useToday();
+  const { data, game } = useToday();
   const premium = useProfile().plan === "plus";
   const router = useRouter();
   // 시트 안 항목(두 번째)을 아직 받는 중이면 다 될 때까지 기다렸다가 화면을 새로 그린다(2026-12-06 두 번에 나눠 받기, api/insight/details)
@@ -67,6 +66,16 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
   const sentOpen = useRef(new Set<number>());
   const flows = insight.flows;
   const today = kstDate();
+
+  // 처음 온 회원(가입 선물이 있는 7일)의 기능 안내(../FeatureTour.tsx)는 이 판(앵커 버튼)이 그려진 뒤에 시작한다.
+  // 예전엔 오늘 화면(TodayList)에서 소식이 들어오자마자 시작해, 이슈 분석을 만드는 몇 초 동안 짚을 곳 없이 어두운 화면만 있었다(2026-12-08 갤럭시 사용자).
+  // 다음에 확인할 것이 있는 이슈가 없으면 2단계(이슈 시트의 종)를 뺀다
+  const tourSeen = useTourSeen();
+  const newMember = !!data.signupGift;
+  const hasWatch = flows.some((f) => !!f.watch?.length);
+  useEffect(() => {
+    if (newMember && game.total > 0 && flows.length > 0 && !tourSeen) startFeatureTour({ watch: hasWatch });
+  }, [newMember, game.total, flows.length, tourSeen, hasWatch]);
 
   const mark = (body: { kind: "open" | "follow" | "unfollow"; flow: number; text?: string }) =>
     fetch(withBase("/api/insight/mark"), {
