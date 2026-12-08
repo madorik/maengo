@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addDays, beforeNotify, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, notifyTimeLabel, notifyTimeMs, publishedLabel } from '../util/kst';
+import { addDays, beforeNotify, isPushTime, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, notifyTimeLabel, notifyTimeMs, publishedLabel, pushTimeOf } from '../util/kst';
 
 test('KST 날짜는 UTC 15시에 넘어간다', () => {
   assert.equal(kstDate(new Date('2026-10-08T14:59:00Z')), '2026-10-08');
@@ -75,4 +75,20 @@ test('오늘(KST) 알림 시각과 받은 날 이름(오늘 브리핑 전 지난
   assert.equal(notifyTimeMs('08:10', new Date('2026-12-03T15:05:00Z')), Date.parse('2026-12-03T23:10:00Z'));
   // 어제여도 '어제'로 바꾸지 않는다
   assert.equal(kstDateLabel('2026-12-03'), '12월 3일 목요일');
+});
+
+test('알림 시각은 브리핑 시각부터 10분 단위로만 고른다(2026-12-08)', () => {
+  assert.equal(isPushTime('am', '07:10'), true);
+  assert.equal(isPushTime('am', '09:50'), true);
+  assert.equal(isPushTime('am', '07:00'), false); // 브리핑(7:10)보다 먼저
+  assert.equal(isPushTime('am', '10:00'), false);
+  assert.equal(isPushTime('am', '08:45'), false); // 10분 단위가 아님
+  assert.equal(isPushTime('pm', '17:10'), true);
+  assert.equal(isPushTime('pm', '20:00'), true);
+  assert.equal(isPushTime('pm', '20:10'), false);
+  assert.equal(isPushTime('pm', '8:40'), false);
+  assert.equal(isPushTime('am', 840), false);
+  assert.equal(pushTimeOf('am', '08:40:00'), '08:40');
+  assert.equal(pushTimeOf('pm', '06:00:00'), '17:10');
+  assert.equal(pushTimeOf('am', null), '07:10');
 });

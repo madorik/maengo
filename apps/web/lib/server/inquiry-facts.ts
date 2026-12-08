@@ -1,5 +1,5 @@
 import 'server-only';
-import { addDays, BRIEFING_TIMES, kstDate } from '@maengo/core/kst';
+import { addDays, BRIEFING_TIMES, kstDate, pushTimeOf } from '@maengo/core/kst';
 import { dayLabel, itemLabel, moneyLabel, storeLabel, timeLabel, verdictLabel } from '../support/labels';
 import { billingConfigured, subscriptionView, syncBilling } from './billing';
 import { db, must } from './db';
@@ -31,6 +31,9 @@ const DELIVERY: Record<string, string> = {
   sent: '알림 보냄',
   empty: '줄 소식이 없음',
   no_device: '알림 받을 기기가 없어 못 보냄',
+  seen: '알림 시각 전에 브리핑을 이미 봐서 안 보냄',
+  muted: '알림을 꺼 둬서 안 보냄',
+  had: '이미 받은 소식이 있어 안 보냄',
   failed: '보내기 실패',
 };
 const SUB: Record<string, string> = { trial: '무료 체험 중', active: '구독 중', past_due: '갱신 결제 실패(스토어가 다시 시도 중)', canceled: '끝남' };
@@ -70,7 +73,7 @@ export async function inquiryFacts(userId: string, opts: { resync: boolean }): P
   const today = kstDate();
   const [plans, profile, sub, wallet, ledger, cases, devices, jobs, events] = await Promise.all([
     getPlans(),
-    db.from('profiles').select('plan,premium_until,notify_at,push_enabled,created_at').eq('id', userId).single(),
+    db.from('profiles').select('plan,premium_until,notify_at,notify_at_pm,push_enabled,created_at').eq('id', userId).single(),
     subscriptionView(userId),
     syncWallet(userId),
     db.from('wallet_ledger').select('at,reason,delta').eq('user_id', userId).neq('delta', 0).order('at', { ascending: false }).limit(6),
@@ -79,7 +82,7 @@ export async function inquiryFacts(userId: string, opts: { resync: boolean }): P
     db.from('delivery_jobs').select('date,status').eq('user_id', userId).gte('date', addDays(today, -3)).order('date', { ascending: false }),
     db.from('billing_events').select('type,event_at').eq('user_id', userId).order('event_at', { ascending: false }).limit(4),
   ]);
-  const p = must(profile, 'profiles') as { plan: 'free' | 'plus'; premium_until: string | null; notify_at: string; push_enabled: boolean; created_at: string };
+  const p = must(profile, 'profiles') as { plan: 'free' | 'plus'; premium_until: string | null; notify_at: string; notify_at_pm: string | null; push_enabled: boolean; created_at: string };
   const free = plans.get('free')!;
 
   out.push({ text: `가입: ${dayLabel(p.created_at)}` });
@@ -109,7 +112,7 @@ export async function inquiryFacts(userId: string, opts: { resync: boolean }): P
 
   const dev = must(devices, 'device_tokens') as { platform: string }[];
   const count = (pf: string) => dev.filter((d) => d.platform === pf).length;
-  out.push({ text: `알림: ${p.push_enabled ? '켜짐' : '꺼짐(설정 > 알림에서 켜야 받음)'}, 받을 시각 출근길 ${BRIEFING_TIMES.am}·퇴근길 ${BRIEFING_TIMES.pm}(모두 같음, 바꿀 수 없음), 알림 받을 기기 iOS ${count('ios')}·Android ${count('android')}·웹 ${count('web')}` });
+  out.push({ text: `알림: ${p.push_enabled ? '켜짐' : '꺼짐(설정 > 알림에서 켜야 받음)'}, 브리핑은 모두 출근길 ${BRIEFING_TIMES.am}·퇴근길 ${BRIEFING_TIMES.pm}에 열림, 이 회원의 알림 시각 출근길 ${pushTimeOf('am', p.notify_at)}·퇴근길 ${pushTimeOf('pm', p.notify_at_pm)}(설정 > 알림에서 10분 단위로 바꿈, 그 전에 브리핑을 이미 보면 안 보냄), 알림 받을 기기 iOS ${count('ios')}·Android ${count('android')}·웹 ${count('web')}` });
   const j = must(jobs, 'delivery_jobs') as { date: string; status: string }[];
   if (j.length) out.push({ text: `최근 브리핑 알림: ${j.map((x) => `${dayLabel(`${x.date}T12:00:00+09:00`)} ${DELIVERY[x.status] ?? x.status}`).join(', ')}` });
 

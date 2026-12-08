@@ -371,7 +371,8 @@ export async function prewarmFirstAudio(deadline: number): Promise<{ users: numb
     .from('delivery_jobs')
     .select('user_id,slot')
     .eq('date', date)
-    .in('status', ['ready', 'sending', 'sent', 'no_device'])
+    // seen = 알림 시각 전에 미리 봄(2026-12-08 알림 시각 고르기: 보내기 전엔 ready라 들어 있었다)
+    .in('status', ['ready', 'sending', 'sent', 'no_device', 'seen'])
     .gte('built_at', new Date(Date.now() - PREWARM_RECENT_MS).toISOString());
   if (error || !jobs?.length) return out;
   // 사람을 읽으면서 바로 만든다(일꾼 셋, TTS 한도와 같은 수). 한 소식마다 마감을 다시 본다(2026-12-04 리뷰: 모으다 마감에 걸리면 하나도 못 만들었고,

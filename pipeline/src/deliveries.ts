@@ -13,6 +13,7 @@ import { mapLimit } from './lib/limit';
 import { pushToUser } from './lib/push';
 import { gatherInsights, insightKey, pushCopy, pushTitle, type InsightFetcher, type PushInsight, type Slot } from './lib/push-copy';
 import { DELIVERY_BUILT_BY, existingFeedResult, isInactive, SEND_RETRY_MINUTES, sendRetryAt } from './lib/retry';
+import { hadTimeToSee, seenJobKeys, seenKey, type SeenFeed, type SeenListen, type SeenRead } from './lib/seen';
 import { flushUsage, recordUsage } from './lib/usage';
 
 // 알림 시각에 소식을 지급하고 알린다(2026-10-15 사용자 결정: 소식 만들기와 따로, 요약은 이때 만든다).
@@ -20,7 +21,8 @@ import { flushUsage, recordUsage } from './lib/usage';
 // 2026-12-04 20261204191100_cron_deliveries_only_when_due.sql: 아래 1~4의 조건을 DB에서 먼저 본다. 여기서 차례를 고치면 그 파일도 같이).
 // 서버 스케줄러는 하루 두 번(06:00·15:00 KST) 수집·임베딩·묶기·태그만 해 둔다.
 // 할 일은 delivery_jobs 표(사람·날짜마다 한 줄):
-//   1. 오늘 줄 채우기(plan_deliveries) — 만들 시각 = 알림 시각. 알림 시각을 바꿨으면 대기 중인 줄의 시각도 맞춘다
+//   1. 오늘 줄 채우기(plan_deliveries) — 만들 시각 = 브리핑 시각(모두 07:10·17:10), 알림 시각 = 회원이 고른 시각(2026-12-08, 10분 단위·브리핑 시각부터).
+//      알림 시각을 바꿨으면 아직 안 보낸 줄의 알림 시각도 옮긴다(이미 지난 시각이면 그날은 원래대로)
 //   2. 10분 넘게 멈춘 줄 되돌리기(reclaim_stuck_deliveries). 날짜가 지난 대기·보낼 차례 줄은 접는다(failed)
 //   3. 알림 시각이 된(지난) 줄 중 오늘 소식을 못 받은 사람만, 그 사람 관심사에 맞는 소식을 골라 요약이 없으면 지금 요약해 오늘 피드를 만든다 → ready
 //      고를 게 모자라면 기간을 넓혀(사흘 → 일주일 → 14일) 찾는다. 같은 소식은 여러 사람에게 한 번만 요약한다
@@ -28,7 +30,8 @@ import { flushUsage, recordUsage } from './lib/usage';
 //      AI가 막혔으면(크레딧 소진·지출 상한) 이미 요약된 소식으로만, 그것도 없으면 30분 뒤 다시. 시간 안에 못 한 사람은 다음 실행이 잇는다
 //      일주일 넘게 앱을 안 연 사람은 새로 요약하지 않고 이미 요약된 소식으로만 만든다(알림은 보내 다시 부른다)
 //      한 사람이 실패하면(DB 오류 등) 그 사람만 5분 뒤 다시(세 번까지). 배송이 만든 피드(built_by 'delivery')가 이미 있으면 지난 실행이 멈춘 것이라 이어서 알린다
-//   4. ready 줄을 FCM으로 보낸다 → sent / no_device / muted(알림 꺼 둠). 만든 그 실행에서 바로 보낸다
+//   4. 알림 시각이 된 ready 줄을 FCM으로 보낸다 → sent / no_device / muted(알림 꺼 둠) / seen(알림 시각 전에 그 브리핑을 이미 봄, 2026-12-08).
+//      알림 시각이 브리핑 시각과 같으면(고르지 않은 사람) 만든 그 실행에서 바로 보낸다
 //      본문은 뉴스 제목이 아니라 그 사람 사정에 닿는 오늘의 흐름 큰 제목(또는 확인할 것)으로(2026-11-19, lib/push-copy.ts). 흐름이 없거나 시간을 넘기면 첫 소식 제목
 //      FCM이 잠깐 실패하면(429·5xx·인증) 1분 → 5분 → 15분 뒤 다시 보낸다(그날 안에서만)
 // 서버가 잠깐 멈췄어도 그날 안이면 다음 실행이 알림 시각이 지난 사람을 이어서 챙긴다.
@@ -76,7 +79,7 @@ const TICK_STALE_MS = 5 * 60_000;
 const STALE_NOTE = '날짜가 지나 만들거나 보내지 않음';
 
 /** delivery_jobs 한 줄. attempts는 만들기를 가져간 횟수, ready부터는 보내기가 잠깐 실패한 횟수 */
-type JobRow = { user_id: string; date: string; attempts: number; slot: Slot };
+type JobRow = { user_id: string; date: string; attempts: number; slot: Slot; built_at?: string | null; notify_at?: string | null };
 /** 하루 두 번 브리핑(2026-11-10): 오전 출근길, 오후 퇴근길(Slot 'am' | 'pm', lib/push-copy.ts). 오후 것은 같은 날짜 피드 뒤에 이어 붙인다 */
 export type { PushInsight, Slot } from './lib/push-copy';
 
@@ -105,6 +108,8 @@ export interface DeliveryResult {
   noDevice: number;
   /** 알림을 꺼 둬서 보내지 않음 */
   muted: number;
+  /** 알림 시각 전에 그 브리핑을 이미 봐서 보내지 않음(2026-12-08) */
+  seen: number;
   /** 푸시가 잠깐 실패해 잠시 뒤 다시 보낼 사람 */
   retried: number;
   /** 첫 소식 제목이 아니라 오늘의 흐름(큰 제목·확인할 것)으로 문구를 쓴 알림 수 */
@@ -350,6 +355,32 @@ export async function buildFeedsFor(
   }
 }
 
+const jobKey = (j: JobRow) => seenKey(j.user_id, j.date, j.slot);
+
+/** 알림 시각 전에 그 브리핑을 이미 본 줄(lib/seen.ts). 사람 100명씩 앵커 듣기·받은 소식·읽음을 읽어 온다 */
+async function seenBriefings(jobs: JobRow[]): Promise<Set<string>> {
+  const late = jobs.filter(hadTimeToSee);
+  const out = new Set<string>();
+  if (!late.length) return out;
+  const dates = [...new Set(late.map((j) => j.date))];
+  await inChunks([...new Set(late.map((j) => j.user_id))], 100, async (ids) => {
+    const listens = check(await db.from('anchor_listens').select('user_id,date,slot').in('user_id', ids).in('date', dates), 'anchor_listens seen') as SeenListen[];
+    const feeds = check(await db.from('feeds').select('user_id,date,slot,cluster_id').in('user_id', ids).in('date', dates), 'feeds seen') as SeenFeed[];
+    const reads: SeenRead[] = [];
+    await inChunks([...new Set(feeds.map((f) => f.cluster_id))], 200, async (clusters) => {
+      reads.push(
+        ...(check(
+          await db.from('reads').select('user_id,cluster_id,read_at,listened_at').in('user_id', ids).in('cluster_id', clusters).or('read_at.not.is.null,listened_at.not.is.null'),
+          'reads seen',
+        ) as SeenRead[]),
+      );
+    });
+    const mine = new Set(ids);
+    for (const key of seenJobKeys(late.filter((j) => mine.has(j.user_id)), listens, feeds, reads)) out.add(key);
+  });
+  return out;
+}
+
 /**
  * 알림 문구(2026-11-27 사용자: 소식 몇 개·출근길 브리핑 같은 말 말고 핵심 이슈만). 제목(잠금 화면 굵은 첫 줄)은 오늘의 핵심 이슈를 사건 그대로,
  * 본문은 같은 사건의 사실 한 줄(lib/push-copy.ts pushCopy). 흐름이 없으면 그 브리핑 첫 소식 제목과 한 줄 요약. 보여 줄 소식이 없으면 null(빈 알림을 보내지 않는다)
@@ -393,7 +424,7 @@ async function expireStale(today: string): Promise<number> {
 export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {}): Promise<DeliveryResult> {
   const started = Date.now();
   const ctx = makeCtx(now, started + AI_RETRY_BUDGET_MS);
-  const out: DeliveryResult = { planned: 0, reclaimed: 0, expired: 0, built: 0, had: 0, empty: 0, blocked: 0, later: 0, summarized: 0, failed: 0, sent: 0, noDevice: 0, muted: 0, retried: 0, insightPush: 0 };
+  const out: DeliveryResult = { planned: 0, reclaimed: 0, expired: 0, built: 0, had: 0, empty: 0, blocked: 0, later: 0, summarized: 0, failed: 0, sent: 0, noDevice: 0, muted: 0, seen: 0, retried: 0, insightPush: 0 };
   const deadline = started + BUILD_BUDGET_MS;
   out.planned = Number(check(await db.rpc('plan_deliveries', { p_date: ctx.date }), 'plan_deliveries') ?? 0);
   out.reclaimed = Number(check(await db.rpc('reclaim_stuck_deliveries'), 'reclaim') ?? 0);
@@ -481,10 +512,12 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
       ? (check(await db.from('profiles').select('id').in('id', sends.map((j) => j.user_id)).eq('push_enabled', true), 'profiles push_enabled') as { id: string }[]).map((p) => p.id)
       : [],
   );
+  // 알림 시각 전에 그 브리핑을 이미 본 사람은 알리지 않는다(2026-12-08 사용자 '미리 들어와서 오전/오후 브리핑 읽거나 들었으면 알림 안보내도돼')
+  const seen = await seenBriefings(sends.filter((j) => pushOn.has(j.user_id)));
   // 알림 문구에 쓸 오늘의 흐름을 사람마다 모은다(알림을 보낼 사람만). 못 모으면 첫 소식 제목으로 보낸다
   const insights = hooks.insightFor
     ? await gatherInsights(
-        sends.filter((j) => pushOn.has(j.user_id)).map((j) => ({ userId: j.user_id, slot: (j.slot ?? 'am') as Slot })),
+        sends.filter((j) => pushOn.has(j.user_id) && !seen.has(jobKey(j))).map((j) => ({ userId: j.user_id, slot: (j.slot ?? 'am') as Slot })),
         hooks.insightFor,
         { totalMs: Math.max(0, Math.min(INSIGHT_TOTAL_MS, started + INSIGHT_UNTIL_MS - Date.now())), perUserMs: INSIGHT_PER_USER_MS, concurrency: INSIGHT_CONCURRENCY },
       )
@@ -505,6 +538,11 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
     if (!pushOn.has(job.user_id)) {
       out.muted++;
       await setStatus(job, { status: 'muted' });
+      continue;
+    }
+    if (seen.has(jobKey(job))) {
+      out.seen++;
+      await setStatus(job, { status: 'seen', last_error: null });
       continue;
     }
     try {

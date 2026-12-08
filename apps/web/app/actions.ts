@@ -21,6 +21,7 @@ import { addCustomTopics, addTopics, removeTopic, setGroupPicks } from "@/lib/se
 import { signSession } from "@/lib/session-token";
 import { supabaseAuth } from "@/lib/supabase/server";
 import { isReportPeriod } from "@maengo/core/report";
+import { isPushTime, kstDate, notifyTimeMs } from "@maengo/core/kst";
 import type { TopicResult } from "@/lib/types";
 
 const cookieOpts = { sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 } as const;
@@ -129,6 +130,49 @@ export async function setPushEnabled(enabled: boolean): Promise<PushResult> {
   if (!on) must(await db.from("device_tokens").delete().eq("user_id", profile.id), "device_tokens");
   revalidatePath("/", "layout");
   return { enabled: on };
+}
+
+export interface PushTimeResult {
+  /** 저장된 알림 시각 'HH:MM'(못 바꿨으면 그대로인 시각) */
+  at: string;
+  /** 오늘 그 알림부터 새 시각인지(아니면 내일부터) */
+  fromToday: boolean;
+  error?: string;
+}
+
+/**
+ * 설정 > 알림 > 출근길·퇴근길(주말엔 오전·오후) 알림 시각(2026-12-08 사용자 '브리핑은 지금처럼 정해진 시간에 바로 보이더라도, 알림만 설정된 시간으로 보내는거야').
+ * 브리핑은 모두 07:10·17:10에 열리고 알림만 이 시각에 간다(10분 단위, core/util/kst.ts PUSH_TIME_RANGE).
+ * 오늘 그 알림이 아직 안 갔고 새 시각이 아직 안 지났으면 오늘 줄의 알림 시각도 옮긴다(DB plan_deliveries와 같은 규칙) → 오늘부터, 아니면 내일부터
+ */
+export async function savePushTime(slot: "am" | "pm", value: string): Promise<PushTimeResult> {
+  const profile = await requireProfile();
+  const s = slot === "pm" ? "pm" : "am";
+  const current = profile.pushAt[s];
+  if (!isPushTime(s, value)) return { at: current, fromToday: false, error: "고를 수 없는 시각이에요." };
+  const { error } = await db.from("profiles").update(s === "pm" ? { notify_at_pm: value } : { notify_at: value }).eq("id", profile.id);
+  if (error) return { at: current, fromToday: false, error: "알림 시각을 바꾸지 못했어요." };
+  const at = notifyTimeMs(value);
+  let fromToday = false;
+  if (at > Date.now()) {
+    const { data: job } = await db.from("delivery_jobs").select("status").eq("user_id", profile.id).eq("date", kstDate()).eq("slot", s).maybeSingle();
+    const status = (job as { status: string } | null)?.status;
+    // 오늘 줄이 아직 없으면 plan_deliveries가 새 시각으로 만들고, 만드는 중(building)이면 다 만든 뒤 다음 틱에 옮긴다
+    if (!status || status === "building") fromToday = true;
+    else if (status === "pending" || status === "ready") {
+      const moved = await db
+        .from("delivery_jobs")
+        .update({ notify_at: new Date(at).toISOString(), updated_at: new Date().toISOString() })
+        .eq("user_id", profile.id)
+        .eq("date", kstDate())
+        .eq("slot", s)
+        .in("status", ["pending", "ready"])
+        .select("status");
+      fromToday = !moved.error && (moved.data?.length ?? 0) > 0;
+    }
+  }
+  revalidatePath("/settings");
+  return { at: value, fromToday };
 }
 
 /**

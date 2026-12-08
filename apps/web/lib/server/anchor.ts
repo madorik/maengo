@@ -297,8 +297,8 @@ export async function prewarmAnchors(deadline: number): Promise<{ candidates: nu
     .from('delivery_jobs')
     .select('user_id,slot,status')
     .eq('date', date)
-    // 알림을 끈 사람(muted)도(2026-12-06, 이슈 분석 미리 만들기와 같게)
-    .in('status', ['ready', 'sending', 'sent', 'no_device', 'muted'])
+    // 알림을 끈 사람(muted)도(2026-12-06, 이슈 분석 미리 만들기와 같게). 알림 시각 전에 미리 본 사람(seen)도(2026-12-08 알림 시각 고르기: 전엔 ready였다)
+    .in('status', ['ready', 'sending', 'sent', 'no_device', 'muted', 'seen'])
     .gte('built_at', new Date(Date.now() - RECENT_MS).toISOString());
   if (error || !jobs?.length) return out;
   const rows = jobs as { user_id: string; slot: 'am' | 'pm' | null; status: string }[];

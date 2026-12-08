@@ -16,6 +16,7 @@ const DELIVERY_LABEL: Record<string, string> = {
   had: "이미 받음",
   no_device: "기기 없음",
   muted: "알림 꺼짐",
+  seen: "미리 봐서 안 보냄",
   failed: "실패",
 };
 

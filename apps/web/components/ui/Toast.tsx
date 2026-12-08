@@ -30,6 +30,8 @@ export interface ToastApi {
   showUndo: (o: { label: string; onUndo: () => void }) => void;
   /** 버튼 없이 글만(되돌리지 못했을 때 같은 오류) */
   showError: (label: string) => void;
+  /** 버튼 없이 글만, 알려 주기(알림 시각을 바꿨어요 같은 확인, 2026-12-08) */
+  showInfo: (label: string) => void;
   dismiss: () => void;
 }
 
@@ -44,6 +46,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     return {
       showUndo: ({ label, onUndo }) => setItem({ id: ++seq.current, label, onUndo, top: top() }),
       showError: (label) => setItem({ id: ++seq.current, label, top: top() }),
+      showInfo: (label) => setItem({ id: ++seq.current, label, top: top() }),
       dismiss: () => setItem(null),
     };
   }, []);

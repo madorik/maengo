@@ -1,6 +1,6 @@
 import 'server-only';
 import { PERSONA } from '@maengo/core/audio';
-import { BRIEFING_TIMES } from '@maengo/core/kst';
+import { BRIEFING_TIMES, pushTimeOf } from '@maengo/core/kst';
 import type { PlanLimits } from '@maengo/core/plans';
 import type { Persona, Plan, Voice } from '@maengo/core/types';
 import type { Provider } from '../session-token';
@@ -18,9 +18,12 @@ export interface Profile {
   demo: boolean;
   /** 관심사 고르기를 마쳤는지. 안 마쳤으면 /onboarding으로 보낸다 */
   onboarded: boolean;
+  /** 출근길 브리핑이 열리는 시각 'HH:MM'(모두 같음, core/util/kst.ts BRIEFING_TIMES). 화면에 오늘 브리핑을 보여 줄지 이 시각으로 정한다 */
   notifyAt: string;
-  /** 퇴근길(오후) 알림 시각 'HH:MM'(2026-11-10 하루 두 번). 기본 18:00 */
+  /** 퇴근길 브리핑이 열리는 시각 'HH:MM'(모두 같음) */
   notifyAtPm: string;
+  /** 출근길·퇴근길 알림을 보낼 시각 'HH:MM'(2026-12-08 회원이 설정 > 알림에서 고름, profiles.notify_at·notify_at_pm). 브리핑은 notifyAt에 이미 열려 있다 */
+  pushAt: { am: string; pm: string };
   /** 푸시 알림을 켰는지(설정 > 알림). 꺼 두면 맹고는 만들어 두되 알리지 않는다 */
   pushEnabled: boolean;
   plan: Plan;
@@ -102,10 +105,12 @@ export async function loadProfile(
     displayName: row.display_name,
     ...who,
     onboarded: row.onboarded_at !== null,
-    // 브리핑 알림 시각은 모두 같다(2026-12-01 사용자: 출퇴근 시간 설정 빼고 고정, core/util/kst.ts BRIEFING_TIMES).
+    // 브리핑이 열리는 시각은 모두 같다(2026-12-01 사용자: 출퇴근 시간 설정 빼고 고정, core/util/kst.ts BRIEFING_TIMES). 알림 시각만 회원마다(pushAt).
     // 로컬 확인용: 개발 서버에서만 DEV_NOTIFY_AT('HH:MM')으로 출근길 시각을 늦춰 알림 전 화면(지난 브리핑 그대로)을 본다
     notifyAt: (process.env.NODE_ENV !== 'production' && process.env.DEV_NOTIFY_AT?.match(/^\d{2}:\d{2}$/)?.[0]) || BRIEFING_TIMES.am,
     notifyAtPm: BRIEFING_TIMES.pm,
+    // 알림만 회원이 고른 시각에 간다(2026-12-08). 배송은 DB plan_deliveries가 같은 칸을 읽는다
+    pushAt: { am: pushTimeOf('am', row.notify_at), pm: pushTimeOf('pm', row.notify_at_pm) },
     pushEnabled: row.push_enabled,
     plan,
     limits: plans.get(plan)!,

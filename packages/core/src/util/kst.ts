@@ -16,6 +16,33 @@ function kstParts(now: Date) {
 export const BRIEFING_TIMES = { am: '07:10', pm: '17:10' } as const;
 
 /**
+ * 알림 시각 고르기(2026-12-08 사용자 '브리핑은 지금처럼 정해진 시간에 바로 보이더라도, 알림만 설정된 시간으로 보내는거야'):
+ * 브리핑은 모두 BRIEFING_TIMES에 만들어져 바로 보이고, 알림만 회원이 고른 시각(profiles.notify_at·notify_at_pm)에 간다.
+ * 10분 단위, 브리핑보다 먼저 알릴 수는 없어 시작은 브리핑 시각. DB plan_deliveries(20261208120000)도 같은 범위로 자른다
+ */
+export const PUSH_TIME_RANGE = { am: { from: BRIEFING_TIMES.am, to: '09:50' }, pm: { from: BRIEFING_TIMES.pm, to: '20:00' } } as const;
+export const PUSH_TIME_STEP_MIN = 10;
+
+const clockMin = (hhmm: string) => {
+  const [h = 0, m = 0] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+};
+
+/** 고를 수 있는 알림 시각인지('HH:MM', 그 slot의 범위 안, 10분 단위) */
+export function isPushTime(slot: 'am' | 'pm', value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{2}:\d{2}$/.test(value)) return false;
+  const t = clockMin(value);
+  const r = PUSH_TIME_RANGE[slot];
+  return t % PUSH_TIME_STEP_MIN === 0 && t >= clockMin(r.from) && t <= clockMin(r.to);
+}
+
+/** DB 값('07:10:00')을 알림 시각으로. 범위 밖이거나 이상하면 브리핑 시각 */
+export function pushTimeOf(slot: 'am' | 'pm', raw: string | null | undefined): string {
+  const v = String(raw ?? '').slice(0, 5);
+  return isPushTime(slot, v) ? v : BRIEFING_TIMES[slot];
+}
+
+/**
  * 오늘(KST) 알림 시각('08:00')에서 graceMs가 지나기 전인지. 하루 맹고는 알림 시각에 지급하므로(2026-10-14 사용자 결정)
  * 00시가 지나도 알림 시각 전에는 오늘 맹고를 만들지 않는다. 처음 받는 사람은 예외(바로 받기)
  * graceMs는 배송을 기다리는 시간(알림 뒤 10분). 시·분만 비교하면 00:00~00:09에 '어제 23:5x'로 보여 모두 알림 뒤가 됐다:
