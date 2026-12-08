@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { announceUnread } from "@/components/app/NotificationBell";
+import { withBase } from "@/lib/base-path";
 import { IconPause, IconPlay, IconPlus } from "@/components/icons";
 import { usePlayer, type PlayerApi } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
@@ -57,6 +59,7 @@ export function TodayList({
   // 오늘 브리핑 전이라 지난 브리핑을 보여 주는 중이면 더 받기·더 보기를 숨긴다
   const carried = !!data.carried;
   useBriefingArrival(data.carried?.nextAt ?? null);
+  useBriefingSeen(data.date, data.slot ?? "am", items.length > 0);
   // 브리핑을 듣는 동안(멈춤 포함) 듣는 소식 줄을 회색으로 표시하고 화면 위로 올린다(2026-11-11 사용자)
   const ride = rideOf(player, items);
   useFollowListening(ride);
@@ -342,4 +345,24 @@ function ListenAllButton() {
       전체 듣기
     </button>
   );
+}
+
+/** 이 브리핑을 서버에 '봤다'고 알린 때(같은 브리핑을 화면마다 다시 알리지 않게. 알림 줄이 늦게 생겼을 수 있어 10분 지나면 다시) */
+const seenAt = new Map<string, number>();
+const SEEN_AGAIN_MS = 10 * 60_000;
+
+/**
+ * 오늘 화면에 그 브리핑이 보이면 받은 알림 목록(종)의 그 브리핑 알림을 읽음으로 한다(app/api/notifications POST briefing).
+ * 2026-12-08부터 브리핑마다 종에 새 알림이 쌓여(알림을 꺼 둔 사람도), 앱에서 바로 열어 봐도 빨간 점이 남았다
+ */
+function useBriefingSeen(date: string, slot: string, shown: boolean) {
+  useEffect(() => {
+    const key = `${date}:${slot}`;
+    if (!shown || Date.now() - (seenAt.get(key) ?? 0) < SEEN_AGAIN_MS) return;
+    seenAt.set(key, Date.now());
+    fetch(withBase("/api/notifications"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ briefing: { date, slot } }) })
+      .then((r) => (r.ok ? (r.json() as Promise<{ unread?: number }>) : null))
+      .then((j) => announceUnread(j?.unread))
+      .catch(() => seenAt.delete(key));
+  }, [date, slot, shown]);
 }

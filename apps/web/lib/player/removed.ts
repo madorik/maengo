@@ -2,16 +2,17 @@ import { useSyncExternalStore } from "react";
 
 // 오늘 플레이어 목록에서 뺀 소식. 오늘 전체 듣기는 이 소식을 빼고 이어 붙인다(뺀 소식은 음성도 만들지 않는다).
 // 이 기기 브라우저 저장소(localStorage)에 그날 것만 둔다. 날이 바뀌면 쓰지 않는다. 저장소가 막혀 있으면 이번 화면에서만 기억한다.
+// 남긴 회원 것만 읽는다(한 휴대폰에서 계정을 바꾸면 앞 계정이 뺀 소식이 빠져 있지 않게, 이어 듣기 lib/player/resume.ts와 같다, 2026-12-08)
 
 export const REMOVED_KEY = "maengo:listen-removed";
 
 const NONE: ReadonlySet<number> = new Set();
 
-export function parseRemoved(raw: string | null, date: string): ReadonlySet<number> {
+export function parseRemoved(raw: string | null, date: string, uid: string): ReadonlySet<number> {
   if (!raw) return NONE;
   try {
-    const r = JSON.parse(raw) as { date?: unknown; ids?: unknown } | null;
-    if (!r || r.date !== date || !Array.isArray(r.ids)) return NONE;
+    const r = JSON.parse(raw) as { uid?: unknown; date?: unknown; ids?: unknown } | null;
+    if (!r || r.date !== date || !uid || r.uid !== uid || !Array.isArray(r.ids)) return NONE;
     return new Set(r.ids.filter((n): n is number => Number.isInteger(n) && n > 0));
   } catch {
     return NONE;
@@ -55,8 +56,8 @@ function readRaw(): string | null {
   }
 }
 
-export function saveRemoved(date: string, ids: Iterable<number>) {
-  memory = JSON.stringify({ date, ids: [...ids] });
+export function saveRemoved(uid: string, date: string, ids: Iterable<number>) {
+  memory = JSON.stringify({ uid, date, ids: [...ids] });
   try {
     window.localStorage.setItem(REMOVED_KEY, memory);
   } catch {}

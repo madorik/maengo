@@ -269,10 +269,11 @@ export async function editTopics(_prev: TopicResult | null, formData: FormData):
 }
 
 /** 리포트를 열었다: 오늘 화면의 '리포트가 나왔어요' 카드를 거둔다(lib/server/report.ts) */
-export async function reportSeen(period: string, start: string): Promise<void> {
+/** 리포트를 열었다. 받은 알림 목록(종)에 남은 안 읽은 수(못 정하면 null) */
+export async function reportSeen(period: string, start: string): Promise<number | null> {
   const profile = await requireProfile();
-  if (!isReportPeriod(period) || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return;
-  await markReportSeen(profile, period, start);
+  if (!isReportPeriod(period) || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
+  return markReportSeen(profile, period, start);
 }
 
 /** 내 관심 키워드 > 내 관심 링크 칸: 빼기(removeLink, ✕ 버튼)가 먼저, 아니면 그 칸(slot)에 주소 넣기(link). 결과 모양은 관심사와 같다 */

@@ -53,3 +53,19 @@ export async function markNotificationsRead(userId: string, ids?: number[]): Pro
   const { error } = await q;
   if (error) console.warn('[notifications] 읽음 실패', error.message);
 }
+
+/**
+ * 그 화면을 봤으면 그 화면 알림을 읽음으로(2026-12-08: 브리핑마다 종에 새 알림이 쌓이게 되어, 브리핑을 앱에서 바로 열어 봐도 종에 빨간 점이 남았다).
+ * prefix: 알림 경로의 앞부분(@maengo/core/sections briefingPushPath·reportPath). 바꾼 뒤 남은 안 읽은 수
+ */
+export async function markNotificationsSeen(userId: string, prefix: string): Promise<number> {
+  const { error } = await db.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', userId).is('read_at', null).like('path', `${prefix}%`);
+  if (error) console.warn('[notifications] 본 화면 읽음 실패', error.message);
+  return unreadNotifications(userId);
+}
+
+/** 푸시를 눌러 들어왔으면 같은 알림의 목록 줄도 읽음으로(경로가 똑같은 줄) */
+export async function markNotificationPathRead(userId: string, path: string): Promise<void> {
+  const { error } = await db.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', userId).is('read_at', null).eq('path', path);
+  if (error) console.warn('[notifications] 누른 알림 읽음 실패', error.message);
+}

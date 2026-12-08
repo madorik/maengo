@@ -4,6 +4,7 @@ import { addDays, kstDate } from '@maengo/core/kst';
 import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
 import type { Outlook } from '@maengo/core/outlook';
 import { weekStart } from '@maengo/core/report';
+import { reportPath } from '@maengo/core/sections';
 import { marketPromptLine } from '@maengo/core/markets';
 import {
   cleanResult, cleanWatchResult, eventPushName, keywordOr, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, titleHits,
@@ -21,7 +22,7 @@ import { parseFeed } from './lib/feed';
 import { fetchText } from './lib/http';
 import { mapLimit } from './lib/limit';
 import { marketsFor } from './lib/markets';
-import { pushToUser } from './lib/push';
+import { pushToUser, rememberNotification } from './lib/push';
 import { recordOpenAiUsage } from './lib/usage';
 import { outlookOf } from './reports';
 
@@ -181,7 +182,10 @@ export async function findResult(
   }
 }
 
-/** 일정 결과 알림을 보내고 보낸 수를 결과에 적는다. 딥리서치 일정은 Premium 모두(끈 사람 빼고), 아니면 신청한 Premium만. 보낸 수 */
+/**
+ * 일정 결과 알림을 보내고 보낸 수를 결과에 적는다. 딥리서치 일정은 Premium 모두(끈 사람 빼고), 아니면 신청한 Premium만. 보낸 수.
+ * 알림을 꺼 둔 Premium은 푸시 없이 받은 알림 목록(종)에만 남긴다(2026-12-08 사용자 '푸시 꺼둬도 종 알림 쌓게해주자. 그래야 뭐가 들어왔었는지 알수있지')
+ */
 async function pushEventResult(
   start: string,
   outlook: Outlook,
@@ -194,17 +198,20 @@ async function pushEventResult(
   const title = resultPushTitle(eventPushName(outlook.events[k]!));
   const body = resultPushBody(result);
   const hasDeep = !!outlook.deep?.[String(k)];
-  const users = (await premiumPushUsers(now)).filter((id) => (hasDeep ? !f?.off.has(id) : !!f?.on.has(id)));
-  const path = hasDeep ? `/report/deep?d=${start}&e=${k}&from=result` : `/report?d=${start}&from=result`;
+  const members = (await premiumMembers(now)).filter((m) => (hasDeep ? !f?.off.has(m.id) : !!f?.on.has(m.id)));
+  const users = members.filter((m) => m.push);
+  const path = hasDeep ? `/report/deep?d=${start}&e=${k}&from=result` : `${reportPath(start)}&from=result`;
+  // 서로 다른 결과라 합치지 않는다(collapse 없음, 안드로이드는 서로 다른 열쇠 4개까지만 보장, 2026-12-04 리뷰)
+  const msg = { title, body, path, ttlSeconds: RESULT_TTL_S };
   let sent = 0;
-  await mapLimit(users, 5, async (id) => {
-    // 서로 다른 결과라 합치지 않는다(collapse 없음, 안드로이드는 서로 다른 열쇠 4개까지만 보장, 2026-12-04 리뷰)
-    const r = await pushToUser(id, { title, body, path, ttlSeconds: RESULT_TTL_S }).catch(() => null);
+  await mapLimit(members, 5, async (m) => {
+    if (!m.push) return rememberNotification(m.id, msg);
+    const r = await pushToUser(m.id, msg).catch(() => null);
     if (r?.status === 'sent') sent++;
   });
   const { deferred: _deferred, ...plain } = result;
   await saveResult(start, k, { watch, result: { ...plain, pushed: { count: sent, at: new Date().toISOString() } } });
-  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline} (알림 ${sent}/${users.length})`);
+  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline} (알림 ${sent}/${users.length}, 목록만 ${members.length - users.length})`);
   return sent;
 }
 
@@ -255,12 +262,17 @@ async function eventFollows(start: string): Promise<Map<number, { on: Set<string
   return out;
 }
 
+/** Premium(체험 포함, 기한 안) 회원과 알림을 켰는지 */
+async function premiumMembers(now: Date): Promise<{ id: string; push: boolean }[]> {
+  const rows = await selectAll<{ id: string; premium_until: string | null; push_enabled: boolean }>((f, t) =>
+    db.from('profiles').select('id,premium_until,push_enabled').eq('plan', 'plus').order('id').range(f, t),
+  );
+  return rows.filter((r) => !r.premium_until || Date.parse(r.premium_until) > now.getTime()).map((r) => ({ id: r.id, push: !!r.push_enabled }));
+}
+
 /** Premium(체험 포함, 기한 안)이고 알림을 켠 회원 */
 async function premiumPushUsers(now: Date): Promise<string[]> {
-  const rows = await selectAll<{ id: string; premium_until: string | null }>((f, t) =>
-    db.from('profiles').select('id,premium_until').eq('plan', 'plus').eq('push_enabled', true).order('id').range(f, t),
-  );
-  return rows.filter((r) => !r.premium_until || Date.parse(r.premium_until) > now.getTime()).map((r) => r.id);
+  return (await premiumMembers(now)).filter((m) => m.push).map((m) => m.id);
 }
 
 /**

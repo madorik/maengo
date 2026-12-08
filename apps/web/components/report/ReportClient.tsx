@@ -4,16 +4,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { ReportPeriod } from "@maengo/core/report";
 import { reportSeen } from "@/app/actions";
+import { announceUnread } from "@/components/app/NotificationBell";
 import { IconCheck } from "@/components/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 
-/** 리포트를 열었다: 오늘 화면 안내 카드를 거두고 report_open을 남긴다(리포트마다 한 번) */
+/** 리포트를 열었다: 오늘 화면 안내 카드를 거두고 report_open을 남긴다(리포트마다 한 번). 종의 그 리포트 알림도 읽음으로 */
 export function ReportSeen({ period, start }: { period: ReportPeriod; start: string }) {
   useEffect(() => {
     track("report_open", { kind: period });
-    void reportSeen(period, start).catch(() => {});
+    void reportSeen(period, start).then(announceUnread, () => {});
   }, [period, start]);
   return null;
 }

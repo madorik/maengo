@@ -13,6 +13,13 @@ import { NotificationItem, type NotificationView } from "./NotificationItem";
 
 /** 목록 화면(/notifications)이 모두 읽음으로 바꿨을 때 보내는 신호 */
 export const NOTIFICATIONS_READ_EVENT = "maengo:notifications-read";
+/** 다른 화면이 알림 몇 개를 읽음으로 바꾼 뒤 남은 안 읽은 수를 알리는 신호(브리핑·리포트를 봤을 때, 2026-12-08) */
+const UNREAD_EVENT = "maengo:notifications-unread";
+
+/** 남은 안 읽은 수를 종에 알린다(null이면 아무것도 안 한다) */
+export function announceUnread(unread: number | null | undefined) {
+  if (typeof unread === "number") window.dispatchEvent(new CustomEvent(UNREAD_EVENT, { detail: unread }));
+}
 
 export function NotificationBell({ className = "", side = "top" }: { className?: string; side?: "top" | "side" }) {
   const pathname = usePathname();
@@ -36,16 +43,24 @@ export function NotificationBell({ className = "", side = "top" }: { className?:
     load(false);
     const onShow = () => load(false);
     const onRead = () => setUnread(0);
+    // 브리핑·리포트를 봐서 그 알림이 읽음이 됐다. 펼쳐 둔 목록은 다음에 펼칠 때 새로 받는다
+    const onUnread = (e: Event) => setUnread(Math.max(0, Number((e as CustomEvent<number>).detail) || 0));
     document.addEventListener("visibilitychange", onShow);
     window.addEventListener(NOTIFICATIONS_READ_EVENT, onRead);
+    window.addEventListener(UNREAD_EVENT, onUnread);
     return () => {
       document.removeEventListener("visibilitychange", onShow);
       window.removeEventListener(NOTIFICATIONS_READ_EVENT, onRead);
+      window.removeEventListener(UNREAD_EVENT, onUnread);
     };
   }, [pathname, load]);
 
-  // 화면을 옮기면 닫는다
-  useEffect(() => setOpen(false), [pathname]);
+  // 화면을 옮기면 닫는다(그리는 중에 바꾼다: 효과에서 바꾸면 한 번 더 그린다)
+  const [shownPath, setShownPath] = useState(pathname);
+  if (shownPath !== pathname) {
+    setShownPath(pathname);
+    setOpen(false);
+  }
 
   // 바깥을 누르거나 Esc면 닫는다
   useEffect(() => {

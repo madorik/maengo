@@ -147,3 +147,12 @@ export function slotName(slot: BriefingSlot, date: string): string {
   if (day === 0 || day === 6) return slot === 'am' ? '오전' : '오후';
   return SLOT_LABEL[slot];
 }
+
+/**
+ * 출퇴근 브리핑 알림이 여는 주소의 앞부분(pipeline deliveries.ts가 뒤에 '&issue=0'을 붙이기도 한다).
+ * 받은 알림 목록(notifications)에서 그 브리핑 줄을 찾을 때도 쓴다: 같은 브리핑은 한 줄만, 그 브리핑을 보면 읽음(2026-12-08)
+ */
+export const briefingPushPath = (date: string, slot: BriefingSlot) => `/today?from=push&slot=${slot}&d=${date}`;
+
+/** 이번 주 리포트 화면 주소의 앞부분. 리포트 알림(…&from=push)·일정 결과 알림(…&from=result)이 이걸로 시작한다 */
+export const reportPath = (start: string) => `/report?d=${start}`;

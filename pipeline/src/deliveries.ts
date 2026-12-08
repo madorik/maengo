@@ -1,7 +1,7 @@
 import { bestTopic, cosine, isMarketQuote, isMarketShock, linkCap, rankDistinct, rankFeed, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
 import { addDays, kstDate } from '@maengo/core/kst';
-import { slotName } from '@maengo/core/sections';
+import { briefingPushPath, slotName } from '@maengo/core/sections';
 import { summarizeCluster } from './jobs/summarize';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
 import { clusterTopics, fillCentroids, loadAudience, loadCandidates, loadTopicCandidates, summarizable, summaryImpact, withSimilarExcluded, type Audience, type Candidate } from './lib/audience';
@@ -10,7 +10,7 @@ import { check, db, fromVector, inChunks, selectAll } from './lib/db';
 import { env } from './lib/env';
 import type { PushMessage } from './lib/fcm';
 import { mapLimit } from './lib/limit';
-import { pushToUser } from './lib/push';
+import { pushToUser, rememberNotification } from './lib/push';
 import { gatherInsights, insightKey, pushCopy, pushTitle, type InsightFetcher, type PushInsight, type Slot } from './lib/push-copy';
 import { DELIVERY_BUILT_BY, existingFeedResult, isInactive, SEND_RETRY_MINUTES, sendRetryAt } from './lib/retry';
 import { hadTimeToSee, seenJobKeys, seenKey, type SeenFeed, type SeenListen, type SeenRead } from './lib/seen';
@@ -398,7 +398,7 @@ async function messageFor(userId: string, date: string, slot: Slot = 'am', insig
   const copy = pushCopy(insight, first) ?? { title: `${slotName(slot, date)} 소식이 도착했어요`, body: '' };
   // 누르면 그 브리핑, 알림 제목이 핵심 이슈(흐름 한 줄)였으면 그 이슈 시트까지 연다(웹 IssueBoard ?issue=, 2026-12-04 점검). 열기 기록도 slot을 주소에서 읽는다
   // 4시간 안에 못 전하면 버리고(다음 브리핑과 겹치지 않게), 같은 브리핑 알림은 하나만 남긴다
-  return { ...copy, path: `/today?from=push&slot=${slot}&d=${date}${pushTitle(insight) ? '&issue=0' : ''}`, ttlSeconds: 4 * 3600, collapse: `briefing-${date}-${slot}` };
+  return { ...copy, path: `${briefingPushPath(date, slot)}${pushTitle(insight) ? '&issue=0' : ''}`, ttlSeconds: 4 * 3600, collapse: `briefing-${date}-${slot}` };
 }
 
 const setStatus = (job: JobRow, patch: Record<string, unknown>) =>
@@ -440,6 +440,8 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
       await setStatus(job, { status: 'failed', last_error: STALE_NOTE });
     }
   }
+  /** 이번 실행에서 브리핑을 만든 줄(받은 알림 목록에 지금 남긴다) */
+  const madeNow: JobRow[] = [];
   // 출근길(am)·퇴근길(pm)을 따로 만든다. 같은 사람이 두 줄 다 가져가졌어도(오전 줄이 늦어진 경우) 오전 것을 먼저 만든다
   for (const slot of ['am', 'pm'] as const) {
     const group = builds.filter((j) => (j.slot ?? 'am') === slot);
@@ -490,6 +492,7 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
           );
         } else {
           out.built++;
+          madeNow.push(job);
           // 여기서부터 attempts는 보내기가 잠깐 실패한 횟수
           await setStatus(job, { status: 'ready', built_at: new Date().toISOString(), attempts: 0, last_error: null });
         }
@@ -506,22 +509,51 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
   }
   // 보내기
   const sends = (check(await db.rpc('claim_send_jobs', { p_now: now.toISOString(), p_limit: SEND_BATCH }), 'claim_send_jobs') ?? []) as JobRow[];
-  // 알림을 꺼 둔 사람은 보내지 않는다(보낼 때 다시 읽어 직전에 끈 것도 지킨다)
-  const pushOn = new Set(
-    sends.length
-      ? (check(await db.from('profiles').select('id').in('id', sends.map((j) => j.user_id)).eq('push_enabled', true), 'profiles push_enabled') as { id: string }[]).map((p) => p.id)
-      : [],
-  );
+  // 알림을 꺼 둔 사람은 보내지 않는다(보낼 때 다시 읽어 직전에 끈 것도 지킨다). 이번에 브리핑을 만든 사람도 같이 읽는다(아래 흐름 모으기)
+  // (보낼 사람 200명 + 만든 사람 100명이 한 주소에 다 들어가지 않게 100명씩)
+  const pushOn = new Set<string>();
+  await inChunks([...new Set([...sends, ...madeNow].map((j) => j.user_id))], 100, async (ids) => {
+    const rows = check(await db.from('profiles').select('id').in('id', ids).eq('push_enabled', true), 'profiles push_enabled') as { id: string }[];
+    for (const p of rows) pushOn.add(p.id);
+  });
   // 알림 시각 전에 그 브리핑을 이미 본 사람은 알리지 않는다(2026-12-08 사용자 '미리 들어와서 오전/오후 브리핑 읽거나 들었으면 알림 안보내도돼')
   const seen = await seenBriefings(sends.filter((j) => pushOn.has(j.user_id)));
-  // 알림 문구에 쓸 오늘의 흐름을 사람마다 모은다(알림을 보낼 사람만). 못 모으면 첫 소식 제목으로 보낸다
+  // 알림 문구에 쓸 오늘의 흐름을 사람마다 모은다: 지금 보낼 사람과, 이번에 만들고 나중 시각에 보낼 사람(알림 켠 사람만).
+  // 받은 알림 목록에 지금 남기는 문구가 그때 가는 푸시와 같게(그때는 저장된 흐름을 읽는다). 못 모으면 첫 소식 제목으로
+  const insightJobs = new Map<string, { userId: string; slot: Slot }>();
+  for (const j of [...sends.filter((j) => !seen.has(jobKey(j))), ...madeNow]) {
+    const slot = (j.slot ?? 'am') as Slot;
+    if (pushOn.has(j.user_id)) insightJobs.set(insightKey(j.user_id, slot), { userId: j.user_id, slot });
+  }
   const insights = hooks.insightFor
-    ? await gatherInsights(
-        sends.filter((j) => pushOn.has(j.user_id) && !seen.has(jobKey(j))).map((j) => ({ userId: j.user_id, slot: (j.slot ?? 'am') as Slot })),
-        hooks.insightFor,
-        { totalMs: Math.max(0, Math.min(INSIGHT_TOTAL_MS, started + INSIGHT_UNTIL_MS - Date.now())), perUserMs: INSIGHT_PER_USER_MS, concurrency: INSIGHT_CONCURRENCY },
-      )
+    ? await gatherInsights([...insightJobs.values()], hooks.insightFor, {
+        totalMs: Math.max(0, Math.min(INSIGHT_TOTAL_MS, started + INSIGHT_UNTIL_MS - Date.now())),
+        perUserMs: INSIGHT_PER_USER_MS,
+        concurrency: INSIGHT_CONCURRENCY,
+      })
     : new Map();
+  /** 그 브리핑의 알림 문구와 쓴 흐름. 받은 알림 목록에 남길 때 만든 것을 같은 실행의 푸시가 다시 쓴다 */
+  const composed = new Map<string, { insight: PushInsight | null; msg: PushMessage | null }>();
+  const compose = async (job: JobRow) => {
+    const had = composed.get(jobKey(job));
+    if (had) return had;
+    const slot = (job.slot ?? 'am') as Slot;
+    // 기다리는 시간 안에 못 받았어도 보내기 직전에 그사이 저장된 것이 있으면 쓴다(12-03~04 대체 30건 중 10건은 알림 뒤에 다 만들어졌다)
+    const insight = insights.get(insightKey(job.user_id, slot)) ?? (await storedPushInsight(job.user_id, job.date, slot));
+    const made = { insight, msg: await messageFor(job.user_id, job.date, slot, insight) };
+    composed.set(jobKey(job), made);
+    return made;
+  };
+  // 받은 알림 목록(종)에는 브리핑이 열리는 때(07:10·17:10) 새 알림으로 남긴다. 회원이 고른 알림 시각은 푸시만 그때 보낸다
+  // (2026-12-08 사용자 '종 알림에는 새알림으로 보내야해, 알림 시간 설정은 푸시만 그 시간에 하는거잖아'). 알림을 꺼 둔 사람·기기가 없는 사람도 남긴다
+  for (const job of madeNow) {
+    try {
+      const { msg } = await compose(job);
+      if (msg) await rememberNotification(job.user_id, msg, { once: briefingPushPath(job.date, (job.slot ?? 'am') as Slot) });
+    } catch (e) {
+      ctx.log(`받은 알림 남기기 실패 ${job.user_id.slice(0, 8)}: ${String((e as Error).message ?? e).slice(0, 160)}`);
+    }
+  }
   /** 잠깐의 실패: 그날 안이면 잠시 뒤 다시 보낼 차례로, 횟수를 다 쓰면 no_device */
   const retryLater = async (job: JobRow, note: string) => {
     const tries = job.attempts + 1;
@@ -546,21 +578,20 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
       continue;
     }
     try {
-      const slot = job.slot ?? 'am';
-      // 기다리는 시간 안에 못 받았어도 보내기 직전에 그사이 저장된 것이 있으면 쓴다(12-03~04 대체 30건 중 10건은 알림 뒤에 다 만들어졌다)
-      const insight = insights.get(insightKey(job.user_id, slot)) ?? (await storedPushInsight(job.user_id, job.date, slot as Slot));
+      const { insight, msg } = await compose(job);
       const hook = pushTitle(insight);
-      const msg = await messageFor(job.user_id, job.date, slot, insight);
       if (!msg) {
         out.failed++;
         await setStatus(job, { status: 'failed', last_error: '보낼 소식이 없음' });
         continue;
       }
-      const r = await pushToUser(job.user_id, msg);
+      // 받은 알림 목록에는 브리핑을 만들 때 이미 남겼다(아래는 그 전에 만든 줄만)
+      const r = await pushToUser(job.user_id, msg, { remember: false });
       if (r.status === 'sent') {
         out.sent++;
         if (hook) out.insightPush++;
         await setStatus(job, { status: 'sent', sent_at: new Date().toISOString(), last_error: null });
+        await rememberNotification(job.user_id, msg, { once: briefingPushPath(job.date, (job.slot ?? 'am') as Slot) });
         await db.from('notifications_log').upsert({ user_id: job.user_id, date: job.date, channel: job.slot === 'pm' ? 'push_pm' : 'push' }, { onConflict: 'user_id,date,channel', ignoreDuplicates: true });
       } else if (r.status === 'retry') {
         await retryLater(job, r.note);

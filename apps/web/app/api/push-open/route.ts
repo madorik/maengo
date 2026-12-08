@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { appInfoOf } from "@/lib/app-client";
 import { pushOpenKind, pushOpenSlot, pushOpenTarget } from "@/lib/push-open";
 import { db } from "@/lib/server/db";
+import { markNotificationPathRead } from "@/lib/server/notifications";
 import { currentProfile } from "@/lib/server/session";
 
 // 알림을 눌러 들어온 것(2026-12-03 사용자: 관리자 통계 갈아엎기 3번). 앱·웹이 알림 경로({ path })를 보내면 사람·한국 날짜·종류마다
@@ -40,5 +41,7 @@ export async function POST(request: NextRequest) {
     { onConflict: "user_id,date,kind", ignoreDuplicates: true },
   );
   if (error) console.error("push_opens", error.message);
+  // 눌러 들어온 알림은 받은 알림 목록(종)에서도 읽음으로
+  await markNotificationPathRead(profile.id, body!.path as string);
   return done();
 }

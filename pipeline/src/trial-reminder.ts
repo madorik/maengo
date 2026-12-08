@@ -1,6 +1,6 @@
 import { addDays, kstDate } from '@maengo/core/kst';
 import { check, db } from './lib/db';
-import { pushToUser, type UserPushResult } from './lib/push';
+import { pushToUser, rememberNotification, type UserPushResult } from './lib/push';
 import { kstDayRange, TRIAL_PENDING_STALE_MS, trialEndMessage, trialMayStart, trialNextStep } from './lib/trial';
 
 // 무료 체험 끝 알림(2026-10-18). 서버 스케줄러 trial_reminder 작업이 하루 한 번(12:00 KST) 부른다(마이그레이션 20261018192200).
@@ -114,8 +114,10 @@ export async function remindTrialEnding(now = new Date(), deadline = now.getTime
       }
       let result: UserPushResult | { status: 'muted' } = { status: 'muted' };
       let later = false;
-      if (pushOn.has(s.user_id)) {
-        const msg = trialEndMessage(s.current_period_end, priceOf.get(s.user_id) ?? null);
+      const msg = trialEndMessage(s.current_period_end, priceOf.get(s.user_id) ?? null);
+      // 알림을 꺼 둔 사람도 받은 알림 목록(종)에는 남긴다(2026-12-08 사용자 '푸시 꺼둬도 종 알림 쌓게해주자. 그래야 뭐가 들어왔었는지 알수있지')
+      if (!pushOn.has(s.user_id)) await rememberNotification(s.user_id, msg);
+      else {
         for (let retries = 0; ; retries++) {
           try {
             result = await pushToUser(s.user_id, msg);

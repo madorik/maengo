@@ -2,17 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { keptIds, parseRemoved, planTodaySwap, sameIds } from '../removed';
 
-test('parseRemoved: 그날 것만 읽는다', () => {
-  const raw = JSON.stringify({ date: '2026-10-18', ids: [3, 5] });
-  assert.deepEqual([...parseRemoved(raw, '2026-10-18')], [3, 5]);
-  assert.equal(parseRemoved(raw, '2026-10-19').size, 0);
+test('parseRemoved: 그 회원의 그날 것만 읽는다', () => {
+  const raw = JSON.stringify({ uid: 'user-a', date: '2026-10-18', ids: [3, 5] });
+  assert.deepEqual([...parseRemoved(raw, '2026-10-18', 'user-a')], [3, 5]);
+  assert.equal(parseRemoved(raw, '2026-10-19', 'user-a').size, 0);
+  // 같은 휴대폰의 다른 계정이 뺀 것·회원 표시가 없는 예전 값은 쓰지 않는다(2026-12-08)
+  assert.equal(parseRemoved(raw, '2026-10-18', 'user-b').size, 0);
+  assert.equal(parseRemoved(JSON.stringify({ date: '2026-10-18', ids: [3, 5] }), '2026-10-18', 'user-a').size, 0);
 });
 
 test('parseRemoved: 비었거나 깨진 값은 뺀 것 없음', () => {
-  assert.equal(parseRemoved(null, '2026-10-18').size, 0);
-  assert.equal(parseRemoved('{', '2026-10-18').size, 0);
-  assert.equal(parseRemoved(JSON.stringify({ date: '2026-10-18', ids: 'x' }), '2026-10-18').size, 0);
-  assert.deepEqual([...parseRemoved(JSON.stringify({ date: '2026-10-18', ids: [1, -2, 2.5, '3', 4] }), '2026-10-18')], [1, 4]);
+  assert.equal(parseRemoved(null, '2026-10-18', 'user-a').size, 0);
+  assert.equal(parseRemoved('{', '2026-10-18', 'user-a').size, 0);
+  assert.equal(parseRemoved(JSON.stringify({ uid: 'user-a', date: '2026-10-18', ids: 'x' }), '2026-10-18', 'user-a').size, 0);
+  assert.deepEqual([...parseRemoved(JSON.stringify({ uid: 'user-a', date: '2026-10-18', ids: [1, -2, 2.5, '3', 4] }), '2026-10-18', 'user-a')], [1, 4]);
 });
 
 test('keptIds: 화면 순서를 지키며 뺀 소식만 뺀다', () => {

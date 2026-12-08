@@ -4,7 +4,9 @@ import { isOutlookDeep, type OutlookDeep } from '@maengo/core/deep';
 import { followable, isOutlookResult, type OutlookResult } from '@maengo/core/result';
 import { aheadStart, isAheadData, type AheadData, type Outlook, type OutlookEvent } from '@maengo/core/outlook';
 import type { ReportData, ReportPeriod } from '@maengo/core/report';
+import { reportPath } from '@maengo/core/sections';
 import { db } from './db';
+import { markNotificationsSeen } from './notifications';
 import type { ScheduleInput } from '../today-empty';
 import type { WeekEvent } from '../issue-view';
 import { eventFollowState } from './result-follows';
@@ -134,8 +136,8 @@ export async function latestSchedule(profile: Profile): Promise<ScheduleInput | 
   return { start: r.start_date, next: r.next, personal: r.personal ?? [] };
 }
 
-/** 리포트 화면에서 처음 열었다(오늘 화면 안내 카드를 거둔다) */
-export async function markReportSeen(profile: Profile, period: ReportPeriod, start: string): Promise<void> {
+/** 리포트 화면에서 처음 열었다(오늘 화면 안내 카드를 거둔다). 받은 알림 목록(종)의 그 리포트 알림도 읽음으로 하고 남은 안 읽은 수를 돌려준다 */
+export async function markReportSeen(profile: Profile, period: ReportPeriod, start: string): Promise<number> {
   const { error } = await db
     .from('reports')
     .update({ seen_at: new Date().toISOString() })
@@ -144,6 +146,7 @@ export async function markReportSeen(profile: Profile, period: ReportPeriod, sta
     .eq('start_date', start)
     .is('seen_at', null);
   if (error) console.error('[report] seen', error.message);
+  return markNotificationsSeen(profile.id, reportPath(start));
 }
 
 /**

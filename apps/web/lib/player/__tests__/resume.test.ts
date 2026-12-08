@@ -14,22 +14,26 @@ const chapters: Chapter[] = [0, 1, 2].map((i) => ({
   lines: [],
 }));
 const none = new Set<number>();
-const saved = (clusterId: number, offsetMs: number, date = '2026-10-18') => JSON.stringify({ date, mode: 'today', clusterId, offsetMs });
+const ME = 'user-a';
+const saved = (clusterId: number, offsetMs: number, date = '2026-10-18', uid = ME) => JSON.stringify({ uid, date, mode: 'today', clusterId, offsetMs });
 
 test('이어 듣기 값 읽기: 같은 날 오늘 듣기만', () => {
-  assert.deepEqual(parseResume(saved(102, 4_200), '2026-10-18'), { date: '2026-10-18', mode: 'today', clusterId: 102, offsetMs: 4_200 });
-  assert.equal(parseResume(saved(102, 4_200, '2026-10-17'), '2026-10-18'), null);
-  assert.equal(parseResume(null, '2026-10-18'), null);
-  assert.equal(parseResume('{', '2026-10-18'), null);
-  assert.equal(parseResume('null', '2026-10-18'), null);
-  assert.equal(parseResume(JSON.stringify({ date: '2026-10-18', mode: 'playlist', clusterId: 1, offsetMs: 0 }), '2026-10-18'), null);
-  assert.equal(parseResume(JSON.stringify({ date: '2026-10-18', mode: 'today', clusterId: 1.5, offsetMs: 0 }), '2026-10-18'), null);
+  assert.deepEqual(parseResume(saved(102, 4_200), '2026-10-18', ME), { uid: ME, date: '2026-10-18', mode: 'today', clusterId: 102, offsetMs: 4_200 });
+  assert.equal(parseResume(saved(102, 4_200, '2026-10-17'), '2026-10-18', ME), null);
+  assert.equal(parseResume(null, '2026-10-18', ME), null);
+  assert.equal(parseResume('{', '2026-10-18', ME), null);
+  assert.equal(parseResume('null', '2026-10-18', ME), null);
+  assert.equal(parseResume(JSON.stringify({ uid: ME, date: '2026-10-18', mode: 'playlist', clusterId: 1, offsetMs: 0 }), '2026-10-18', ME), null);
+  assert.equal(parseResume(JSON.stringify({ uid: ME, date: '2026-10-18', mode: 'today', clusterId: 1.5, offsetMs: 0 }), '2026-10-18', ME), null);
+  // 다른 회원이 남긴 값·회원 표시가 없는 예전 값은 쓰지 않는다(한 휴대폰에서 계정을 바꾸면 앞 계정이 듣던 자리부터 나왔다, 2026-12-08)
+  assert.equal(parseResume(saved(102, 4_200, '2026-10-18', 'user-b'), '2026-10-18', ME), null);
+  assert.equal(parseResume(JSON.stringify({ date: '2026-10-18', mode: 'today', clusterId: 102, offsetMs: 4_200 }), '2026-10-18', ME), null);
   // 음수 자리는 0으로
-  assert.equal(parseResume(saved(101, -30), '2026-10-18')?.offsetMs, 0);
+  assert.equal(parseResume(saved(101, -30), '2026-10-18', ME)?.offsetMs, 0);
 });
 
 test('이어 들을 자리: 듣던 소식의 듣던 자리, 거의 다 들었으면 다음 소식 처음', () => {
-  const r = (clusterId: number, offsetMs: number) => parseResume(saved(clusterId, offsetMs), '2026-10-18');
+  const r = (clusterId: number, offsetMs: number) => parseResume(saved(clusterId, offsetMs), '2026-10-18', ME);
   assert.deepEqual(resumeTarget(chapters, r(102, 4_200), none, false), { index: 1, offsetMs: 4_200 });
   assert.deepEqual(resumeTarget(chapters, r(102, 9_000), none, false), { index: 2, offsetMs: 0 });
   // 다음 소식을 읽어서 건너뛰면 그다음이 없으니 처음 자리부터(null)

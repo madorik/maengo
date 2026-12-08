@@ -220,7 +220,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   const [starting, setStarting] = useState(false);
   const startingRef = useRef(false);
   /** 받는 대로 시작할 때 쓸 최신 값(읽은 소식·건너뛰기·이어 듣던 자리) */
-  const startFromRef = useRef<{ read: ReadonlySet<number>; skip: boolean; resumeRaw: string | null }>({ read: new Set(), skip: false, resumeRaw: null });
+  const startFromRef = useRef<{ read: ReadonlySet<number>; skip: boolean; resumeRaw: string | null; uid: string }>({ read: new Set(), skip: false, resumeRaw: null, uid: profile.id });
   /** 받기 전에 playFrom을 눌렀으면 그 소식(받는 대로 거기서 시작한다) */
   const startAtRef = useRef<number | null>(null);
   const want = (on: boolean) => {
@@ -283,7 +283,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   const resumeRaw = useResumeRaw();
   /** 오늘 플레이어 목록에서 뺀 소식(lib/player/removed.ts) */
   const removedRaw = useRemovedRaw();
-  const removed = useMemo(() => parseRemoved(removedRaw, data.date), [removedRaw, data.date]);
+  const removed = useMemo(() => parseRemoved(removedRaw, data.date, profile.id), [removedRaw, data.date, profile.id]);
 
   // 듣는 중(멈춤·음성 기다림 포함)에는 듣기 시작할 때의 읽음 기준으로 건너뛴다. 플레이리스트는 건너뛰지 않는다
   const idle = (status === "idle" || status === "done") && !preparing;
@@ -525,8 +525,8 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
             setReadSnap(new Set());
             track("listen_start", { mode: "today_from" });
           } else if (!keep.resume && !playlistRef.current && ep.chapters.length) {
-            const { read, skip, resumeRaw } = startFromRef.current;
-            const at = resumeTarget(ep.chapters, parseResume(resumeRaw, ep.date), read, skip);
+            const { read, skip, resumeRaw, uid } = startFromRef.current;
+            const at = resumeTarget(ep.chapters, parseResume(resumeRaw, ep.date, uid), read, skip);
             keep = { index: at?.index ?? startIndex(ep.chapters, read, skip), resume: true };
             offsetMs = at?.offsetMs ?? 0;
             onceRef.current = null;
@@ -573,7 +573,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   const prefsRef = useRef({ persona, voice });
   useEffect(() => {
     prefsRef.current = { persona, voice };
-    startFromRef.current = { read, skip: skipRead, resumeRaw };
+    startFromRef.current = { read, skip: skipRead, resumeRaw, uid: profile.id };
     todayIdsRef.current = keptIds(data.items.map((i) => i.clusterId), removed);
     listKeyRef.current = listKey;
     busyRef.current = !idle;
@@ -646,7 +646,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     const last = savedRef.current;
     if (!now && last && last.clusterId === clusterId && Math.abs(last.offsetMs - offsetMs) < SAVE_EVERY_MS) return;
     savedRef.current = { clusterId, offsetMs };
-    saveResume({ date: episode.date, mode: "today", clusterId, offsetMs: Math.round(offsetMs) });
+    saveResume({ uid: profile.id, date: episode.date, mode: "today", clusterId, offsetMs: Math.round(offsetMs) });
   };
 
   /** 다 들었을 때 */
@@ -757,7 +757,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
 
   /** 듣던 자리를 이어 들을 수 있으면 그 항목과 자리(오늘, 같은 날, 쉬는 중일 때만) */
   const resumeAt =
-    !playlist && episode && status === "idle" && cur < 0 ? resumeTarget(chapters, parseResume(resumeRaw, episode.date), readSet, skip) : null;
+    !playlist && episode && status === "idle" && cur < 0 ? resumeTarget(chapters, parseResume(resumeRaw, episode.date, profile.id), readSet, skip) : null;
 
   const play = () => {
     if (!episode) {
@@ -1183,7 +1183,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
       if (plan.synced) loadedKeyRef.current = `${contentKey}#${[...next].join(",")}`;
       if (plan.ids) swap(plan.ids);
     }
-    saveRemoved(data.date, next);
+    saveRemoved(profile.id, data.date, next);
   };
 
   const restoreToday = () => {
