@@ -120,9 +120,9 @@ export const BOOST_FIRST_MONTH_SINCE = '2026-12-08T03:34:43Z';
 export const BOOST_HOURS = 2;
 /**
  * 핫부스터를 띄운 까닭(표 boosters.reason): 브리핑을 여러 번 들음·결제 페이지에 두 번 옴·리포트에 두 번 들어옴·무료 체험만 하고 끝난 뒤 다시 옴(2026-12-07)·
- * 가입한 날 뒤 다른 날 앱을 다시 엶(2026-12-09)
+ * 가입한 날 뒤 다른 날 앱을 다시 엶(2026-12-09)·1분 긴급 브리핑 미리 듣기를 끝까지 들음(2026-12-09 사용자 '3번 띄워')
  */
-export type BoostReason = 'listen' | 'premium_visit' | 'report' | 'trial_ended' | 'revisit';
+export type BoostReason = 'listen' | 'premium_visit' | 'report' | 'trial_ended' | 'revisit' | 'urgent';
 /** 쓰는 동안 생기는 까닭(듣기·결제 페이지·리포트). 'trial_ended'·'revisit'은 앱에 다시 오기만 하면 된다 */
 export type BoostSignal = Exclude<BoostReason, 'trial_ended' | 'revisit'>;
 

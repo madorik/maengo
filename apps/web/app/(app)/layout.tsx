@@ -13,6 +13,7 @@ import { ContextToastHost } from "@/components/context/ContextAsk";
 import { ItemAudioHost } from "@/components/app/ItemAudioHost";
 import { ListenWidget } from "@/components/listen/ListenWidget";
 import { TourHost } from "@/components/today/FeatureTour";
+import { UrgentToast } from "@/components/app/UrgentToast";
 import { PremiumTour } from "@/components/premium/PremiumTour";
 import { AnchorProvider } from "@/components/providers/AnchorProvider";
 import { PlayerProvider } from "@/components/providers/PlayerProvider";
@@ -69,6 +70,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {inApp && <AppPushOffer pushOn={profile.pushEnabled} />}
             {/* 글 하나 듣기의 잠금 화면 버튼·속도·목소리(화면을 옮겨도 이어지는 소리, lib/player/item-audio.ts) */}
             <ItemAudioHost />
+            {/* 1분 긴급 브리핑: 장중 급변이 있던 날 오늘 화면 아래쪽에 토스트로 한 번, 바로 듣기(2026-12-09, components/app/UrgentToast.tsx) */}
+            <UrgentToast />
             {/* 핫부스터: 구독한 적 없는 Free에게 뜬 까닭에 맞춘 '2시간 동안 67% 할인' 팝업 한 번(2026-12-01, lib/server/booster.ts) */}
             {profile.plan === "free" && <BoosterPopup />}
             {/* 처음 온 회원의 기능 안내: 오늘 → 소식 → 설정으로 화면을 옮겨 가며 이어진다(오늘 화면이 시작한다) */}

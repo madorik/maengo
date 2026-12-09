@@ -42,8 +42,11 @@ const markAsked = () => {
     localStorage.setItem(OFFER_KEY, JSON.stringify(nextOfferRecord(readRecord() ?? null, Date.now())));
   } catch {}
 };
-/** 위에 뜬 창(기능 안내·가입 축하·결제 안내 등 <dialog>)이 있는지. 있으면 띠가 그 밑에 깔려 누를 수 없다 */
-const dialogOpen = () => document.querySelector("dialog[open]") !== null;
+/**
+ * 위에 뜬 창(기능 안내·가입 축하·결제 안내 등 <dialog>)이 있는지. 있으면 띠가 그 밑에 깔려 누를 수 없다.
+ * 같은 자리(위)에 뜨는 1분 긴급 브리핑 알림(components/app/UrgentToast.tsx)이 떠 있어도 닫힐 때까지 기다린다(2026-12-09)
+ */
+const dialogOpen = () => document.querySelector("dialog[open], [data-urgent-toast]") !== null;
 /** 가려지지 않고 이만큼 보였으면 물은 것으로 남긴다 */
 const SEEN_MS = 3000;
 /** 들은 직후 묻기를 이 기기에서 이미 했는지 */
@@ -59,7 +62,7 @@ const listenAsked = () => {
 const LISTEN_MOMENT_ITEMS = 2;
 
 /**
- * pushOn: 계정은 알림을 켰는지. 켰으면 이 휴대폰이 등록되지 않았을 때만 '이 휴대폰에서 알림이 꺼져 있어요'로 묻는다(2026-12-04 점검:
+ * pushOn: 계정은 알림을 켰는지. 켰으면 이 휴대폰이 등록되지 않았을 때만 '이 휴대폰으로 알려 드릴까요?'로 묻는다(2026-12-04 점검:
  * 알림을 켠 19명 중 2명이 기기가 없어 한 건도 못 받았는데 설정 화면은 켜짐으로 보였다)
  */
 export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
@@ -230,14 +233,15 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
   // 들은 직후 묻기 문구: 웹의 같은 자리(WebAppNudges after_listen)와 같은 '내일 출근길에도 알려 드릴까요?'(내일이 주말이면 오전·오후)
   const listenTitle = `내일 ${slotName(data.slot, addDays(kstDate(), 1))}에도 알려 드릴까요?`;
   // 문구(2026-12-02 사용자): '알림 받기'처럼 시키는 말은 거부감이 들어 묻고 답하는 말로. 처음·다시 묻기 모두 같은 문구.
+  // 이 휴대폰만 빠진 회원도 '꺼져 있어요' 같은 상태 알림 대신 받고 싶게 묻는다(2026-12-09 사용자 '알림을 유도하는 문장으로 바꿔')
   // 시각은 '5시 / 10분'처럼 중간에서 끊기지 않게 하나씩 묶는다
   return (
-    <div role="status" className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+10px)] z-50 mx-auto max-w-[440px]">
+    <div role="status" data-push-offer="" className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+10px)] z-50 mx-auto max-w-[440px]">
       <div className="tile p-3 shadow-[0_8px_28px_rgb(31_35_64/0.18)]">
         <div className="flex items-center gap-3">
           <BrandMango className="size-10 shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] font-bold leading-snug text-balance">{kind === "listen" ? listenTitle : pushOn ? "이 휴대폰에서 알림이 꺼져 있어요. 다시 켜 드릴까요?" : "핵심 요약 브리핑 나오면 알려 드릴까요?"}</p>
+            <p className="text-[14px] font-bold leading-snug text-balance">{kind === "listen" ? listenTitle : pushOn ? "핵심 요약 브리핑 나오면 이 휴대폰으로 알려 드릴까요?" : "핵심 요약 브리핑 나오면 알려 드릴까요?"}</p>
             <p className="mt-0.5 text-[12px] font-medium text-sub">
               <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.am)}</span>·<wbr />
               <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.pm)}에 나와요</span>
@@ -245,7 +249,7 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
           </div>
           <button type="button" disabled={busy} onClick={turnOn} className="btn btn-ink min-h-9 shrink-0 px-3.5 text-[14px]">
             {busy && <Spinner />}
-            {pushOn && kind !== "listen" ? "네, 켤게요" : "네, 받을게요"}
+            네, 받을게요
           </button>
           <button type="button" aria-label="닫기" onClick={close} className="-ml-1 flex size-8 shrink-0 items-center justify-center rounded-full text-sub">
             <IconClose className="size-4" />

@@ -108,6 +108,12 @@ export const IconForward15 = (p: Props) => (
 export const IconSparkles = (p: Props) => (
   <Line {...p}><path d="M10 6Q11.2 11.8 17 13Q11.2 14.2 10 20Q8.8 14.2 3 13Q8.8 11.8 10 6Z" /><path d="M18.5 2.7Q19 5 21.3 5.5Q19 6 18.5 8.3Q18 6 15.7 5.5Q18 5 18.5 2.7Z" /></Line>
 );
+/** 확성기: 1분 긴급 브리핑(받은 알림 목록, 2026-12-09 사용자 '1분 긴급 브리핑은 확성기로 바꿔') */
+export const IconMegaphone = (p: Props) => (
+  <Line {...p}><path d="M3.5 10.2v3.6l15 4.7V5.5z" /><path d="M7.4 15.1l.9 3.3a1.7 1.7 0 0 0 3.3-.9l-.5-1.6" /><path d="M21 10.5v3" /></Line>
+);
+/** 출렁이는 선: 장중 급변(오르내림 둘 다, 받은 알림 목록 2026-12-09) */
+export const IconPulse = (p: Props) => <Line {...p}><path d="M3 12h3.5l2.5-6 4.5 12 3-8 1.5 2H21" /></Line>;
 export const IconTrendUp = (p: Props) => <Line {...p}><path d="M4 4v16h16" /><path d="M7.5 15l3.5-4 3 3 5-6" /><path d="M15.5 8h3.5v3.5" /></Line>;
 export const IconCoin = (p: Props) => (
   <Line {...p}>

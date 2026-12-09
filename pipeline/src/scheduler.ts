@@ -15,7 +15,7 @@ import { TRIAL_PUSH_MS } from './lib/trial';
 import { flushUsage, recordUsage } from './lib/usage';
 import { runReportDeep } from './report-deep';
 import { runReportResults } from './report-result';
-import { runBreaking } from './breaking';
+import { runBreaking, type OnUrgentSaved } from './breaking';
 import type { OutlookDeep } from '@maengo/core/deep';
 import { runReportPushes, runReports } from './reports';
 import { remindTrialEnding } from './trial-reminder';
@@ -40,7 +40,7 @@ const BUDGET_MS = 240_000;
  */
 const AI_HARD_MS = 280_000;
 /** 작업마다 최소 이만큼은 남아 있어야 시작한다(수집은 출처 79곳에 약 10초, 임베딩은 300개에 수십 초, 체험 끝 알림은 한 사람 보낼 시간) */
-const MIN_LEFT_MS: Record<string, number> = { daily: 0, breaking: 20_000, trial_reminder: TRIAL_PUSH_MS, reports: 60_000, report_push: 15_000, report_deep: 200_000, report_result: 100_000, ingest: 60_000, ingest_pm: 60_000, summarize: 60_000 };
+const MIN_LEFT_MS: Record<string, number> = { daily: 0, breaking: 200_000, trial_reminder: TRIAL_PUSH_MS, reports: 60_000, report_push: 15_000, report_deep: 200_000, report_result: 100_000, ingest: 60_000, ingest_pm: 60_000, summarize: 60_000 };
 /** 가벼운 하루 정리를 먼저, 무거운 요약은 마지막에 */
 const ORDER = ['daily', 'breaking', 'trial_reminder', 'reports', 'report_push', 'report_deep', 'report_result', 'ingest', 'ingest_pm', 'summarize'];
 
@@ -69,6 +69,8 @@ export interface SchedulerHooks {
   onTaskError?: (task: string, error: unknown) => void;
   /** 딥리서치를 새로 저장한 뒤(웹은 듣기 음성을 여·남 목소리로 미리 만든다, 2026-12-04: 처음 누른 사람이 1분쯤 기다렸다) */
   onDeepSaved?: (deep: OutlookDeep) => Promise<void>;
+  /** 1분 긴급 브리핑 원고를 저장한 뒤(웹은 음성을 여·남 목소리로 미리 만든다, 2026-12-09). 알림은 이게 끝나거나 한도가 지나면 보낸다 */
+  onUrgentSaved?: OnUrgentSaved;
 }
 
 /** 새벽 만료 처리에서 RevenueCat을 다시 읽는 최대 인원. 넘는 사람은 이번엔 내리지 않고 다음 날 본다(화면을 열면 그 자리에서 다시 읽는다) */
@@ -174,7 +176,7 @@ async function runTask(task: Task, now: Date, deadline: number, hooks: Scheduler
   if (task.name === 'report_push') return runReportPushes(now, deadline);
   if (task.name === 'report_deep') return runReportDeep(now, deadline, hooks.onDeepSaved);
   if (task.name === 'report_result') return runReportResults(now, deadline);
-  if (task.name === 'breaking') return runBreaking(now);
+  if (task.name === 'breaking') return runBreaking(now, deadline, hooks.onUrgentSaved);
   const ctx = makeCtx(now, deadline, task.config);
   try {
     // 오후 수집(ingest_pm, 15:00 KST)은 퇴근길 브리핑 몫(2026-11-10). 하는 일은 오전 수집과 같다

@@ -1,17 +1,37 @@
+import { OPENAI_MODELS } from '@maengo/core/ai';
 import { isKoreaMarketShock } from '@maengo/core/feed';
-import { kstDate } from '@maengo/core/kst';
+import { addDays, kstDate } from '@maengo/core/kst';
+import { openaiChatJson } from '@maengo/core/openai';
+import {
+  cleanUrgentBody,
+  composeUrgent,
+  URGENT_NAME,
+  URGENT_SCHEMA,
+  URGENT_SYSTEM,
+  URGENT_VERSION,
+  urgentPrompt,
+  urgentTimeLabel,
+  type UrgentAnchor,
+  type UrgentArticle,
+} from '@maengo/core/urgent';
 import { db, selectAll } from './lib/db';
+import { env } from './lib/env';
+import { extractArticle } from './lib/extract';
 import { parseFeed } from './lib/feed';
 import { fetchText } from './lib/http';
 import { mapLimit } from './lib/limit';
 import { breakingTitle, marketOpen, nextOpen } from './lib/breaking-time';
-import { pushToUser } from './lib/push';
+import { pushToUser, rememberNotification } from './lib/push';
+import { recordOpenAiUsage } from './lib/usage';
 
 // 장중 급변 알림(Premium, 켠 사람만. 2026-12-04 사용자 '장중 속보알림은 따로 설정에 두자. 켜는 사람만 받을 수 있게' → '프리미엄 기능으로 하자').
 // 브리핑 알림은 하루 두 번 고정이라 12-04 코스피 -4.8%·매도 사이드카(14:15)가 17:10에야, 그것도 피드에 든 일부에게만 갔다.
 // 평일 장중(09:00~15:40 KST) 10분마다 통신사 최신 RSS 제목에서 국내 장중 급변(core/feed isKoreaMarketShock)을 찾아 하루 한 번까지 보낸다.
 // AI를 부르지 않고 통신사 제목 그대로(숫자를 지어낼 일이 없다). 장이 아닌 때는 다음 평일 09:00까지 돌지 않는다(크론은 할 일 있을 때만 부른다).
 // 표: profiles.breaking_push, breaking_alerts(하루 한 줄), 작업 줄 scheduler_tasks 'breaking'(마이그레이션 20261204220000)
+// 2026-12-09 1분 긴급 브리핑(사용자 '1번 1분 긴급 브리핑, 2번 종 알림에만 추가(옆엔 프리미엄 아이콘), 3번 띄워', core/urgent.ts):
+// 급변을 찾으면 통신사 기사 셋까지 읽어 루나가 앵커 원고를 쓰고(breaking_alerts.anchor, 마이그레이션 20261209180000), 웹이 음성을 여·남 목소리로 만든 뒤(onUrgentSaved)
+// 켠 Premium에게 알림을 보낸다. 그 밖의 회원(Free, 안 켠 Premium)은 알림 없이 종(받은 알림 목록)에만 남긴다. 원고를 못 쓰면 예전처럼 제목 알림만(종도 켠 사람만).
 
 /** 통신사 최신 RSS(결과 알림 report-result LIVE_FEEDS와 같은 곳) */
 const FEEDS: { url: string; outlet: string }[] = [
@@ -26,7 +46,16 @@ const TTL_S = 2 * 3600;
 
 type Found = { title: string; url: string; outlet: string; at: Date };
 
-async function findShock(now: Date): Promise<Found | null> {
+/** 원고 재료로 같이 읽는 국내 증시 기사(급변 기사 말고): 이 안에 나온 것만, 둘까지 */
+const RELATED_MS = 90 * 60_000;
+const RELATED_MAX = 2;
+const ARTICLE_CHARS = 2_500;
+const KR_MARKET = /(코스피|코스닥|국내 증시|유가증권시장|사이드카|서킷\s?브레이커)/;
+/** 그날 줄(원고 포함)을 두는 기간: 소식 보관과 같은 14일 */
+const KEEP_DAYS = 14;
+
+/** 급변 기사(가장 먼저 나온 것)와, 같이 읽을 최근 국내 증시 기사(related, 최신부터) */
+async function findShock(now: Date): Promise<(Found & { related: Found[] }) | null> {
   const lists = await mapLimit(FEEDS, 3, async (f) => {
     try {
       return parseFeed(await fetchText(f.url, { timeoutMs: 10_000, attempts: 2 }), 'ko').map((e) => ({ e, outlet: f.outlet }));
@@ -40,7 +69,49 @@ async function findShock(now: Date): Promise<Found | null> {
     .filter(({ e }) => e.publishedAt && now.getTime() - e.publishedAt.getTime() <= FRESH_MS && isKoreaMarketShock(e.title))
     .sort((a, b) => a.e.publishedAt!.getTime() - b.e.publishedAt!.getTime());
   const first = hits[0];
-  return first ? { title: breakingTitle(first.e.title), url: first.e.url, outlet: first.outlet, at: first.e.publishedAt! } : null;
+  if (!first) return null;
+  const seen = new Set([first.e.url]);
+  const related = lists
+    .flat()
+    .filter(({ e }) => e.publishedAt && now.getTime() - e.publishedAt.getTime() <= RELATED_MS && KR_MARKET.test(e.title))
+    .sort((a, b) => b.e.publishedAt!.getTime() - a.e.publishedAt!.getTime())
+    .filter(({ e }) => (seen.has(e.url) ? false : (seen.add(e.url), true)))
+    .slice(0, RELATED_MAX)
+    .map(({ e, outlet }) => ({ title: breakingTitle(e.title), url: e.url, outlet, at: e.publishedAt! }));
+  return { title: breakingTitle(first.e.title), url: first.e.url, outlet: first.outlet, at: first.e.publishedAt!, related };
+}
+
+/**
+ * 1분 긴급 브리핑 원고(core/urgent.ts): 급변 기사와 최근 국내 증시 기사를 읽어 루나가 본문을 쓰고, 첫·끝 문장과 사이드카 풀이를 붙인다.
+ * 못 쓰면 null(키 없음·기사를 못 읽음·검사에서 너무 많이 빠짐)
+ */
+async function writeUrgent(found: Found, others: Found[]): Promise<UrgentAnchor | null> {
+  if (!env.openaiKey) return null;
+  const docs = await mapLimit([found, ...others], 3, async (f) => ({ f, body: await extractArticle(f.url, ARTICLE_CHARS).catch(() => '') }));
+  const articles: UrgentArticle[] = docs.map(({ f, body }) => ({ title: f.title, outlet: f.outlet, at: f.at.toISOString(), body }));
+  if (!articles[0]?.body) return null;
+  const source = urgentPrompt(articles);
+  const raw = await openaiChatJson<unknown>({
+    apiKey: env.openaiKey,
+    model: OPENAI_MODELS.anchor,
+    kind: 'urgent',
+    system: URGENT_SYSTEM,
+    user: source,
+    schema: URGENT_SCHEMA,
+    name: 'urgent_script',
+    timeoutMs: 60_000,
+    effort: 'medium',
+    onUsage: (u) => void recordOpenAiUsage(u),
+  });
+  const body = cleanUrgentBody(raw, source);
+  if (!body) return null;
+  const time = urgentTimeLabel(found.at);
+  return { v: URGENT_VERSION, paragraphs: composeUrgent(body, time, `${found.title} ${articles[0].body}`), time, at: new Date().toISOString() };
+}
+
+/** 종에만 남길 회원(알림을 받는 사람 빼고 모두: Free와 장중 급변 알림을 안 켠 Premium) */
+async function everyone(): Promise<string[]> {
+  return (await selectAll<{ id: string }>((f, t) => db.from('profiles').select('id').order('id').range(f, t))).map((r) => r.id);
 }
 
 /** Premium(체험 포함, 기한 안)이고 알림과 장중 급변 알림을 켠 회원 */
@@ -51,19 +122,17 @@ async function recipients(now: Date): Promise<string[]> {
   return rows.filter((r) => !r.premium_until || Date.parse(r.premium_until) > now.getTime()).map((r) => r.id);
 }
 
-/** 'M시 M분'(KST, 오후) */
-const timeLabel = (at: Date) => {
-  const d = new Date(at.getTime() + 9 * 3600_000);
-  const h = d.getUTCHours();
-  const m = d.getUTCMinutes();
-  return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${m ? ` ${m}분` : ''}`;
-};
+/** 1분 긴급 브리핑 음성을 만들 때 기다리는 최대 시간(그 뒤엔 알림부터 보내고, 누른 사람은 그 자리에서 만든 음성을 듣는다) */
+const AUDIO_WAIT_MS = 150_000;
+
+/** 원고를 저장한 뒤 웹이 할 일(음성 미리 만들기, app/api/cron/scheduler). 파이프라인은 웹 코드를 가져오지 않는다 */
+export type OnUrgentSaved = (date: string, anchor: UrgentAnchor) => Promise<void>;
 
 /**
  * 서버 스케줄러 작업 breaking(장중 10분마다). 장이 아니거나 오늘 이미 보냈으면 다음 장 시작까지 쉰다(nextRunAt).
  * 급변 기사를 찾으면 오늘 줄(breaking_alerts)을 먼저 잡고(두 실행이 겹쳐도 한 번만) 켠 사람에게 보낸다
  */
-export async function runBreaking(now = new Date()): Promise<{ stats: Record<string, unknown>; nextRunAt?: Date }> {
+export async function runBreaking(now = new Date(), deadline = now.getTime() + 280_000, onUrgentSaved?: OnUrgentSaved): Promise<{ stats: Record<string, unknown>; nextRunAt?: Date }> {
   const stats: Record<string, unknown> = { open: marketOpen(now) };
   if (!marketOpen(now)) return { stats, nextRunAt: nextOpen(now) };
   const date = kstDate(now);
@@ -79,6 +148,29 @@ export async function runBreaking(now = new Date()): Promise<{ stats: Record<str
     .select('date');
   if (claimError) throw new Error(`breaking_alerts 잡기: ${claimError.message}`);
   if (!claimed?.length) return { stats: { ...stats, already: true }, nextRunAt: nextOpen(now) };
+  // 14일 지난 줄(원고 포함)을 지운다
+  const { error: pruneError } = await db.from('breaking_alerts').delete().lt('date', addDays(date, -KEEP_DAYS));
+  if (pruneError) console.warn(`[breaking] 지난 줄 지우기 실패: ${pruneError.message}`);
+  // 1분 긴급 브리핑: 원고 → 저장 → 음성(기다리는 데 한도) → 알림. 어디서 막혀도 알림은 보낸다
+  const anchor = await writeUrgent(found, found.related).catch((e) => {
+    console.warn(`[breaking] 원고 실패: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+    return null;
+  });
+  let saved = false;
+  if (anchor) {
+    const { error: saveError } = await db.from('breaking_alerts').update({ anchor }).eq('date', date);
+    if (saveError) console.warn(`[breaking] 원고 저장 실패(마이그레이션 20261209180000 전?): ${saveError.message}`);
+    saved = !saveError;
+  }
+  if (saved && anchor && onUrgentSaved) {
+    const wait = Math.max(0, Math.min(AUDIO_WAIT_MS, deadline - Date.now() - 40_000));
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      onUrgentSaved(date, anchor).catch((e) => console.warn(`[breaking] 음성 미리 만들기 실패: ${String((e as Error)?.message ?? e).slice(0, 120)}`)),
+      new Promise<void>((r) => (timer = setTimeout(r, wait))),
+    ]).finally(() => clearTimeout(timer));
+  }
+  stats.urgent = saved;
   // 잡은 뒤 보내다 실패하면(대상 읽기 실패·하나도 못 보냄) 오늘 줄을 놓아 다음 실행(10분 뒤)이 다시 하게 한다(2026-12-04 리뷰: 그날 알림이 영영 없었다)
   const release = async (why: string) => {
     const { error: delError } = await db.from('breaking_alerts').delete().eq('date', date);
@@ -92,20 +184,36 @@ export async function runBreaking(now = new Date()): Promise<{ stats: Record<str
     throw e;
   }
   let sent = 0;
+  const msg = {
+    title: found.title,
+    body: saved ? `${URGENT_NAME} · ${found.outlet} ${urgentTimeLabel(found.at)}` : `${found.outlet} · ${urgentTimeLabel(found.at)}`,
+    // 원고가 있으면 오늘 화면의 1분 긴급 브리핑 토스트로(urgent=날짜: 종에서 다른 날 눌러도 그날 것, apps/web/components/app/UrgentToast.tsx)
+    path: saved ? `/today?from=breaking&urgent=${date}` : '/today?from=breaking',
+  };
   await mapLimit(users, 5, async (id) => {
-    const r = await pushToUser(id, {
-      title: found.title,
-      body: `${found.outlet} · ${timeLabel(found.at)}`,
-      path: '/today?from=breaking',
-      ttlSeconds: TTL_S,
-      collapse: `breaking-${date}`,
-    }).catch(() => null);
+    const r = await pushToUser(id, { ...msg, ttlSeconds: TTL_S, collapse: `breaking-${date}` }).catch(() => null);
     if (r?.status === 'sent') sent++;
   });
   if (users.length && !sent) {
     await release('한 명도 못 보냄');
     return { stats: { ...stats, found: found.title, sent, users: users.length } };
   }
+  // 알림을 받지 않는 회원은 종에만(원고가 있을 때만: 누르면 들을 게 있어야 한다). Free는 목록에서 Premium 왕관이 붙는다(components/app/NotificationItem.tsx)
+  let inboxed = 0;
+  if (saved) {
+    const pushed = new Set(users);
+    const rest = await everyone()
+      .then((ids) => ids.filter((id) => !pushed.has(id)))
+      .catch((e) => {
+        console.warn(`[breaking] 종에 남길 회원 읽기 실패: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+        return [] as string[];
+      });
+    await mapLimit(rest, 10, async (id) => {
+      await rememberNotification(id, msg, { once: `/today?from=breaking&urgent=${date}` });
+      inboxed++;
+    });
+  }
+  stats.inboxed = inboxed;
   const { error: sentError } = await db.from('breaking_alerts').update({ sent }).eq('date', date);
   if (sentError) console.warn(`[breaking] 보낸 수 기록 실패: ${sentError.message}`);
   console.log(`[breaking] ${date} ${found.title} (알림 ${sent}/${users.length})`);

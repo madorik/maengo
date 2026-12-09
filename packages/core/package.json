@@ -35,6 +35,7 @@
     "./result": "./src/result.ts",
     "./expect": "./src/expect.ts",
     "./money": "./src/money.ts",
+    "./urgent": "./src/urgent.ts",
     "./issue": "./src/issue.ts",
     "./abilities": "./src/abilities.ts",
     "./quiz": "./src/quiz.ts"

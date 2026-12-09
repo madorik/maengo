@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { billingConfigured, syncBilling } from "@/lib/server/billing";
 import { deepAudioObject } from "@/lib/server/deep-audio";
+import { prewarmUrgent } from "@/lib/server/urgent";
 
 // Supabase pg_cron이 5분마다 보고 차례가 된 작업이 있을 때만 부른다(…_scheduler_tasks.sql, 2026-12-04 …_cron_scheduler_only_when_due.sql).
 // 작업 표(scheduler_tasks)에서 차례가 된 것만 돌린다:
@@ -22,6 +23,8 @@ export async function POST(request: NextRequest) {
         onTaskError: (task, e) => Sentry.captureException(e, { tags: { where: `scheduler:${task}` } }),
         // 딥리서치 듣기 음성을 여·남 목소리로 미리 만든다(처음 누른 사람이 1분쯤 기다렸다, 2026-12-04 음성 점검). 사용량은 사람 없이 남긴다
         onDeepSaved: async (deep) => void (await Promise.all((["f", "m"] as const).map((v) => deepAudioObject(deep, v, null)))),
+        // 1분 긴급 브리핑 음성을 여·남 목소리로(전부·미리 듣기) 만든 뒤에 알림이 간다(누른 사람이 기다리지 않게, 2026-12-09)
+        onUrgentSaved: async (_date, anchor) => prewarmUrgent(anchor),
         ...(billingConfigured() ? { recheckPremium: async (id) => void (await syncBilling(id, "renewal_check")) } : {}),
       });
     } catch (e) {

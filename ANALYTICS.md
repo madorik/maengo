@@ -44,8 +44,8 @@
 | `today_fill` · `today_more` | '남은 소식 n개 받기'·'소식 더 보기' | `count`(남은 소식 수) |
 | `item_open` | 글 상세를 열 때 | `category`, `kind`(article·video), `today`(오늘 피드인지) |
 | `source_open` | 원문 링크 | `category`, `kind` |
-| `listen_start` | 듣기 시작(쉬다가 다시 누른 것은 빼고, 처음이나 다 들은 뒤만) | `mode`: `anchor`(앵커 브리핑, Premium)·`anchor_preview`(Free 앵커 앞부분)·`today`(오늘 소식)·`today_from`(고른 소식부터)·`today_one`·`playlist`(`count` 소식 수)·`item`(글 화면 듣기)·`deep`(리포트 딥리서치), 앵커는 `slot`(am·pm) |
-| `listen_complete` | 끝까지 들음 | `mode`(anchor·anchor_preview·today·playlist·item·deep), 앵커는 `slot` |
+| `listen_start` | 듣기 시작(쉬다가 다시 누른 것은 빼고, 처음이나 다 들은 뒤만) | `mode`: `anchor`(앵커 브리핑, Premium)·`anchor_preview`(Free 앵커 앞부분)·`today`(오늘 소식)·`today_from`(고른 소식부터)·`today_one`·`playlist`(`count` 소식 수)·`item`(글 화면 듣기)·`deep`(리포트 딥리서치)·`urgent`(1분 긴급 브리핑, Premium)·`urgent_preview`(Free 앞부분, 2026-12-09), 앵커는 `slot`(am·pm) |
+| `listen_complete` | 끝까지 들음 | `mode`(anchor·anchor_preview·today·playlist·item·deep·urgent·urgent_preview), 앵커는 `slot` |
 | `player_tab` | 플레이어 창 맨 위 탭을 바꿈(누르거나 밀어서, 2026-12-08) | `kind`(anchor·today) |
 | `script_tab_open` | 듣기 창 '대본' 탭 | `mode`(today·playlist) |
 | `feedback` | 좋아요·싫어요 | `kind`(more·skip·clear) |
@@ -63,8 +63,8 @@
 | `ask` | 맹고 AI | `category`(이슈 분석 창은 insight), `action`(open·voice·answered·limit·error) |
 | `issue_open` | 이슈 분석 창을 열 때마다(2026-12-08) | `kind`(core·next 탭), `count`(몇 번째 이슈), `where`(tour: 기능 안내·혜택 보기가 연 것) |
 | `stamp` | 출퇴근 도장이 뜸(2026-12-08) | `slot`, `count`(도장 찍은 날 수), `kind`(등급), `action`(stamp·tier_up) |
-| `booster` | 핫부스터 팝업(앱, 2026-12-08) | `action`(show·click·close·skip), `reason`(listen·premium_visit·report·trial_ended·revisit), skip일 때 `kind`(store_error 스토어를 못 불러옴·no_product 핫부스터 상품 없음, 앱 실행마다 한 번, 2026-12-09) |
-| `upsell_click` | 회원 화면에서 결제 페이지(/premium)로 가는 링크를 누름(2026-12-08, `components/AnalyticsSession.tsx`가 모든 링크를 본다) | `where`: 링크의 `?from=`(anchor·booster·listen_limit·plus_lock·player_locked·issue_listen·issue_briefing·report_tab·report_end·report_teaser·report_free·report_deep·deep_listen·watch_follow·result_follow·result_locked(흐린 결과, 2026-12-09)·archive·library_pick·playlist·article_listen·ask_limit·empty_replay·keyword_add·keyword_restore·breaking·settings·account_menu·signup_gift), 없으면 화면 이름(today·report…). 결제 페이지 조회(page_view)의 주소에도 같은 `from`이 남는다 |
+| `booster` | 핫부스터 팝업(앱, 2026-12-08) | `action`(show·click·close·skip), `reason`(listen·premium_visit·report·trial_ended·revisit·urgent 1분 긴급 브리핑 앞부분을 다 들음), skip일 때 `kind`(store_error 스토어를 못 불러옴·no_product 핫부스터 상품 없음, 앱 실행마다 한 번, 2026-12-09) |
+| `upsell_click` | 회원 화면에서 결제 페이지(/premium)로 가는 링크를 누름(2026-12-08, `components/AnalyticsSession.tsx`가 모든 링크를 본다) | `where`: 링크의 `?from=`(anchor·urgent·booster·listen_limit·plus_lock·player_locked·issue_listen·issue_briefing·report_tab·report_end·report_teaser·report_free·report_deep·deep_listen·watch_follow·result_follow·result_locked(흐린 결과, 2026-12-09)·archive·library_pick·playlist·article_listen·ask_limit·empty_replay·keyword_add·keyword_restore·breaking·settings·account_menu·signup_gift), 없으면 화면 이름(today·report…). 결제 페이지 조회(page_view)의 주소에도 같은 `from`이 남는다 |
 | `purchase_start` | 결제 시작(앱) | `product`(스토어 상품 ID) |
 | `purchase_complete` | 결제 끝남 | `product` |
 | `premium_welcome` | Premium 고마워요 화면이 뜸 | `kind`(trial·paid) |

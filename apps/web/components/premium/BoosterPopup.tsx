@@ -42,7 +42,12 @@ const LEAD: Record<BoostReason, { title: readonly [string, string]; sub: string 
   trial_ended: { title: ["체험이 끝나도", "다시 와 주셨네요"], sub: `반가운 마음에 ${BOOST_HOURS}시간 동안` },
   // 가입한 날 뒤 다른 날 앱을 다시 연 사람(2026-12-09 사용자가 1번을 고름)
   revisit: { title: ["오늘도", "맹고를 열어 주셨네요"], sub: `반가운 마음에 ${BOOST_HOURS}시간 동안` },
+  // 1분 긴급 브리핑 미리 듣기를 끝까지 들은 Free(2026-12-09 사용자 '3번 띄워')
+  urgent: { title: ["시장이 흔들릴 때,", "끝까지 듣고 싶으셨죠"], sub: `1분 긴급 브리핑까지 듣는 Premium을 ${BOOST_HOURS}시간 동안` },
 };
+
+/** 화면이 핫부스터 까닭을 막 남겼을 때 팝업이 다시 묻게 한다(화면을 옮기지 않아도. 1분 긴급 브리핑 미리 듣기 끝, 2026-12-09) */
+export const BOOSTER_CHECK_EVENT = "maengo:booster-check";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const seenKey = (b: Booster) => `maengo_booster_seen_${b.expiresAt}`;
@@ -68,6 +73,13 @@ export function BoosterPopup() {
   const closing = useRef(false);
   const drag = useRef<{ y0: number; t0: number; dy: number; moving: boolean } | null>(null);
   const swallowClick = useRef(false);
+  /** 다시 물을 때마다 하나씩 는다(BOOSTER_CHECK_EVENT) */
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    const again = () => setAsked((n) => n + 1);
+    window.addEventListener(BOOSTER_CHECK_EVENT, again);
+    return () => window.removeEventListener(BOOSTER_CHECK_EVENT, again);
+  }, []);
 
   useEffect(() => {
     if (!inApp || pathname.startsWith("/premium")) return;
@@ -112,7 +124,7 @@ export function BoosterPopup() {
     return () => {
       live = false;
     };
-  }, [pathname, inApp, uid, giftAt]);
+  }, [pathname, inApp, uid, giftAt, asked]);
 
   // 열기: 아래에서 올라오고, 거의 다 올라왔을 때 67%가 한 번 찍힌다(동작 줄이기면 흐려지기만)
   useEffect(() => {

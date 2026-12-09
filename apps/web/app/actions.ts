@@ -14,6 +14,7 @@ import { addToPlaylist, clearPlaylist, isInUserFeed, rebuildFeed, removeFromPlay
 import { sharePath } from "@/lib/server/share-token";
 import { demoLoginEnabled, demoToolsEnabled, isDemoAccount } from "@/lib/server/demo";
 import { entitlements } from "@/lib/server/profile";
+import { noteBoosterSignal } from "@/lib/server/booster";
 import { currentProfile, demoUserId, requireProfile } from "@/lib/server/session";
 import { addLink, releaseLinks, removeLink } from "@/lib/server/links";
 import { markReportSeen, weekRailEvents } from "@/lib/server/report";
@@ -200,6 +201,16 @@ export async function setBreakingPush(on: boolean): Promise<{ on: boolean; error
   if (error) return { on: !next, error: "save_failed" };
   revalidatePath("/settings");
   return { on: next };
+}
+
+/**
+ * 1분 긴급 브리핑 미리 듣기를 끝까지 들은 Free(2026-12-09 사용자 '3번 띄워'): 핫부스터 까닭 'urgent'를 남긴다(lib/server/booster.ts).
+ * 화면은 이 뒤에 팝업이 다시 묻게 한다(components/premium/BoosterPopup.tsx). 핫부스터 대상이 아니면 아무 일도 없다
+ */
+export async function noteUrgentPreviewDone(): Promise<void> {
+  const profile = await requireProfile();
+  if (entitlements(profile).audio) return;
+  await noteBoosterSignal(profile, "urgent");
 }
 
 // ---- 플레이리스트(Premium). 담기는 보관함 '골라 듣기', 고치기는 /playlist ----

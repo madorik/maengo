@@ -23,6 +23,7 @@ import type { Profile } from './profile';
 // 구독한 적 없는 Free에게. 띄우는 때: 브리핑을 3번 들었을 때(markRead), 결제 페이지에 두 번 왔을 때(/premium), 리포트에 두 번 들어왔을 때(/report, 2026-12-03 사용자 '처음 들어온 순간 뜨면 어리둥절').
 // 무료 체험만 하고 결제 없이 끝난 사람도 받는다(2026-12-07 사용자 '결제 취소 예약 걸어둔 사람들한테 … 혜택줄테니까'): 앱에 다시 오면 바로 띄운다(까닭 trial_ended, core/plans boostAudience).
 // 구독한 적 없는 Free가 가입한 날 뒤 다른 날 앱을 다시 열면 오늘 화면에서 한 번(2026-12-09 사용자 '재방문한 사람에게 부스터 띄우는건?', 까닭 revisit, noteRevisit).
+// 1분 긴급 브리핑 미리 듣기(Free 앞부분)를 끝까지 들으면 그 자리에서(2026-12-09 사용자 '3번 띄워', 까닭 urgent, app/actions.ts noteUrgentPreviewDone).
 // 12-09까지 구독한 적 없는 앱 사용자 49명 중 다른 날 다시 온 24명의 14명이 위 셋에 안 걸려 한 번도 못 받았다(열어서 훑어보는 사람). 다시 띄우는 건 아래 3일 규칙 그대로(쓸 때만).
 // 2시간 안에 결제하지 않고 계속 쓰면 3일(core/plans BOOST_AGAIN_DAYS, 처음 7일에서 같은 날 사용자가 3일로) 뒤 다시 쓸 때(위 셋 중 하나) 한 번 더 띄운다(2026-12-03 사용자 '결제 안 하고 계속 쓸 때도 가끔씩'). 몇 번째인지는 boosters.offers.
 // 처음 보여 줄 때 2시간 타이머(core/plans BOOST_HOURS)가 시작되고, 그 안에 핫부스터 상품(체험 없음, 첫 달 ₩1,900 = 정가 대비 67%, 다음 달부터 기본 가격 — 2026-12-08부터)으로 결제할 수 있다. 표 boosters·booster_signals(마이그레이션 20261201210000).
@@ -123,6 +124,8 @@ export async function noteBoosterSignal(profile: Profile, kind: BoostSignal): Pr
       await db.from('booster_signals').upsert({ user_id: profile.id, premium_visits: visits, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
       due = visits >= BOOST_PREMIUM_VISITS;
     }
+    // 1분 긴급 브리핑 미리 듣기를 끝까지 들음(2026-12-09): 그 순간 바로
+    if (kind === 'urgent') due = true;
     if (kind === 'listen') {
       const { data } = await db.from('reads').select('listened_at').eq('user_id', profile.id).not('listened_at', 'is', null).limit(500);
       due = listenTimes(((data ?? []) as { listened_at: string }[]).map((r) => r.listened_at)) >= BOOST_LISTEN_TIMES;
