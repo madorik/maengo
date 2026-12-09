@@ -62,6 +62,29 @@ export function notifyTimeMs(notifyAt: string, now: Date = new Date()): number {
   return Date.UTC(k.y, k.m - 1, k.d, h, m) - KST_OFFSET_MS;
 }
 
+/**
+ * 가장 최근에 브리핑이 열린 때(BRIEFING_TIMES 07:10·17:10 KST 중 now 이전 것, ms). 앱 화면은 이 값이 바뀌면 받아 둔 화면을 버리고 새로 받는다
+ * (2026-12-09 다녀온 화면 기억 5분, apps/web/components/providers/TodayProvider.tsx)
+ */
+export function lastBriefingOpenMs(now: Date = new Date()): number {
+  const t = now.getTime();
+  const am = notifyTimeMs(BRIEFING_TIMES.am, now);
+  const pm = notifyTimeMs(BRIEFING_TIMES.pm, now);
+  if (t >= pm) return pm;
+  if (t >= am) return am;
+  return pm - 24 * 60 * 60 * 1000;
+}
+
+/** 다음에 브리핑이 열릴 때(ms) */
+export function nextBriefingOpenMs(now: Date = new Date()): number {
+  const t = now.getTime();
+  const am = notifyTimeMs(BRIEFING_TIMES.am, now);
+  const pm = notifyTimeMs(BRIEFING_TIMES.pm, now);
+  if (t < am) return am;
+  if (t < pm) return pm;
+  return am + 24 * 60 * 60 * 1000;
+}
+
 /** 'YYYY-MM-DD'에 n일을 더한다(KST 날짜 문자열 그대로 계산) */
 export function addDays(date: string, n: number): string {
   const d = new Date(`${date}T00:00:00Z`);

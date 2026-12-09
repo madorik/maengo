@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FreshOnShow } from "@/components/app/FreshOnShow";
 import { MarkNotificationsRead } from "@/components/app/MarkNotificationsRead";
 import { NotificationItem } from "@/components/app/NotificationItem";
 import { IconBell } from "@/components/icons";
@@ -17,6 +18,8 @@ export default async function NotificationsPage() {
   const now = new Date();
   return (
     <div className="mx-auto max-w-[640px] px-5 py-8 lg:py-12">
+      {/* 새 알림은 아무 때나 온다: 받아 둔 목록이 오래면 뒤에서 새로 받는다(2026-12-09 다녀온 화면 기억 5분) */}
+      <FreshOnShow at={now.getTime()} />
       <h1 className="text-[28px] font-black tracking-[-0.03em]">받은 알림</h1>
       <p className="mt-1 text-[14px] font-medium text-sub">최근 14일 동안 받은 알림을 다시 볼 수 있어요</p>
       {items.length ? (

@@ -7,6 +7,7 @@ import { PremiumBuy, PremiumPrice, RestorePurchases } from "@/components/premium
 import { PurchaseDoneHost } from "@/components/premium/PurchaseDone";
 import { BackButton } from "@/components/ui/BackButton";
 import { getPlans } from "@/lib/server/plans";
+import { FreshOnShow } from "@/components/app/FreshOnShow";
 import { PlanSync } from "@/components/app/PlanSync";
 import { hadSubscription, subscriptionView } from "@/lib/server/billing";
 import { requireProfile } from "@/lib/server/session";
@@ -97,6 +98,8 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="min-h-dvh bg-paper">
+      {/* 핫부스터 남은 시간·결제 페이지 방문 세기: 받아 둔 화면이 오래면 뒤에서 새로 받는다(2026-12-09 다녀온 화면 기억 5분) */}
+      <FreshOnShow at={new Date().getTime()} />
       {/* 머리: 남색이 맨 위(뒤로)부터. 결과 알림 예시가 '무엇을 받는지'를 말 대신 보여 준다 */}
       <section aria-labelledby="premium-title" className="bg-[#1F2340] pt-[env(safe-area-inset-top)] text-white [--color-focus:#FFC23D]">
         <div className="mx-auto max-w-[560px] px-5 pb-8">

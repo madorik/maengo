@@ -1,7 +1,7 @@
 "use client";
 
 import { track } from "@/lib/analytics";
-import { kstDate } from "@maengo/core/kst";
+import { kstDate, lastBriefingOpenMs, nextBriefingOpenMs } from "@maengo/core/kst";
 import type { FeedbackKind } from "@maengo/core/types";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -56,6 +56,9 @@ function post(url: string, body: unknown) {
   fetch(withBase(url), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
 }
 
+/** 브리핑이 열린 뒤 화면을 새로 받기까지 기다리는 시간 */
+const OPEN_SETTLE_MS = 20_000;
+
 /** 오늘 피드와 읽음·들음·의견 상태. (app) 레이아웃에 있어 화면을 옮겨도 유지된다. */
 export function TodayProvider({ initial, children }: { initial: TodayData; children: React.ReactNode }) {
   const [read, setRead] = useState(() => new Set(initial.read));
@@ -106,6 +109,29 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
     };
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
+  }, [initial, router]);
+
+  // 브리핑이 열리는 때(7:10·17:10)를 넘으면 화면을 새로 받는다(2026-12-09 사용자 '5분으로해' → '보관함도').
+  // 다녀온 화면을 5분 기억하고(next.config.ts staleTimes) 아래 메뉴가 리포트·보관함을 미리 받아 두므로(BottomNav), 그 순간 앞에 받은 것이
+  // 남아 출근길이 퇴근길 자리에 몇 분 보일 수 있었다. router.refresh()는 지금 화면을 새로 받고 받아 둔 다른 화면(보관함·리포트)도 비운다.
+  // 앱이 뒤에 있었으면 다시 앞으로 올 때 넘었는지 본다. 열린 직후 바로 받지 않고 조금 기다린다(배송이 그 시각에 맞춰 끝난다)
+  useEffect(() => {
+    const seen = lastBriefingOpenMs();
+    let fired = false;
+    const check = (shown: boolean) => {
+      if (fired || document.visibilityState !== "visible" || lastBriefingOpenMs() === seen) return;
+      // 앞으로 올 때 위 onShow가 이미 새로 받는 경우(날이 바뀜·빈 오늘·지난 브리핑)는 두 번 받지 않는다
+      if (shown && (initial.date !== kstDate() || initial.items.length === 0 || initial.carried)) return;
+      fired = true;
+      router.refresh();
+    };
+    const onShow = () => check(true);
+    const timer = setTimeout(() => check(false), Math.max(0, nextBriefingOpenMs() - Date.now()) + OPEN_SETTLE_MS);
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, [initial, router]);
 
   const markRead = useCallback((id: number) => {

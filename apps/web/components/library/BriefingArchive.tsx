@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { IconCheck, IconChevronRight, IconPause, IconPlay } from "@/components/icons";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
+import { useToday } from "@/components/providers/TodayProvider";
 import { IssueSheet, type IssueTab } from "@/components/today/issue/IssueSheet";
 import { Sheet } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
@@ -26,7 +27,16 @@ import type { FeedItem } from "@/lib/types";
  * 오른쪽 출근길·퇴근길과 소식 수, 그날의 한 줄(이슈 분석 제목), 핵심 이슈 이름. 글을 누르면 그 브리핑의 소식이 아래로 펼쳐진다.
  * 이슈 분석을 다시 펼쳐 보이지 않는다(오늘 화면과 겹친다). 다시 듣기는 오늘 화면 '다시 듣기'와 같은 playPlaylist(Premium)
  */
+/**
+ * 들은 소식 수: 서버가 그린 들음에 이 화면에서 들은 것을 겹친다. 아래 메뉴가 보관함을 미리 받아 두어(2026-12-09, components/app/BottomNav.tsx)
+ * 서버 값이 몇 분 낡을 수 있다. 읽음(done)도 같은 까닭으로 consumed를 겹친다(소식 탭 LibraryCards와 같다)
+ */
+function heardOf(b: ArchivedBriefing, listened: ReadonlySet<number>): number {
+  return b.items.filter((it, i) => it.heard || listened.has(b.ids[i]!)).length;
+}
+
 export function BriefingArchiveList({ archive }: { archive: BriefingArchive }) {
+  const { listened } = useToday();
   if (!archive.groups.length) {
     return (
       <div className="mt-10 px-[18px] text-center">
@@ -38,7 +48,7 @@ export function BriefingArchiveList({ archive }: { archive: BriefingArchive }) {
     <div className="mt-2">
       {archive.groups.map((g, k) => {
         const last = k === archive.groups.length - 1;
-        const allHeard = g.briefings.every((b) => b.heard >= b.ids.length);
+        const allHeard = g.briefings.every((b) => heardOf(b, listened) >= b.ids.length);
         return (
           <section key={g.date} aria-label={g.label} className="relative mt-6 pl-6">
             {!last && <span aria-hidden="true" className="absolute bottom-[-24px] left-1 top-4 w-[1.5px] bg-line" />}
@@ -93,6 +103,7 @@ type Detail = { items: FeedItem[]; insight: BriefingInsight | null; personalOff:
  */
 function BriefingRow({ b }: { b: ArchivedBriefing }) {
   const profile = useProfile();
+  const { consumed } = useToday();
   const p = usePlayer();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -183,20 +194,23 @@ function BriefingRow({ b }: { b: ArchivedBriefing }) {
           오른쪽 좁은 칸에 세 줄씩 꺾였다). 소식 하나가 한 줄, 사이는 얇은 선, 끝에 꺾쇠(누르면 글 화면) */}
       {open && (
         <ol id={listId} aria-label={`${title} 소식`} className="-mt-1 mb-2">
-          {b.items.map((it, i) => (
-            <li key={it.token} className="border-t border-line first:border-t-0">
-              <Link href={`/article/${it.token}`} className="flex min-h-12 items-center gap-3 py-2.5 no-underline">
-                <span aria-hidden="true" className="w-5 shrink-0 text-center font-round text-[14px] font-black text-sub tabular-nums">
-                  {i + 1}
-                </span>
-                <span className={`line-clamp-2 min-w-0 flex-1 break-keep text-[15px] font-semibold leading-[1.45] ${it.done ? "text-sub" : "text-ink"}`}>
-                  {it.title}
-                  {it.done && <span className="sr-only">, 읽음</span>}
-                </span>
-                <IconChevronRight aria-hidden="true" className="size-4 shrink-0 text-faint" />
-              </Link>
-            </li>
-          ))}
+          {b.items.map((it, i) => {
+            const done = it.done || consumed(b.ids[i]!);
+            return (
+              <li key={it.token} className="border-t border-line first:border-t-0">
+                <Link href={`/article/${it.token}`} className="flex min-h-12 items-center gap-3 py-2.5 no-underline">
+                  <span aria-hidden="true" className="w-5 shrink-0 text-center font-round text-[14px] font-black text-sub tabular-nums">
+                    {i + 1}
+                  </span>
+                  <span className={`line-clamp-2 min-w-0 flex-1 break-keep text-[15px] font-semibold leading-[1.45] ${done ? "text-sub" : "text-ink"}`}>
+                    {it.title}
+                    {done && <span className="sr-only">, 읽음</span>}
+                  </span>
+                  <IconChevronRight aria-hidden="true" className="size-4 shrink-0 text-faint" />
+                </Link>
+              </li>
+            );
+          })}
         </ol>
       )}
       {detail?.insight && (
@@ -230,12 +244,13 @@ function BriefingRow({ b }: { b: ArchivedBriefing }) {
  */
 function PlayThumb({ b, title }: { b: ArchivedBriefing; title: string }) {
   const profile = useProfile();
+  const heard = heardOf(b, useToday().listened);
   const p = usePlayer();
   const [failed, setFailed] = useState(false);
   const ids = b.ids.slice(0, PLAYLIST_MAX);
   const mine = !!p.playlist && p.playlist.length === ids.length && p.playlist.every((id, i) => id === ids[i]);
   const playing = mine && p.status === "playing";
-  const pct = Math.round((100 * Math.min(b.heard, b.ids.length)) / Math.max(1, b.ids.length));
+  const pct = Math.round((100 * Math.min(heard, b.ids.length)) / Math.max(1, b.ids.length));
   const face = (
     <>
       {b.photo && !failed && (
@@ -254,7 +269,7 @@ function PlayThumb({ b, title }: { b: ArchivedBriefing; title: string }) {
     </>
   );
   const cls = "relative block h-[84px] w-[120px] shrink-0 overflow-hidden rounded-[14px] bg-[#2B3050] active:scale-[0.98] motion-reduce:active:scale-100";
-  const heardLabel = b.heard >= b.ids.length ? "다 들음" : `${b.ids.length}개 중 ${b.heard}개 들음`;
+  const heardLabel = heard >= b.ids.length ? "다 들음" : `${b.ids.length}개 중 ${heard}개 들음`;
   if (!profile.audio) {
     return (
       <Link href="/premium?from=archive" aria-label={`${title} 듣기, Premium에서 들을 수 있어요. ${heardLabel}`} className={cls}>

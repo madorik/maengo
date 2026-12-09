@@ -938,12 +938,13 @@ export interface ArchivedBriefing {
   issues: string[];
   /** 썸네일: 소식 차례에서 처음 나온 원문 사진 */
   photo: { url: string; source: string } | null;
-  /** 들은 소식 수 */
-  heard: number;
   /** 듣는 데 걸리는 시간(분, 어림값: 소식 글자 수 기준) */
   minutes: number;
-  /** 펼치면 보이는 소식(제목·글 화면 토큰·읽었거나 들었는지) */
-  items: { token: string; title: string; done: boolean }[];
+  /**
+   * 펼치면 보이는 소식(제목·글 화면 토큰·읽었거나 들었는지·들었는지). ids와 같은 차례.
+   * 들은 수는 화면이 heard에 이 화면에서 들은 것을 겹쳐 센다(components/library/BriefingArchive.tsx heardOf)
+   */
+  items: { token: string; title: string; done: boolean; heard: boolean }[];
 }
 
 export interface BriefingArchive {
@@ -1014,12 +1015,16 @@ export async function briefingArchive(profile: Profile): Promise<BriefingArchive
         headline: insight?.headline?.trim() || titles[0]!,
         issues: (flowTitles.length ? flowTitles : titles).slice(0, 3),
         photo: photoId !== undefined ? photos.get(photoId)! : null,
-        heard: ids.filter((id) => reads.get(id)?.listened_at).length,
         minutes: Math.max(1, Math.round(ids.reduce((n, id) => {
           const s = sum.get(id)!;
           return n + readSeconds([s.title, ...(s.body?.length ? s.body : [s.short ?? ''])].join(' '));
         }, 0) / 60)),
-        items: ids.map((id) => ({ token: articleToken(id), title: sum.get(id)!.title, done: !!(reads.get(id)?.read_at || reads.get(id)?.listened_at) })),
+        items: ids.map((id) => ({
+          token: articleToken(id),
+          title: sum.get(id)!.title,
+          done: !!(reads.get(id)?.read_at || reads.get(id)?.listened_at),
+          heard: !!reads.get(id)?.listened_at,
+        })),
       });
     }
     if (briefings.length) groups.push({ date: d.date, label: kstDayLabel(d.date, now), briefings });

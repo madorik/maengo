@@ -24,9 +24,12 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { allowedOrigins: ["watalabs.com", "www.watalabs.com"] },
     // 로그인한 화면(오늘·보관함·설정)은 사람마다 달라 서버에서 그린다. 기본값(0초)이면 탭을 오갈 때마다 서버에 다시 받아 그동안 스켈레톤이 뜬다.
-    // 30초 안에 돌아온 탭은 받아 둔 것을 그대로 보인다(2026-10-19). 읽음 표시는 TodayProvider가 클라이언트에서 겹쳐 보여 늦지 않고,
-    // 소식 받기·플레이리스트·설정 저장은 revalidatePath·router.refresh로 바로 새로 받는다
-    staleTimes: { dynamic: 30 },
+    // 5분 안에 돌아온 탭은 받아 둔 것을 그대로 보인다(2026-10-19 30초 → 2026-12-09 사용자 '브리핑 화면이 무거우면 30분으로 늘리는게 낫지않니' → '5분으로해').
+    // 읽음·들음은 TodayProvider가 클라이언트에서 겹쳐 보여 늦지 않고, 소식 받기·플레이리스트·설정 저장은 revalidatePath·router.refresh로 바로 새로 받는다.
+    // 브리핑이 열리는 7:10·17:10을 넘으면 TodayProvider가 새로 받고(받아 둔 보관함·리포트도 비움), 능력치·받은 알림·결제 페이지는
+    // 받아 둔 것을 먼저 보이고 10초가 넘었으면 뒤에서 새로 받는다(components/app/FreshOnShow.tsx).
+    // static(내용까지 미리 받은 리포트·보관함, BottomNav)은 기본 5분 그대로
+    staleTimes: { dynamic: 300 },
   },
   // 아이콘·manifest는 기본값(max-age=0)이면 화면을 옮길 때마다 서버에 다시 확인한다.
   // 화면의 아이콘 링크에는 내용 해시가 붙어(?icon.<hash>.svg) 바뀌면 주소도 바뀐다. 다만 manifest·푸시 알림(push-sw.js)·재생 화면 그림은

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addDays, beforeNotify, dayPartOf, isPushTime, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, notifyTimeLabel, notifyTimeMs, publishedLabel, pushTimeOf } from '../util/kst';
+import { addDays, beforeNotify, dayPartOf, isPushTime, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, lastBriefingOpenMs, nextBriefingOpenMs, notifyTimeLabel, notifyTimeMs, publishedLabel, pushTimeOf } from '../util/kst';
 
 test('KST 날짜는 UTC 15시에 넘어간다', () => {
   assert.equal(kstDate(new Date('2026-10-08T14:59:00Z')), '2026-10-08');
@@ -107,4 +107,23 @@ test('24시 알림은 그날 밤 자정, 이름은 낮 12시·밤 12시(2026-12-
   assert.equal(notifyTimeLabel('22:10'), '밤 10시 10분');
   assert.equal(dayPartOf(24), '밤');
   assert.equal(dayPartOf(12), '낮');
+});
+
+test('브리핑이 열린 때·다음 열릴 때(07:10·17:10 KST)', () => {
+  const at = (iso: string) => new Date(iso).toISOString();
+  const last = (iso: string) => at(new Date(lastBriefingOpenMs(new Date(iso))).toISOString());
+  const next = (iso: string) => at(new Date(nextBriefingOpenMs(new Date(iso))).toISOString());
+  // 12-09 03:00 KST(12-08 18:00Z): 지난 건 12-08 17:10, 다음은 12-09 07:10
+  assert.equal(last('2026-12-08T18:00:00Z'), '2026-12-08T08:10:00.000Z');
+  assert.equal(next('2026-12-08T18:00:00Z'), '2026-12-08T22:10:00.000Z');
+  // 12-09 07:10 KST 정각은 그 브리핑이 열린 것
+  assert.equal(last('2026-12-08T22:10:00Z'), '2026-12-08T22:10:00.000Z');
+  assert.equal(next('2026-12-08T22:10:00Z'), '2026-12-09T08:10:00.000Z');
+  // 12-09 17:09 KST: 아직 출근길
+  assert.equal(last('2026-12-09T08:09:00Z'), '2026-12-08T22:10:00.000Z');
+  // 12-09 23:30 KST(14:30Z): 퇴근길, 다음은 12-10 07:10
+  assert.equal(last('2026-12-09T14:30:00Z'), '2026-12-09T08:10:00.000Z');
+  assert.equal(next('2026-12-09T14:30:00Z'), '2026-12-09T22:10:00.000Z');
+  // 12-10 00:30 KST(12-09 15:30Z): 날이 바뀌어도 지난 건 12-09 17:10
+  assert.equal(last('2026-12-09T15:30:00Z'), '2026-12-09T08:10:00.000Z');
 });
