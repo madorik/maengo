@@ -16,7 +16,8 @@ import { demoLoginEnabled, demoToolsEnabled, isDemoAccount } from "@/lib/server/
 import { entitlements } from "@/lib/server/profile";
 import { currentProfile, demoUserId, requireProfile } from "@/lib/server/session";
 import { addLink, releaseLinks, removeLink } from "@/lib/server/links";
-import { markReportSeen } from "@/lib/server/report";
+import { markReportSeen, weekRailEvents } from "@/lib/server/report";
+import { nextResultLine } from "@maengo/core/result";
 import { addCustomTopics, addTopics, removeTopic, setGroupPicks } from "@/lib/server/topics";
 import { signSession } from "@/lib/session-token";
 import { supabaseAuth } from "@/lib/supabase/server";
@@ -145,6 +146,18 @@ export interface PushTimeResult {
  * 브리핑은 모두 07:10·17:10에 열리고 알림만 이 시각에 간다(10분 단위, core/util/kst.ts PUSH_TIME_RANGE).
  * 오늘 그 알림이 아직 안 갔고 새 시각이 아직 안 지났으면 오늘 줄의 알림 시각도 옮긴다(DB plan_deliveries와 같은 규칙) → 오늘부터, 아니면 내일부터
  */
+/**
+ * Premium 혜택 보기 마지막 카드의 다음 결과 알림 한 줄(2026-12-09): 이번 주 일정 중 결과 알림이 켜진 가장 가까운 것(오늘 화면 '이번 주 일정' 줄기와 같은 상태).
+ * Premium(체험 포함)이 아니거나 남은 일정이 없으면 null(카드는 'Premium 목소리' 문장 그대로)
+ */
+export async function nextResultAlert(): Promise<string | null> {
+  const profile = await requireProfile();
+  if (profile.plan !== "plus") return null;
+  const events = await weekRailEvents(profile).catch(() => []);
+  const next = events.filter((e) => e.on && e.open).sort((a, b) => a.date.localeCompare(b.date))[0];
+  return next ? nextResultLine(next, kstDate()) : null;
+}
+
 export async function savePushTime(slot: "am" | "pm", value: string): Promise<PushTimeResult> {
   const profile = await requireProfile();
   const s = slot === "pm" ? "pm" : "am";

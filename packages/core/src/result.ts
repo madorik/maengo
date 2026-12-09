@@ -1,6 +1,7 @@
 import { ADVICE_TO } from './context';
 import { numbersOk, sourceNumbers, type DeepSource, type OutlookDeep } from './deep';
 import { eventDateLabel, markIn, PRICE_CALL, type Outlook, type OutlookEvent } from './outlook';
+import { addDays } from './util/kst';
 
 // 결과 바로 알림(2026-12-01 사용자: 결제할 이유 검토 뒤 '1,2,3번 모두 다 작업 시작해' 중 1번).
 // 이번 주 리포트에서 딥리서치로 미리 본 일정의 결과가 기사로 나오면, 미리 본 시나리오 가운데 무엇이 됐는지와 함께 Premium에게 그때 알린다(밤에도, 2026-11-28 사용자 결정).
@@ -209,6 +210,16 @@ const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1
 
 /** 일정 이름(알림 제목용): 제목의 쉼표 앞까지 */
 export const eventPushName = (e: Pick<OutlookEvent, 'title'>): string => e.title.split(/[,，]/)[0]!.trim();
+
+/**
+ * Premium 혜택 보기 마지막 카드의 다음 결과 알림 한 줄(2026-12-09 사용자 '1,2,3 다 하고'): 결제한 날 다음 약속을 알려 다시 올 이유를 만든다
+ * (결제자 셋이 결제 뒤 결과 알림을 하나도 받기 전에 발길이 끊겼다). '내일 미국 FOMC 결과가 나오면 바로 알려 드려요'
+ */
+export function nextResultLine(e: Pick<OutlookEvent, 'title' | 'date'>, today: string): string {
+  const name = oneLine(eventPushName(e)).replace(/\s*결과$/, '');
+  const when = e.date === today ? '오늘' : e.date === addDays(today, 1) ? '내일' : `${Number(e.date.slice(5, 7))}월 ${Number(e.date.slice(8, 10))}일`;
+  return `${when} ${name} 결과가 나오면 바로 알려 드려요`;
+}
 
 /** 알림 제목: '{무엇}, 결과 나왔어요'. 이름 끝의 '결과'·마침표는 떼고(겹치지 않게) 길면 줄인다 */
 export function resultPushTitle(name: string): string {

@@ -1,19 +1,30 @@
-import { kstDate } from '@maengo/core/kst';
+import { addDays, kstDate } from '@maengo/core/kst';
 
 // 배송·스케줄러의 다시 시도와 날짜 규칙(DB를 읽지 않는 계산만, 테스트: __tests__/retry.test.ts).
 
 /** 푸시가 잠깐 실패했을 때(FCM 429·5xx·인증) 다시 보낼 간격(분). 다 쓰면 그날은 보내지 않는다 */
 export const SEND_RETRY_MINUTES = [1, 5, 15];
 
+/** 자정을 넘겨 그 날짜 브리핑 알림을 보낼 수 있는 시간(분). 퇴근길 알림을 24시로 고른 사람(2026-12-09 '오후는 24시까지')과 그 다시 보내기(1·5·15분) */
+export const LATE_PUSH_MINUTES = 30;
+
+/**
+ * 그 날짜(KST) 브리핑 알림을 보낼 수 있는 끝: 다음 날 0시 30분(KST). 그 뒤엔 어제 소식을 '오늘의 소식'으로 알리지 않는다.
+ * 전엔 그 날짜가 끝나는 0시가 끝이었다(알림 시각이 20시까지라 자정에 걸릴 일이 다시 보내기뿐이었다)
+ */
+export function pushDeadline(date: string): Date {
+  return new Date(Date.parse(`${addDays(date, 1)}T00:00:00+09:00`) + LATE_PUSH_MINUTES * 60_000);
+}
+
 /**
  * 푸시를 다시 보낼 시각. tries = 지금까지 잠깐 실패한 횟수(이번 포함).
- * 횟수를 다 썼거나 다시 보낼 때 그 소식 날짜(KST)가 지나 있으면 null(어제 소식을 '오늘의 소식'으로 알리지 않는다)
+ * 횟수를 다 썼거나 다시 보낼 때 그 소식 날짜의 알림 끝(pushDeadline)이 지나 있으면 null
  */
 export function sendRetryAt(tries: number, now: Date, date: string): Date | null {
   const min = SEND_RETRY_MINUTES[tries - 1];
   if (min === undefined) return null;
   const at = new Date(now.getTime() + min * 60_000);
-  return kstDate(at) === date ? at : null;
+  return at.getTime() <= pushDeadline(date).getTime() ? at : null;
 }
 
 /** 이만큼 앱을 열지 않은 사람은 배송이 새로 요약하지 않고 이미 요약된 소식으로만 만든다(알림은 보낸다) */

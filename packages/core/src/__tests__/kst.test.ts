@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addDays, beforeNotify, isPushTime, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, notifyTimeLabel, notifyTimeMs, publishedLabel, pushTimeOf } from '../util/kst';
+import { addDays, beforeNotify, dayPartOf, isPushTime, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, notifyTimeLabel, notifyTimeMs, publishedLabel, pushTimeOf } from '../util/kst';
 
 test('KST 날짜는 UTC 15시에 넘어간다', () => {
   assert.equal(kstDate(new Date('2026-10-08T14:59:00Z')), '2026-10-08');
@@ -81,14 +81,30 @@ test('알림 시각은 브리핑 시각부터 10분 단위로만 고른다(2026-
   assert.equal(isPushTime('am', '07:10'), true);
   assert.equal(isPushTime('am', '09:50'), true);
   assert.equal(isPushTime('am', '07:00'), false); // 브리핑(7:10)보다 먼저
-  assert.equal(isPushTime('am', '10:00'), false);
+  // 2026-12-09 범위를 넓힘: 오전 12시까지, 오후 24시까지
+  assert.equal(isPushTime('am', '12:00'), true);
+  assert.equal(isPushTime('am', '12:10'), false);
   assert.equal(isPushTime('am', '08:45'), false); // 10분 단위가 아님
   assert.equal(isPushTime('pm', '17:10'), true);
-  assert.equal(isPushTime('pm', '20:00'), true);
-  assert.equal(isPushTime('pm', '20:10'), false);
+  assert.equal(isPushTime('pm', '23:50'), true);
+  assert.equal(isPushTime('pm', '24:00'), true);
+  assert.equal(isPushTime('pm', '24:10'), false);
+  assert.equal(isPushTime('pm', '00:00'), false);
   assert.equal(isPushTime('pm', '8:40'), false);
   assert.equal(isPushTime('am', 840), false);
   assert.equal(pushTimeOf('am', '08:40:00'), '08:40');
   assert.equal(pushTimeOf('pm', '06:00:00'), '17:10');
   assert.equal(pushTimeOf('am', null), '07:10');
+  assert.equal(pushTimeOf('pm', '24:00:00'), '24:00');
+});
+
+test('24시 알림은 그날 밤 자정, 이름은 낮 12시·밤 12시(2026-12-09)', () => {
+  // KST 12월 9일 23:00에 본 '24:00'은 12월 10일 0시 KST(= 12월 9일 15:00 UTC)
+  assert.equal(notifyTimeMs('24:00', new Date('2026-12-09T14:00:00Z')), Date.parse('2026-12-09T15:00:00Z'));
+  assert.equal(notifyTimeLabel('24:00'), '밤 12시');
+  assert.equal(notifyTimeLabel('12:00'), '낮 12시');
+  assert.equal(notifyTimeLabel('11:30'), '아침 11시 30분');
+  assert.equal(notifyTimeLabel('22:10'), '밤 10시 10분');
+  assert.equal(dayPartOf(24), '밤');
+  assert.equal(dayPartOf(12), '낮');
 });

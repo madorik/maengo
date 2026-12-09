@@ -12,7 +12,7 @@ import type { PushMessage } from './lib/fcm';
 import { mapLimit } from './lib/limit';
 import { pushToUser, rememberNotification } from './lib/push';
 import { gatherInsights, insightKey, pushCopy, pushTitle, type InsightFetcher, type PushInsight, type Slot } from './lib/push-copy';
-import { DELIVERY_BUILT_BY, existingFeedResult, isInactive, SEND_RETRY_MINUTES, sendRetryAt } from './lib/retry';
+import { DELIVERY_BUILT_BY, existingFeedResult, isInactive, pushDeadline, SEND_RETRY_MINUTES, sendRetryAt } from './lib/retry';
 import { hadTimeToSee, seenJobKeys, seenKey, type SeenFeed, type SeenListen, type SeenRead } from './lib/seen';
 import { flushUsage, recordUsage } from './lib/usage';
 
@@ -406,19 +406,18 @@ const setStatus = (job: JobRow, patch: Record<string, unknown>) =>
 
 /**
  * 날짜가 지난 대기·보낼 차례 줄을 접는다. 어제 줄을 자정 넘어 만들면 오늘 날짜로 피드를 만들어
- * 알림은 어제 날짜(빈 소식 '0개')를 가리키고, 오늘 줄은 그 피드를 보고 had가 되어 알림이 안 갔다
+ * 알림은 어제 날짜(빈 소식 '0개')를 가리키고, 오늘 줄은 그 피드를 보고 had가 되어 알림이 안 갔다.
+ * 다만 이미 만든(ready) 어제 줄 중 알림 시각이 자정 뒤인 것(퇴근길 24시 알림과 그 다시 보내기, 2026-12-09)은 알림 끝(0시 30분)까지 둔다
  */
-async function expireStale(today: string): Promise<number> {
-  const rows = check(
-    await db
-      .from('delivery_jobs')
-      .update({ status: 'failed', last_error: STALE_NOTE, updated_at: new Date().toISOString() })
-      .lt('date', today)
-      .in('status', ['pending', 'ready'])
-      .select('user_id'),
-    'delivery_jobs expire',
-  ) as { user_id: string }[];
-  return rows.length;
+async function expireStale(today: string, now: Date): Promise<number> {
+  const fold = () => db.from('delivery_jobs').update({ status: 'failed', last_error: STALE_NOTE, updated_at: new Date().toISOString() });
+  const yesterday = addDays(today, -1);
+  const lateOpen = now.getTime() < pushDeadline(yesterday).getTime();
+  const midnight = new Date(`${today}T00:00:00+09:00`).toISOString();
+  const pending = check(await fold().lt('date', today).eq('status', 'pending').select('user_id'), 'delivery_jobs expire pending') as unknown[];
+  const ready = check(await fold().lt('date', lateOpen ? yesterday : today).eq('status', 'ready').select('user_id'), 'delivery_jobs expire ready') as unknown[];
+  const early = lateOpen ? (check(await fold().eq('date', yesterday).eq('status', 'ready').lt('notify_at', midnight).select('user_id'), 'delivery_jobs expire early') as unknown[]) : [];
+  return pending.length + ready.length + early.length;
 }
 
 export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {}): Promise<DeliveryResult> {
@@ -428,7 +427,7 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
   const deadline = started + BUILD_BUDGET_MS;
   out.planned = Number(check(await db.rpc('plan_deliveries', { p_date: ctx.date }), 'plan_deliveries') ?? 0);
   out.reclaimed = Number(check(await db.rpc('reclaim_stuck_deliveries'), 'reclaim') ?? 0);
-  out.expired = await expireStale(ctx.date);
+  out.expired = await expireStale(ctx.date, now);
 
   // 만들기: 알림 시각이 된(지난) 사람 중 아직 못 받은 사람만. 자정 즈음 가져간 어제 줄(드물다)도 같은 이유로 접는다
   const claimed = (check(await db.rpc('claim_build_jobs', { p_now: now.toISOString(), p_limit: BUILD_BATCH }), 'claim_build_jobs') ?? []) as JobRow[];

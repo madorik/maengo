@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { afterTaskFailure, afterTaskSuccess, anchoredNext, DELIVERY_BUILT_BY, existingFeedResult, isInactive, sendRetryAt, TASK_RETRIES } from '../retry';
+import { afterTaskFailure, afterTaskSuccess, anchoredNext, DELIVERY_BUILT_BY, existingFeedResult, isInactive, pushDeadline, sendRetryAt, TASK_RETRIES } from '../retry';
 
 const kst = (s: string) => new Date(`${s}+09:00`);
 
@@ -12,11 +12,14 @@ test('푸시 다시 보내기: 1분 → 5분 → 15분, 그 뒤엔 그만', () =
   assert.equal(sendRetryAt(4, now, '2026-10-18'), null);
 });
 
-test('푸시 다시 보내기: 다시 보낼 때 그 소식 날짜(KST)가 지나 있으면 보내지 않는다', () => {
-  assert.equal(sendRetryAt(2, kst('2026-10-18T23:57:00'), '2026-10-18'), null);
-  assert.ok(sendRetryAt(1, kst('2026-10-18T23:57:00'), '2026-10-18'));
-  // 이미 어제 줄이면 바로 그만
-  assert.equal(sendRetryAt(1, kst('2026-10-19T00:10:00'), '2026-10-18'), null);
+test('푸시 다시 보내기: 그 소식 날짜의 알림 끝(다음 날 0시 30분)이 지나 있으면 보내지 않는다(2026-12-09 24시 알림)', () => {
+  assert.equal(pushDeadline('2026-10-18').toISOString(), kst('2026-10-19T00:30:00').toISOString());
+  // 24시 알림이 잠깐 실패해도 0시 30분 안이면 다시 보낸다
+  assert.ok(sendRetryAt(1, kst('2026-10-19T00:00:00'), '2026-10-18'));
+  assert.ok(sendRetryAt(3, kst('2026-10-19T00:05:00'), '2026-10-18'));
+  assert.equal(sendRetryAt(3, kst('2026-10-19T00:20:00'), '2026-10-18'), null);
+  // 그 끝을 넘긴 어제 줄이면 그만
+  assert.equal(sendRetryAt(1, kst('2026-10-19T00:40:00'), '2026-10-18'), null);
 });
 
 test('오래 안 온 사람: 마지막으로 연 지 7일 이상. 연 기록이 없으면 가입 시각, 둘 다 없으면 활동 중', () => {

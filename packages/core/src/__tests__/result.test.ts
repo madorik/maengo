@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  cleanResult, cleanWatchResult, eventPushName, followable, keywordOr, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, resultTimeLabel, titleHits,
+  cleanResult, cleanWatchResult, eventPushName, followable, keywordOr, nextResultLine, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, resultTimeLabel, titleHits,
   watchResultPrompt, watchWindow, WATCH_DAYS, type ResultArticle,
 } from '../result';
 
@@ -155,4 +155,13 @@ test('진행 중 기사 제목은 결과 점수가 낮다, 이번 주 한 줄 �
   // 자료에 없는 숫자·너무 짧은 글은 버린다
   assert.equal(cleanWeekLine({ headline: '코스피 6,000선을 향해 가는 한 주예요' }, prompt), null);
   assert.equal(cleanWeekLine({ headline: '짧아요' }, prompt), null);
+});
+
+test('혜택 보기 마지막 카드의 다음 결과 알림 한 줄: 오늘·내일·그 뒤는 날짜, 이름은 제목 쉼표 앞(2026-12-09)', () => {
+  const today = '2026-12-09';
+  assert.equal(nextResultLine({ title: '미국 FOMC, 최근 0.25%p 인상 뒤 선택', date: '2026-12-10' }, today), '내일 미국 FOMC 결과가 나오면 바로 알려 드려요');
+  assert.equal(nextResultLine({ title: '엔비디아 보고서, 내부통제 결함 여파 가늠', date: '2026-12-09' }, today), '오늘 엔비디아 보고서 결과가 나오면 바로 알려 드려요');
+  assert.equal(nextResultLine({ title: '경상수지·GDP 발표, 사상 최대 수출', date: '2026-12-11' }, today), '12월 11일 경상수지·GDP 발표 결과가 나오면 바로 알려 드려요');
+  // 이름 끝 '결과'는 겹치지 않게 뗀다
+  assert.equal(nextResultLine({ title: '금통위 결과', date: '2026-12-10' }, today), '내일 금통위 결과가 나오면 바로 알려 드려요');
 });

@@ -18,9 +18,12 @@ export const BRIEFING_TIMES = { am: '07:10', pm: '17:10' } as const;
 /**
  * 알림 시각 고르기(2026-12-08 사용자 '브리핑은 지금처럼 정해진 시간에 바로 보이더라도, 알림만 설정된 시간으로 보내는거야'):
  * 브리핑은 모두 BRIEFING_TIMES에 만들어져 바로 보이고, 알림만 회원이 고른 시각(profiles.notify_at·notify_at_pm)에 간다.
- * 10분 단위, 브리핑보다 먼저 알릴 수는 없어 시작은 브리핑 시각. DB plan_deliveries(20261208120000)도 같은 범위로 자른다
+ * 10분 단위, 브리핑보다 먼저 알릴 수는 없어 시작은 브리핑 시각. DB plan_deliveries(20261209120000)도 같은 범위로 자른다.
+ * 2026-12-09 사용자 '알림 시간을 폭 넓게 설정할 수 있게해줘. 오전 브리핑은 12시까지, 오후는 24시까지'(처음엔 09:50·20:00):
+ * 밤에 앱을 쓰는 결제자(22~01시)가 07:10·17:10 알림을 한 번도 누르지 않았다. '24:00'은 그날 퇴근길 알림을 다음 날 0시에 보낸다
+ * (DB time·날짜 + '24:00'이 다음 날 0시, 배송은 그 줄을 자정 넘어서도 보낸다 pipeline/src/lib/retry.ts pushDeadline)
  */
-export const PUSH_TIME_RANGE = { am: { from: BRIEFING_TIMES.am, to: '09:50' }, pm: { from: BRIEFING_TIMES.pm, to: '20:00' } } as const;
+export const PUSH_TIME_RANGE = { am: { from: BRIEFING_TIMES.am, to: '12:00' }, pm: { from: BRIEFING_TIMES.pm, to: '24:00' } } as const;
 export const PUSH_TIME_STEP_MIN = 10;
 
 const clockMin = (hhmm: string) => {
@@ -112,9 +115,14 @@ export function kstDateLabel(date: string): string {
 }
 
 /** '07:00' → '아침 7시', '12:00' → '낮 12시', '21:30' → '밤 9시 30분', '00:30' → '밤 12시 30분', '05:10' → '새벽 5시 10분' */
+/** 시(0~24)의 때 이름: 0·24시 밤, 새벽, 아침, 12시 낮, 오후, 저녁, 밤. 알림 시각 바퀴 왼쪽 글자도 이것(오전·오후로는 낮 12시·자정이 헷갈린다) */
+export function dayPartOf(h: number): string {
+  return h === 0 || h >= 24 ? '밤' : h < 6 ? '새벽' : h < 12 ? '아침' : h === 12 ? '낮' : h < 18 ? '오후' : h < 21 ? '저녁' : '밤';
+}
+
 export function notifyTimeLabel(hhmm: string): string {
   const [h = 0, m = 0] = hhmm.split(':').map(Number);
-  const part = h === 0 ? '밤' : h < 6 ? '새벽' : h < 12 ? '아침' : h === 12 ? '낮' : h < 18 ? '오후' : h < 21 ? '저녁' : '밤';
+  const part = dayPartOf(h);
   const hour = h === 0 ? 12 : h <= 12 ? h : h - 12;
   return `${part} ${hour}시${m ? ` ${m}분` : ''}`;
 }

@@ -1,9 +1,10 @@
 "use client";
 
-import { notifyTimeLabel, PUSH_TIME_RANGE, PUSH_TIME_STEP_MIN } from "@maengo/core/kst";
+import { dayPartOf, notifyTimeLabel, PUSH_TIME_RANGE, PUSH_TIME_STEP_MIN } from "@maengo/core/kst";
 import { useState, useTransition } from "react";
 import { savePushTime } from "@/app/actions";
 import { track } from "@/lib/analytics";
+import { TOUR_PUSH_TIME_EVENT } from "@/lib/premium-tour";
 import { IconChevronRight } from "@/components/icons";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
@@ -32,6 +33,8 @@ const clamp = (slot: Slot, t: number) => Math.min(clock(PUSH_TIME_RANGE[slot].to
  * 브리핑은 모두 07:10·17:10에 열리고 알림만 고른 시각에 간다. 줄을 누르면 아래에서 시트가 올라오고 알람처럼 시·분 바퀴를 돌려 맞춘다(10분 단위).
  * 바퀴만 돌려서는 바뀌지 않고 '저장'을 눌러야 바뀐다. 범위 밖(07:00 등)은 흐리게, 거기서 멈추면 가장 가까운 끝으로 굴러간다.
  * 저장하면 '오늘부터/내일부터 아침 8시 40분에 알려 드릴게요'(오늘 그 알림이 이미 갔거나 시각이 지났으면 내일부터)
+ * 2026-12-09 범위를 아침 12시·밤 12시(24:00)까지 넓혀, 바퀴 왼쪽 글자를 오전·오후 대신 고른 시의 때 이름(아침·낮·오후·저녁·밤)으로 바꿨다
+ * (오전·오후로는 낮 12시가 '오전 12', 자정이 '오후 12'로 읽혔다). Premium 혜택 보기 3단계가 이 줄을 쓴다(저장하면 TOUR_PUSH_TIME_EVENT)
  */
 export function PushTimeRows({ names, pushAt }: { names: Record<Slot, string>; pushAt: Record<Slot, string> }) {
   const [saved, setSaved] = useState(pushAt);
@@ -72,6 +75,7 @@ export function PushTimeRows({ names, pushAt }: { names: Record<Slot, string>; p
       }
       setSaved((s) => ({ ...s, [slot]: r.at }));
       track("push_time", { slot, time: r.at });
+      window.dispatchEvent(new Event(TOUR_PUSH_TIME_EVENT));
       setOpen(null);
       toast.showInfo(`${r.fromToday ? "오늘부터" : "내일부터"} ${notifyTimeLabel(r.at)}에 알려 드릴게요`);
     });
@@ -79,7 +83,7 @@ export function PushTimeRows({ names, pushAt }: { names: Record<Slot, string>; p
 
   return (
     <>
-      <div className="mt-1">
+      <div className="mt-1" data-push-time>
         {(["am", "pm"] as const).map((slot) => (
           <button
             key={slot}
@@ -105,7 +109,7 @@ export function PushTimeRows({ names, pushAt }: { names: Record<Slot, string>; p
             className="absolute inset-0 flex justify-center"
             style={{ maskImage: "linear-gradient(180deg, transparent 0, #000 30%, #000 70%, transparent 100%)", WebkitMaskImage: "linear-gradient(180deg, transparent 0, #000 30%, #000 70%, transparent 100%)" }}
           >
-            <div className="flex w-[72px] items-center justify-center text-[20px] font-extrabold">{shown === "am" ? "오전" : "오후"}</div>
+            <div className="flex w-[72px] items-center justify-center text-[20px] font-extrabold">{dayPartOf(h)}</div>
             <div className="w-24">
               {/* 시트를 열 때마다 새로 그려 처음 자리를 다시 잡는다 */}
               <TimeWheel

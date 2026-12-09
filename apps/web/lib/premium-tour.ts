@@ -1,11 +1,16 @@
 // Premium 혜택 보기(2026-12-03 사용자): 결제·체험을 마치면 고마워요 화면(PremiumWelcome)의 'Premium 혜택 보기'로 실제 화면을 차례로 돈다.
 //   1 이번 주 리포트: Free 때 왕관으로 가려져 있던 곳(결과에 따라·자세히 보기·결과 알림)이 그 자리에서 풀린다
 //   2 오늘 이슈 분석: '다음에 확인할 것' 종의 왕관이 풀리고, '네, 받을게요'로 결과 알림을 켠다
-//   3 브리핑 듣기: '들어 보기'로 새 목소리 재생, 떠 있는 플레이어의 맹고가 금빛 맹고로 바뀐다(사용자: 이 애니메이션은 마지막에 브리핑 들을 때)
+//   3 알림 시각(설정 > 알림, 2026-12-09 사용자 '1,2,3 다 하고'): '브리핑 알림, 몇 시에 받을까요?' → 줄을 눌러 시각 바퀴로 고르거나 '이대로 받을게요'.
+//     결제자 셋 중 퇴근길 시각을 직접 고른 한 명만 알림으로 이틀 내리 돌아왔고, 07:10·17:10 그대로인 둘은 결제 뒤 발길이 끊겼다
+//   4 브리핑 듣기: '들어 보기'로 새 목소리 재생, 떠 있는 플레이어의 맹고가 금빛 맹고로 바뀐다(사용자: 이 애니메이션은 마지막에 브리핑 들을 때).
+//     마지막 카드는 다음에 받을 결과 알림 한 줄('내일 미국 FOMC 결과가 나오면 바로 알려 드려요', 없으면 Premium 목소리 문장)
 // 진행 단계는 sessionStorage에 두어 화면을 옮기거나 새로 고침해도 이어 간다. 화면의 풀리는 움직임은 <html data-unlock="1|2">일 때만
 // 그리는 장식(globals.css 'Premium 혜택 보기')이라, 단계에 들어설 때 이 표시를 붙였다가 움직임이 끝나면 뗀다.
 
-export type TourStep = 1 | 2 | 3;
+export type TourStep = 1 | 2 | 3 | 4;
+/** 단계 수(카드의 'Premium 혜택 n/4') */
+export const TOUR_STEPS = 4;
 
 export interface TourState {
   step: TourStep;
@@ -15,7 +20,9 @@ export interface TourState {
   insightOpened?: boolean;
   /** 2단계에서 '네, 받을게요'를 눌렀다 */
   followed?: boolean;
-  /** 3단계에서 '들어 보기'를 눌렀다 */
+  /** 3단계에서 알림 시각을 저장했다 */
+  timed?: boolean;
+  /** 4단계에서 '들어 보기'를 눌렀다 */
   listened?: boolean;
 }
 
@@ -31,7 +38,7 @@ function read(): TourState | null {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return null;
     const v = JSON.parse(raw) as TourState;
-    return v && [1, 2, 3].includes(v.step) ? v : null;
+    return v && [1, 2, 3, 4].includes(v.step) ? v : null;
   } catch {
     return null;
   }
@@ -108,3 +115,5 @@ export function setPlayerMorph(on: boolean) {
 
 export const TOUR_FOLLOW_EVENT = "maengo:premium-tour-follow";
 export const TOUR_CLOSE_INSIGHT_EVENT = "maengo:premium-tour-close-insight";
+/** 설정 > 알림 시각을 저장했다(components/settings/PushTimeRows.tsx → 3단계 카드) */
+export const TOUR_PUSH_TIME_EVENT = "maengo:push-time-saved";
