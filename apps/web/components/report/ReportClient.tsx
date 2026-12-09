@@ -3,12 +3,27 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { ReportPeriod } from "@maengo/core/report";
-import { reportSeen } from "@/app/actions";
+import { noteReportVisit, reportSeen } from "@/app/actions";
 import { announceUnread } from "@/components/app/NotificationBell";
+import { BOOSTER_CHECK_EVENT } from "@/components/premium/BoosterPopup";
 import { IconCheck } from "@/components/icons";
 import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
+
+/** Free가 리포트 화면에 들어왔다(핫부스터 신호, app/actions.ts noteReportVisit). 미리 받기로 그려진 것은 세지 않게 화면에 뜬 뒤 부른다 */
+export function ReportVisit() {
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    // 센 뒤 팝업이 다시 묻게 한다(이번에 띄울 차례가 됐으면 바로 뜬다)
+    void noteReportVisit()
+      .then(() => window.dispatchEvent(new Event(BOOSTER_CHECK_EVENT)))
+      .catch(() => {});
+  }, []);
+  return null;
+}
 
 /** 리포트를 열었다: 오늘 화면 안내 카드를 거두고 report_open을 남긴다(리포트마다 한 번). 종의 그 리포트 알림도 읽음으로 */
 export function ReportSeen({ period, start }: { period: ReportPeriod; start: string }) {

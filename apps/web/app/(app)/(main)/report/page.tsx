@@ -3,13 +3,12 @@ import { aheadPreview } from "@maengo/core/outlook";
 import { reportPreview, reportTitle, weekStart, type ReportPeriod } from "@maengo/core/report";
 import { REPORT_OPENAI_FROM } from "@maengo/core/site";
 import type { Metadata } from "next";
-import { after } from "next/server";
 import Link from "next/link";
 import { IconBack, IconChevronRight, IconTrendUp } from "@/components/icons";
 import { AheadReportFree, AheadReportPremium } from "@/components/report/ahead/AheadReport";
 import { ReportBody } from "@/components/report/ReportBody";
 import { ReportFree } from "@/components/report/ReportFree";
-import { MakeReport, ReportSeen } from "@/components/report/ReportClient";
+import { MakeReport, ReportSeen, ReportVisit } from "@/components/report/ReportClient";
 import { ADD_MINE_STEPS, MAKE_STEPS, MINE_STEP } from "@/lib/report-steps";
 import { ReportTeaser } from "@/components/report/ReportTeaser";
 import { WeekStrip } from "@/components/report/WeekStrip";
@@ -17,7 +16,6 @@ import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { entitlements } from "@/lib/server/profile";
 import { quizViews } from "@/lib/server/quiz";
 import { eventFollowState } from "@/lib/server/result-follows";
-import { noteBoosterSignal } from "@/lib/server/booster";
 import { insightMarkets } from "@/lib/server/markets";
 import { makeableStart, reportList, reportOf } from "@/lib/server/report";
 import { usReleaseDates } from "@/lib/server/us-releases";
@@ -51,13 +49,13 @@ function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 export default async function ReportPage({ searchParams }: { searchParams: Promise<{ d?: string; e?: string }> }) {
   const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
   const premium = entitlements(profile).reports;
-  // 핫부스터(2026-12-01): Free가 리포트에 들어오면 띄운다(lib/server/booster.ts). 팝업은 /api/booster가 따로 읽어서,
-  // 화면을 보낸 뒤에 센다(DB를 서너 번 차례로 읽고 써서 리포트가 그만큼 늦게 떴다, 2026-12-04 '리포트 뜨는 속도가 너무 느려')
-  if (!premium) after(() => noteBoosterSignal(profile, "report"));
   const period: ReportPeriod = "week";
 
   return (
     <div className="mx-auto max-w-[640px] px-5 pb-6 pt-3.5 lg:pb-10 lg:pt-10">
+      {/* 핫부스터(2026-12-01): Free가 리포트에 들어오면 띄운다(lib/server/booster.ts). 아래 메뉴가 이 화면을 미리 받아 두므로(2026-12-09)
+          그릴 때가 아니라 화면에 뜬 뒤 센다(ReportVisit → app/actions.ts noteReportVisit) */}
+      {!premium && <ReportVisit />}
       <WeeklyReport period={period} wanted={sp.d} premium={premium} openEvent={eventParam(sp.e)} />
     </div>
   );

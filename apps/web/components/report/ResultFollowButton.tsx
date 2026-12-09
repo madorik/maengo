@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type CSSProperties } from "react";
 import { UnlockCrown } from "@/components/premium/UnlockCrown";
 import { Crown, IconBell } from "@/components/icons";
@@ -25,6 +26,7 @@ export function ResultFollowButton({ start, index, initialOn = false, premium }:
   const [on, setOn] = useState(initialOn);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const router = useRouter();
   if (!premium) {
     return (
       <Link href="/premium?from=result_follow" aria-label="결과 알림(Premium)" title="결과 알림은 Premium이에요" className="-my-1 flex size-11 shrink-0 items-center justify-center no-underline">
@@ -50,7 +52,11 @@ export function ResultFollowButton({ start, index, initialOn = false, premium }:
     if (!ok) {
       setOn(!next);
       toast.showError("결과 알림을 바꾸지 못했어요");
-    } else toast.showError(next ? "결과 나오면 알려 드릴게요" : "결과 알림을 껐어요");
+    } else {
+      toast.showError(next ? "결과 나오면 알려 드릴게요" : "결과 알림을 껐어요");
+      // 아래 메뉴가 미리 받아 둔 리포트(바꾸기 전 종)를 비우고 새로 받는다(components/app/BottomNav.tsx)
+      router.refresh();
+    }
     setBusy(false);
   };
   // Premium 혜택 보기(lib/premium-tour.ts): 처음 올 때만 종 위 왕관이 열리고, 켜져 있으면 흰 종이 걷히며 망고색 + '결과 알림 켜짐'(globals.css .pu-*)

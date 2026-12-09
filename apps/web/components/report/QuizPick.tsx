@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { shownDelta } from "@maengo/core/abilities";
 import type { QuizPick as Pick } from "@maengo/core/quiz";
@@ -14,6 +15,7 @@ import type { QuizView } from "@/lib/server/quiz";
  */
 export function QuizPick({ start, index, quiz, className = "" }: { start: string; index: number; quiz: QuizView; className?: string }) {
   const toast = useToast();
+  const router = useRouter();
   const [pick, setPick] = useState<Pick | null>(quiz.pick);
   const [busy, setBusy] = useState(false);
 
@@ -40,6 +42,8 @@ export function QuizPick({ start, index, quiz, className = "" }: { start: string
     try {
       const r = await fetch(withBase("/api/quiz"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ start, index, pick: p }) });
       if (!r.ok) throw new Error(String(r.status));
+      // 아래 메뉴가 미리 받아 둔 리포트(고르기 전 모습)를 비우고 새로 받는다(components/app/BottomNav.tsx)
+      router.refresh();
     } catch (e) {
       setPick(prev);
       toast.showError((e as Error).message === "409" ? "이 일정은 고르기가 끝났어요" : "고르지 못했어요. 잠시 뒤 다시 눌러 주세요");

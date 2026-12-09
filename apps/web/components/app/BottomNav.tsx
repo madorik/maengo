@@ -9,6 +9,10 @@ import { currentTab, NAV } from "./nav";
  * 지금 칸은 망고 알약 위 남색 아이콘 + 굵은 글자, 나머지는 회색. 데스크톱은 왼쪽 메뉴(SideNav)라 숨긴다.
  * 리포트 칸의 왕관은 뺐다(2026-12-01 사용자: 리포트 메뉴명에 왕관 아이콘 없애 줘. Free도 이번 주 리포트를 받는다. 화면 제목 앞 왕관은 그대로)
  * data-tabbar가 있으면 globals.css가 --tabbar-h를 잡아 떠 있는 플레이어·알림·고르기 막대가 그 위로 올라간다
+ * 리포트는 내용까지 미리 받아 둔다(prefetch, 5분). 2026-12-09 사용자 '리포트는 이미 만들어놓은거 아냐? 로딩 왜케 느려?': 서버는 평균 0.2초인데
+ * 기본 미리 받기는 뼈대(loading.tsx)까지만이라 누를 때마다 '리포트를 불러오고 있어요'를 띄우고 서버를 다녀왔다(미들웨어·통신 포함 0.5~1.5초).
+ * 리포트는 한 주 동안 거의 안 바뀌고 그리는 값이 싸서 미리 받는다. 오늘 화면은 무거워서(P75 0.75초) 기본 그대로.
+ * 미리 받은 것이 낡지 않게 결과 맞히기·결과 알림을 바꾸면 router.refresh()로 받아 둔 것을 비운다(QuizPick·ResultFollowButton)
  */
 export function BottomNav() {
   const tab = currentTab(usePathname());
@@ -25,6 +29,7 @@ export function BottomNav() {
             <Link
               key={href}
               href={href}
+              prefetch={href === "/report" ? true : "auto"}
               aria-current={on ? "page" : undefined}
               className={`flex min-h-[52px] flex-col items-center justify-center gap-1 text-[12px] tracking-[-0.01em] no-underline ${on ? "font-extrabold text-ink" : "font-semibold text-sub"}`}
             >

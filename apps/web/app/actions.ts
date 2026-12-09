@@ -213,6 +213,16 @@ export async function noteUrgentPreviewDone(): Promise<void> {
   await noteBoosterSignal(profile, "urgent");
 }
 
+/**
+ * Free가 리포트 화면을 실제로 봤다: 핫부스터 신호 'report'(2026-12-01, lib/server/booster.ts). 전엔 리포트 페이지를 그릴 때 셌는데,
+ * 아래 메뉴가 리포트를 미리 받아 두면서(2026-12-09) 보지 않아도 그려지게 돼 화면에 뜬 뒤 부른다(components/report/ReportClient.tsx ReportVisit)
+ */
+export async function noteReportVisit(): Promise<void> {
+  const profile = await requireProfile();
+  if (entitlements(profile).reports) return;
+  await noteBoosterSignal(profile, "report");
+}
+
 // ---- 플레이리스트(Premium). 담기는 보관함 '골라 듣기', 고치기는 /playlist ----
 
 /** 담기. 끝나면 플레이리스트 화면으로 간다(담은 결과가 거기 보인다) */
