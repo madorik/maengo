@@ -291,6 +291,7 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
           premium={premium}
           followed={(k, text) => followedOf(k).includes(text)}
           onFollow={(k, text, on) => void follow(k, text, on)}
+          onOpen={(k) => openFlow(k, "next")}
         />
       )}
 
@@ -390,6 +391,8 @@ const daysAhead = (date: string, today: string) => date >= today;
  * 리포트 일정의 종은 리포트와 같은 결과 알림(ResultFollowButton), 이슈 확인거리의 종은 이슈 분석 결과 알림. Free는 종 위 왕관 → Premium 안내.
  * 지난 브리핑 확인거리의 결과(형식 20 followups)는 맨 위 줄로: D-day 자리에 망고 체크, 확인거리 → 결과 한 문장, 누르면 그 소식.
  * 예전엔 숫자판 위에 '지난번 확인하기로 한 것' 칸이 따로 있었다(2026-12-04 사용자 '설명글은 넣지 마, 아이콘으로 대체할 수 있는 건 아이콘으로')
+ * 일정 줄을 누르면 그 일정이 무엇인지 연다(2026-12-09 사용자 '이번 주 일정 목록 누르면 아무 반응이 없어. 해당 일정이 어떤건지 내용을 보여줘야'):
+ * 리포트 일정은 리포트 일정 분석 탭의 그 일정(/report?d=&e=), 이슈 분석 확인거리는 그 이슈 탭 시트의 '다음에 볼 것'. 끝의 종은 따로 눌린다
  */
 function WeekRail({
   items,
@@ -398,6 +401,7 @@ function WeekRail({
   premium,
   followed,
   onFollow,
+  onOpen,
 }: {
   items: RailItem[];
   results: NonNullable<BriefingInsight["followups"]>;
@@ -405,6 +409,8 @@ function WeekRail({
   premium: boolean;
   followed: (flow: number, text: string) => boolean;
   onFollow: (flow: number, text: string, on: boolean) => void;
+  /** 이슈 분석 확인거리 줄을 눌렀다: 그 이슈 탭 시트의 '다음에 볼 것'을 연다 */
+  onOpen: (flow: number) => void;
 }) {
   const { data } = useToday();
   const total = results.length + items.length;
@@ -451,8 +457,8 @@ function WeekRail({
           const k = results.length + i;
           const now = it.date <= today;
           const last = k === total - 1;
-          return (
-            <li key={it.key} className="grid grid-cols-[58px_14px_minmax(0,1fr)_44px] items-start gap-x-2">
+          const body = (
+            <>
               <span className="pt-0.5">
                 <span className={`block text-[15px] font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums ${now ? "text-mango-deep" : "text-ink"}`}>{dDay(it.date, today)}</span>
                 <span className="block text-[12px] font-semibold leading-[1.35] text-sub">{railDate(it.date, today)}</span>
@@ -465,6 +471,22 @@ function WeekRail({
                 <span className="block break-keep text-[14.5px] font-extrabold leading-[1.35] tracking-[-0.03em] text-ink">{keepNumbers(it.title)}</span>
                 {it.sub && <span className="mt-px block break-keep text-[12.5px] font-semibold leading-[1.45] text-ink/75 tabular-nums">{keepNumbers(it.sub)}</span>}
               </span>
+            </>
+          );
+          // 줄(날짜·점·이름)이 한 덩어리로 눌리고 종은 따로(누를 곳이 겹치지 않게). 칸 너비는 예전 한 줄 격자(58px·14px·나머지·44px)와 같다
+          const press = "grid self-stretch grid-cols-[58px_14px_minmax(0,1fr)] items-start gap-x-2 rounded-lg text-left no-underline active:bg-snow";
+          const f = it.follow;
+          return (
+            <li key={it.key} className="grid grid-cols-[minmax(0,1fr)_44px] items-start gap-x-2">
+              {f.kind === "report" ? (
+                <Link href={`/report?d=${f.start}&e=${f.index}`} className={press}>
+                  {body}
+                </Link>
+              ) : (
+                <button type="button" aria-haspopup="dialog" onClick={() => onOpen(f.flow)} className={press}>
+                  {body}
+                </button>
+              )}
               <span className="-mt-1.5 flex justify-end">
                 {it.follow.kind === "report" ? (
                   it.follow.open ? <ResultFollowButton start={it.follow.start} index={it.follow.index} initialOn={it.follow.on} premium={premium} /> : null

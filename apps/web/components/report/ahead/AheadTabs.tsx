@@ -55,6 +55,7 @@ export function AheadTabs({
   rowValue = {},
   events,
   firstEvent,
+  openEvent,
   numbers,
   results,
 }: {
@@ -70,12 +71,15 @@ export function AheadTabs({
   events: EventPanel[];
   /** 처음 고른 일정(아직 지나지 않은 첫 일정) */
   firstEvent: number;
+  /** 주소(?e=일정 차례)로 고른 일정: 일정 분석 탭에서 그 일정을 연다(오늘 화면 '이번 주 일정' 줄을 눌러 옴, 2026-12-09) */
+  openEvent?: number;
   numbers: ReactNode;
   results: ReactNode;
 }) {
+  const linked = openEvent !== undefined && events.some((e) => e.k === openEvent);
   /** 고른 탭(아직 안 골랐으면 null) */
-  const [chosen, setTab] = useState<AheadTab | null>(null);
-  const [picked, setPicked] = useState(firstEvent);
+  const [chosen, setTab] = useState<AheadTab | null>(linked ? "events" : null);
+  const [picked, setPicked] = useState(linked ? openEvent! : firstEvent);
   // 혜택 보기 1단계는 일정 분석의 가려졌던 일정이 풀리는 장면이라 그 탭부터 연다(components/premium/PremiumTour.tsx가 300ms 뒤 그 일정으로 내려 준다)
   const tour = useSyncExternalStore(
     subscribeTour,
@@ -100,7 +104,7 @@ export function AheadTabs({
   };
   // 좌우로 밀면 옆 탭으로(2026-12-04 사용자 '탭으로 나눴는데 좌우 스와이프가 안 된다' → 같은 날 '좌우로 밀면 탭 이동이 잘 안 돼').
   // 예전엔 내용 칸에서 손을 뗄 때만 보고(60px·세로의 1.5배) 아무 움직임이 없었고, 화면 전체에 걸린 앱 탭 넘기기(SwipePager)와 겹쳐
-  // 내용 밖(남색 머리·짧은 탭 아래 빈 곳)에서 밀면 보관함으로 넘어갔다. 이제 이 탭이 떠 있는 동안 리포트 화면(main) 어디서 밀든 이 탭 몫이고
+  // 내용 밖(남색 머리·짧은 탭 아래 빈 곳)에서 밀면 옆 메뉴로 넘어갔다. 이제 이 탭이 떠 있는 동안 리포트 화면(main) 어디서 밀든 이 탭 몫이고
   // (main에 data-no-swipe, 앱 탭은 아래 메뉴로), 내용이 손가락을 따라 밀리다가 화면 폭의 22%(최대 90px)를 넘기거나 빠르게 튕기면 옆 탭으로(덜 밀면 제자리로).
   // 맨 끝 탭에서는 4분의 1만 끌린다. 처음 10px에서 가로가 세로보다 크면 가로 손짓, 아니면 스크롤에 양보한다.
   // 가로로 스크롤하는 곳(일정 고르기 줄)·창(dialog)·입력 칸·떠 있는 플레이어에서 시작한 손짓은 그쪽 몫

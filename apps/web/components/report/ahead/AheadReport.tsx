@@ -37,6 +37,8 @@ type Common = {
   /** FRED 미국 지표 발표일(다음 주에 나올 숫자) */
   releases: { id: number; date: string }[];
   quizzes: Record<number, QuizView>;
+  /** 주소(?e=)로 고른 일정 차례: 일정 분석 탭에서 그 일정을 연다(오늘 화면 '이번 주 일정' 줄, 2026-12-09) */
+  openEvent?: number;
 };
 
 type Ev = Pick<OutlookEvent, "date" | "title" | "teaser" | "watch"> & { k: number };
@@ -113,6 +115,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
         rowValue={rowValues(events)}
         events={panels}
         firstEvent={tourAt}
+        openEvent={c.openEvent}
         numbers={<NumbersPanel {...c} events={events} />}
         results={
           <ResultsPanel
@@ -177,6 +180,7 @@ export function AheadReportFree({ preview, firstSub = false, ...c }: Common & { 
         // Free는 맛보기(결과에 따라 앞부분)가 보이는 일정을 먼저 연다(2026-12-04 점검: 잠긴 일정이 먼저 열려 첫 화면이 빈 줄뿐이었다)
         // 날짜와 상관없이(맛보기는 보통 지난 월요일 일정이라 날짜 조건이면 화~일엔 늘 잠긴 일정이 열렸다, 2026-12-04 리뷰)
         firstEvent={events.find((e) => e.peek)?.k ?? firstOpen(events, c.today)}
+        openEvent={c.openEvent}
         // 수치로 보면·결과 기록은 은근히 가린다(2026-12-05 사용자 '프리가 수치랑 결과를 다 볼 수 있어, 가려 줘' → 같은 날 '너무 다 막아 뒀잖아, 은근히 가리라고,
         // 대략적으로 어떻게 표시되는지 정도는 보여 줘야', '탭에 왕관 아이콘은 빼고'): Premium과 같은 모양에 첫 칸·첫 줄만 보이고 나머지 값은 흐린 가짜 글(진짜 값은 서버가 보내지 않는다)
         numbers={<NumbersPanel {...c} events={events} free firstSub={firstSub} />}

@@ -48,7 +48,7 @@ function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
  * 2026-11-26 개편(사용자: 핵심 내용을 우선순위로 세워 읽기 쉽게, 승인한 새 구성): 머리는 제목·Premium 알약과 오른쪽 주 고르기('‹ 11월 셋째 주 ›'), 아래 날짜 범위 한 줄.
  * 본문 순서는 ReportBody 머리 주석. 리포트가 없을 때만 한 줄 설명을 둔다(리포트가 있으면 첫 상자가 그 역할).
  */
-export default async function ReportPage({ searchParams }: { searchParams: Promise<{ d?: string }> }) {
+export default async function ReportPage({ searchParams }: { searchParams: Promise<{ d?: string; e?: string }> }) {
   const [profile, sp] = await Promise.all([requireProfile(), searchParams]);
   const premium = entitlements(profile).reports;
   // 핫부스터(2026-12-01): Free가 리포트에 들어오면 띄운다(lib/server/booster.ts). 팝업은 /api/booster가 따로 읽어서,
@@ -58,12 +58,16 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="mx-auto max-w-[640px] px-5 pb-6 pt-3.5 lg:pb-10 lg:pt-10">
-      <WeeklyReport period={period} wanted={sp.d} premium={premium} />
+      <WeeklyReport period={period} wanted={sp.d} premium={premium} openEvent={eventParam(sp.e)} />
     </div>
   );
 }
 
-async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod; wanted?: string; premium: boolean }) {
+/** ?e=일정 차례(0부터). 숫자가 아니면 없음 */
+const eventParam = (e?: string) => (e && /^\d{1,2}$/.test(e) ? Number(e) : undefined);
+
+/** openEvent: 오늘 화면 '이번 주 일정' 줄을 눌러 오면 그 일정을 일정 분석 탭에서 연다(2026-12-09) */
+async function WeeklyReport({ period, wanted, premium, openEvent }: { period: ReportPeriod; wanted?: string; premium: boolean; openEvent?: number }) {
   const profile = await requireProfile();
   const today = kstDate();
   const list = await reportList(profile, period);
@@ -175,9 +179,9 @@ async function WeeklyReport({ period, wanted, premium }: { period: ReportPeriod;
             {/* 이번 주 리포트: 남색 한 줄 + 탭 넷(이번 주·일정 분석·수치로 보면·결과 기록, 2026-12-04 시안 report2). Free는 서버가 추린 것만(aheadPreview) */}
             {report.kind === "ahead" ? (
               premium ? (
-                <AheadReportPremium start={report.start} today={today} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} markets={markets} releases={releases} />
+                <AheadReportPremium start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} markets={markets} releases={releases} />
               ) : (
-                <AheadReportFree start={report.start} today={today} preview={aheadPreview(report.outlook)} quizzes={quizzes} markets={markets} releases={releases} firstSub={!hadSub} />
+                <AheadReportFree start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} preview={aheadPreview(report.outlook)} quizzes={quizzes} markets={markets} releases={releases} firstSub={!hadSub} />
               )
             ) : premium ? (
               <ReportBody period={period} start={report.start} data={report.data} />
