@@ -91,6 +91,9 @@ test('결과 다듬기: 시장 예상은 자료의 숫자만, 한마디는 결�
   const r2 = cleanResult({ ...raw, headline: '미국 11월 소비자물가가 2.9% 올랐어요 지난달보다 높아요', expected: '2.7%' }, base)!;
   assert.equal('expected' in r2, false);
   assert.equal('call' in r2, false);
+  // 일정에 시장 예상이 있으면 AI가 기사 값을 적어도 일정 값 그대로(12-09 사용자 'B': 딥리서치 글·예상 줄·종이 한 값으로)
+  assert.equal(cleanResult({ ...raw, expected: '2.7%' }, { ...base, expect: '2.8%' })!.expected, '2.8%');
+  assert.equal(cleanResult({ ...raw, expected: '' }, { ...base, expect: '2.8%' })!.expected, '2.8%');
   // 확인거리 결과엔 한마디가 없다
   const w = cleanWatchResult({ decided: true, headline: raw.headline, expected: '2.8%', call: raw.call, refs: ['N1'] }, { source, articles, model: 'm', at: AT })!;
   assert.equal(w.call, undefined);

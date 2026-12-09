@@ -209,10 +209,12 @@ export function OutcomeLocked({ count, deep }: { count: number; deep?: string })
  * Free에게 흐리게 보이는 자리(2026-12-05 사용자 '수치로 보기·결과 보기 너무 다 막아 뒀잖아, 은근히 가리라고. 대략적으로 어떻게 표시되는지 정도는 보여 줘야'): 실제 화면과 같은 자리·모양에 비슷한 모양의 가짜 글을 흐리게 둔다(진짜 값은 서버가 보내지 않는다).
  * 화면 읽기에는 'Premium에서 볼 수 있어요'
  */
-export function Fuzz({ fake, className = "" }: { fake: string; className?: string }) {
+export function Fuzz({ fake, num = false, className = "" }: { fake: string; num?: boolean; className?: string }) {
+  // 글 줄은 2px(2026-12-09 사용자 '너무 흐릿하다 좀 과해' → 5·3·2.5·2·1.5px 견줘 보고 '블러는 2로하자'. 5px은 얼룩처럼 보였다),
+  // 짧은 숫자(num)는 5px 그대로(덜 흐리면 가짜 '0.00'이 진짜 값처럼 읽힌다)
   return (
     <>
-      <span aria-hidden="true" className={`pointer-events-none select-none blur-[5px] ${className}`}>{fake}</span>
+      <span aria-hidden="true" className={`pointer-events-none select-none ${num ? "blur-[5px]" : "blur-[2px]"} ${className}`}>{fake}</span>
       <span className="sr-only">Premium에서 볼 수 있어요</span>
     </>
   );

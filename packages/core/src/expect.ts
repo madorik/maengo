@@ -32,8 +32,9 @@ export function cleanExpect(v: unknown, numbersFine: (s: string) => boolean): st
 const copula = (w: string, past: boolean) => (hasBatchim(w) ? (past ? '이었어요' : '이에요') : past ? '였어요' : '예요');
 
 /**
- * 결과가 나온 뒤 보여 줄 시장 예상: 결과 AI가 견준 값(result.expected) 먼저, 없으면 일정에 적어 둔 값.
- * 일정 카드·Free 종이 한마디('예상보다 높게')와 같은 값을 말하게(2026-12-09 검토: 월요일 값 2.8%와 결과 기사 값 2.9%가 다를 수 있다)
+ * 결과가 나온 뒤 보여 줄 시장 예상: 결과가 견준 값(result.expected) 먼저, 없으면 일정에 적어 둔 값.
+ * 일정에 값이 있으면 결과도 그 값을 그대로 쓴다(2026-12-09 사용자 'B', core/result cleanResult). 기사 값은 일정에 값이 없을 때만 들어와,
+ * 일정 카드·딥리서치·Free 종·한마디('예상보다 높게')가 한 값으로 말한다
  */
 export const shownExpect = (e: { expect?: string }, r?: { expected?: string }): string | undefined => r?.expected ?? e.expect;
 

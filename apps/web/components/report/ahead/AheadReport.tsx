@@ -469,10 +469,10 @@ function NumbersPanel({ start, today, markets, releases, events, free = false, f
                   // Free: 첫 칸(코스피)만 보이고 나머지는 같은 자리에 흐린 가짜 값
                   <div className={wide ? "flex flex-wrap items-baseline gap-x-3" : undefined}>
                     <b className="mt-0.5 block text-[22px] font-extrabold tracking-[-0.04em] tabular-nums">
-                      <Fuzz fake={FAKE_VALUE[c.key] ?? "0.00"} />
+                      <Fuzz fake={FAKE_VALUE[c.key] ?? "0.00"} num />
                     </b>
                     <span className="mt-px block text-[12.5px] font-bold tabular-nums text-sub">
-                      <Fuzz fake="+0.00 0,000에서" />
+                      <Fuzz fake="+0.00 0,000에서" num />
                     </span>
                   </div>
                 ) : (
@@ -506,7 +506,7 @@ function NumbersPanel({ start, today, markets, releases, events, free = false, f
                     <span className="min-w-0 truncate text-[13px] font-semibold text-sub">{e.watch!.label}</span>
                     {/* 증감이면 부호와 숫자를 같이 빨강·파랑(흰 바탕 어디서나 같게, 2026-12-04 사용자 '흰 바탕에서도 다 똑같이 통일해') */}
                     <b className="shrink-0 whitespace-nowrap text-[17px] font-extrabold tracking-[-0.03em] tabular-nums">
-                      {free && j > 0 ? <Fuzz fake="0.0%" /> : <WatchValue value={e.watch!.value} />}
+                      {free && j > 0 ? <Fuzz fake="0.0%" num /> : <WatchValue value={e.watch!.value} />}
                     </b>
                   </span>
                 </span>
@@ -524,7 +524,7 @@ function NumbersPanel({ start, today, markets, releases, events, free = false, f
                 <span className="truncate text-[14.5px] font-extrabold">{n.label}</span>
                 <span className="whitespace-nowrap text-[13px] font-bold tabular-nums text-mango-deep">
                   {free ? (
-                    <Fuzz fake="12/00 월 밤 10:30" />
+                    <Fuzz fake="12/00 월 밤 10:30" num />
                   ) : (
                     <>
                       {slashDate(n.date)} <span className="font-medium">{dayName(n.date)}</span> {n.time}

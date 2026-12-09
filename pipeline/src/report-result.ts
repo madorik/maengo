@@ -199,7 +199,7 @@ export async function findResult(
     if (opts.trace) opts.trace.prompt = prompt;
     const raw = await ask({ system: RESULT_SYSTEM, user: prompt, schema: RESULT_SCHEMA, name: 'week_result', timeoutMs: 60_000 }, onUsage);
     if (opts.trace) opts.trace.raw = raw;
-    const result = cleanResult(raw, { source: prompt, articles, scenarios: deep.scenarios.length, model: OPENAI_MODELS.report, at: now.toISOString() });
+    const result = cleanResult(raw, { source: prompt, articles, scenarios: deep.scenarios.length, model: OPENAI_MODELS.report, at: now.toISOString(), expect: e.expect });
     return { result, watch: watch(found.map((c) => c.url)) };
   } finally {
     await Promise.all(logs);
