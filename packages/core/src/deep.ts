@@ -88,17 +88,42 @@ const AMOUNT_PIECE = new RegExp(`(\\d[\\d,]*(?:\\.\\d+)?)\\s*([천백십])?\\s*(
 const PLAIN = /\d[\d,]*(?:\.\d+)?/g;
 const toNum = (s: string) => Number(s.replace(/,/g, ''));
 
-/** 글 속 숫자: 금액(조·억·만이 붙은 덩어리, 원 단위 값)과 나머지 숫자(퍼센트·지수·연도·날짜) */
-export function numbersIn(text: string): { amounts: number[]; plains: number[] } {
+/** 소수점 아래 자릿수('2.08' → 2) */
+const decimalsOf = (n: number) => {
+  const s = String(n);
+  const k = s.indexOf('.');
+  return k < 0 || s.includes('e') ? 0 : s.length - k - 1;
+};
+
+/**
+ * 금액 한 조각을 쓴 자리(반올림 단위): '504억' → 1억, '13.8억' → 1천만, '500억' → 100억(끝 0은 반올림한 자리로 본다), '3천만' → 1천만
+ */
+function pieceStep(num: string, mult: string | undefined, unit: string): number {
+  const digits = num.replace(/,/g, '');
+  const dec = digits.includes('.') ? digits.length - digits.indexOf('.') - 1 : 0;
+  const zeros = dec ? 0 : Math.min((digits.match(/0+$/)?.[0].length ?? 0), digits.length - 1);
+  return 10 ** (zeros - dec) * (mult ? MULT[mult]! : 1) * UNIT[unit]!;
+}
+
+/** 글 속 숫자: 금액(조·억·만이 붙은 덩어리, 원 단위 값)과 나머지 숫자(퍼센트·지수·연도·날짜). amountSteps는 금액마다 쓴 자리(마지막 조각 기준) */
+export function numbersIn(text: string): { amounts: number[]; plains: number[]; amountSteps: number[] } {
   const amounts: number[] = [];
+  const amountSteps: number[] = [];
   const rest = text.replace(AMOUNT_RUN, (run) => {
     let sum = 0;
-    for (const m of run.matchAll(AMOUNT_PIECE)) sum += toNum(m[1]!) * (m[2] ? MULT[m[2]]! : 1) * UNIT[m[3]!]!;
-    if (Number.isFinite(sum) && sum > 0) amounts.push(sum);
+    let step = 1;
+    for (const m of run.matchAll(AMOUNT_PIECE)) {
+      sum += toNum(m[1]!) * (m[2] ? MULT[m[2]]! : 1) * UNIT[m[3]!]!;
+      step = pieceStep(m[1]!, m[2], m[3]!);
+    }
+    if (Number.isFinite(sum) && sum > 0) {
+      amounts.push(sum);
+      amountSteps.push(step);
+    }
     return ' ';
   });
   const plains = [...rest.matchAll(PLAIN)].map((m) => toNum(m[0])).filter(Number.isFinite);
-  return { amounts, plains };
+  return { amounts, plains, amountSteps };
 }
 
 export interface NumberIndex {
@@ -115,11 +140,29 @@ export function sourceNumbers(source: string): NumberIndex {
 /** 금액은 반올림해 쓸 수 있어 0.6%까지 같은 값으로 본다('162조 원' ↔ '162조3000억 원', '9.35조' ↔ '9조3517억'). 다른 숫자는 값이 같아야 한다 */
 const AMOUNT_TOLERANCE = 0.006;
 
-/** 글에 나온 숫자가 모두 자료에 있는지 */
-export function numbersOk(text: string, index: NumberIndex): boolean {
-  const { amounts, plains } = numbersIn(text);
-  for (const v of amounts) if (!index.amounts.some((a) => Math.abs(v - a) <= a * AMOUNT_TOLERANCE)) return false;
-  for (const p of plains) if (!index.plains.has(p)) return false;
+/**
+ * 듣는 원고에서 반올림해 말한 값(2026-12-09 사용자 '브리핑 음성에 숫자가 너무 많아서 듣기 좀 힘들어, 핵심적인 부분만 숫자로').
+ * 자료 값을 글에 쓴 자리까지 반올림하면 글의 값과 같고, 차이가 10% 안쪽이면 같은 값으로 본다('2.08%' → '2%', '13억 8,000만' → '14억', '503억 6,000만' → '500억').
+ * '1.5%' → '2%'처럼 뜻이 달라지는 반올림은 10%를 넘어 막힌다
+ */
+const ROUND_TOLERANCE = 0.1;
+const roundsTo = (source: number, step: number, said: number) =>
+  Math.abs(Math.round(source / step) * step - said) <= step * 1e-6 && Math.abs(said - source) <= Math.abs(source) * ROUND_TOLERANCE;
+
+/** 글에 나온 숫자가 모두 자료에 있는지. rounded면 자료 값을 반올림해 말한 것도 받는다(듣는 원고) */
+export function numbersOk(text: string, index: NumberIndex, opts: { rounded?: boolean } = {}): boolean {
+  const { amounts, plains, amountSteps } = numbersIn(text);
+  for (const [k, v] of amounts.entries()) {
+    if (index.amounts.some((a) => Math.abs(v - a) <= a * AMOUNT_TOLERANCE)) continue;
+    if (opts.rounded && index.amounts.some((a) => roundsTo(a, amountSteps[k]!, v))) continue;
+    return false;
+  }
+  for (const p of plains) {
+    if (index.plains.has(p)) continue;
+    const d = decimalsOf(p);
+    if (opts.rounded && [...index.plains].some((s) => decimalsOf(s) > d && roundsTo(s, 10 ** -d, p))) continue;
+    return false;
+  }
   return true;
 }
 

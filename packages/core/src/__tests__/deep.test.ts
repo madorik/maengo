@@ -33,6 +33,12 @@ test('숫자 맞추기: 표기를 바꾼 같은 값과 반올림은 통과, 자�
   assert.ok(!numbersOk('금리 차 0.22%p', idx)); // 계산해서 만든 숫자
   assert.ok(!numbersOk('국가채무 106조 원', idx)); // 자료에 없는 금액(104.4조와 1.5% 차이)
   assert.ok(!numbersOk('2030년부터', idx));
+  // 반올림은 듣는 원고(rounded)에서만 받는다
+  assert.ok(!numbersOk('연 3.7%', idx));
+  assert.ok(numbersOk('연 3.7%', idx, { rounded: true }));
+  assert.ok(numbersOk('약 4%', idx, { rounded: true })); // 3.674 → 4(8.9% 차이)
+  assert.ok(!numbersOk('2030년부터', idx, { rounded: true }));
+  assert.ok(!numbersOk('국가채무 106조 원', idx, { rounded: true }));
 });
 
 const articles: DeepArticle[] = [

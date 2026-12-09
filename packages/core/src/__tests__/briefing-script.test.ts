@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { briefingEditPrompt, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts } from '../briefing-script';
+import { briefingEditPrompt, cleanBriefingScript, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, spokenNumbers } from '../briefing-script';
 
 test('미리 듣기: 첫머리를 문장 단위로 230자 안쪽까지(2026-12-05)', () => {
   const script = [
@@ -48,4 +48,28 @@ test('Free 미리 듣기 음성은 첫머리 뒤에 앵커 끝 한 마디(화면
   assert.deepEqual(speech.slice(0, -1), previewOf(script));
   assert.equal(speech.at(-1), PREVIEW_TAIL);
   assert.match(PREVIEW_TAIL, /습니다\.$/);
+});
+
+test('귀로 듣는 숫자 세기: 날짜는 빼고, 한 금액은 하나로(2026-12-09)', () => {
+  assert.equal(spokenNumbers('12월 9일 수요일 출근길 경제 브리핑입니다.'), 0);
+  assert.equal(spokenNumbers('개발자들이 2027년 1월 말까지, 7일 공시했고'), 0);
+  assert.equal(spokenNumbers('10월 경상수지는 503억 6,000만달러 흑자로'), 1);
+  assert.equal(spokenNumbers('비트코인은 오전 4시 59분 기준 4만7,667달러로 2.08% 올랐습니다.'), 4);
+  assert.equal(spokenNumbers('3일간 이어졌습니다'), 1);
+});
+
+test('원고 숫자 검사: 반올림해 말한 값은 받고, 뜻이 바뀌는 반올림·없는 값은 그 문장을 뺀다(2026-12-09)', () => {
+  const source = '[브리핑]\n이슈 1: 경상수지\n사실: 10월 경상수지는 503억 6,000만달러 흑자, 비트코인 ETF 13억 8,000만달러 순유출, 비트코인 2.08% 상승, 거래량 27.07% 증가, 물가 4.5% 상승';
+  const head = '12월 9일 수요일 출근길 경제 브리핑입니다. 오늘은 경상수지 흑자 소식부터 전해 드립니다.';
+  const close = '지금까지 출근길 경제 브리핑이었습니다. 내일 다시 찾아뵙겠습니다.';
+  // 원고는 300자 넘어야 받으니 숫자 없는 문단으로 채운다
+  const filler = '수출이 이어지면서 흑자 폭이 커졌다는 분석입니다. 다만 업계에서는 반도체 한 품목에 기대는 흐름이 길어질수록 다른 품목의 부진이 가려질 수 있다는 관측도 나옵니다. 정부는 수출 품목을 넓히는 방안을 함께 살피겠다고 밝혔습니다. 시장은 다음 달 발표에서 이 흐름이 이어질지 지켜보고 있습니다.';
+  const run = (body: string) => cleanBriefingScript({ paragraphs: [head, body, filler, filler, close] }, source)?.[1] ?? '';
+  assert.equal(run('경상수지는 약 504억 달러 흑자를 기록했습니다.'), '경상수지는 약 504억 달러 흑자를 기록했습니다.');
+  assert.equal(run('경상수지는 500억 달러가 넘는 흑자를 기록했습니다.'), '경상수지는 500억 달러가 넘는 흑자를 기록했습니다.');
+  assert.equal(run('현물 ETF에서는 약 14억 달러가 빠져나갔습니다.'), '현물 ETF에서는 약 14억 달러가 빠져나갔습니다.');
+  assert.equal(run('비트코인은 약 2% 올랐고, 거래량은 약 27% 늘었습니다.'), '비트코인은 약 2% 올랐고, 거래량은 약 27% 늘었습니다.');
+  // 4.5%를 5%로(11% 차이), 자료에 없는 600억은 그 문장을 뺀다
+  assert.equal(run('물가는 5% 올랐습니다. 경상수지는 약 504억 달러 흑자였습니다.'), '경상수지는 약 504억 달러 흑자였습니다.');
+  assert.equal(run('경상수지는 600억 달러 흑자였습니다. 반도체가 흑자를 이끌었다는 분석입니다.'), '반도체가 흑자를 이끌었다는 분석입니다.');
 });
