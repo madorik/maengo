@@ -10,7 +10,6 @@ import { MyMangoIcon } from "@/components/abilities/MyTier";
 import { PlayerMango } from "@/components/premium/PlayerMango";
 import { useAnchor } from "@/components/providers/AnchorProvider";
 import { usePlayer } from "@/components/providers/PlayerProvider";
-import { useProfile } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { useTourSeen } from "@/components/today/FeatureTour";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
@@ -18,7 +17,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Sheet } from "@/components/ui/Sheet";
 import { claimDock, clearPlayerExpand, releaseDock, requestPlayerOpen, setPlayerDocked, takePlayerOpenWhenReady, useDock } from "@/lib/float-dock";
 import { LISTEN_COLLAPSED_COOKIE } from "@/lib/ui-prefs";
-import { setProgram, useProgram, type Program } from "@/lib/player/program";
+import { briefingKey, setProgram, useProgram, type Program } from "@/lib/player/program";
 import { slotName } from "@maengo/core/sections";
 import { AnchorPanel, BarsMark } from "./AnchorPanel";
 import { Queue, Switch } from "./controls";
@@ -40,14 +39,16 @@ import { SeekBar, SKIP_MS, SkipButton } from "./SeekBar";
  * 들을 수 없는 소식 앞에서 멈추면 결제 안내(ListenLimit)
  * 2026-12-06 사용자 '오늘 플레이어를 브리핑이랑 오늘 소식 둘 다 가능하게, 브리핑 도착 알림 받고 들어온 사람은 앵커 브리핑으로':
  *   창 맨 위 탭 '앵커 브리핑 / 오늘 소식'(좌우로 밀어도 바뀜, lib/player/program.ts)으로 쪽을 고른다. 앵커 브리핑은 짝 플레이어(components/providers/AnchorProvider.tsx)와
- *   창 화면(./AnchorPanel.tsx). 막대는 지금 소리가 나는 쪽을, 아무것도 안 들으면 고른 쪽을 보여 준다. 고른 적 없으면 Premium 앵커 브리핑, Free 오늘 소식
+ *   창 화면(./AnchorPanel.tsx). 막대는 지금 소리가 나는 쪽을, 아무것도 안 들으면 고른 쪽을 보여 준다. 고른 적 없으면 앵커 브리핑
+ *   (2026-12-09부터 Free도: 앞부분을 듣고 오늘 소식으로 저절로 이어 간다. 그 전엔 Free 기본이 오늘 소식). 오늘 소식을 틀면 그 브리핑에서만 오늘 소식 쪽
  */
 export function ListenWidget({ initialCollapsed, inApp = false }: { initialCollapsed: boolean; /** 앱(Capacitor)인지. 서버가 User-Agent로 정한다 */ inApp?: boolean }) {
   const p = usePlayer();
   const a = useAnchor();
   const { game, data } = useToday();
-  // 지금 고른 쪽(창의 탭). 고른 적 없으면 Premium은 앵커 브리핑, Free는 오늘 소식(무료로 끝까지 듣는 쪽)
-  const program = useProgram(useProfile().audio ? "anchor" : "today");
+  // 지금 고른 쪽(창의 탭). 고른 적 없으면 앵커 브리핑(Free는 앞부분을 듣고 오늘 소식으로 이어 간다, 2026-12-09 사용자 '1, 4')
+  const briefing = briefingKey(data.date, data.slot);
+  const program = useProgram("anchor", briefing);
   /** 탭을 좌우로 미는 손가락 */
   const tabSwipe = useRef<{ x: number; y: number } | null>(null);
   const [open, setOpen] = useState(false);
@@ -85,6 +86,10 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
   }, [open]);
 
   const playing = p.status === "playing";
+  // 오늘 소식을 틀었으면(소식을 눌러 듣기 등) 이 브리핑에서는 오늘 소식 쪽: 멈춘 뒤 막대가 앵커로 돌아가 다시 누르면 앵커가 나오지 않게
+  useEffect(() => {
+    if (playing && !p.playlist) setProgram("today", { briefing });
+  }, [playing, p.playlist, briefing]);
   const anchorBusy = a.status === "playing" || a.status === "loading";
   /** 막대가 보여 줄 쪽: 소리가 나는 쪽, 아무것도 안 들으면 창에서 고른 쪽 */
   const barProgram: Program = anchorBusy ? "anchor" : playing ? "today" : program;

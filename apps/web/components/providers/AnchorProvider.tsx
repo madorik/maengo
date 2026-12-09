@@ -8,7 +8,7 @@ import { withBase } from "@/lib/base-path";
 import { requestPlayerExpand, requestPlayerOpen } from "@/lib/float-dock";
 import { anchorArtwork, hideMedia, showMedia } from "@/lib/native/media";
 import { paraAt, paraStarts } from "@/lib/player/anchor-time";
-import { setProgram } from "@/lib/player/program";
+import { briefingKey, setProgram } from "@/lib/player/program";
 import { useWaitVoice } from "@/lib/player/use-wait-voice";
 import { usePlayer } from "./PlayerProvider";
 import { useProfile } from "./ProfileProvider";
@@ -89,7 +89,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const todayFree = firstToday != null && briefingFree(firstToday);
   const date = data.date;
   const slot = data.slot ?? "am";
-  const key = `${date}:${slot}`;
+  const key = briefingKey(date, slot);
   const [status, setStatus] = useState<AnchorStatus>("idle");
   const [posMs, setPosMs] = useState(0);
   const [durMs, setDurMs] = useState(0);
@@ -239,7 +239,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     bridgingRef.current = false;
     waitRef.current.stop();
     audioRef.current?.pause();
-    setProgram("today");
+    // 이 브리핑에서만 오늘 소식 쪽(다음 브리핑엔 다시 앵커부터, lib/player/program.ts)
+    setProgram("today", { briefing: whereRef.current.key });
     playerRef.current.playToday();
   }, []);
 
@@ -271,7 +272,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     const toToday = () => {
       bridgingRef.current = false;
       handoffRef.current = true;
-      setProgram("today");
+      setProgram("today", { briefing: whereRef.current.key });
       playerRef.current.playToday();
     };
     /** 같은 <audio>로 '다음은 오늘 소식입니다.'를 튼 뒤 오늘 소식으로(ended). 못 틀면 말 없이 넘어간다 */

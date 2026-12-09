@@ -7,7 +7,7 @@ import { weekStart } from '@maengo/core/report';
 import { reportPath } from '@maengo/core/sections';
 import { marketPromptLine } from '@maengo/core/markets';
 import {
-  cleanResult, cleanWatchResult, eventPushName, keywordOr, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, titleHits,
+  cleanResult, cleanWatchResult, eventPushName, keywordOr, RESULT_FREE_BODY, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, titleHits,
   watchKeywordPrompt, watchResultPrompt, WATCH_KEYWORD_SYSTEM, WATCH_RESULT_SCHEMA, WATCH_RESULT_SYSTEM,
   type OutlookResult, type ResultArticle, type ResultWatch,
   cleanWeekLine,
@@ -30,6 +30,7 @@ import { outlookOf } from './reports';
 // - 서버 스케줄러 작업 report_result(1시간마다, 밤에도. 처음 10분마다였다가 같은 날 사용자 '1시간에 한 번씩'): 이번 주 딥리서치가 있는 일정 가운데 일정 날(다음 날 18시까지) 결과가 아직 없는 것마다
 //   ① 통신사 최신 기사 RSS(바로)와 DB 기사(수집 06·15시)에서 검색어가 든 새 기사를 찾고 ② 처음 보는 기사가 있을 때만 원문을 읽어
 //   AI(gpt-6-luna)에게 결과가 사실로 나왔는지, 딥리서치 시나리오 가운데 무엇인지 묻는다 ③ 나왔으면 저장하고 Premium(알림 켠 사람)에게 바로 알린다.
+//   딥리서치 일정이면 최근 14일 안에 온 Free의 종에도 '결과 나왔어요'만 남긴다(푸시 없음, 본문에 결과 없음 — 2026-12-09 사용자 '1, 4', freeMembers)
 // - 같은 기사로 AI를 다시 부르지 않는다(resultWatch.seen). 기사 본문은 메모리에서만 쓴다.
 // 2026-12-01 결과 알림 신청(result_follows, 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해'):
 // - 딥리서치가 있는 일정은 Premium 모두 자동(끈 사람 active=false는 빼고), 딥리서치가 없는 일정은 신청한 Premium만. 신청이 있으면 딥리서치 없이도 찾는다
@@ -209,10 +210,27 @@ async function pushEventResult(
     const r = await pushToUser(m.id, msg).catch(() => null);
     if (r?.status === 'sent') sent++;
   });
+  // Free는 딥리서치 일정만, 종에만(푸시 없음): 결과가 나왔다는 것과 그 일정 딥리서치로 가는 길. 결과 글은 거기서 Premium으로 가려져 있다
+  const free = hasDeep ? await freeMembers(now) : [];
+  const freeMsg = { title, body: RESULT_FREE_BODY, path };
+  await mapLimit(free, 5, (id) => rememberNotification(id, freeMsg, { once: path }));
   const { deferred: _deferred, ...plain } = result;
   await saveResult(start, k, { watch, result: { ...plain, pushed: { count: sent, at: new Date().toISOString() } } });
-  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline} (알림 ${sent}/${users.length}, 목록만 ${members.length - users.length})`);
+  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline} (알림 ${sent}/${users.length}, 목록만 ${members.length - users.length}, Free 목록 ${free.length})`);
   return sent;
+}
+
+/** Free가 결과 줄을 받는 범위: 최근 이만큼(일) 안에 앱·웹을 연 사람(받은 알림 목록도 14일만 둔다, lib/push.ts) */
+const FREE_RESULT_ACTIVE_DAYS = 14;
+
+/**
+ * 결과가 나왔다는 것만 종에 받을 Free(2026-12-09 사용자 '1, 4' — Premium 유도 검토 1번): 최근 FREE_RESULT_ACTIVE_DAYS 안에 온 Free.
+ * 14일 동안 Free가 많이 한 일 셋째가 리포트 열기(15명)였고 결제 셋 중 둘이 리포트에서 나왔는데, 결과 알림은 Premium에게만 가서 Free는 결과가 나온 것도 몰랐다
+ */
+async function freeMembers(now: Date): Promise<string[]> {
+  const since = new Date(now.getTime() - FREE_RESULT_ACTIVE_DAYS * 86_400_000).toISOString();
+  const rows = await selectAll<{ id: string }>((f, t) => db.from('profiles').select('id').eq('plan', 'free').gte('last_seen_at', since).order('id').range(f, t));
+  return rows.map((r) => r.id);
 }
 
 /** 그 주 정리에 결과와 찾아본 기록을 적는다(다른 칸은 그대로) */

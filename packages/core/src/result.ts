@@ -232,6 +232,12 @@ export function resultPushBody(r: Pick<OutlookResult, 'headline'>): string {
   return clip(oneLine(r.headline), PUSH_BODY_MAX);
 }
 
+/**
+ * Free 종(받은 알림 목록)의 결과 줄 본문(2026-12-09 사용자 '1, 4' — Premium 유도 검토 1번 '결과가 나온 순간을 Free에게도').
+ * 결과 글은 Premium이라(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘') 무엇이 됐는지는 쓰지 않는다. 제목은 Premium과 같다(resultPushTitle)
+ */
+export const RESULT_FREE_BODY = '어떻게 나왔는지는 Premium에서 볼 수 있어요';
+
 // ---- 확인거리(오늘의 이슈 분석 '다음에 확인할 것') 결과 알림 ----
 
 /** 예정일이 없는 확인거리는 신청한 때부터 이만큼 찾는다 */

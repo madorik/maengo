@@ -223,14 +223,18 @@ const FAKE_MEANING = "그래서 무엇이 달라지는지, 이번 주 시장에 
 
 /**
  * Free의 결과 자리(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘' → 같은 날 '은근히, 대략 어떻게 표시되는지는 보이게'):
- * Premium과 같은 모양('결과 · 시각' + 결과 한 줄 + 뜻)에 글만 흐리게(가짜 글, 진짜 결과 글은 서버가 보내지 않는다). 예전(12-01)엔 결과를 모두에게 보였다
+ * Premium과 같은 모양('결과 · 시각' + 결과 한 줄 + 뜻)에 글만 흐리게(가짜 글, 진짜 결과 글은 서버가 보내지 않는다). 예전(12-01)엔 결과를 모두에게 보였다.
+ * 2026-12-09 Free도 종으로 결과가 나온 걸 알게 되면서(pipeline report-result freeMembers) 흐린 결과를 누르면 결제 페이지로 간다. '결과 · 시각' 옆 왕관으로 Premium 자리임을 알린다
  */
 export function ResultLocked({ at, className = "" }: { at: string; className?: string }) {
   return (
-    <section aria-label="결과, Premium에서 볼 수 있어요" className={`grid grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 ${className}`}>
+    <Link href="/premium?from=result_locked" aria-label="결과, Premium에서 볼 수 있어요" className={`grid grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 text-ink no-underline ${className}`}>
       <CheckMark className="mt-px size-[22px]" />
       <div>
-        <p className="text-[12.5px] font-bold text-mango-deep tabular-nums">{`결과 · ${resultAt(at)}`}</p>
+        <p className="flex items-center gap-1 text-[12.5px] font-bold text-mango-deep tabular-nums">
+          {`결과 · ${resultAt(at)}`}
+          <PremiumBadge className="[&_svg]:size-3.5" />
+        </p>
         <p className="mt-0.5 text-[16px] font-extrabold leading-[1.5] tracking-[-0.03em]">
           <Fuzz fake={FAKE_HEADLINE} />
         </p>
@@ -238,7 +242,7 @@ export function ResultLocked({ at, className = "" }: { at: string; className?: s
           <Fuzz fake={FAKE_MEANING} />
         </p>
       </div>
-    </section>
+    </Link>
   );
 }
 
