@@ -2,6 +2,7 @@ import type { CategoryId } from './categories';
 import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, dueOf, plusDays } from './calendar';
 import { ADVICE_TO } from './context';
 import type { OutlookDeep } from './deep';
+import { cleanExpect } from './expect';
 import type { OutlookQuiz } from './quiz';
 import type { OutlookResult, ResultWatch } from './result';
 import type { Impact } from './feed/impact';
@@ -91,6 +92,11 @@ export interface OutlookEvent {
   paths?: OutlookPath[];
   /** 이 일정에서 볼 숫자 하나. 받은 자료에 있는 숫자만. 2026-12-07부터 label에 무엇의 숫자인지('국고채 3년'), 변화는 value에 부호('−7.81%') */
   watch?: { label: string; value: string };
+  /**
+   * 시장 예상 값('2.8%로 동결', '5만 명', core/expect). 일정 화면에 '시장 예상은 2.8%로 동결이에요'로 Free도 본다(2026-12-09 사용자).
+   * 리포트를 만들 때 소식에서 뽑고, 딥리서치를 만들면(일정 전날 저녁에도) 딥리서치 값으로 바꾼다(core/deep eventWithDeep). 소식에 없으면 없다
+   */
+  expect?: string;
   tags: OutlookTag[];
   /** 근거 소식 번호(지난주 소식) */
   ids: number[];
@@ -285,6 +291,7 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
     - then: 2~3문장, 80~160자, 해요체. ① 그 결과로 바로 생기는 일(무엇이 정해지거나 늦춰지는지, 금리 부담·대출 이자 부담·외국인 매매·예산 집행·업종 실적 기대 같은 것이 커지거나 줄어드는지) ② 그래서 시장이나 생활에서 어느 쪽이 될 가능성이 커지는지를 '~할 가능성이 커져요'·'~쪽에 무게가 실려요'처럼 가능성으로 쓴다. 지수·주가·환율이 오른다·내린다고 단정하지 않는다('오를 거예요'·'내려요'처럼 쓰지 않는다). ③ 왜 그런지 [지난주 소식]의 사건·숫자로 근거를 붙인다. '관심이에요'·'쟁점이에요'·'지켜봐야 해요'처럼 흐리게 끝내지 않고, teaser의 문장을 되풀이하지 않는다. '~쪽에 무게가 실릴 가능성이 커져요' 같은 끝맺음을 갈래마다 되풀이하지 말고 일정마다 말을 바꾼다.
     - signal: 이 갈래가 시장·생활에 주는 신호 하나. green(청신호: 기대가 커지거나 부담이 줄어드는 쪽), neutral(보통: 큰 변화 없이 지금 흐름이 이어지는 쪽), yellow(황색 신호: 좋은 점과 부담이 엇갈리거나 주의할 쪽), red(적신호: 부담·불확실성이 커지는 쪽). then의 내용과 맞게 고른다. 부담·불확실성이 커진다고 쓴 갈래는 red, 기대가 커지거나 부담이 줄어든다고 쓴 갈래는 green이다. yellow는 한 갈래 안에 좋은 점과 부담이 함께 있을 때만 쓴다. 두 갈래는 되도록 서로 다른 신호로, 같은 색이면 then에 그 까닭이 드러나야 한다.
     - mark: then에서 가장 중요한 한 구절을 then 글자 그대로 옮긴다(10~28자, 화면 한 줄에 들어갈 만큼). 보통 ②의 어느 쪽이 될 가능성이 커지는지. 화면이 이 구절에 형광펜을 긋는다. 끊는 곳은 teaser의 mark와 같다.
+  - expect: 이 일정에 시장이 예상하는 결과. [지난주 소식]에 '시장 예상치'·'전망치'·'동결 전망'처럼 시장 예상이 나와 있을 때만, 값만 2~16자로 쓴다('2.8%', '5만 명', '동결', '2.50%로 동결'). 값은 하나만: 여러 값(전체·근원, 전월 대비·전년 대비)이 있으면 기사가 앞세운 대표 값 하나(물가는 전년 대비 상승률). 전년 대비 값이 없어 전월 대비 값을 쓰면 '전월 대비 0.2% 상승'처럼 무엇과 견줬는지 붙인다. 부호(+, −) 대신 '상승'·'하락'·'증가'·'감소'로 쓴다. 문장으로 쓰지 않고 '예상'·'전망'이라는 말을 넣지 않는다. 소식에 없으면 빈 말(짐작해 쓰지 않는다).
   - watch: 이 일정에서 볼 숫자 하나. [지난주 소식]·[지난주 시장]에 나온 숫자만 쓴다. label 2~10자, 무엇의 숫자인지 주어를 넣는다('국고채 3년', '엔비디아 주가', 'CPI 시장 예상', '11월 수출'). '지난주 마감'·'시장 예상'·'주가 하락'처럼 무엇의 숫자인지 모르는 이름은 쓰지 않는다. value는 숫자가 든 2~14자('4.1%', '4,915.68', '5,000선'). 오르내림·변화는 부호로 쓰고('−7.81%', '+0.25%p') '하락'·'상승' 같은 말은 label에도 value에도 넣지 않는다. 알맞은 숫자가 없으면 label·value 모두 빈 말.
   - tags: 그 일정이 닿는 쪽 1~3개(국내 주식, 미국 주식, 반도체, AI·빅테크, 금리·대출, 환율, 부동산, 코인, 물가·생활비, 고용·경기, 정책·규제).
   - ids: 그 일정이 나온 [지난주 소식] 번호(맨 앞 [번호]의 숫자) 0~3개.
@@ -329,11 +336,12 @@ export const OUTLOOK_SCHEMA = {
               required: ['when', 'then', 'signal', 'mark'],
             },
           },
+          expect: { type: 'string' },
           watch: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] },
           tags: { type: 'array', items: { type: 'string', enum: [...OUTLOOK_TAGS] } },
           ids: intArray,
         },
-        required: ['ref', 'title', 'teaser', 'mark', 'paths', 'watch', 'tags', 'ids'],
+        required: ['ref', 'title', 'teaser', 'mark', 'paths', 'expect', 'watch', 'tags', 'ids'],
       },
     },
     recap: {
@@ -417,6 +425,31 @@ export function cleanPaths(v: unknown): OutlookPath[] {
   return out;
 }
 
+/** 글 속 숫자가 모두 받은 자료(source)에 그대로 있는지. 숫자가 없으면 true, 숫자가 있는데 자료를 안 주면 false */
+function numbersInSource(text: string, source?: string): boolean {
+  const nums = text.match(/\d[\d,.]*/g)?.map((n) => n.replace(/[.,]+$/, '')) ?? [];
+  if (!nums.length) return true;
+  if (!source) return false;
+  const plain = source.replace(/,/g, '');
+  return nums.every((n) => source.includes(n) || plain.includes(n.replace(/,/g, '')));
+}
+
+/**
+ * 일정의 시장 예상이 그 일정의 근거 소식 줄([번호] 제목 — 요약)에 있는지: 숫자는 그대로, 두 글자 넘는 한글 낱말('동결'·'인상'·'하락')도 그 줄에.
+ * 자료 전체에서 찾으면 시장 숫자 줄의 '2.8' 같은 다른 숫자에 우연히 맞았다(2026-12-09 검토). 근거 소식이 없으면 버린다
+ */
+function expectInNews(expect: string, source: string | undefined, ids: readonly number[]): boolean {
+  if (!source || !ids.length) return false;
+  const heads = ids.map((id) => `[${id}] `);
+  const lines = source.split('\n').filter((l) => heads.some((h) => l.startsWith(h))).join('\n');
+  if (!lines || !numbersInSource(expect, lines)) return false;
+  return expect
+    .split(/\s+/)
+    .map((t) => t.replace(/(?:으로|로)$/, ''))
+    .filter((t) => /^[가-힣]{2,}$/.test(t))
+    .every((t) => lines.includes(t));
+}
+
 /** 숫자 칸: 숫자가 들어 있고 그 숫자가 받은 자료(source)에 그대로 있을 때만. 자료를 안 주면 버린다 */
 export function cleanWatch(v: unknown, source?: string): OutlookEvent['watch'] | undefined {
   if (!source || !v || typeof v !== 'object') return undefined;
@@ -467,6 +500,8 @@ export function cleanOutlook(
     used.add(c.ref);
     const tags = [...new Set((Array.isArray(o.tags) ? o.tags : []).filter(isTag))].slice(0, 3);
     const ids = idsOf(o.ids, known, 3);
+    const evIds = ids.length ? ids : c.ids.filter((id) => known.has(id)).slice(0, 3);
+    const expect = cleanExpect(o.expect, (s) => !isAdvice(s) && expectInNews(s, source, evIds));
     events.push({
       date: c.date,
       title,
@@ -475,8 +510,9 @@ export function cleanOutlook(
       detail,
       ...(paths.length ? { paths } : {}),
       ...(watch ? { watch } : {}),
+      ...(expect ? { expect } : {}),
       tags,
-      ids: ids.length ? ids : c.ids.filter((id) => known.has(id)).slice(0, 3),
+      ids: evIds,
       source: c.source,
     });
     if (events.length === OUTLOOK_EVENTS_MAX) break;
@@ -587,11 +623,11 @@ export function pickTeaser(events: readonly Pick<OutlookEvent, 'tags'>[], tags: 
  * Free가 보는 일정 하나: 날짜·제목은 전부, 2~3줄(teaser)은 앞부분 두 줄쯤만(PEEK_MAX자까지, 2026-12-01 사용자: 일정 전체 정보가 나오네, 이것도 2줄까지만),
  * '결과에 따라'는 갈래 수만(가린 줄을 그 수만큼 그린다)
  */
-export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'mark' | 'tags' | 'watch'> {
+export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'mark' | 'tags' | 'watch' | 'expect'> {
   /** 이 일정의 차례 번호(Outlook.events, 결과 맞히기가 쓴다) */
   index: number;
   /** 결과가 나왔으면 그 결과(모두에게 보인다, 알림만 Premium) */
-  result?: Pick<OutlookResult, 'at' | 'headline' | 'meaning' | 'mark'>;
+  result?: Pick<OutlookResult, 'at' | 'headline' | 'meaning' | 'mark' | 'expected'>;
   /** 딥리서치가 있으면 그 일정의 차례 번호(Outlook.events, 딥리서치 화면 주소 ?e=) */
   deep?: number;
   /** '결과에 따라' 칸의 갈래 수. 갈래 없는 예전 정리는 1, 결과 글이 없으면 0(칸을 그리지 않는다) */
@@ -613,7 +649,8 @@ export interface AheadPreview {
   locked: { label: string; count: number | null }[];
 }
 
-const pickResult = (r: OutlookResult) => ({ at: r.at, headline: r.headline, meaning: r.meaning, ...(r.mark ? { mark: r.mark } : {}) });
+// expected(결과 때 견준 시장 예상)는 Free 일정 카드의 '시장 예상은 …였어요'에 쓴다(예상은 Free도 본다, 결과 글은 화면이 가린다)
+const pickResult = (r: OutlookResult) => ({ at: r.at, headline: r.headline, meaning: r.meaning, ...(r.mark ? { mark: r.mark } : {}), ...(r.expected ? { expected: r.expected } : {}) });
 
 /** '결과에 따라' 앞부분으로 보낼 글의 최대 길이(15px 글자로 모바일 두 줄쯤, 화면은 두 줄에서 자르고 흐리게) */
 const PEEK_MAX = 60;
@@ -658,6 +695,8 @@ export function aheadPreview(o: Outlook): AheadPreview {
       ...within(teaser, e.mark),
       tags: e.tags,
       ...(e.watch ? { watch: e.watch } : {}),
+      // 시장 예상은 Free도 본다(결과가 나오면 '시장 예상은 …였어요' 뒤로 결과만 가린다, 2026-12-09)
+      ...(e.expect ? { expect: e.expect } : {}),
       ...(o.deep?.[withIndex[k]!.k] ? { deep: withIndex[k]!.k } : {}),
       ...(o.results?.[withIndex[k]!.k] ? { result: pickResult(o.results[withIndex[k]!.k]!) } : {}),
       outcomes: outcomesOf(e),

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { addDays } from "@maengo/core/kst";
 import { daysBetween } from "@maengo/core/calendar";
+import { isExpectFigure, shownExpect } from "@maengo/core/expect";
 import type { InsightMarket } from "@maengo/core/markets";
 import type { AheadData, AheadPreview, Outlook, OutlookEvent, OutlookPath } from "@maengo/core/outlook";
 import { followable, type OutlookResult } from "@maengo/core/result";
@@ -14,7 +15,7 @@ import { figureText, keepNumbers } from "@/lib/insight-card";
 import { nextWeekNumbers, roundLine, sinceCell, slashDate, splitTitle, weekDays, weekRows, type SinceCell } from "@/lib/report-view";
 import type { QuizView } from "@/lib/server/quiz";
 import { articleToken } from "@/lib/server/share-token";
-import { deepHref, Fuzz, Marked, Outcome, OutcomeLocked, OutcomePeek, ResultLocked, ResultNote } from "../Outcome";
+import { deepHref, ExpectLine, Fuzz, Marked, Outcome, OutcomeLocked, OutcomePeek, ResultLocked, ResultNote } from "../Outcome";
 import { QuizPick } from "../QuizPick";
 import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
@@ -83,6 +84,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
     const full = outlook.events[e.k]!;
     const deep = outlook.deep?.[String(e.k)];
     const result = resultOf(e.k);
+    const expect = shownExpect(full, result);
     return {
       k: e.k,
       ...dateMark(e.date, c.today),
@@ -95,7 +97,12 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
           <p className="pu-teaser mt-3 break-keep text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty">
             <Marked text={e.teaser} mark={full.mark} />
           </p>
-          <Figures date={e.date} list={deep?.figures?.length ? deep.figures : e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : []} />
+          {expect && <ExpectLine value={expect} past={!!result} />}
+          <Figures
+            date={e.date}
+            expect={expect}
+            list={deep?.figures?.length ? deep.figures : e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : []}
+          />
           {result && <ResultNote result={result} signal={result.scenario !== null ? (deep?.scenarios ?? full.paths)?.[result.scenario]?.signal : undefined} className="mt-4" />}
           {c.quizzes[e.k] && <QuizPick start={c.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-4" />}
           <Outcome paths={full.paths} detail={full.detail} deep={deep ? deepHref(c.start, e.k) : undefined} />
@@ -142,6 +149,7 @@ export function AheadReportFree({ preview, firstSub = false, ...c }: Common & { 
   const yesterday = addDays(c.today, -1);
   const panels: EventPanel[] = events.map((e) => {
     const deep = e.deep !== undefined ? deepHref(preview.start, e.deep) : undefined;
+    const expect = shownExpect(e, e.result);
     return {
       k: e.k,
       ...dateMark(e.date, c.today),
@@ -154,7 +162,9 @@ export function AheadReportFree({ preview, firstSub = false, ...c }: Common & { 
           <p className="mt-3 line-clamp-2 break-keep text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">
             <Marked text={e.teaser} mark={e.mark} />
           </p>
-          <Figures date={e.date} list={e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : []} />
+          {/* 시장 예상은 Free도 본다. 결과가 나오면 '…였어요' 아래로 결과만 가려진다(2026-12-09) */}
+          {expect && <ExpectLine value={expect} past={!!e.result} />}
+          <Figures date={e.date} expect={expect} list={e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : []} />
           {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): '결과 · 시각'과 왕관·빈 줄만 */}
           {e.result && <ResultLocked at={e.result.at} className="mt-4" />}
           {c.quizzes[e.k] && <QuizPick start={preview.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-4" />}
@@ -325,10 +335,10 @@ function EventHead({ e, today, bell }: { e: Pick<OutlookEvent, "date" | "title">
  * 2026-12-05 '텍스트 겹침': 긴 값('8만 8,000~9만 3,000명')이 옆 칸으로 넘쳤다 → 범위는 '~' 뒤에서 줄바꿈(keepNumbers),
  * 세 칸 중 하나라도 길면 글자를 조금 줄이고, 그래도 안 들어가면 칸 안에서 꺾는다(옆 칸 위로는 절대 넘치지 않게)
  */
-function Figures({ list, date }: { list: { label: string; value: string; note: string }[]; date: string }) {
+function Figures({ list, date, expect }: { list: { label: string; value: string; note: string }[]; date: string; expect?: string }) {
   // 일정 날짜와 같은 값('12월 9일' 보고서 제출 계획)은 위 날짜 줄과 겹쳐 뺀다(2026-12-07 시안)
   const same = new Set([`${Number(date.slice(5, 7))}월${Number(date.slice(8, 10))}일`, slashDate(date)]);
-  const shown = list.filter((f) => !same.has(f.value.replace(/\s/g, ""))).slice(0, 3);
+  const shown = list.filter((f) => !same.has(f.value.replace(/\s/g, "")) && !(expect && isExpectFigure(f.label))).slice(0, 3);
   if (!shown.length) return null;
   const long = shown.length === 3 && shown.some((f) => figureText(f.value).length > 8);
   return (

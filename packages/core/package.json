@@ -33,6 +33,7 @@
     "./deep": "./src/deep.ts",
     "./briefing-script": "./src/briefing-script.ts",
     "./result": "./src/result.ts",
+    "./expect": "./src/expect.ts",
     "./money": "./src/money.ts",
     "./issue": "./src/issue.ts",
     "./abilities": "./src/abilities.ts",

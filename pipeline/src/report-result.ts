@@ -1,5 +1,6 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
 import { cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, keywordPrompt, type OutlookDeep } from '@maengo/core/deep';
+import { shownExpect } from '@maengo/core/expect';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
 import type { Outlook } from '@maengo/core/outlook';
@@ -7,7 +8,7 @@ import { weekStart } from '@maengo/core/report';
 import { reportPath } from '@maengo/core/sections';
 import { marketPromptLine } from '@maengo/core/markets';
 import {
-  cleanResult, cleanWatchResult, eventPushName, keywordOr, RESULT_FREE_BODY, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, titleHits,
+  cleanResult, cleanWatchResult, eventPushName, keywordOr, RESULT_SCHEMA, RESULT_SYSTEM, resultFreeBody, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, titleHits,
   watchKeywordPrompt, watchResultPrompt, WATCH_KEYWORD_SYSTEM, WATCH_RESULT_SCHEMA, WATCH_RESULT_SYSTEM,
   type OutlookResult, type ResultArticle, type ResultWatch,
   cleanWeekLine,
@@ -31,6 +32,7 @@ import { outlookOf } from './reports';
 //   ① 통신사 최신 기사 RSS(바로)와 DB 기사(수집 06·15시)에서 검색어가 든 새 기사를 찾고 ② 처음 보는 기사가 있을 때만 원문을 읽어
 //   AI(gpt-6-luna)에게 결과가 사실로 나왔는지, 딥리서치 시나리오 가운데 무엇인지 묻는다 ③ 나왔으면 저장하고 Premium(알림 켠 사람)에게 바로 알린다.
 //   딥리서치 일정이면 최근 14일 안에 온 Free의 종에도 '결과 나왔어요'만 남긴다(푸시 없음, 본문에 결과 없음 — 2026-12-09 사용자 '1, 4', freeMembers)
+//   결과가 시장 예상과 어땠는지 한마디(call)가 있으면 Premium 제목에('…, 예상보다 높게 나왔어요'), Free 종 본문은 '시장 예상은 2.8%였어요. 실제는 Premium에서'(2026-12-09, core/expect)
 // - 같은 기사로 AI를 다시 부르지 않는다(resultWatch.seen). 기사 본문은 메모리에서만 쓴다.
 // 2026-12-01 결과 알림 신청(result_follows, 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해'):
 // - 딥리서치가 있는 일정은 Premium 모두 자동(끈 사람 active=false는 빼고), 딥리서치가 없는 일정은 신청한 Premium만. 신청이 있으면 딥리서치 없이도 찾는다
@@ -77,8 +79,11 @@ async function ask<T>(req: { system: string; user: string; schema: object; name:
 
 type Candidate = { url: string; title: string; outlet: string; at: string };
 
-/** 검색어가 제목에 든 새 기사: 통신사 RSS(지금) + DB(수집된 것). since 뒤 기사만, 결과를 알리는 제목·최근 차례 */
-async function candidates(keywords: readonly string[], since: Date): Promise<Candidate[]> {
+/**
+ * 검색어가 제목에 든 새 기사: 통신사 RSS(지금) + DB(수집된 것). since 뒤 기사만, 결과를 알리는 제목·최근 차례.
+ * primary(딥리서치 검색어)가 든 기사를 먼저 둔다: 결과용으로 더한 말(extra)만 든 기사가 앞서 결과 기사를 밀어내지 않게(2026-12-09 예산안 시험)
+ */
+async function candidates(keywords: readonly string[], since: Date, primary: readonly string[] = keywords): Promise<Candidate[]> {
   const hit = (title: string) => titleHits(title, keywords);
   const out = new Map<string, Candidate>();
   const live = await mapLimit(LIVE_FEEDS, 5, async (f) => {
@@ -114,7 +119,8 @@ async function candidates(keywords: readonly string[], since: Date): Promise<Can
       out.set(r.canonical_url, { url: r.canonical_url, title: r.title, outlet: outletOf(r.source?.name ?? '') || '기사', at });
     }
   }
-  return [...out.values()].sort((a, b) => resultScore(b.title) - resultScore(a.title) || b.at.localeCompare(a.at));
+  const first = (title: string) => (titleHits(title, primary) ? 1 : 0);
+  return [...out.values()].sort((a, b) => first(b.title) - first(a.title) || resultScore(b.title) - resultScore(a.title) || b.at.localeCompare(a.at));
 }
 
 export interface ResultTrace {
@@ -153,14 +159,31 @@ export async function findResult(
     if (!keywords.length) {
       keywords = cleanKeywords(await ask({ system: DEEP_KEYWORD_SYSTEM, user: keywordPrompt(e), schema: DEEP_KEYWORD_SCHEMA, name: 'deep_keywords', timeoutMs: 20_000 }, onUsage));
     }
-    if (opts.trace) opts.trace.keywords = keywords;
+    // 결과 기사 제목에 나올 말을 더한다(일정마다 한 번, 2026-12-09: 딥리서치 검색어 '고용보고서'·'비농업고용'으로는 12-04 미국 고용 결과 기사
+    // '美 11월 고용 예상 밖 6천명 감소'를 못 찾아 결과 알림이 나가지 않았다). 못 부르면 빈 목록으로 두고 다음 실행에서 다시 부른다.
+    // 제목의 관점('코스피 5,000선 회복 가를 숫자')은 주지 않는다: '코스피'가 검색어가 되어 그날 증시 기사가 결과 후보를 다 채웠다(같은 날 시험)
+    let extra = old?.extra;
+    if (!extra) {
+      extra = cleanKeywords(
+        await ask({ system: WATCH_KEYWORD_SYSTEM, user: watchKeywordPrompt(eventPushName(e), e.date), schema: DEEP_KEYWORD_SCHEMA, name: 'result_keywords', timeoutMs: 20_000 }, onUsage).catch(
+          () => null,
+        ),
+      );
+    }
+    const words = [...new Set([...keywords, ...extra])];
+    if (opts.trace) opts.trace.keywords = words;
     const seen = new Set(old?.seen ?? []);
-    const watch = (urls: string[]): ResultWatch => ({ keywords, seen: [...new Set([...urls, ...seen])].slice(0, SEEN_MAX), checkedAt: now.toISOString() });
-    if (!keywords.length) return { result: null, watch: watch([]) };
+    const watch = (urls: string[]): ResultWatch => ({
+      keywords,
+      ...(extra.length ? { extra } : {}),
+      seen: [...new Set([...urls, ...seen])].slice(0, SEEN_MAX),
+      checkedAt: now.toISOString(),
+    });
+    if (!words.length) return { result: null, watch: watch([]) };
 
     // 일정 날 0시(KST)부터 나온 기사. 결과는 그날 이후에 나온다
     const since = new Date(`${e.date}T00:00:00+09:00`);
-    const found = (await candidates(keywords, since)).slice(0, 12);
+    const found = (await candidates(words, since, keywords)).slice(0, 12);
     if (opts.trace) opts.trace.candidates = found;
     const fresh = found.filter((c) => !seen.has(c.url));
     // 처음 보는 기사가 없거나, 결과를 알리는 제목이 하나도 없으면 AI를 부르지 않는다
@@ -196,7 +219,9 @@ async function pushEventResult(
   watch: ResultWatch,
   now: Date,
 ): Promise<number> {
-  const title = resultPushTitle(eventPushName(outlook.events[k]!));
+  const e = outlook.events[k]!;
+  // 결과 한마디가 있으면 제목에('미국 소비자물가, 예상보다 높게 나왔어요'), 본문은 뜻 한 줄(2026-12-09 사용자 ③ 나, core/expect)
+  const title = resultPushTitle(eventPushName(e), result.call);
   const body = resultPushBody(result);
   const hasDeep = !!outlook.deep?.[String(k)];
   const members = (await premiumMembers(now)).filter((m) => (hasDeep ? !f?.off.has(m.id) : !!f?.on.has(m.id)));
@@ -210,13 +235,14 @@ async function pushEventResult(
     const r = await pushToUser(m.id, msg).catch(() => null);
     if (r?.status === 'sent') sent++;
   });
-  // Free는 딥리서치 일정만, 종에만(푸시 없음): 결과가 나왔다는 것과 그 일정 딥리서치로 가는 길. 결과 글은 거기서 Premium으로 가려져 있다
+  // Free는 딥리서치 일정만, 종에만(푸시 없음): 결과가 나왔다는 것과 그 일정 딥리서치로 가는 길. 결과 글은 거기서 Premium으로 가려져 있다.
+  // 제목은 한마디 없이('…, 결과 나왔어요'), 본문은 시장 예상을 알면 '시장 예상은 2.8%였어요. 실제는 Premium에서 볼 수 있어요'(2026-12-09 사용자 ④ 나)
   const free = hasDeep ? await freeMembers(now) : [];
-  const freeMsg = { title, body: RESULT_FREE_BODY, path };
+  const freeMsg = { title: resultPushTitle(eventPushName(e)), body: resultFreeBody(shownExpect(e, result)), path };
   await mapLimit(free, 5, (id) => rememberNotification(id, freeMsg, { once: path }));
   const { deferred: _deferred, ...plain } = result;
   await saveResult(start, k, { watch, result: { ...plain, pushed: { count: sent, at: new Date().toISOString() } } });
-  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline} (알림 ${sent}/${users.length}, 목록만 ${members.length - users.length}, Free 목록 ${free.length})`);
+  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline}${result.call ? ` [${result.call}]` : ''} (알림 ${sent}/${users.length}, 목록만 ${members.length - users.length}, Free 목록 ${free.length})`);
   return sent;
 }
 

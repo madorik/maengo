@@ -1,5 +1,6 @@
 import type { OutlookPath, OutlookSignal } from "@maengo/core/outlook";
 import type { OutlookResult } from "@maengo/core/result";
+import { expectLine } from "@maengo/core/expect";
 import { dayName } from "@maengo/core/report";
 import Link from "next/link";
 import type { CSSProperties } from "react";
@@ -220,6 +221,22 @@ export function Fuzz({ fake, className = "" }: { fake: string; className?: strin
 /** 결과 글 자리의 가짜 글(흐리게만 보인다) */
 const FAKE_HEADLINE = "발표된 수치가 시장 예상과 어떻게 달랐는지 정리한 결과 한 줄이 여기에 나와요";
 const FAKE_MEANING = "그래서 무엇이 달라지는지, 이번 주 시장에 주는 뜻을 두세 문장으로 풀어 드려요.";
+
+/**
+ * 시장 예상 한 줄(2026-12-09 사용자 문구 '시장 예상은 2.8%로 동결이에요', core/expect): 값만 굵게. 결과가 나왔으면 '…이었어요'.
+ * 예상치 표·확률 없이 한 줄만(사용자 '너무 전문가스럽게 갈 건 아니라서, 사람들은 핵심만'). 일정 카드(소개 글 아래)와 딥리서치(머리 아래, 결과 위)
+ */
+export function ExpectLine({ value, past, className = "mt-3" }: { value: string; past: boolean; className?: string }) {
+  const line = expectLine(value, past);
+  const at = line.indexOf(value);
+  return (
+    <p className={`break-keep text-[15px] font-semibold leading-[1.6] text-ink/78 text-pretty ${className}`}>
+      {line.slice(0, at)}
+      <b className="font-extrabold text-ink">{value}</b>
+      {line.slice(at + value.length)}
+    </p>
+  );
+}
 
 /**
  * Free의 결과 자리(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘' → 같은 날 '은근히, 대략 어떻게 표시되는지는 보이게'):

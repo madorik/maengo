@@ -1,20 +1,21 @@
 import Link from "next/link";
 import { asOfLabel, type DeepPreview, type OutlookDeep } from "@maengo/core/deep";
 import type { OutlookResult } from "@maengo/core/result";
+import { isExpectFigure, shownExpect } from "@maengo/core/expect";
 import { ResultFollowButton } from "./ResultFollowButton";
 import { eventDateLabel, type OutlookEvent } from "@maengo/core/outlook";
 import { kstDate } from "@maengo/core/kst";
 import { IconChevronRight } from "@/components/icons";
 import { CalendarDate, EventWhen } from "./blocks";
 import { DeepListen, DeepListenLocked } from "./DeepListen";
-import { GhostLines, Marked, OutcomeList, ResultLocked, ResultNote } from "./Outcome";
+import { ExpectLine, GhostLines, Marked, OutcomeList, ResultLocked, ResultNote } from "./Outcome";
 import { figureText, keepNumbers } from "@/lib/insight-card";
 import { Signed } from "@/components/ui/Signed";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 import { ReportSection } from "./parts";
 
 // 이번 주 리포트 '딥리서치' 한 편(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). 위에서부터:
-// 머리(달력·제목·기준 시각) → 세 줄 요약 → 숫자로 보기 → 쟁점과 양쪽 입장 → 지난 기록 → 결과에 따른 시나리오 → 결과 때 확인할 숫자 → 참고한 기사.
+// 머리(달력·제목·기준 시각) → 시장 예상 한 줄(있으면, 2026-12-09) → 세 줄 요약 → 숫자로 보기 → 쟁점과 양쪽 입장 → 지난 기록 → 결과에 따른 시나리오 → 결과 때 확인할 숫자 → 참고한 기사.
 // Premium은 전부(ReportDeep), Free는 세 줄 요약·숫자로 보기·참고한 기사와 가린 칸의 이름(ReportDeepFree, 글은 서버가 보내지 않는다 deepPreview).
 // 숫자는 만들 때 읽은 기사 원문에 있는 값만 남는다(core/deep.ts cleanDeep). 글은 모두에게 같다(report_outlooks.data.deep)
 
@@ -51,7 +52,9 @@ function Summary({ lines }: { lines: string[] }) {
   );
 }
 
-function Figures({ figures }: { figures: OutlookDeep["figures"] }) {
+function Figures({ figures: all, expect }: { figures: OutlookDeep["figures"]; expect?: string }) {
+  // 시장 예상 줄이 위에 있으면 같은 칸('시장 예상', '예상 인상폭')은 뺀다(core/expect isExpectFigure, 일정 카드와 같은 규칙)
+  const figures = expect ? all.filter((f) => !isExpectFigure(f.label)) : all;
   if (!figures.length) return null;
   return (
     <ReportSection id="deep-figures" title="숫자로 보기">
@@ -132,9 +135,11 @@ export function ReportDeep({
   result?: OutlookResult;
   follow?: boolean;
 }) {
+  const expect = shownExpect(event, result);
   return (
     <article className="flex flex-col gap-10">
       <DeepHead event={event} deep={deep} />
+      {expect && <ExpectLine value={expect} past={!!result} className="-mt-4" />}
       {result && <ResultNote result={result} signal={result.scenario !== null ? deep.scenarios[result.scenario]?.signal : undefined} className="-mt-4" />}
       {follow !== undefined && <FollowRow start={start} index={index} on={follow} premium />}
       {/* 딥리서치 듣기(출근길 3분, 2026-12-01). 대본이 있을 때만 */}
@@ -144,7 +149,7 @@ export function ReportDeep({
         </div>
       )}
       <Summary lines={deep.summary} />
-      <Figures figures={deep.figures} />
+      <Figures figures={deep.figures} expect={expect} />
 
       {deep.issues.length > 0 && (
         <ReportSection id="deep-issues" title="쟁점과 양쪽 입장">
@@ -207,9 +212,12 @@ export function ReportDeep({
 
 /** Free: 세 줄 요약·숫자로 보기·참고한 기사. 나머지 칸은 이름과 왕관 달린 빈 줄(글은 서버가 보내지 않는다) */
 export function ReportDeepFree({ start, event, preview, result, followOpen = false }: { start: string; event: OutlookEvent; preview: DeepPreview; result?: OutlookResult; followOpen?: boolean }) {
+  // 시장 예상은 Free에게도(일정 카드·종 '시장 예상은 X였어요. 실제는 Premium에서'와 이어지게, 2026-12-09). 실제 결과는 아래에서 가린다
+  const expect = shownExpect(event, result);
   return (
     <article className="flex flex-col gap-10">
       <DeepHead event={event} deep={preview} />
+      {expect && <ExpectLine value={expect} past={!!result} className="-mt-4" />}
       {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): '결과 · 시각'과 왕관·빈 줄만 */}
       {result && <ResultLocked at={result.at} className="-mt-4" />}
       {followOpen && <FollowRow start={start} index={-1} on={false} premium={false} />}
@@ -219,7 +227,7 @@ export function ReportDeepFree({ start, event, preview, result, followOpen = fal
         </div>
       )}
       <Summary lines={preview.summary} />
-      <Figures figures={preview.figures} />
+      <Figures figures={preview.figures} expect={expect} />
 
       {preview.locked.length > 0 && (
         <section aria-labelledby="deep-locked" className="border-y border-line pb-5 pt-[22px]">

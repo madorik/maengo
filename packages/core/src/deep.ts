@@ -1,4 +1,5 @@
 import { ADVICE_TO } from './context';
+import { cleanExpect } from './expect';
 import { eventDateLabel, markIn, OUTLOOK_SIGNALS, PRICE_CALL, type OutlookEvent, type OutlookPath, type OutlookSignal } from './outlook';
 
 // 이번 주 리포트의 '딥리서치'(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로).
@@ -55,6 +56,8 @@ export interface OutlookDeep {
   history: string;
   scenarios: OutlookPath[];
   checks: DeepCheck[];
+  /** 시장 예상 값('2.8%로 동결', core/expect, 2026-12-09). 만들면 그 일정의 expect도 이 값으로(eventWithDeep). 기사에 없으면 없다 */
+  expect?: string;
   sources: DeepSource[];
   model: string;
   /** 기사를 찾은 검색어(결과 바로 알림이 같은 말로 새 기사를 찾는다, 2026-12-01~) */
@@ -180,7 +183,8 @@ export const DEEP_KEYWORD_SYSTEM = `경제 일정 하나를 깊게 분석하려�
 
 export const DEEP_KEYWORD_SCHEMA = { type: 'object', properties: { keywords: { type: 'array', items: { type: 'string' } } }, required: ['keywords'] };
 
-const BROAD = /^(경제|시장|금리|증시|정부|국회|주식|미국|한국|발표|결정|정책|지표)$/;
+// '처리'·'통과'·'결과'는 결과 검색어로 나왔을 때 다른 일의 결과 기사로 후보가 찼다(2026-12-09 예산안 시험)
+const BROAD = /^(경제|시장|금리|증시|정부|국회|주식|미국|한국|발표|결정|정책|지표|처리|통과|결과)$/;
 
 export function keywordPrompt(e: Pick<OutlookEvent, 'date' | 'title' | 'teaser'>): string {
   return `[일정] ${eventDateLabel(e.date)} · ${e.title}\n${e.teaser}`;
@@ -205,7 +209,7 @@ export function cleanKeywords(raw: unknown): string[] {
 
 export const DEEP_SYSTEM = `'이번 주 리포트'의 '딥리서치'를 쓴다. 증권사·연구소 애널리스트가 일정 하나를 앞두고 쓰는 분석 노트처럼, [기사]의 사실과 숫자로 이 일정이 무엇이고 무엇이 쟁점이며 결과에 따라 무엇이 달라지는지 정리한다. 읽는 사람은 출퇴근길에 경제 뉴스를 챙겨 보는 직장인이다.
 
-출력은 JSON {summary, figures, issues, history, scenarios, checks, refs}
+출력은 JSON {summary, figures, issues, history, scenarios, checks, expect, refs}
 
 - 지금 상황은 [지금] 시각까지 나온 가장 최근 기사로 쓴다. 기사마다 날짜가 있다. 오래된 기사의 '~할 예정'을 지금 일처럼 쓰지 않고, 최근 기사와 엇갈리면 최근 기사를 따른다.
 - 지수·환율·금리가 지금 어디에 있는지는 [시장] 줄의 오른쪽(가장 최근) 값으로 쓴다. 지난주 마감을 '현재'·'지금'처럼 쓰지 않고, 이미 넘은 선을 '회복할지'로 쓰지 않는다. [일정] 제목·소개 글의 전제가 [시장]·최근 기사와 어긋나면 지금 사실을 따른다.
@@ -230,6 +234,7 @@ export const DEEP_SYSTEM = `'이번 주 리포트'의 '딥리서치'를 쓴다. 
   - what: 6~24자('미래대응기금 최종 규모', '비농업 일자리 증가 폭').
   - now: 지금 기준이 되는 숫자(정부안·시장 예상·지난번 값). 숫자가 든 1~16자, 없으면 빈 말.
   - why: 15~60자, 해요체. 그 숫자로 무엇이 갈리는지.
+- expect: 이 일정에 시장이 예상하는 결과. [기사]에 '시장 예상치'·'전망치'·'동결 전망이 우세'처럼 나와 있을 때만, 값만 2~16자로 쓴다('2.8%', '5만 명', '동결', '2.50%로 동결'). 기사마다 다르면 가장 최근 기사의 값이나 범위('8만 8,000~9만 3,000명'). 값은 하나만: 여러 값(전체·근원, 전월 대비·전년 대비)이 있으면 기사가 앞세운 대표 값 하나(물가는 전년 대비 상승률). 전년 대비 값이 없어 전월 대비 값을 쓰면 '전월 대비 0.2% 상승'처럼 무엇과 견줬는지 붙인다. 부호(+, −) 대신 '상승'·'하락'·'증가'·'감소'로 쓴다. 문장으로 쓰지 않고 '예상'·'전망'이라는 말을 넣지 않는다. 기사에 없으면 빈 말(짐작해 쓰지 않는다).
 - refs: 글에 실제로 쓴 [기사] 번호(A1 같은) 전부.
 - 숫자는 [기사]·[시장]·[일정]에 나온 값만 쓴다. 두 숫자의 차이·합계·비율처럼 계산해서 새로 만든 숫자는 쓰지 않는다. '820조9000억원'을 '820.9조 원'으로 쓰는 것처럼 표기만 바꾸는 건 괜찮다.
 - 사라·팔라, 비중을 바꾸라, 투자를 점검·대비하라는 말과 가격 전망·수익 장담은 쓰지 않는다. '재테크'·'돈'이라는 말과 읽는 사람을 부르는 말(이름·회원님·당신), 감탄·과장('역대급', '충격')과 이모지는 쓰지 않는다.
@@ -255,9 +260,10 @@ export const DEEP_SCHEMA = {
       items: { type: 'object', properties: { when: str, then: str, signal: { type: 'string', enum: [...OUTLOOK_SIGNALS] }, mark: str }, required: ['when', 'then', 'signal', 'mark'] },
     },
     checks: { type: 'array', items: { type: 'object', properties: { what: str, now: str, why: str }, required: ['what', 'now', 'why'] } },
+    expect: str,
     refs: { type: 'array', items: str },
   },
-  required: ['summary', 'figures', 'issues', 'history', 'scenarios', 'checks', 'refs'],
+  required: ['summary', 'figures', 'issues', 'history', 'scenarios', 'checks', 'expect', 'refs'],
 };
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -302,9 +308,11 @@ export function deepPrompt(e: Pick<OutlookEvent, 'date' | 'title' | 'teaser'>, a
  * 딥리서치를 만든 일정의 '결과에 따라' 갈래를 딥리서치 시나리오로 맞춘다(2026-12-04 품질 점검: 11-29에 만든 고용보고서 갈래는 '금리 인하 기대',
  * 12-03 딥리서치는 '추가 긴축 경계'로 한 화면에서 엇갈렸다. 딥리서치가 더 늦게, 원문을 읽고 썼다). 시나리오가 둘 안 되면 그대로
  */
-export function eventWithDeep(e: OutlookEvent, deep: Pick<OutlookDeep, 'scenarios'>): OutlookEvent {
-  if (deep.scenarios.length < 2) return e;
-  return { ...e, paths: deep.scenarios, detail: deep.scenarios.map((p) => `${p.when} ${p.then}`).join(' ') };
+export function eventWithDeep(e: OutlookEvent, deep: Pick<OutlookDeep, 'scenarios' | 'expect'>): OutlookEvent {
+  // 시장 예상도 딥리서치 값으로(원문을 읽었고, 일정 전날 저녁에 다시 만들어 더 새롭다). 딥리서치가 못 찾았으면 있던 값 그대로(2026-12-09)
+  const withExpect = deep.expect ? { ...e, expect: deep.expect } : e;
+  if (deep.scenarios.length < 2) return withExpect;
+  return { ...withExpect, paths: deep.scenarios, detail: deep.scenarios.map((p) => `${p.when} ${p.then}`).join(' ') };
 }
 
 /**
@@ -375,6 +383,7 @@ export function cleanDeep(raw: unknown, input: { source: string; articles: reado
   }
 
   if (figures.length < 2 && scenarios.length < 2) return null;
+  const expect = cleanExpect(r.expect, ok);
 
   const byRef = new Map(input.articles.map((a) => [a.ref, a]));
   const cited = [...new Set(arr(r.refs).map((x) => text(x)))].map((ref) => byRef.get(ref)).filter((a): a is DeepArticle => !!a);
@@ -404,6 +413,7 @@ export function cleanDeep(raw: unknown, input: { source: string; articles: reado
           })
         : [],
     checks: checks.map((c) => ({ what: c.what, now: f(c.now), why: f(c.why) })),
+    ...(expect ? { expect: f(expect) } : {}),
     sources,
     model: input.model,
   };

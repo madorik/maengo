@@ -1,5 +1,6 @@
 import { ADVICE_TO } from './context';
 import { numbersOk, sourceNumbers, type DeepSource, type OutlookDeep } from './deep';
+import { cleanCall, cleanExpect, expectLine } from './expect';
 import { eventDateLabel, markIn, PRICE_CALL, type Outlook, type OutlookEvent } from './outlook';
 import { addDays } from './util/kst';
 
@@ -9,6 +10,7 @@ import { addDays } from './util/kst';
 // 만드는 쪽 pipeline/src/report-result.ts(작업 report_result, 1시간마다), 저장은 report_outlooks.data.results[일정 차례 번호]. 맹고-문서/리포트.md '결과 바로 알림'.
 // 2026-12-01 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해 … 이번 주 일정 리서치에서도 결과 알림 받기': 결과 알림 신청(result_follows).
 // 딥리서치가 없는 일정도 누가 신청했으면 찾고(일정의 '결과에 따라' 갈래를 시나리오로), 오늘의 이슈 분석 '다음에 확인할 것'도 신청하면 결과 기사를 찾아 보낸다(아래 '확인거리').
+// 2026-12-09 '예상보다' 한마디(core/expect.ts): 결과 AI가 시장 예상(expected)과 한마디(call)를 같이 뽑아 Premium 알림 제목에 '예상보다 높게 나왔어요', Free 종에 '시장 예상은 2.8%였어요'.
 
 export interface OutlookResult {
   v: 1;
@@ -22,6 +24,10 @@ export interface OutlookResult {
   meaning: string;
   /** meaning 안의 핵심 한 구절(글자 그대로, 화면이 맞은 시나리오 신호 색 형광펜으로 긋는다, 2026-12-07). 못 찾았으면 없다 */
   mark?: string;
+  /** 견준 시장 예상 값('2.8%', '동결', core/expect). Free 종 '시장 예상은 2.8%였어요'에 쓴다(2026-12-09). 모르면 없다 */
+  expected?: string;
+  /** 결과가 예상과 어땠는지 한마디('예상대로 동결됐어요', '예상보다 높게 나왔어요'). Premium 알림 제목에 붙는다(2026-12-09). 없으면 예전처럼 '결과 나왔어요' */
+  call?: string;
   sources: DeepSource[];
   /** Premium 알림을 보낸 수와 때 */
   pushed?: { count: number; at: string };
@@ -33,6 +39,11 @@ export interface OutlookResult {
 /** 일정마다 결과를 찾아본 기록(같은 기사로 AI를 다시 부르지 않게) */
 export interface ResultWatch {
   keywords: string[];
+  /**
+   * 결과 기사 제목에 나올 말(WATCH_KEYWORD_SYSTEM, 일정마다 한 번만 부른다, 2026-12-09). 딥리서치 검색어('고용보고서'·'비농업고용')는 분석 기사용이라
+   * 결과 기사('美 11월 고용 예상 밖 6천명 감소', '비농업 일자리 6000개 감소')를 놓쳐 12-04 미국 고용 결과 알림이 나가지 않았다
+   */
+  extra?: string[];
   /** 이미 AI에게 보여 준 기사 주소(최근 것 60개까지) */
   seen: string[];
   checkedAt: string;
@@ -121,16 +132,20 @@ export const resultScore = (title: string) => (RESULT_WORDS.test(title) ? 2 : 0)
 
 export const RESULT_SYSTEM = `'이번 주 리포트'에서 미리 본 경제 일정의 결과가 나왔는지 [새 기사]로 판단한다. 읽는 사람은 이 일정을 미리 챙겨 본 직장인이다.
 
-출력은 JSON {decided, headline, scenario, meaning, refs}
+출력은 JSON {decided, expected, call, headline, scenario, meaning, mark, refs}
 
 - decided: 일정의 결과(결정, 처리 여부, 발표된 숫자)가 [새 기사]에 이미 일어난 사실로 나왔으면 true. '~할 예정', '~전망', '~앞두고', '협상 중'처럼 아직 결과가 아닌 기사뿐이면 false. 확실하지 않으면 false.
   · 일정이 아직 끝나지 않은 상황은 결과가 아니다: '합의에 이르지 못해 협상을 이어가요', '시한을 넘겨 논의 중', '막판 진통'은 false. 끝내 무산·부결·연기가 확정됐다고 나온 기사만 그 무산이 결과다.
   · 같은 일정에 앞선 상황 기사와 결정 기사가 같이 있으면 가장 늦게 나온 결정 기사를 결과로 쓴다.
   · 사설·칼럼·기고·노트처럼 의견을 쓴 글(제목 앞 [사설]·[칼럼]·[○○노트] 같은)은 결과의 근거가 아니다. 결정을 사실로 전한 보도 기사만 근거로 쓴다.
   · meaning에 핵심(규모·시점·통과 여부)이 '아직 정해지지 않았다'고 써야 할 상황이면 결과가 아니다(false).
-- headline: decided가 true면 결과 한 문장, 25~80자, 해요체. 무엇이 어떻게 됐는지 [새 기사]의 숫자와 함께(예: '국회가 2027년도 예산안을 본회의에서 처리했어요', '미국 11월 신규 고용이 12만 명 늘었어요'). false면 빈 말.
+- expected: 결과가 나오기 전 시장이 예상한 값이나 결정. [새 기사]가 결과와 견준 시장 예상('시장 예상치 2.8%를 웃돌아', '예상대로 동결')을 적었으면 그 값을, 없으면 [시장 예상]을 쓴다(call도 이 값과 견준다). 값만 2~16자('2.8%', '5만 명', '동결', '2.8%로 동결'). 값은 하나만: 여러 값(전체·근원, 전월 대비·전년 대비)이 있으면 기사가 앞세운 대표 값 하나(물가는 전년 대비 상승률). 전년 대비 값이 없어 전월 대비 값을 쓰면 '전월 대비 0.2% 상승'처럼 무엇과 견줬는지 붙인다. 부호(+, −) 대신 '상승'·'하락'·'증가'·'감소'로 쓴다. 문장으로 쓰지 않고 '예상'·'전망'이라는 말을 넣지 않는다. 시장 예상을 알 수 없으면 빈 말(짐작해 쓰지 않는다).
+- call: 결과가 시장 예상과 어땠는지 한마디, 8~18자, 해요체. 꼭 '예상대로'·'예상보다 높게'·'예상보다 많이'·'예상보다 낮게'·'예상보다 적게'·'예상과 달리' 가운데 하나로 시작한다(예: '예상대로 동결됐어요', '예상보다 높게 나왔어요', '예상보다 적게 늘었어요', '예상과 달리 내렸어요'). 알림 제목에서 '[알림 이름], call'로 이어 읽히니 그 뒤에 붙어 자연스럽게 쓴다. 예상과 견줄 수 없으면(시장 예상이 없거나 결과가 예상과 같은 잣대가 아니면) 빈 말.
+  · 결과의 방향이 예상과 반대면(늘 거라던 게 줄었거나, 내릴 거라던 게 그대로면) '예상과 달리 줄었어요'·'예상과 달리 동결됐어요'처럼 '예상과 달리'로 쓴다. '예상보다 적게 늘었어요'는 실제로 늘었을 때만 쓴다. call은 headline의 사실과 어긋나면 안 된다.
+  · 읽는 사람은 전문가가 아니다. '웃돌았다'·'밑돌았다'·'컨센서스'·'서프라이즈' 같은 말 대신 위의 쉬운 말로 쓴다.
+- headline: decided가 true면 결과 한 문장, 25~80자, 해요체. 무엇이 어떻게 됐는지 [새 기사]의 숫자와 함께(예: '국회가 2027년도 예산안을 본회의에서 처리했어요', '미국 11월 신규 고용이 12만 명 늘었어요'). call을 정했으면 call의 앞머리 말('예상대로', '예상과 달리' 같은)을 headline에도 그대로 넣는다(예: '미국 11월 소비자물가가 2.9% 올라 예상보다 높게 나왔어요', '연준이 예상대로 기준금리를 동결했어요'). false면 빈 말.
 - scenario: [미리 본 시나리오] 가운데 결과와 가장 맞는 번호 하나(S1 같은). 어느 것도 맞지 않으면 빈 말.
-- meaning: decided가 true면 1~2문장, 40~150자, 해요체. 미리 본 시나리오와 이어서 이제 무엇이 달라질 가능성이 커졌는지. 지수·주가·환율이 오른다·내린다고 단정하지 않는다. false면 빈 말.
+- meaning: decided가 true면 1~2문장, 40~150자, 해요체. 미리 본 시나리오와 이어서 이제 무엇이 달라질 가능성이 커졌는지. 지수·주가·환율이 오른다·내린다고 단정하지 않는다. 출퇴근길 직장인이 바로 알아듣게 쉬운 말로 쓴다('위험자산 심리'·'우호적'·'긴축 부담' 대신 '금리를 더 올릴 부담이 줄어요', '대출 이자 부담이 커질 수 있어요'처럼). false면 빈 말.
 - mark: meaning에서 이제 무엇이 달라지는지를 가장 잘 보여 주는 한 구절을 meaning 글자 그대로 옮긴다(10~28자). 화면이 이 구절에 형광펜을 긋는다. 뜻이 끝나는 곳에서 끊는다(서술어나 명사로 끝나게, 꾸밈말이나 숫자 바로 앞에서 끊지 않는다). meaning이 빈 말이면 빈 말.
 - refs: 결과를 확인한 [새 기사] 번호(N1 같은) 1~3개.
 - 숫자는 [새 기사]·[일정]·[미리 본 시나리오]에 나온 값만 쓴다. 계산해서 새로 만든 숫자는 쓰지 않는다.
@@ -139,8 +154,9 @@ export const RESULT_SYSTEM = `'이번 주 리포트'에서 미리 본 경제 일
 const str = { type: 'string' } as const;
 export const RESULT_SCHEMA = {
   type: 'object',
-  properties: { decided: { type: 'boolean' }, headline: str, scenario: str, meaning: str, mark: str, refs: { type: 'array', items: str } },
-  required: ['decided', 'headline', 'scenario', 'meaning', 'mark', 'refs'],
+  // 시장 예상·한마디를 결과 한 줄보다 먼저 정하게(만드는 차례가 이 차례다. 2026-12-09 시험: 한마디 '예상과 달리 줄었어요'와 결과 한 줄 '예상보다 낮게'가 엇갈렸다)
+  properties: { decided: { type: 'boolean' }, expected: str, call: str, headline: str, scenario: str, meaning: str, mark: str, refs: { type: 'array', items: str } },
+  required: ['decided', 'expected', 'call', 'headline', 'scenario', 'meaning', 'mark', 'refs'],
 };
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -154,8 +170,10 @@ export function resultTimeLabel(iso: string): string {
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${hh}${m ? ` ${m}분` : ''}`;
 }
 
-export function resultPrompt(e: Pick<OutlookEvent, 'date' | 'title'>, deep: Pick<OutlookDeep, 'scenarios' | 'checks'>, articles: readonly ResultArticle[], nowIso: string): string {
-  const lines = [`[지금] ${resultTimeLabel(nowIso)}`, `[일정] ${eventDateLabel(e.date)} · ${e.title}`, '[미리 본 시나리오]'];
+export function resultPrompt(e: Pick<OutlookEvent, 'date' | 'title' | 'expect'>, deep: Pick<OutlookDeep, 'scenarios' | 'checks'>, articles: readonly ResultArticle[], nowIso: string): string {
+  const lines = [`[지금] ${resultTimeLabel(nowIso)}`, `[일정] ${eventDateLabel(e.date)} · ${e.title}`, `[알림 이름] ${eventPushName(e)}`];
+  if (e.expect) lines.push(`[시장 예상] ${e.expect}`);
+  lines.push('[미리 본 시나리오]');
   deep.scenarios.forEach((s, i) => lines.push(`S${i + 1} ${s.when} — ${oneLine(s.then)}`));
   if (deep.checks.length) lines.push('[결과 때 확인할 숫자]', ...deep.checks.map((c) => `${c.what}${c.now ? ` (지금 ${c.now})` : ''}`));
   lines.push('[새 기사]');
@@ -163,7 +181,7 @@ export function resultPrompt(e: Pick<OutlookEvent, 'date' | 'title'>, deep: Pick
   return lines.join('\n');
 }
 
-const LEAK = /\bN\d{1,2}\b|\[새 기사\]|\[일정\]|기사(?:에는|에서|에 따르면)/;
+const LEAK = /\bN\d{1,2}\b|\[새 기사\]|\[일정\]|\[알림 이름\]|\[시장 예상\]|기사(?:에는|에서|에 따르면)/;
 
 /**
  * AI 답을 다듬는다. 결과가 아니라고 했거나, 모양이 안 맞거나, 자료에 없는 숫자·권유·오르내림 단정이 있으면 null(다음 실행에서 새 기사로 다시 본다)
@@ -187,6 +205,9 @@ export function cleanResult(raw: unknown, input: { source: string; articles: rea
     .slice(0, 3);
   // 의견 꼭지를 근거로 들었으면 결과째 버린다(그 글만 빼면 남은 기사가 결과 문장을 받치지 못한다 — 12-04 증안펀드)
   if (!cited.length || cited.some((a) => opinionPiece(a.title))) return null;
+  // '예상보다' 한마디(2026-12-09): 값은 받은 자료의 숫자만, 한마디는 결과 한 줄의 한마디 말과 방향이 맞을 때만(core/expect cleanCall)
+  const expected = cleanExpect(r.expected, (s) => ok(s));
+  const call = cleanCall(r.call, headline, (s) => ok(s) && !PRICE_CALL.test(s));
   return {
     v: 1,
     at: input.at,
@@ -194,6 +215,8 @@ export function cleanResult(raw: unknown, input: { source: string; articles: rea
     scenario,
     meaning: meaningOk ? meaning : '',
     ...(meaningOk && markIn(r.mark, meaning) ? { mark: markIn(r.mark, meaning) } : {}),
+    ...(expected ? { expected } : {}),
+    ...(call ? { call } : {}),
     sources: cited.map((a) => ({ outlet: a.outlet, title: a.title, url: a.url, date: new Date(new Date(a.at).getTime() + 9 * 3600_000).toISOString().slice(0, 10) })),
     model: input.model,
   };
@@ -205,8 +228,10 @@ export function cleanResult(raw: unknown, input: { source: string; articles: rea
 // 제목에 무엇의 결과인지(일정은 제목 쉼표 앞까지, 확인거리는 그 글), 본문은 결과 한 줄 그대로.
 //   제목 '예산안 처리 시한, 결과 나왔어요' / 본문 '국회가 2027년도 예산안을 본회의에서 처리했어요'
 const PUSH_NAME_MAX = 24;
+/** 한마디(최대 18자)가 붙을 때 이름 길이: 잠금 화면 제목 한 줄에서 한마디가 잘리지 않게 */
+const PUSH_NAME_WITH_CALL = 14;
 const PUSH_BODY_MAX = 90;
-const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
 /** 일정 이름(알림 제목용): 제목의 쉼표 앞까지 */
 export const eventPushName = (e: Pick<OutlookEvent, 'title'>): string => e.title.split(/[,，]/)[0]!.trim();
@@ -221,14 +246,31 @@ export function nextResultLine(e: Pick<OutlookEvent, 'title' | 'date'>, today: s
   return `${when} ${name} 결과가 나오면 바로 알려 드려요`;
 }
 
-/** 알림 제목: '{무엇}, 결과 나왔어요'. 이름 끝의 '결과'·마침표는 떼고(겹치지 않게) 길면 줄인다 */
-export function resultPushTitle(name: string): string {
+/**
+ * 알림 제목: '{무엇}, 결과 나왔어요'. 이름 끝의 '결과'·마침표는 떼고(겹치지 않게) 길면 줄인다.
+ * 결과 한마디(call)가 있으면 그 말로(2026-12-09 사용자 ③ 나): '미국 소비자물가, 예상보다 높게 나왔어요'. Free 종에는 한마디를 넣지 않는다(결과가 보인다)
+ */
+export function resultPushTitle(name: string, call?: string): string {
   const n = oneLine(name).replace(/[.。]$/, '').replace(/\s*결과$/, '');
-  return `${clip(n, PUSH_NAME_MAX)}, 결과 나왔어요`;
+  return call ? `${clip(n, PUSH_NAME_WITH_CALL)}, ${call}` : `${clip(n, PUSH_NAME_MAX)}, 결과 나왔어요`;
 }
 
-/** 알림 본문: 결과 한 줄(길면 줄인다) */
-export function resultPushBody(r: Pick<OutlookResult, 'headline'>): string {
+/**
+ * 뜻 한 줄: 형광펜 구절(이제 무엇이 달라지는지)이 든 문장, 없으면 첫 문장. 너무 짧으면 글 전체.
+ * 2026-12-09 시험(12-04 미국 고용): 첫 문장은 '신규고용은 예상과 달리 감소했지만…' 같은 사실 되풀이였고 달라지는 것은 구절이 든 둘째 문장에 있었다
+ */
+function meaningLine(s: string, mark?: string): string {
+  const t = oneLine(s);
+  const sentences = t.split(/(?<=[.?!])\s+/).filter(Boolean);
+  const line = (mark && sentences.find((x) => x.includes(mark))) || sentences[0] || t;
+  return line.length >= 12 ? line : t;
+}
+
+/**
+ * 알림 본문: 결과 한 줄(길면 줄인다). 제목에 한마디(call)가 있으면 본문은 그래서 무엇이 달라지는지 뜻 한 줄(2026-12-09 사용자 ③ 나 '금리 내리는 건 늦어질 수 있어요')
+ */
+export function resultPushBody(r: Pick<OutlookResult, 'headline'> & Partial<Pick<OutlookResult, 'meaning' | 'call' | 'mark'>>): string {
+  if (r.call && r.meaning) return clip(meaningLine(r.meaning, r.mark), PUSH_BODY_MAX);
   return clip(oneLine(r.headline), PUSH_BODY_MAX);
 }
 
@@ -237,6 +279,14 @@ export function resultPushBody(r: Pick<OutlookResult, 'headline'>): string {
  * 결과 글은 Premium이라(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘') 무엇이 됐는지는 쓰지 않는다. 제목은 Premium과 같다(resultPushTitle)
  */
 export const RESULT_FREE_BODY = '어떻게 나왔는지는 Premium에서 볼 수 있어요';
+
+/**
+ * Free 종 본문(2026-12-09 사용자 ④ 나): 시장 예상을 알면 '시장 예상은 2.8%였어요. 실제는 Premium에서 볼 수 있어요'(예상은 일정 화면에서 Free도 본다),
+ * 모르면 RESULT_FREE_BODY. 실제 결과와 한마디는 쓰지 않는다
+ */
+export function resultFreeBody(expected?: string): string {
+  return expected ? `${expectLine(expected, true)}. 실제는 Premium에서 볼 수 있어요` : RESULT_FREE_BODY;
+}
 
 // ---- 확인거리(오늘의 이슈 분석 '다음에 확인할 것') 결과 알림 ----
 
@@ -298,7 +348,7 @@ export function watchResultPrompt(text: string, due: string | null | undefined, 
 /** 확인거리 결과 다듬기: 일정 결과와 같은 규칙(시나리오·의미 없이) */
 export function cleanWatchResult(raw: unknown, input: { source: string; articles: readonly ResultArticle[]; model: string; at: string }): OutlookResult | null {
   const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-  return r ? cleanResult({ ...r, scenario: '', meaning: '' }, { ...input, scenarios: 0 }) : null;
+  return r ? cleanResult({ ...r, scenario: '', meaning: '', expected: '', call: '' }, { ...input, scenarios: 0 }) : null;
 }
 
 // 확인거리 결과 알림도 일정과 같은 꼴: 제목 resultPushTitle(확인거리 글), 본문 resultPushBody(결과)

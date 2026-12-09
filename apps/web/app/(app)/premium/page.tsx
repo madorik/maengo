@@ -122,9 +122,9 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
                 <span className="font-bold text-ink">맹고</span>
                 <span className="ml-auto">지금</span>
               </div>
-              <p className="mt-1.5 text-[15.5px] font-extrabold">{resultPushTitle("엔비디아 실적")}</p>
-              {/* 결과 알림 꼴(core/result: 제목 resultPushTitle '{일정 이름}, 결과 나왔어요', 본문 resultPushBody 결과 한 줄) */}
-              <p className="mt-0.5 text-[14px] font-medium leading-[1.5] text-ink/82">젠슨 황 없는 첫 실적에서 매출 1,158억 달러로 예상치를 넘었어요</p>
+              <p className="mt-1.5 text-[15.5px] font-extrabold">{resultPushTitle("엔비디아 실적", "예상보다 많이 벌었어요")}</p>
+              {/* 결과 알림 꼴(core/result: 제목 resultPushTitle '{일정 이름}, {예상보다 한마디}', 본문 resultPushBody 뜻 한 줄, 2026-12-09 사용자 ③ 나) */}
+              <p className="mt-0.5 text-[14px] font-medium leading-[1.5] text-ink/82">AI 반도체 수요가 이어진다는 쪽에 무게가 실려요</p>
             </figure>
           </div>
 
