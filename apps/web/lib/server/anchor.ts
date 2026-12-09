@@ -5,6 +5,7 @@ import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
 import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, kstDate } from '@maengo/core/kst';
+import { fundLine } from '@maengo/core/money';
 import { SLOT_LABEL, slotName } from '@maengo/core/sections';
 import { isLinkTopicId } from '@maengo/core/topics';
 import type { Voice } from '@maengo/core/types';
@@ -39,7 +40,8 @@ const VERSION = 1;
 export const ANCHOR_STYLE =
   'Read this as a Korean TV economic news anchor delivering a commute business briefing: clear, confident and trustworthy, a steady professional pace (neither rushed nor slow), crisp articulation and measured authority. Polished broadcast tone with natural Korean news intonation and short natural pauses between paragraphs. Keep sentence endings firm and clean; do not raise, stretch or sing the final syllables.';
 
-type Anchor = { v: number; paragraphs: string[]; at: string };
+/** funds: 이 원고 재료에 준 자금 한 줄(같은 줄을 14일 안에 다시 들려주지 않게 남긴다) */
+type Anchor = { v: number; paragraphs: string[]; at: string; funds?: string[] };
 type Row = { data: (BriefingInsight & { anchor?: Anchor }) | null };
 
 async function readRow(userId: string, date: string, slot: 'am' | 'pm'): Promise<Row['data']> {
@@ -140,12 +142,46 @@ async function writeScript(input: BriefingScriptInput): Promise<string[] | null>
   return (await writeScriptWith(input, ANCHOR_EDIT_MODE)).paragraphs;
 }
 
-/** 그 브리핑의 앵커 원고 재료(이슈 분석 + 소식). 분석이 없거나 소식이 2개 미만이면 null. 시험(scripts/eval-anchor.ts)도 같은 재료를 쓴다 */
+/** 원고 하나에 넣는 자금 한 줄 수 */
+const FUND_LINES_MAX = 2;
+/**
+ * 같은 자금 한 줄은 이 기간 안에 다시 넣지 않는다(소식 보관과 같은 14일). 월별 금리는 한 달 내내 같은 값이고 기준금리는 한 달 전과 견줘
+ * 그대로 두면 날마다 같은 줄을 듣는다(2026-12-09 운영 2주 계산: 10월 주담대 금리 줄이 11-29부터 날마다 나왔다)
+ */
+const FUND_REPEAT_DAYS = 14;
+
+/** 그 회원이 최근(FUND_REPEAT_DAYS) 다른 브리핑 원고에서 이미 받은 자금 한 줄 */
+async function heardFunds(userId: string, date: string, slot: 'am' | 'pm'): Promise<Set<string>> {
+  const { data, error } = await db.from('briefing_insights').select('date,slot,funds:data->anchor->funds').eq('user_id', userId).gte('date', addDays(date, -FUND_REPEAT_DAYS)).lte('date', date);
+  if (error) {
+    console.warn('[anchor] 받은 자금 한 줄 읽기 실패', error.message);
+    return new Set();
+  }
+  const rows = (data ?? []) as { date: string; slot: string; funds: unknown }[];
+  return new Set(rows.filter((r) => !(r.date === date && r.slot === slot) && Array.isArray(r.funds)).flatMap((r) => (r.funds as unknown[]).filter((x): x is string => typeof x === 'string')));
+}
+
+/**
+ * 그 브리핑의 앵커 원고 재료(이슈 분석 + 소식). 분석이 없거나 소식이 2개 미만이면 null. 시험(scripts/eval-anchor.ts)도 같은 재료를 쓴다.
+ * Premium이면 금리·환율이 움직인 이슈에 자금 한 줄(core/money.ts fundLine)을 붙인다. 공통 원고(sharedInput, Free)에는 없다
+ */
 export async function anchorInput(profile: Profile, date: string, slot: 'am' | 'pm', items?: FeedItem[], row?: Row['data']): Promise<BriefingScriptInput | null> {
   const data = row ?? (await readRow(profile.id, date, slot));
   if (!data?.flows?.length) return null;
   const list = items ?? (await pastBriefingItems(profile, date, slot)) ?? [];
   if (list.length < 2) return null;
+  // 자금 한 줄(2026-12-09): Premium만, 금리·환율이 움직인 이슈 끝에 원고 전체 둘까지(숫자가 많으면 듣기 힘들다, 같은 날 '핵심적인 부분만 숫자로').
+  // 최근 14일 안에 받은 줄은 다시 넣지 않는다
+  const heard = profile.limits.audio && data.flows.some((f) => f.markets?.length) ? await heardFunds(profile.id, date, slot) : new Set<string>();
+  let funds = 0;
+  const fundOf = (f: BriefingInsight['flows'][number]) => {
+    if (!profile.limits.audio || funds >= FUND_LINES_MAX || !f.markets?.length) return undefined;
+    const line = fundLine(f.markets);
+    if (!line || heard.has(line)) return undefined;
+    heard.add(line);
+    funds++;
+    return line;
+  };
   return {
     dateLabel: dateLabel(date),
     slotLabel: slotName(slot, date),
@@ -157,6 +193,7 @@ export async function anchorInput(profile: Profile, date: string, slot: 'am' | '
       effect: f.effect,
       figure: f.figure,
       watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
+      fund: fundOf(f),
     })),
     items: list.map((i) => ({ title: i.title, short: i.short, body: i.body })),
   };
@@ -365,7 +402,8 @@ async function ownScript(profile: Profile, date: string, slot: 'am' | 'pm', item
     const first = ownSaved(latest, date, slot);
     if (first) return first;
     if (latest) {
-      const anchor: Anchor = { v: VERSION, paragraphs, at: new Date().toISOString() };
+      const funds = input.issues.map((i) => i.fund).filter((x): x is string => !!x);
+      const anchor: Anchor = { v: VERSION, paragraphs, at: new Date().toISOString(), ...(funds.length ? { funds } : {}) };
       const { error } = await db.from('briefing_insights').update({ data: { ...latest, anchor } }).eq('user_id', profile.id).eq('date', date).eq('slot', slot);
       if (error) console.error('[anchor] 원고 저장 실패', error.message);
       else return ownSaved(await readRow(profile.id, date, slot), date, slot) ?? paragraphs;

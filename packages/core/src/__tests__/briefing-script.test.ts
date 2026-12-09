@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { briefingEditPrompt, cleanBriefingScript, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, spokenNumbers } from '../briefing-script';
+import { briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, spokenNumbers } from '../briefing-script';
 
 test('미리 듣기: 첫머리를 문장 단위로 230자 안쪽까지(2026-12-05)', () => {
   const script = [
@@ -72,4 +72,34 @@ test('원고 숫자 검사: 반올림해 말한 값은 받고, 뜻이 바뀌는 
   // 4.5%를 5%로(11% 차이), 자료에 없는 600억은 그 문장을 뺀다
   assert.equal(run('물가는 5% 올랐습니다. 경상수지는 약 504억 달러 흑자였습니다.'), '경상수지는 약 504억 달러 흑자였습니다.');
   assert.equal(run('경상수지는 600억 달러 흑자였습니다. 반도체가 흑자를 이끌었다는 분석입니다.'), '반도체가 흑자를 이끌었다는 분석입니다.');
+});
+
+test('자금 한 줄: 재료에 있으면 원고에 그대로 남고, 없으면 재료에도 없다(2026-12-09)', () => {
+  const fund = '최근 한 달 사이 기준금리 인상분이 변동금리에 그대로 붙는다고 보면, 3억 원을 빌린 경우 한 달 이자가 약 6만 3,000원 늘어나는 셈입니다.';
+  const input = {
+    dateLabel: '12월 9일 수요일',
+    slotLabel: '출근길',
+    headline: '',
+    issues: [{ title: '기준금리 인상', fact: '한국은행이 기준금리를 3.25%로 올렸다.', fund }, { title: '수출 증가', fact: '수출이 늘었다.' }],
+    items: [{ title: '기준금리 인상', short: '한국은행이 기준금리를 0.25%포인트 올렸다.', body: [] }],
+  };
+  const source = briefingScriptPrompt(input);
+  assert.equal(source.split('자금 한 줄:').length, 2);
+  assert.ok(source.includes(`자금 한 줄: ${fund}`));
+  assert.ok(!briefingScriptPrompt({ ...input, issues: input.issues.map(({ fund: _f, ...f }) => f) }).includes('자금 한 줄'));
+  assert.match(briefingScriptSystem(), /'자금 한 줄'이 있으면 그 이슈 문단의 마지막 문장으로 글자 그대로/);
+  // 재료에 있는 숫자라 숫자 검사를 지난다
+  const script = cleanBriefingScript(
+    {
+      paragraphs: [
+        '12월 9일 수요일 출근길 경제 브리핑입니다. 오늘은 금리 이야기부터 전해 드립니다.',
+        `한국은행이 기준금리를 3.25%로 올렸습니다. 물가가 아직 높다는 판단입니다. ${fund}`,
+        '한편 수출은 늘어난 것으로 집계됐습니다. 반도체 수요가 이어진 영향이라는 분석입니다.',
+        '이 밖에 정부는 다음 달 물가 대책을 내놓을 계획이라고 합니다. 시장에서는 대책의 범위가 어디까지일지에 관심이 쏠리고 있습니다.',
+        '지금까지 출근길 경제 브리핑이었습니다.',
+      ],
+    },
+    source,
+  );
+  assert.ok(script?.[1]?.endsWith(fund), script?.[1]);
 });

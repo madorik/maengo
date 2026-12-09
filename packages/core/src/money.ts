@@ -85,6 +85,40 @@ export function moneyLines(markets: readonly InsightMarket[], amounts: { loan: n
   }
   return out;
 }
+
+/** 앵커 원고 '자금 한 줄'의 최소 금액(원). 한 달 이만큼이 안 되는 움직임은 귀로 들어도 뜻이 없어 넣지 않는다 */
+export const FUND_LINE_MIN = 10_000;
+
+/** 귀로 듣는 금액(앵커 원고): 10만 원 아래는 천 원, 그 위는 만 원 단위로 반올림해 '약 6만 3,000원', '약 13만 원' */
+export function spokenWon(won: number): string {
+  const n = Math.abs(won);
+  const r = n < 100_000 ? Math.round(n / 1000) * 1000 : Math.round(n / 10_000) * 10_000;
+  const man = Math.floor(r / 1e4);
+  const rest = r % 1e4;
+  if (!man) return `약 ${rest.toLocaleString('ko-KR')}원`;
+  return `약 ${man.toLocaleString('ko-KR')}만${rest ? ` ${rest.toLocaleString('ko-KR')}원` : ' 원'}`;
+}
+
+/**
+ * 앵커 원고 '자금 한 줄'(2026-12-09 사용자 '자금 한 줄부터 넣어봐'): Premium 앵커 브리핑에서 금리·환율이 움직인 이슈 끝에 앵커가 읽는 합쇼체 한 문장.
+ * Free는 무슨 일인지까지, Premium은 그게 내 자산에 무슨 뜻인지까지. 계산은 moneyLines와 같다(예시 금액 3억 원·100만 원, AI 없이).
+ * 듣기 쉽게 금액을 반올림하고(spokenWon), '돈'·'대출'이라는 말은 쓰지 않는다(2026-12-09·2026-12-01 사용자).
+ * 한 달 1만 원이 안 되면 없다. 금리와 환율이 함께 움직였으면 큰 쪽 하나만
+ */
+export function fundLine(markets: readonly InsightMarket[]): string | null {
+  const top = moneyLines(markets, MONEY_EXAMPLE)
+    .filter((l) => Math.abs(l.delta) >= FUND_LINE_MIN)
+    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))[0];
+  if (!top) return null;
+  const up = top.delta > 0;
+  const won = spokenWon(top.delta);
+  if (top.kind === 'loan') {
+    // 기준금리는 한 달 전 값과 견준다(insightChange): 동결한 날에도 앞서 바뀐 몫이 남을 수 있어 '최근 한 달 사이'를 붙인다
+    const lead = top.key === 'base' ? `최근 한 달 사이 기준금리 ${up ? '인상' : '인하'}분이 변동금리에 그대로 붙는다고 보면` : `전달보다 ${up ? '오른' : '내린'} 금리가 그대로 붙는다고 보면`;
+    return `${lead}, ${amountText(MONEY_EXAMPLE.loan)}을 빌린 경우 한 달 이자가 ${won} ${up ? '늘어나는' : '줄어드는'} 셈입니다.`;
+  }
+  return `지금 환율이 이어진다면, ${FX_CURRENCY[top.key]}로 한 달에 ${amountText(MONEY_EXAMPLE.fx)}어치를 결제할 때 직전 거래일보다 ${won}을 ${up ? '더' : '덜'} 내는 셈입니다.`;
+}
 // ── 이자 계산기(2026-12-01 사용자: 보통 대출이자 계산기처럼 갚는 방법·금액·기간·거치 기간·금리 → 한 달 갚을 돈·총 이자.
 // 저장하지 않고 계산만 한다. 화면 글자에 '대출'이라는 말은 쓰지 않는다) ──
 
