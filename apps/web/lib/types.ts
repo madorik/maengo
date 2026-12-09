@@ -57,11 +57,6 @@ export interface TodayData {
    */
   carried?: { day: string; nextAt: number };
   greetingDate: string;
-  /**
-   * 지금 시각의 출근길·퇴근길(2026-12-04 사용자 '출근, 퇴근은 오전/오후로 나눠서 자동으로'): 정오 전 am, 뒤 pm.
-   * 보여 주는 브리핑(slot)과 다를 수 있다(오후인데 퇴근길 브리핑이 아직 안 왔으면 출근길 소식을 보여 주지만 머리 글자는 퇴근길). 서버가 정해 화면이 깜박이지 않게
-   */
-  nowSlot?: 'am' | 'pm';
   topicNames: string[];
   readMinutes: number;
   notifyLabel: string;
