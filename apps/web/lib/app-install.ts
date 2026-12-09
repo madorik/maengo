@@ -97,6 +97,11 @@ export function installHref(where: string): string {
   return withBase(`/go/app?from=${encodeURIComponent(where)}`);
 }
 
+/** 정한 스토어로 가는 앱 받기 주소(기기와 상관없이 그 스토어로, 자리는 <where>_<스토어>). 스토어로 바로 걸면 아무 데도 안 세어져서 이 주소를 쓴다(2026-12-09) */
+export function storeHref(where: string, to: MobileOs): string {
+  return withBase(`/go/app?from=${encodeURIComponent(`${where}_${to}`)}&to=${to}`);
+}
+
 /** 닫은 뒤 다시 안 보이는 기간 */
 const HIDE_DAYS = 7;
 

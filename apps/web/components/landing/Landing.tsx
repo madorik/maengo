@@ -31,6 +31,7 @@ import {
 } from "@/lib/site";
 import { getPlans, monthlyPrice } from "@/lib/server/plans";
 import { AppQr } from "@/components/app-install/AppQr";
+import { storeHref } from "@/lib/app-install";
 import { AnchorOnAir } from "./AnchorOnAir";
 import { AuthLink } from "./AuthLink";
 import alertsShot from "./app-alerts.webp";
@@ -309,8 +310,9 @@ export async function Landing() {
                 <div className="flex items-center gap-4">
                   <AppQr spot="landing" size={76} className="hidden lg:block" />
                   <p className="flex flex-col">
-                    <StoreLink dark href={APP_STORE_URL} label="App Store에서 받기" />
-                    {PLAY_STORE_URL && <StoreLink dark href={PLAY_STORE_URL} label="Google Play에서 받기" />}
+                    {/* 스토어로 바로 가지 않고 앱 받기(/go/app)를 거쳐 어느 채널에서 온 사람이 눌렀는지 센다(2026-12-09, lib/channels.ts) */}
+                    <StoreLink dark href={storeHref("landing", "ios")} label="App Store에서 받기" />
+                    {PLAY_STORE_URL && <StoreLink dark href={storeHref("landing", "android")} label="Google Play에서 받기" />}
                   </p>
                 </div>
               </div>

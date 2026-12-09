@@ -73,7 +73,7 @@
 | `tour_end` | 기능 안내가 끝남 | `step`, `action`(done·skip·push_on·push_later·push_fail) |
 | `report_open` | 리포트를 열 때(리포트마다 한 번) | `kind`(week·month) |
 | `report_make` | 리포트 '지금 만들기' | `kind` |
-| `app_install_click` | 웹에서 앱 받기·앱으로 보기를 누를 때(`lib/app-install.ts`). PC QR은 Vercel 로그 `go/app`과 Play 획득 보고서로 센다 | `where`(banner_*·push_settings·listen_stopped·return_next_day·after_listen·report_end 등), `kind`(휴대폰에서: app 앱을 엶·store 스토어로) |
+| `app_install_click` | 웹에서 앱 받기·앱으로 보기를 누를 때(`lib/app-install.ts`). PC QR·소개 첫 화면 스토어 버튼·커뮤니티 글에 바로 건 앱 받기는 GA4를 거치지 않아 운영 DB `app_link_clicks`(2026-12-09, 출처·자리·기기, iPhone 포함)와 Play 획득 보고서로 센다 | `where`(banner_*·push_settings·listen_stopped·return_next_day·after_listen·report_end 등), `kind`(휴대폰에서: app 앱을 엶·store 스토어로) |
 
 없어진 이벤트(예전 데이터에만): `onboarding_complete`(2026-11-29 온보딩 없앰), `more_receive`(11-12 맹고 재화 없앰), 둘러보기 `try_start`·`try_complete`·`try_trial_click`·`try_ask`·`try_signup_prompt`(11-29 없앰).
 
