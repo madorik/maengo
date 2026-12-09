@@ -1,5 +1,6 @@
 "use client";
 
+import { kstDate } from "@maengo/core/kst";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BrandMango } from "@/components/abilities/MyTier";
@@ -8,6 +9,22 @@ import { track } from "@/lib/analytics";
 
 /** 이 기기에서 본 가입 선물(받은 시각). 같은 선물은 한 번만 띄운다 */
 const SEEN_KEY = "maengo_signup_gift_seen";
+/** 가입 선물을 이 기기에서 본 날(KST). 다시 온 사람 핫부스터(components/premium/BoosterPopup.tsx)는 이 날 뒤에 뜬다(2026-12-09) */
+const SEEN_ON_KEY = "maengo_signup_gift_seen_on";
+
+/**
+ * 가입 선물(7일 무료 체험 권유)을 앞선 날 이 기기에서 봤는지. 다시 온 사람 핫부스터가 같은 날 체험 권유와 겹치지 않게 본다.
+ * 날짜를 남기기 전(2026-12-09 전)에 본 선물은 앞선 날 본 것으로 친다. 저장소를 못 쓰면 false
+ */
+export function signupGiftSeenBefore(gift: { at: string }): boolean {
+  try {
+    if (localStorage.getItem(SEEN_KEY) !== gift.at) return false;
+    const on = localStorage.getItem(SEEN_ON_KEY);
+    return !on || on < kstDate();
+  } catch {
+    return false;
+  }
+}
 
 const subscribe = () => () => {};
 const seenHere = () => {
@@ -41,6 +58,7 @@ export function SignupGift({ gift }: { gift: { amount: number; at: string } }) {
   const done = () => {
     try {
       localStorage.setItem(SEEN_KEY, gift.at);
+      localStorage.setItem(SEEN_ON_KEY, kstDate());
     } catch {}
     setClosed(true);
   };

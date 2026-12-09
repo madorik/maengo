@@ -102,6 +102,8 @@ export const PREMIUM_ENTITLEMENT = 'premium';
 // 2시간 안에 결제하지 않고 계속 쓰면 BOOST_AGAIN_DAYS(3일) 뒤 다시 쓸 때(듣기·리포트·결제 페이지) 한 번 더 띄운다(2026-12-03 사용자 '결제 안 하고 계속 쓸 때도 가끔씩', 같은 날 7일→3일).
 // 리포트는 처음 들어오자마자 뜨면 어리둥절하니 두 번째부터(2026-12-03 사용자).
 // 무료 체험만 하고 결제 없이 끝난 사람도 받는다: 앱에 다시 오면 바로 띄운다(2026-12-07, boostAudience).
+// 구독한 적 없는 Free가 가입한 날 뒤 다른 날 앱을 다시 열면 오늘 화면에서 한 번 띄운다(2026-12-09 사용자 '재방문한 사람에게 부스터 띄우는건?', 까닭 revisit).
+// 듣기·리포트·결제 페이지 조건에 안 걸리는, 열어서 훑어보는 사람도 받게. 그 뒤 다시 띄우는 건 위 3일 규칙 그대로(쓸 때만).
 // 모두가 아니라 써 보려는 사람에게만 뜨므로 '오픈 기념'이라 하지 않고, 뜬 까닭(BoostReason)에 맞춘 문장을 쓴다(2026-12-01 사용자, components/premium/BoosterPopup.tsx).
 // 스토어에는 같은 구독 그룹(iOS)·따로 구독(Play)으로 할인 가격 상품을 하나 더 둔다(무료 체험 없음, apps/mobile/BILLING.md '핫부스터').
 /** 핫부스터 구독 상품(무료 체험 없음, 첫 달 BOOST_PRICE_KRW, 다음 달부터 스토어 기본 가격) */
@@ -116,10 +118,13 @@ export const BOOST_PRICE_KRW = 1900;
 export const BOOST_FIRST_MONTH_SINCE = '2026-12-08T03:34:43Z';
 /** 처음 보여 준 때부터 이 시간 안에 결제해야 한다(2026-12-01 사용자 '2시간 동안 67% 할인', 처음엔 3시간) */
 export const BOOST_HOURS = 2;
-/** 핫부스터를 띄운 까닭(표 boosters.reason): 브리핑을 여러 번 들음·결제 페이지에 두 번 옴·리포트에 두 번 들어옴·무료 체험만 하고 끝난 뒤 다시 옴(2026-12-07) */
-export type BoostReason = 'listen' | 'premium_visit' | 'report' | 'trial_ended';
-/** 쓰는 동안 생기는 까닭(듣기·결제 페이지·리포트). 'trial_ended'는 앱에 다시 오기만 하면 된다 */
-export type BoostSignal = Exclude<BoostReason, 'trial_ended'>;
+/**
+ * 핫부스터를 띄운 까닭(표 boosters.reason): 브리핑을 여러 번 들음·결제 페이지에 두 번 옴·리포트에 두 번 들어옴·무료 체험만 하고 끝난 뒤 다시 옴(2026-12-07)·
+ * 가입한 날 뒤 다른 날 앱을 다시 엶(2026-12-09)
+ */
+export type BoostReason = 'listen' | 'premium_visit' | 'report' | 'trial_ended' | 'revisit';
+/** 쓰는 동안 생기는 까닭(듣기·결제 페이지·리포트). 'trial_ended'·'revisit'은 앱에 다시 오기만 하면 된다 */
+export type BoostSignal = Exclude<BoostReason, 'trial_ended' | 'revisit'>;
 
 /** 핫부스터를 받을 수 있는 사람: 구독한 적 없음, 또는 무료 체험만 하고 결제 없이 끝남(endedAt = 체험이 끝난 때) */
 export type BoostAudience = { kind: 'new' } | { kind: 'trial_ended'; endedAt: string };

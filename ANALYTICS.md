@@ -63,7 +63,7 @@
 | `ask` | 맹고 AI | `category`(이슈 분석 창은 insight), `action`(open·voice·answered·limit·error) |
 | `issue_open` | 이슈 분석 창을 열 때마다(2026-12-08) | `kind`(core·next 탭), `count`(몇 번째 이슈), `where`(tour: 기능 안내·혜택 보기가 연 것) |
 | `stamp` | 출퇴근 도장이 뜸(2026-12-08) | `slot`, `count`(도장 찍은 날 수), `kind`(등급), `action`(stamp·tier_up) |
-| `booster` | 핫부스터 팝업(앱, 2026-12-08) | `action`(show·click·close), `reason`(listen·premium_visit·report·trial_ended) |
+| `booster` | 핫부스터 팝업(앱, 2026-12-08) | `action`(show·click·close·skip), `reason`(listen·premium_visit·report·trial_ended·revisit), skip일 때 `kind`(store_error 스토어를 못 불러옴·no_product 핫부스터 상품 없음, 앱 실행마다 한 번, 2026-12-09) |
 | `upsell_click` | 회원 화면에서 결제 페이지(/premium)로 가는 링크를 누름(2026-12-08, `components/AnalyticsSession.tsx`가 모든 링크를 본다) | `where`: 링크의 `?from=`(anchor·booster·listen_limit·plus_lock·player_locked·issue_listen·issue_briefing·report_tab·report_end·report_teaser·report_free·report_deep·deep_listen·watch_follow·result_follow·archive·library_pick·playlist·article_listen·ask_limit·empty_replay·keyword_add·keyword_restore·breaking·settings·account_menu·signup_gift), 없으면 화면 이름(today·report…). 결제 페이지 조회(page_view)의 주소에도 같은 `from`이 남는다 |
 | `purchase_start` | 결제 시작(앱) | `product`(스토어 상품 ID) |
 | `purchase_complete` | 결제 끝남 | `product` |

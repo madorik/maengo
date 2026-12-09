@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isAppUserAgent } from "@/lib/app-client";
 import { boosterOffer, startBooster } from "@/lib/server/booster";
 import { getPlans } from "@/lib/server/plans";
 import { currentProfile } from "@/lib/server/session";
@@ -17,11 +18,14 @@ const prices = async () => {
   return { listPriceKrw: plus?.listPriceKrw ?? null, nowPriceKrw: plus?.priceKrw ?? null };
 };
 
-/** GET → { booster: { expiresAt(아직 안 걸었으면 null), priceKrw, reason, listPriceKrw, nowPriceKrw } | null }. 타이머를 걸지 않는다 */
-export async function GET() {
+/**
+ * GET → { booster: { expiresAt(아직 안 걸었으면 null), priceKrw, reason, listPriceKrw, nowPriceKrw } | null }. 타이머를 걸지 않는다.
+ * 앱 안에서 물으면 다른 날 다시 온 사람인지도 본다(까닭 revisit, 2026-12-09)
+ */
+export async function GET(req: Request) {
   const profile = await currentProfile();
   if (!profile) return NextResponse.json({ booster: null }, noStore);
-  const booster = await boosterOffer(profile).catch(() => null);
+  const booster = await boosterOffer(profile, { inApp: isAppUserAgent(req.headers.get("user-agent")) }).catch(() => null);
   return NextResponse.json({ booster: booster && { ...booster, ...(await prices()) } }, noStore);
 }
 

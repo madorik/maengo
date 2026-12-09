@@ -14,6 +14,7 @@ import {
   listenTimes,
   offeredAfterTrial,
 } from '@maengo/core/plans';
+import { kstDate } from '@maengo/core/kst';
 import { isInternalAccount } from './admin';
 import { db } from './db';
 import type { Profile } from './profile';
@@ -21,6 +22,8 @@ import type { Profile } from './profile';
 // 핫부스터(2026-12-01 사용자: '원가에 50% 할인 핫부스터 기능 넣자 … 타이머도 보여 줘', 뒤에 2시간·67%로).
 // 구독한 적 없는 Free에게. 띄우는 때: 브리핑을 3번 들었을 때(markRead), 결제 페이지에 두 번 왔을 때(/premium), 리포트에 두 번 들어왔을 때(/report, 2026-12-03 사용자 '처음 들어온 순간 뜨면 어리둥절').
 // 무료 체험만 하고 결제 없이 끝난 사람도 받는다(2026-12-07 사용자 '결제 취소 예약 걸어둔 사람들한테 … 혜택줄테니까'): 앱에 다시 오면 바로 띄운다(까닭 trial_ended, core/plans boostAudience).
+// 구독한 적 없는 Free가 가입한 날 뒤 다른 날 앱을 다시 열면 오늘 화면에서 한 번(2026-12-09 사용자 '재방문한 사람에게 부스터 띄우는건?', 까닭 revisit, noteRevisit).
+// 12-09까지 구독한 적 없는 앱 사용자 49명 중 다른 날 다시 온 24명의 14명이 위 셋에 안 걸려 한 번도 못 받았다(열어서 훑어보는 사람). 다시 띄우는 건 아래 3일 규칙 그대로(쓸 때만).
 // 2시간 안에 결제하지 않고 계속 쓰면 3일(core/plans BOOST_AGAIN_DAYS, 처음 7일에서 같은 날 사용자가 3일로) 뒤 다시 쓸 때(위 셋 중 하나) 한 번 더 띄운다(2026-12-03 사용자 '결제 안 하고 계속 쓸 때도 가끔씩'). 몇 번째인지는 boosters.offers.
 // 처음 보여 줄 때 2시간 타이머(core/plans BOOST_HOURS)가 시작되고, 그 안에 핫부스터 상품(체험 없음, 첫 달 ₩1,900 = 정가 대비 67%, 다음 달부터 기본 가격 — 2026-12-08부터)으로 결제할 수 있다. 표 boosters·booster_signals(마이그레이션 20261201210000).
 // 팝업(components/premium/BoosterPopup.tsx)은 앱 안에서, 스토어가 핫부스터 상품을 팔 때만 뜬다(iOS는 애플 승인 전엔 상품을 안 준다, 심사 환경은 준다).
@@ -131,14 +134,27 @@ export async function noteBoosterSignal(profile: Profile, kind: BoostSignal): Pr
 }
 
 /**
- * 이 사람의 핫부스터 줄(띄울 수 있는 상태일 때만). 체험·구독 중이거나 결제한 적이 생겼거나 할인으로 이미 샀으면 null.
- * 체험만 하고 끝난 사람은 여기서(앱 안 팝업이 화면을 옮길 때마다 묻는다) 바로 권유를 넣는다
+ * 앱을 다시 연 사람(2026-12-09): 오늘보다 앞선 날 앱을 연 적이 있으면 권유를 넣는다(지금 앱 안에서 묻고 있으니 오늘이 다른 날의 두 번째 방문이다).
+ * 오늘 접속 기록은 화면을 그린 뒤에 쓰여서(app/(app)/layout.tsx recordVisit) 오늘을 세지 않고 앞선 날만 본다. 웹으로만 왔던 날은 세지 않는다
  */
-async function boosterRow(profile: Profile): Promise<Row | null> {
+async function noteRevisit(userId: string): Promise<Row | null> {
+  const { data } = await db.from('visits').select('date').eq('user_id', userId).in('platform', ['ios', 'android']).lt('date', kstDate()).limit(1);
+  if (!data?.length) return null;
+  await db.from('boosters').upsert({ user_id: userId, reason: 'revisit' }, { onConflict: 'user_id', ignoreDuplicates: true });
+  return readRow(userId);
+}
+
+/**
+ * 이 사람의 핫부스터 줄(띄울 수 있는 상태일 때만). 체험·구독 중이거나 결제한 적이 생겼거나 할인으로 이미 샀으면 null.
+ * 체험만 하고 끝난 사람은 여기서(앱 안 팝업이 화면을 옮길 때마다 묻는다) 바로 권유를 넣는다.
+ * revisit: 앱 안 팝업이 물을 때. 줄이 없는 구독한 적 없는 Free가 다른 날 다시 왔으면 권유를 넣는다(noteRevisit)
+ */
+async function boosterRow(profile: Profile, opts: { revisit?: boolean } = {}): Promise<Row | null> {
   if (!boosterOn(profile) || profile.plan !== 'free') return null;
   const [found, who] = await Promise.all([readRow(profile.id), audience(profile)]);
   if (!who) return null;
-  const row = await settle(profile.id, found, who);
+  let row = await settle(profile.id, found, who);
+  if (!row && who.kind === 'new' && opts.revisit) row = await noteRevisit(profile.id);
   return row && !row.purchased_at ? row : null;
 }
 
@@ -149,9 +165,9 @@ export async function activeBooster(profile: Profile): Promise<ActiveBooster | n
   return { expiresAt: row.expires_at, priceKrw: BOOST_PRICE_KRW, reason: row.reason };
 }
 
-/** 보여 줄 수 있는 핫부스터: 시간이 남았거나 아직 타이머를 걸지 않은 것(팝업이 먼저 물어본다) */
-export async function boosterOffer(profile: Profile): Promise<BoosterOffer | null> {
-  const row = await boosterRow(profile);
+/** 보여 줄 수 있는 핫부스터: 시간이 남았거나 아직 타이머를 걸지 않은 것(팝업이 먼저 물어본다). inApp: 앱 안에서 물었다(다시 왔는지 본다) */
+export async function boosterOffer(profile: Profile, opts: { inApp?: boolean } = {}): Promise<BoosterOffer | null> {
+  const row = await boosterRow(profile, { revisit: opts.inApp });
   if (!row) return null;
   if (row.expires_at && Date.parse(row.expires_at) <= Date.now()) return null;
   return { expiresAt: row.expires_at, priceKrw: BOOST_PRICE_KRW, reason: row.reason };

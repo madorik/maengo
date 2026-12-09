@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { IconClose } from "@/components/icons";
 import { useProfile } from "@/components/providers/ProfileProvider";
+import { useToday } from "@/components/providers/TodayProvider";
+import { signupGiftSeenBefore } from "@/components/today/SignupGift";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { useCountdown } from "./useCountdown";
@@ -17,11 +19,19 @@ import { loadOnce, useInApp } from "./useStore";
 // 띄울 수 있다고 확인한 뒤에만 서버에 2시간 타이머를 건다(POST).
 // ✕·바깥 누르기·Esc·뒤로 가기·아래로 밀기로 닫는다. 한 번 닫으면 이 앱 실행 동안은 다시 안 띄운다(시간 안에 앱을 다시 열면 한 번 더).
 // 결제 페이지는 그 자리에 가격·타이머가 있어 띄우지 않는다. 모두에게 뜨는 게 아니라서 '오픈 기념'이라 하지 않고, 뜬 까닭에 맞춘 문장을 쓴다.
+// 다른 날 다시 온 사람(까닭 revisit, 2026-12-09)은 오늘 화면에서, 화면이 그려지고 잠시 뒤에 띄운다(열자마자 뜨면 어리둥절). 위에 다른 창이 떠 있거나
+// 가입 선물(7일 무료 체험 권유)을 아직 안 봤거나 오늘 봤으면 미룬다(체험 권유와 할인 권유가 한꺼번에 나오지 않게). 타이머는 띄울 때 걸리므로 미뤄도 줄어들지 않는다.
+// 스토어를 못 불러왔거나 핫부스터 상품이 없어 못 띄우면 GA4에 남긴다(action skip, 2026-12-09 안 뜬 까닭을 짚으려고).
 
 /** nowPriceKrw: 지금 Premium 가격(정가 → 지금 → 핫부스터 계단의 가운데). renew: 첫 달만 할인이면 다음 달부터 매달 가격(스토어 값, 2026-12-08), 계속 할인이면 null */
 type Booster = { expiresAt: string; priceKrw: number; listPriceKrw: number | null; nowPriceKrw?: number | null; reason: BoostReason; renew?: string | null };
 /** GET은 아직 타이머를 걸지 않았으면 expiresAt이 null */
 type Offer = Omit<Booster, "expiresAt"> & { expiresAt: string | null };
+
+/** 다시 온 사람 권유를 오늘 화면이 그려지고 이만큼(ms) 뒤에 띄운다 */
+const REVISIT_DELAY_MS = 2500;
+/** 못 띄운 까닭(skip)을 이번 앱 실행에서 남겼는지 */
+let skipNoted = false;
 
 /** 뜬 까닭별 문장(2026-12-01 사용자가 정함): 두 줄 제목, 그 아래 큰 '67% 할인'으로 이어지는 말 */
 const LEAD: Record<BoostReason, { title: readonly [string, string]; sub: string }> = {
@@ -30,6 +40,8 @@ const LEAD: Record<BoostReason, { title: readonly [string, string]; sub: string 
   report: { title: ["이번 주 일정,", "어떻게 될지 궁금하셨죠?"], sub: `결과 알림까지 받는 Premium을 ${BOOST_HOURS}시간 동안` },
   // 무료 체험만 하고 결제 없이 끝난 뒤 다시 온 사람(2026-12-07)
   trial_ended: { title: ["체험이 끝나도", "다시 와 주셨네요"], sub: `반가운 마음에 ${BOOST_HOURS}시간 동안` },
+  // 가입한 날 뒤 다른 날 앱을 다시 연 사람(2026-12-09 사용자가 1번을 고름)
+  revisit: { title: ["오늘도", "맹고를 열어 주셨네요"], sub: `반가운 마음에 ${BOOST_HOURS}시간 동안` },
 };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -42,7 +54,10 @@ const AWAY = "translateY(calc(100% + 40px))";
 export function BoosterPopup() {
   const pathname = usePathname();
   const { id: uid } = useProfile();
+  const { data: today } = useToday();
   const inApp = useInApp();
+  // 가입 선물(가입 7일 안에만 있다)의 받은 시각. 오늘 데이터가 새로 와도 효과가 다시 돌지 않게 값으로만 본다
+  const giftAt = today.signupGift?.at ?? null;
   const [booster, setBooster] = useState<Booster | null>(null);
   const [open, setOpen] = useState(false);
   const left = useCountdown(booster?.expiresAt);
@@ -64,9 +79,22 @@ export function BoosterPopup() {
     void (async () => {
       const offer = await ask("GET");
       if (!live || !offer?.listPriceKrw) return;
+      if (offer.reason === "revisit" && !offer.expiresAt) {
+        if (pathname !== "/today" || (giftAt && !signupGiftSeenBefore({ at: giftAt }))) return;
+        await new Promise((r) => window.setTimeout(r, REVISIT_DELAY_MS));
+        if (!live || document.querySelector("dialog[open]")) return;
+      }
       // 스토어가 할인 상품을 파는지 먼저 본다(못 사는 가격을 보여 주지도, 타이머를 흘려보내지도 않게)
       const store = await loadOnce(uid).catch(() => null);
-      if (!live || !store?.boost) return;
+      if (!live) return;
+      if (!store?.boost) {
+        // 화면을 옮길 때마다 묻기라 이번 앱 실행에서 한 번만 남긴다
+        if (!offer.expiresAt && !skipNoted) {
+          skipNoted = true;
+          track("booster", { action: "skip", reason: offer.reason, kind: store ? "no_product" : "store_error" });
+        }
+        return;
+      }
       const b = offer.expiresAt ? offer : await ask("POST");
       if (!live || !b?.expiresAt || !b.listPriceKrw) return;
       // 첫 달만 할인(2026-12-08): 스토어가 이 사람에게 첫 달 가격을 주면 다음 달부터 매달 가격을 함께 적는다. 스토어에 첫 달 할인이 없으면(바꾸기 전) 예전처럼 계속 할인
@@ -84,7 +112,7 @@ export function BoosterPopup() {
     return () => {
       live = false;
     };
-  }, [pathname, inApp, uid]);
+  }, [pathname, inApp, uid, giftAt]);
 
   // 열기: 아래에서 올라오고, 거의 다 올라왔을 때 67%가 한 번 찍힌다(동작 줄이기면 흐려지기만)
   useEffect(() => {
