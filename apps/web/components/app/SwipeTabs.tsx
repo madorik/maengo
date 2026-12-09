@@ -6,7 +6,7 @@ import { isAppUserAgent } from "@/lib/app-client";
 import { SwipePager } from "./SwipePager";
 import { SWIPE_TABS } from "./nav";
 
-// 앱에서 브리핑·보관함·리포트를 좌우로 밀어서 옮긴다(아래 메뉴 순서와 같다. 왼쪽으로 밀면 다음 탭. 설정은 입력 칸이 있어 뺀다). 미는 동작은 SwipePager
+// 앱에서 브리핑·리포트·보관함을 좌우로 밀어서 옮긴다(아래 메뉴 순서와 같다. 왼쪽으로 밀면 다음 탭. 설정은 입력 칸이 있어 뺀다). 미는 동작은 SwipePager
 
 export function SwipeTabs({ className, children }: { className?: string; children: React.ReactNode }) {
   const router = useRouter();

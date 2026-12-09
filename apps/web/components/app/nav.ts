@@ -2,7 +2,8 @@ import { IconAbility, IconArchive, IconHash, IconHome, IconLink, IconTrendUp, Ic
 import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS, SHOW_KEYWORDS_PAGE } from "@/lib/interest-ui";
 
 /**
- * 아래 메뉴 네 칸(2026-11-26 사용자 '메뉴를 밑으로 내리자', 2026-11-25 6안): 브리핑·보관함·리포트·능력치.
+ * 아래 메뉴 네 칸(2026-11-26 사용자 '메뉴를 밑으로 내리자', 2026-11-25 6안): 브리핑·리포트·보관함·능력치.
+ * 2026-12-09 사용자 '리포트 메뉴를 두번째로 옮겨. 브리핑 다음으로'(그 전엔 브리핑·보관함·리포트·능력치).
  * 2026-12-03 사용자 '설정 메뉴를 하단에서 제거하고 능력치 메뉴를 그 위치로': 설정은 위쪽 프로필(계정 메뉴)에서 들어간다.
  * 모바일은 아래 둥근 막대(BottomNav), 데스크톱은 왼쪽 메뉴(SideNav). 예전 모바일의 ☰ 왼쪽 서랍과 위쪽 프로필 사진(계정 메뉴)은 없앴다.
  * 리포트 칸은 주간 리포트(/report)다. 6안의 이름은 '리서치'였는데 2026-11-26 사용자가 '리포트'로 바꿨다.
@@ -12,9 +13,9 @@ import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS, SHOW_KEYWORDS_PAGE } from "@
 export const NAV = [
   // 6안의 '홈'을 2026-11-26 사용자가 '브리핑'으로 바꿨다(출근길·퇴근길 브리핑 화면이라. '오늘'을 거쳐 정함)
   { href: "/today", label: "브리핑", Icon: IconHome },
+  { href: "/report", label: "리포트", Icon: IconTrendUp },
   // 보관함은 북마크만이 아니라 받은 소식 전부가 모이는 곳이라 보관 상자 아이콘(2026-11-26 사용자)
   { href: "/library", label: "보관함", Icon: IconArchive },
-  { href: "/report", label: "리포트", Icon: IconTrendUp },
   // 내 경제 능력치(2026-12-03, 설정 자리)
   { href: "/abilities", label: "능력치", Icon: IconAbility },
 ] as const;
@@ -24,7 +25,7 @@ const NAV_PARENT: Record<string, string> = {
   "/playlist": "/library",
 };
 
-/** 좌우로 밀어 옮기는 탭(앱). 능력치는 육각형을 누르고 끄는 화면이라 빼고 브리핑·보관함·리포트만(예전엔 설정을 뺐다) */
+/** 좌우로 밀어 옮기는 탭(앱). 능력치는 육각형을 누르고 끄는 화면이라 빼고 브리핑·리포트·보관함만(예전엔 설정을 뺐다) */
 export const SWIPE_TABS = NAV.filter((n) => n.href !== "/abilities");
 
 /** 데스크톱 왼쪽 메뉴 아래쪽 링크(모바일은 설정 안에서 들어간다). 요금은 Premium이면 뺀다(NavLinks).

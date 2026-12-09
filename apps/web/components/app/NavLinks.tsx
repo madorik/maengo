@@ -6,7 +6,7 @@ import { useProfile } from "@/components/providers/ProfileProvider";
 import { currentLink, NAV, NAV_MORE } from "./nav";
 
 /**
- * 데스크톱 왼쪽 메뉴(SideNav) 링크: 아래 메뉴와 같은 브리핑·보관함·리포트·설정, 그 아래 내 관심 키워드·요금(Premium이면 뺌). 플레이리스트는 넣지 않는다(2026-11-26 사용자).
+ * 데스크톱 왼쪽 메뉴(SideNav) 링크: 아래 메뉴와 같은 브리핑·리포트·보관함·능력치, 그 아래 내 관심 키워드·요금(Premium이면 뺌). 플레이리스트는 넣지 않는다(2026-11-26 사용자).
  * 리포트 옆 왕관은 뺐다(2026-12-01 사용자: 리포트 메뉴명에 왕관 아이콘 없애 줘)
  */
 export function NavLinks() {
