@@ -178,7 +178,11 @@ test('알림 한 줄: 길거나, 소식에 없는 숫자, 투자 권유, 낚시 
   assert.equal(cleanPushLine('엔비디아 12% 급락했어요', source), '');
   assert.equal(cleanPushLine('엔비디아 급락, 지금 매수할 때예요', source), '');
   assert.equal(cleanPushLine('엔비디아 8% 급락, 지금 사야 할 때', source), '');
-  assert.equal(cleanPushLine('충격 엔비디아 8% 급락', source), '');
+  assert.equal(cleanPushLine('경악 엔비디아 8% 급락', source), '');
+  // 경제 헤드라인 말은 쓴다(2026-12-10 사용자 '자극적인 타이틀을 걸어')
+  assert.equal(cleanPushLine('엔비디아 8% 급락…반도체 쇼크', source), '엔비디아 8% 급락…반도체 쇼크');
+  assert.equal(cleanPushLine('엔비디아 8% 급락…내 돈 어쩌나', source), '');
+  assert.equal(cleanPushLine('엔비디아 8% 급락…돈 빠진다', source), '');
   assert.equal(cleanPushLine('   ', source), '');
 });
 

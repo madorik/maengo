@@ -17,7 +17,7 @@ import { showGains, type GainShow } from "@/lib/gains";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { arrowSign, figureText, keepNumbers } from "@/lib/insight-card";
-import { DIR_TEXT, dDay, figureParts, marketTile, railDate, railItems, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
+import { DIR_TEXT, dDay, figureParts, marketTile, railDate, railItems, railResults, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
 import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 import { ISSUE_OPEN_WATCH_EVENT, startTour as startFeatureTour, useTourSeen } from "../FeatureTour";
@@ -204,7 +204,9 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
   if (!flows.length) return null;
   const opened = open === null ? null : flows[open];
   const own = insight.own ?? [];
-  const rail = railItems(week, flows, today);
+  // 같은 일정은 한 줄만(결과 줄끼리, 결과가 나온 일정의 D-day 줄, 이름만 다른 일정 줄, 2026-12-10)
+  const results = railResults(insight.followups);
+  const rail = railItems(week, flows, today, 4, results);
   const followedOf = (k: number) => (marks.follow ?? []).filter((x) => x.flow === k).map((x) => x.text);
 
   return (
@@ -283,10 +285,10 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
         </section>
       )}
 
-      {(rail.length > 0 || !!insight.followups?.length) && (
+      {(rail.length > 0 || results.length > 0) && (
         <WeekRail
           items={rail}
-          results={insight.followups ?? []}
+          results={results}
           today={today}
           premium={premium}
           followed={(k, text) => followedOf(k).includes(text)}

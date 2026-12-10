@@ -312,8 +312,11 @@ export function groupDigits(text: string): string {
   return text.replace(/(?<![\d,.])\d{4,}(?=\.\d)/g, (n) => n.replace(/\B(?=(\d{3})+$)/g, ","));
 }
 
-/** 낚시처럼 보이는 말(알림 한 줄에 쓰지 않는다) */
-const BAIT = /충격|경악|헉|대박|폭탄|역대급|소름|난리/;
+/**
+ * 연예 기사 같은 낚시 말(알림 한 줄에 쓰지 않는다). 충격·쇼크·공포·폭탄 같은 경제 헤드라인 말은 2026-12-10부터 쓴다
+ * (사용자 '다른데는 금리 올려서 공포다, 뭐 이런식으로 자극적인 타이틀을 걸어')
+ */
+const BAIT = /경악|헉|대박|역대급|소름|난리|미쳤|실화/;
 /**
  * 사고팔기를 묻거나 권하는 말. 일반 투자 권유 거르기(INVESTING_ADVICE)는 '매도'만 봐도 지워
  * '매도 사이드카까지 간 이유' 같은 사실 문장이 버려졌다(2026-11-26 시험) → 알림 한 줄은 권유 꼴만 본다
@@ -326,6 +329,8 @@ export const PUSH_MAX = 28;
 export const PUSH_NOTE_MAX = 40;
 /** 앱 안내 말: 알림에는 핵심 이슈만(2026-11-27 사용자: 소식 몇 개, 출근길 브리핑 이런 내용 쓰지 마) */
 const PUSH_META = /브리핑|소식\s*\d+\s*개|도착했|맹고/;
+/** '돈'이라는 말(사용자 2026-11-13·12-09 '돈이라는 말은 좀 너무 대놓고'): 알림을 세게 쓰면서 '내 돈'·'돈 몰린다'가 나올 수 있어 거른다 */
+const PUSH_MONEY = /(?:^|[\s…,·])돈(?:[이을은도줄]|\s|$)/;
 
 function pushText(raw: string): string {
   return plainWords(raw)
@@ -338,7 +343,7 @@ function pushText(raw: string): string {
 /** 물음·투자 권유·낚시 말·앱 안내 말·소식에 없는 숫자면 알림에 못 쓴다 */
 function badPush(text: string, source: string): boolean {
   // 물음으로 쓰지 않는다(2026-11-26 사용자: 왜 이렇게 물음표로 끝내)
-  return /[?？]/.test(text) || PUSH_ADVICE.test(text) || BAIT.test(text) || PUSH_META.test(text) || unknownNumber(text, source);
+  return /[?？]/.test(text) || PUSH_ADVICE.test(text) || BAIT.test(text) || PUSH_META.test(text) || PUSH_MONEY.test(text) || unknownNumber(text, source);
 }
 
 /**

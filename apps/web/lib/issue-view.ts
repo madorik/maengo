@@ -1,6 +1,7 @@
 import { MARKET_SERIES, formatMarket, type InsightMarket, type MarketKey } from "@maengo/core/markets";
 import { monthEdge } from "@maengo/core/issue";
 import { daysBetween } from "@maengo/core/calendar";
+import { sameStory } from "@maengo/core/same-story";
 import { arrowSign, tidyAmount } from "./insight-card";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 
@@ -211,14 +212,34 @@ export function withoutDate(text: string): string {
   return text.replace(/^(\d{1,2}월\s?)?\d{1,2}일(\s?(오전|오후|밤|새벽)\s?\d{1,2}(시|:\d{2}))?\s*/, "").trim() || text;
 }
 
+type Followup = NonNullable<BriefingInsight["followups"]>[number];
+
+/**
+ * 이번 주 일정 맨 위 결과 줄(지난 브리핑 확인거리의 결과): 같은 소식(id)이거나 같은 일정이면 한 줄만, 회원이 결과를 기다린 줄 먼저.
+ * 2026-12-10 사용자 '이번 주 일정에도 기준금리 관련된게 거의 중복된 일정이잖아': 그날 아침 '12월 9일 연준의 올해 마지막 기준금리 결정'과
+ * '12월 9일 연준 기준금리 발표'가 같은 결과 문장으로 두 줄, 전날 아침엔 같은 소식이 확인거리 셋으로 세 줄이었다(이미 저장된 브리핑도 화면에서 합친다)
+ */
+export function railResults(followups: readonly Followup[] | undefined): Followup[] {
+  const out: Followup[] = [];
+  for (const f of [...(followups ?? [])].sort((a, b) => Number(!!b.asked) - Number(!!a.asked))) {
+    if (out.some((o) => o.id === f.id || o.result === f.result || sameStory(o.watch, f.watch))) continue;
+    out.push(f);
+  }
+  return out;
+}
+
 /**
  * 이번 주 일정 줄(메인 '이번 주 일정', 2026-12-04 시안): 리포트 일정 중 오늘부터 7일 안 + 이슈 분석 확인거리 중 날짜가 7일 안인 것.
- * 같은 날 같은 말이 겹치면 리포트 일정만. 날짜 차례로 네 개까지
+ * 같은 일정이면(하루 차이까지, 미국 발표는 한국 날짜로 하루 밀린다) 리포트 일정만, 확인거리끼리도 한 줄만. 결과 줄(results)에 이미 나온 일정은 빼고
+ * (2026-12-10: 결과가 나온 연준 금리 결정 옆에 '미국 FOMC' D-day 줄이 또 있었다, core/same-story). 날짜 차례로 네 개까지
  */
-export function railItems(events: WeekEvent[], flows: Flow[], today: string, max = 4): RailItem[] {
+export function railItems(events: WeekEvent[], flows: Flow[], today: string, max = 4, results: readonly Followup[] = []): RailItem[] {
   const until = (d: string) => daysBetween(today, d) >= 0 && daysBetween(today, d) <= 7;
+  const near = (a: string, b: string) => Math.abs(daysBetween(a, b)) <= 1;
+  const same = (o: RailItem, date: string, title: string) => near(o.date, date) && sameStory(o.title, title);
+  const done = (date: string, title: string) => daysBetween(today, date) <= 1 && results.some((r) => sameStory(r.watch, title));
   const out: RailItem[] = events
-    .filter((e) => until(e.date))
+    .filter((e) => until(e.date) && !done(e.date, e.title))
     .map((e) => ({
       key: `r${e.start}:${e.index}`,
       date: e.date,
@@ -233,9 +254,10 @@ export function railItems(events: WeekEvent[], flows: Flow[], today: string, max
       const date = f.watchDates?.[j];
       if (!date || !until(date)) return;
       const title = withoutDate(w);
+      if (done(date, title)) return;
       const words = title.split(/\s+/).filter((x) => x.length >= 2);
-      // 리포트 일정과 같은 날에 낱말 둘 이상이 겹치면 같은 일정
-      if (out.some((o) => o.date === date && words.filter((x) => squash(o.title).includes(squash(x))).length >= 2)) return;
+      // 리포트 일정과 같은 날에 낱말 둘 이상이 겹치거나, 이름이 달라도 같은 일정(FOMC·연준 금리 결정)이면 한 줄만
+      if (out.some((o) => (o.date === date && words.filter((x) => squash(o.title).includes(squash(x))).length >= 2) || same(o, date, title))) return;
       if (out.some((o) => o.follow.kind === "insight" && o.title === title)) return;
       out.push({ key: `i${k}:${j}`, date, title, sub: f.title, follow: { kind: "insight", flow: k, text: w } });
     }),

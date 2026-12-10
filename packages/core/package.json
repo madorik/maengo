@@ -38,7 +38,8 @@
     "./urgent": "./src/urgent.ts",
     "./issue": "./src/issue.ts",
     "./abilities": "./src/abilities.ts",
-    "./quiz": "./src/quiz.ts"
+    "./quiz": "./src/quiz.ts",
+    "./same-story": "./src/same-story.ts"
   },
   "dependencies": {
     "@google/genai": "^2.28.0"

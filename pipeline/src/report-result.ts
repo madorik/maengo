@@ -5,6 +5,7 @@ import { addDays, kstDate } from '@maengo/core/kst';
 import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
 import type { Outlook } from '@maengo/core/outlook';
 import { weekStart } from '@maengo/core/report';
+import { resultTitleName, sameStory } from '@maengo/core/same-story';
 import { reportPath } from '@maengo/core/sections';
 import { marketPromptLine } from '@maengo/core/markets';
 import {
@@ -70,6 +71,32 @@ export function quietHours(now: Date): boolean {
 const DEFERRED_MAX_MS = 14 * 3600_000;
 /** 알림 유효 시간: 결과 알림은 12시간 안에 못 전하면 버린다 */
 const RESULT_TTL_S = 12 * 3600;
+/** 같은 결과를 이만큼 안에 이미 알렸으면 다시 보내지 않는다 */
+const RESULT_SAME_MS = 24 * 3600_000;
+
+/**
+ * 사람마다 최근 하루 받은 결과 알림의 '무엇' 부분(받은 알림 목록, 푸시를 꺼 둔 사람의 목록 줄까지).
+ * 2026-12-10 사용자 '유사도가 엄청 높은(이번 금리결정) 결정 알림을 여러개 걸어놨더라도 하나만 보내지게': 그날 07:30 한 사람에게
+ * 같은 연준 금리 결정이 리포트 일정 'FOMC'와 확인거리 셋('다음 주 미 연준 금리 결정'·'12월 9일 연준 기준금리 발표'·…)으로 네 번 울렸다.
+ * 이름이 달라도 같은 일정이면(core/same-story) 먼저 간 하나만 둔다. 읽지 못하면 막지 않는다(빈 목록)
+ */
+async function recentResultNames(userIds: string[], now: Date): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!userIds.length) return out;
+  const since = new Date(now.getTime() - RESULT_SAME_MS).toISOString();
+  for (let i = 0; i < userIds.length; i += 100) {
+    const { data, error } = await db.from('notifications').select('user_id,title').in('user_id', userIds.slice(i, i + 100)).like('path', '%from=result%').gte('created_at', since);
+    if (error) {
+      console.warn(`[report_result] 최근 결과 알림 읽기 실패: ${error.message.slice(0, 120)}`);
+      return out;
+    }
+    for (const r of (data ?? []) as { user_id: string; title: string }[]) out.set(r.user_id, [...(out.get(r.user_id) ?? []), resultTitleName(r.title)]);
+  }
+  return out;
+}
+
+/** 이 이름의 결과를 최근에 이미 알렸는지 */
+const toldAlready = (told: Map<string, string[]>, userId: string, name: string) => (told.get(userId) ?? []).some((t) => sameStory(t, name));
 const outletOf = (name: string) => name.replace(/\s+(정치|경제|사회|세계|국제|마켓|증권|부동산|산업|IT)$/, '').trim();
 
 async function ask<T>(req: { system: string; user: string; schema: object; name: string; timeoutMs: number }, onUsage: (u: OpenAiUsage) => void): Promise<T> {
@@ -229,8 +256,12 @@ async function pushEventResult(
   const path = hasDeep ? `/report/deep?d=${start}&e=${k}&from=result` : `${reportPath(start)}&from=result`;
   // 서로 다른 결과라 합치지 않는다(collapse 없음, 안드로이드는 서로 다른 열쇠 4개까지만 보장, 2026-12-04 리뷰)
   const msg = { title, body, path, ttlSeconds: RESULT_TTL_S };
+  // 같은 결과를 확인거리 알림으로 이미 받은 사람은 건너뛴다(목록에도 남기지 않는다)
+  const told = await recentResultNames(members.map((m) => m.id), now);
+  const same = members.filter((m) => toldAlready(told, m.id, eventPushName(e))).length;
   let sent = 0;
   await mapLimit(members, 5, async (m) => {
+    if (toldAlready(told, m.id, eventPushName(e))) return;
     if (!m.push) return rememberNotification(m.id, msg);
     const r = await pushToUser(m.id, msg).catch(() => null);
     if (r?.status === 'sent') sent++;
@@ -242,7 +273,7 @@ async function pushEventResult(
   await mapLimit(free, 5, (id) => rememberNotification(id, freeMsg, { once: path }));
   const { deferred: _deferred, ...plain } = result;
   await saveResult(start, k, { watch, result: { ...plain, pushed: { count: sent, at: new Date().toISOString() } } });
-  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline}${result.call ? ` [${result.call}]` : ''} (알림 ${sent}/${users.length}, 목록만 ${members.length - users.length}, Free 목록 ${free.length})`);
+  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline}${result.call ? ` [${result.call}]` : ''} (알림 ${sent}/${users.length}, 목록만 ${members.length - users.length}, 이미 받음 ${same}, Free 목록 ${free.length})`);
   return sent;
 }
 
@@ -395,8 +426,17 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
   return { stats, unfinished };
 }
 
-/** 확인거리 결과 알림 한 번(그 사람에게). 보냈으면 true. 보낸 때를 적는다 */
+/**
+ * 확인거리 결과 알림 한 번(그 사람에게). 보냈으면 true. 보낸 때를 적는다.
+ * 같은 결과를 하루 안에 이미 알렸으면(리포트 일정 결과나 말만 다른 확인거리, 2026-12-10) 보내지 않고 보낸 것으로 적는다(결과는 화면에서 그대로 보인다)
+ */
 async function pushWatchResult(id: number, userId: string, text: string, result: Parameters<typeof resultPushBody>[0]): Promise<boolean> {
+  const now = new Date();
+  if (toldAlready(await recentResultNames([userId], now), userId, text)) {
+    await db.from('result_follows').update({ pushed_at: now.toISOString() }).eq('id', id);
+    console.log(`[report_result] 확인거리 #${id} 결과 알림 건너뜀(같은 결과를 이미 알림)`);
+    return false;
+  }
   const sent = await pushToUser(userId, { title: resultPushTitle(text), body: resultPushBody(result), path: `/today?follow=${id}&from=result`, ttlSeconds: RESULT_TTL_S }).catch(() => null);
   await db.from('result_follows').update({ pushed_at: new Date().toISOString() }).eq('id', id);
   console.log(`[report_result] 확인거리 #${id} 결과 알림 ${sent?.status ?? '실패'}`);

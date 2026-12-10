@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dDay, figureParts, headRows, marketTile, railDate, railItems, withoutDate, type WeekEvent } from '../issue-view';
+import { dDay, figureParts, headRows, marketTile, railDate, railItems, railResults, withoutDate, type WeekEvent } from '../issue-view';
 import type { BriefingInsight } from '../server/briefing-insight';
 
 type Flow = BriefingInsight['flows'][number];
@@ -62,6 +62,33 @@ test('이번 주 일정: 리포트 일정 + 이슈 확인거리, 같은 일정�
   assert.equal(items[0]?.sub, '예상 8만 5천 명');
   assert.equal(items[1]?.sub, '서울 아파트값');
   assert.deepEqual(items[1]?.follow, { kind: 'insight', flow: 0, text: '12월 10일 서울 주간 아파트값' });
+});
+
+test('이번 주 일정: 이름만 다른 같은 일정·결과가 나온 일정은 한 줄만(2026-12-10 연준 금리 결정)', () => {
+  // 그날 아침 운영 그대로: 결과 줄 둘이 같은 결정, 리포트 'FOMC' D-day 줄도 같은 결정
+  const results = railResults([
+    { asked: true, id: 55936, result: '연준은 기준금리를 0.25%포인트 올려 4.00~4.25%로 결정했어요.', watch: '12월 9일 연준의 올해 마지막 기준금리 결정' },
+    { asked: true, id: 55936, result: '연준은 기준금리를 0.25%포인트 올려 4.00~4.25%로 결정했어요.', watch: '12월 9일 연준 기준금리 발표' },
+  ]);
+  assert.deepEqual(results.map((r) => r.watch), ['12월 9일 연준의 올해 마지막 기준금리 결정']);
+  // 전날 아침: 같은 소식(id)이 확인거리 셋으로, 기다린 줄 먼저
+  assert.deepEqual(
+    railResults([
+      { id: 1, result: 'A', watch: '이번 주 연준 금리 결정과 점도표' },
+      { asked: true, id: 1, result: 'A', watch: '다음 주 미 연준 금리 결정' },
+      { id: 1, result: 'B', watch: '이번 주 미국 FOMC 회의' },
+    ]).map((r) => r.watch),
+    ['다음 주 미 연준 금리 결정'],
+  );
+  const week: WeekEvent[] = [
+    { start: '2026-12-07', index: 0, date: '2026-12-10', title: '미국 FOMC, 최근 0.25%p 인상 뒤 선택', on: false, open: false },
+    { start: '2026-12-07', index: 1, date: '2026-12-10', title: '미국 CPI, 2.7%로 낮아진 물가 흐름 확인', on: false, open: true },
+  ];
+  const items = railItems(week, [flow({ watch: ['11일 엔키화이트햇 코스닥 거래 시작'], watchDates: ['2026-12-11'] })], '2026-12-10', 4, results);
+  assert.deepEqual(items.map((i) => i.title), ['미국 CPI, 2.7%로 낮아진 물가 흐름 확인', '엔키화이트햇 코스닥 거래 시작']);
+  // 결과가 아직 없으면: 리포트 'FOMC'(10일)와 확인거리 '9일 연준 기준금리 발표'(미국 날짜, 하루 차이)는 같은 일정이라 리포트 줄만
+  const before = railItems(week, [flow({ watch: ['12월 9일 연준 기준금리 발표', '12월 10일 연준의 올해 마지막 기준금리 결정'], watchDates: ['2026-12-09', '2026-12-10'] })], '2026-12-09');
+  assert.deepEqual(before.map((i) => i.title), ['미국 FOMC, 최근 0.25%p 인상 뒤 선택', '미국 CPI, 2.7%로 낮아진 물가 흐름 확인']);
 });
 
 test('D-day와 날짜 글, 확인거리 앞 날짜 떼기', () => {
