@@ -50,18 +50,11 @@ export function tagsFor(centroid: number[], topics: Map<string, number[]>) {
 export async function tag(ctx: Ctx) {
   const topics = await topicVectors(ctx);
   const since = new Date(ctx.now.getTime() - 7 * 24 * HOUR).toISOString();
-  // 중심 벡터는 여기서 읽지 않고 다시 태그할 묶음만 아래에서 id로 읽는다.
-  // 7일 치 묶음(1만여 개) 벡터를 페이지마다 다 읽어 정렬하면 한 번에 2~8초가 걸려 API 한도(8초)에 걸렸다(2026-11-25 점검)
-  const clusters = await selectAfterId<{ id: number; tagged_at: string | null; last_seen_at: string }>((after, limit) =>
-    db.from('clusters').select('id,tagged_at,last_seen_at').is('skip_reason', null).gte('last_seen_at', since).not('centroid', 'is', null).gt('id', after).order('id').limit(limit),
-  );
-  // AI가 이미 토픽을 붙인(요약이 있는) 묶음은 건드리지 않는다
-  const summarized = new Set<number>();
-  await inChunks(clusters.map((c) => c.id), 200, async (ids) => {
-    const rows = check(await db.from('summaries').select('cluster_id').eq('tier', 'basic').in('cluster_id', ids), 'summaries') as { cluster_id: number }[];
-    for (const r of rows) summarized.add(r.cluster_id);
-  });
-  const todo = clusters.filter((c) => !summarized.has(c.id) && (ctx.force || !c.tagged_at || c.tagged_at < c.last_seen_at));
+  // 다시 태그할 묶음(최근 7일에 글이 붙었고, 요약이 없고(AI가 이미 토픽을 붙인 묶음은 건드리지 않는다), 태그 전이거나 태그 뒤에 글이 붙은 것)은
+  // DB 함수가 고른다(마이그레이션 20261211073000). 전엔 7일 치 묶음을 id 순으로 1,000개씩 읽었는데, DB가 기본 키를 처음부터 훑어
+  // 오래된 묶음 8천여 줄을 버리느라 DB가 바쁠 때 API 한도(8초)에 걸렸다(2026-12-11 06:40 수집 실패). 중심 벡터는 아래에서 고른 묶음만 id로 읽는다
+  const picked = (check(await db.rpc('clusters_to_tag', { p_since: since, p_force: ctx.force }), 'clusters_to_tag') ?? []) as number[];
+  const todo = picked.map((id) => ({ id }));
   const linkOnly = await linkOnlyClusters(todo.map((c) => c.id));
   const centroids = new Map<number, number[]>();
   await inChunks(todo.filter((c) => !linkOnly.has(c.id)).map((c) => c.id), 200, async (ids) => {

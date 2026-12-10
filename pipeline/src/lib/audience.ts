@@ -121,6 +121,21 @@ function popularityOf(rep: RepItem | undefined, now: Date): number {
 }
 
 /**
+ * since 뒤에 처음 본 묶음(건너뛴 것 빼고) 중 가장 작은 id 바로 앞. 후보 읽기를 여기서부터 시작한다.
+ * id 순으로 처음부터 읽으면 DB가 기본 키로 지난 묶음 9천여 줄(줄마다 벡터 둘)을 훑고 버려 최대 7.7초, API 한도(8초) 턱밑까지 갔다
+ * (2026-12-11 점검, 같은 꼴의 태그 읽기는 그날 06:40 수집을 실패시켰다). first_seen_at은 처음 본 때라 id와 함께 늘어 이 뒤는 거의 다 후보다.
+ * 함수(마이그레이션 20261211073000)가 없거나 못 읽으면 예전처럼 처음부터
+ */
+async function startBefore(ctx: Ctx, since: string): Promise<number> {
+  const { data, error } = await db.rpc('first_live_cluster_id', { p_since: since });
+  if (error) {
+    ctx.log(`후보 시작 id 못 읽음(처음부터 읽음): ${error.message.slice(0, 120)}`);
+    return 0;
+  }
+  return data == null ? 0 : Number(data) - 1;
+}
+
+/**
  * 지난 7일 묶음 중 토픽이 붙은 것. 요약이 없는 것은 freshHours 안의 것만.
  * 중심 벡터(묶음당 수 KB)는 "이미 알아요"와 비슷한 소식을 뺄 때만 필요해서 centroids로 고른다.
  */
@@ -142,8 +157,10 @@ export async function loadCandidates(
   // 묶음은 sinceHours(기본 7일) 안의 것, 요약이 아직 없는 묶음은 freshHours 안의 것만 후보로 둔다
   const since = new Date(ctx.now.getTime() - sinceHours * HOUR).toISOString();
   const cols = `id,first_seen_at,size,is_video,rep_item_id${centroids ? ',centroid' : ''}`;
-  const clusters = await selectAfterId<{ id: number; first_seen_at: string; size: number; is_video: boolean; rep_item_id: number | null; centroid?: unknown }>((after, limit) =>
-    db.from('clusters').select(cols).is('skip_reason', null).gte('first_seen_at', since).gt('id', after).order('id').limit(limit),
+  const clusters = await selectAfterId<{ id: number; first_seen_at: string; size: number; is_video: boolean; rep_item_id: number | null; centroid?: unknown }>(
+    (after, limit) => db.from('clusters').select(cols).is('skip_reason', null).gte('first_seen_at', since).gt('id', after).order('id').limit(limit),
+    1000,
+    await startBefore(ctx, since),
   );
   const ids = clusters.map((c) => c.id);
   const topics = new Map<number, { topicId: string; relevance: number }[]>();
