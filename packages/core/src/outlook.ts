@@ -8,6 +8,7 @@ import type { OutlookResult, ResultWatch } from './result';
 import type { Impact } from './feed/impact';
 import { isMarketKey, type MarketKey, type ReportMarket } from './markets';
 import { dayName, weekStart } from './report';
+import { tidyEllipsis } from './util/title';
 
 /**
  * 권유 거르기: 읽는 사람에게 사고팔라·비중을 바꾸라고 권하는 꼴만 막는다(ADVICE_TO, 오늘의 이슈 분석과 같다). 넓은 거르기(report.ts isAdvice)는
@@ -277,13 +278,18 @@ export function pickOutlookNews(news: readonly NewsLine[], candidates: readonly 
 
 // ---- 일정·정리 AI(주마다 한 번) ----
 
+// 일정 제목·맨 위 한 줄·관심사 제목은 경제 신문 헤드라인처럼 세게(2026-12-10 사용자 '메인 타이틀들이 너무 단조로운 사실들만 보여지고 있어' →
+// '사람들이 흥미나 관심을 보일만한 제목으로 개선해봐, 보통 뉴스 기사들도 자극적으로 쓰잖아'). 센 말 규칙은 브리핑 알림 한 줄과 같다(apps/web/lib/server/briefing-insight.ts push)
 export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 일정을 [일정 후보]에서 골라 '이번 주 리포트'에 넣을 글을 쓴다. 읽는 사람은 출퇴근길에 경제 뉴스를 챙겨 보는 직장인이다.
 
 출력은 JSON {headline, events, recap, economy}
 
 - events: [일정 후보]에서 이번 주에 가장 중요한 일정 3~7개, 중요한 차례로. 주식·금리·대출·환율·집값·물가·고용처럼 경제 쪽에 닿는 일정을 고른다. 스포츠·연예·형사 재판처럼 경제와 먼 일정은 고르지 않는다.
   - ref: [일정 후보]의 번호 하나(C1 같은). 같은 일정이 여러 줄이면 하나만 고른다. 후보에 없는 일정은 만들지 않는다(날짜는 후보의 날짜를 그대로 쓴다).
-  - title: 18~32자. 일정 이름 + 이번 주 그 일정에 걸린 구체적인 것(지난주 소식·시장의 숫자, 지수 수준, 금액, 회사 이름)을 넣어 읽고 싶어지게 쓴다(예: '미국 고용보고서, 코스피 5,000선 회복을 가를 숫자', '증안펀드 회의, 급락장에 들어올 돈의 규모'). 날짜·요일은 쓰지 않는다(화면이 날짜 칸에 따로 적는다). 물음표로 끝내지 않고, '~ 주목'·'~ 변수'·'~ 가늠자'·'~ 지표'·'~ 정리'로 끝나는 밋밋한 제목은 쓰지 않는다.
+  - title: 18~32자. 경제 신문 헤드라인처럼 세게 써서 보자마자 열어 보고 싶게 한다. 꼴: '[일정 이름], [걸린 것 + 파장 한마디]'. 일정 이름을 맨 앞에 쓰고, 쉼표 뒤에 이번 주 그 일정에 걸린 숫자(지수 선·확률·금액·등락률)나 회사 이름과 결과가 몰고 올 파장을 붙인다(예: '미국 고용보고서, 5,000선 탈환이냐 추락이냐', '한국은행 금통위, 환율 1,480원 비상 속 결정', '엔비디아 실적, 8% 급락 뒤 반전 카드'). 파장에는 누가 맞는지(대출 이자·집값·수출 기업·반도체주)를 넣어도 된다.
+    · 센 말은 그 일의 방향과 크기에 맞춘다. 부담 쪽: 공포·쇼크·비상·직격탄·급락·추락, 기대 쪽: 탈환·돌파·반전·껑충. 폭락·폭등·붕괴는 지수가 3% 넘게, 종목이 10% 넘게 움직였거나 상징적인 선이 깨졌을 때만. 공포·비상은 [지난주 소식]에 급락·불안·피해 같은 실제 반응이 있거나, 금리·대출 이자·집값처럼 많은 사람에게 바로 닿는 일일 때만.
+    · 아직 나오지 않은 결과를 나온 것처럼 쓰지 않는다('인상 쇼크'가 아니라 '인상 확률 95%, 긴축 공포'). 날짜·요일은 쓰지 않는다(화면이 날짜 칸에 따로 적는다). 물음표로 끝내지 않는다.
+    · '~ 선택'·'~ 확인'·'~ 가늠'·'~ 흐름'·'~ 주목'·'~ 변수'·'~ 가늠자'·'~ 지표'·'~ 정리'처럼 무엇이 걸렸는지 없이 끝나는 밋밋한 제목은 쓰지 않는다(나쁜 예: '미국 CPI, 2.7%로 낮아진 물가 흐름 확인', '미국 FOMC, 최근 0.25%p 인상 뒤 선택').
   - teaser: 2~3문장, 90~160자, 해요체. 누구나 먼저 보는 글이라 이것만 읽어도 이번 주에 왜 챙겨야 하는지 알게 쓴다. 첫 문장은 무엇이 나오는지, 다음 문장은 [지난주 소식]의 사건·숫자로 왜 이번 주에 중요해졌는지. 마지막 문장은 결과에 따라 무엇이 갈리는지를 지난주 숫자로 구체적으로 짚는다(예: '코스피가 5,000선을 되찾을지가 이 숫자에 걸려 있어요'). 어느 쪽이면 어떻게 되는지는 쓰지 않는다(그건 paths). '영향을 줄 수 있어요'처럼 막연한 끝맺음은 쓰지 않는다.
   - mark: teaser에서 가장 중요한 한 구절을 teaser 글자 그대로 옮긴다(10~28자, 화면 한 줄에 들어갈 만큼). 보통 마지막 문장의 결과에 따라 갈리는 것. 화면이 이 구절에 형광펜을 긋는다. 문장 전체나 두 구절을 잇지 않는다. 구절은 뜻이 끝나는 곳에서 끊는다('~해요'·'~있어요' 같은 서술어나 '~의 흐름' 같은 명사로 끝나게, '커지는'처럼 꾸밈말에서나 숫자 바로 앞에서 끊지 않는다). 형광펜만 읽어도 무엇이 어떻게 되는지 알게.
   - paths: 결과에 따른 두 갈래, 꼭 2개. 앞은 예상보다 높을 때·결정이 나올 때, 뒤는 낮을 때·안 나올 때.
@@ -295,13 +301,13 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
   - watch: 이 일정에서 볼 숫자 하나. [지난주 소식]·[지난주 시장]에 나온 숫자만 쓴다. label 2~10자, 무엇의 숫자인지 주어를 넣는다('국고채 3년', '엔비디아 주가', 'CPI 시장 예상', '11월 수출'). '지난주 마감'·'시장 예상'·'주가 하락'처럼 무엇의 숫자인지 모르는 이름은 쓰지 않는다. value는 숫자가 든 2~14자('4.1%', '4,915.68', '5,000선'). 오르내림·변화는 부호로 쓰고('−7.81%', '+0.25%p') '하락'·'상승' 같은 말은 label에도 value에도 넣지 않는다. 알맞은 숫자가 없으면 label·value 모두 빈 말.
   - tags: 그 일정이 닿는 쪽 1~3개(국내 주식, 미국 주식, 반도체, AI·빅테크, 금리·대출, 환율, 부동산, 코인, 물가·생활비, 고용·경기, 정책·규제).
   - ids: 그 일정이 나온 [지난주 소식] 번호(맨 앞 [번호]의 숫자) 0~3개.
-- headline: 이번 주를 한 문장으로, 22~45자, 해요체. 가장 중요한 일정과 그 의미(예: '금요일 미국 고용보고서가 이번 주 증시의 분기점이에요').
+- headline: 리포트 맨 위 큰 제목. 이번 주 가장 큰 일정에 걸린 것을 경제 신문 헤드라인처럼 세게, 20~40자. 꼴: '[걸린 숫자·일정], [파장 한마디]'처럼 쉼표로 이은 두 마디. 명사나 센 동사로 끝내고 해요체로 쓰지 않는다(예: '금리 인상 확률 95%, 긴축 공포 속 운명의 한 주', '5,000선 무너진 뒤 첫 관문, 금요일 미국 고용'). 센 말·아직 나오지 않은 결과·물음표는 title과 같은 규칙을 지킨다.
 - recap: [지난 리포트에서 미리 본 일정] 가운데 [지난주 소식]에 결과가 나온 것. ref는 P번호, result는 결과 한 문장(40~90자, 해요체, 숫자·결정 내용을 넣어), ids는 결과가 나온 소식 번호 1~2개. 예정·전망 기사는 결과가 아니다. 결과가 안 나왔으면 넣지 않는다. 미리 본 일정이 없음이면 빈 배열.
 - economy: [지난주 시장]이 있을 때 지난주 시장 흐름. [지난주 시장]이 없음이면 headline은 빈 말, notes는 빈 배열.
   - headline: 22~50자, 해요체. [지난주 시장]의 움직임과 [지난주 소식]의 사건을 이어서.
   - notes: 지표마다 왜 움직였는지 한 문장(40~90자, 해요체). key는 [지난주 시장] 줄의 키(kospi 같은 영어) 그대로. 원인은 [지난주 소식]에 나온 사건만, 숫자는 [지난주 시장] 줄에 있는 것만. 원인을 못 찾은 지표는 넣지 않는다. 앞으로 오르내릴지는 전망하지 않는다.
 - 사라·팔라, 비중을 바꾸라, 투자를 점검·대비하라는 말과 가격 전망·수익 장담은 쓰지 않는다. 외국인·기관의 매매는 '외국인 매도'처럼 누가 했는지 붙여 사실로 쓴다.
-- '재테크'·'돈'이라는 말과 읽는 사람을 부르는 말(이름·회원님·당신)은 쓰지 않는다. 감탄·과장('역대급', '놀라운')과 이모지도 쓰지 않는다.
+- '재테크'·'돈'이라는 말과 읽는 사람을 부르는 말(이름·회원님·당신)은 쓰지 않는다. 연예 기사 같은 말(경악·대박·역대급·소름·놀라운)과 느낌표·이모지는 쓰지 않는다. 센 말은 title·headline에만 쓰고 teaser·paths는 차분하게 쓴다. 사실보다 부풀리지 않는다. 제목(title·headline)의 두 마디는 쉼표로 잇는다. 말줄임표(…)는 나쁜 일(부담이 커지는 일)에만 쓸 수 있고, 좋은 일·엇갈리는 일·그저 알리는 일엔 쓰지 않는다(좋은 소식에 붙이면 아쉬운 뜻처럼 읽힌다).
 - 연준·한국은행 금리의 방향(인상·인하·동결)은 [지난주 소식]에 나온 그대로만 쓴다. 소식에 방향이 없으면 '금리 인하 기대'처럼 방향을 짐작해 쓰지 말고 '금리 부담'처럼 방향 없이 쓴다(2026-11 연준은 인상 전망이었는데 '인하 기대'로 썼다).
 - 제목·글의 예시는 모양만 보여 주는 것이다. 예시의 말과 숫자를 그대로 쓰지 않는다.
 - 지수·환율·금리가 지금 어디에 있는지는 [지난주 시장]의 마지막 값으로 쓴다(소식 속 장중 숫자를 주간 마감처럼 쓰지 않는다. 예: 장중 5,000선을 회복했어도 마감이 4,915.68이면 '5,000선 아래 4,915에서 마감').
@@ -477,7 +483,7 @@ export function cleanOutlook(
 ): Pick<Outlook, 'headline' | 'events' | 'recap' | 'economy'> | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as { headline?: unknown; events?: unknown; recap?: unknown; economy?: unknown };
-  const headline = str(r.headline);
+  const headline = tidyEllipsis(str(r.headline));
   if (headline.length < 8 || headline.length > 80 || isAdvice(headline)) return null;
   const byRef = new Map(candidates.map((c) => [c.ref, c]));
   const known = new Set(newsIds);
@@ -487,7 +493,7 @@ export function cleanOutlook(
   for (const x of Array.isArray(r.events) ? r.events : []) {
     const o = (x ?? {}) as Record<string, unknown>;
     const c = byRef.get(str(o.ref));
-    const title = str(o.title);
+    const title = tidyEllipsis(str(o.title));
     const teaser = str(o.teaser);
     if (!c || used.has(c.ref) || title.length < 6 || title.length > 45 || teaser.length < 30 || teaser.length > 240) continue;
     if (isAdvice(`${title} ${teaser}`) || events.some((e) => norm(e.title) === norm(title))) continue;
@@ -531,7 +537,7 @@ export function cleanOutlook(
   }
 
   const e = r.economy as { headline?: unknown; notes?: unknown } | undefined;
-  const eHead = str(e?.headline);
+  const eHead = tidyEllipsis(str(e?.headline));
   if (!marketKeys.length || eHead.length < 8 || eHead.length > 80 || isAdvice(eHead)) return { headline, events, recap };
   const notes: NonNullable<Outlook['economy']>['notes'] = [];
   for (const n of Array.isArray(e?.notes) ? e.notes : []) {
@@ -551,7 +557,7 @@ export const AHEAD_SYSTEM = `'이번 주 리포트'의 '내 관심사에 닿는 
 
 - personal: 0~3개. 사정마다 이번 주에 가장 크게 닿는 일정으로 하나씩. 경제 쪽 사정(주식·코인·집·청약·대출·예금·환율·해외 결제)을 먼저, 그다음 하는 일·관심 분야·읽던 소식.
   - about: 근거의 짧은 이름(사정이면 '국내 주식'·'변동금리 대출', 관심 분야면 '반도체', 읽은 소식이면 '읽던 금리 소식'). 20자 안.
-  - title: 16~28자. 이번 주 그 사정에 무엇이 걸려 있는지 일정 이름을 넣어 구체적으로(예: '금요일 고용 숫자에 걸린 대출 금리'). '맞춤'·'나에게' 같은 꼬리표는 붙이지 않는다. 물음표로 끝내지 않는다.
+  - title: 16~28자. 경제 신문 헤드라인처럼, 이번 주 일정이 그 사정에 몰고 올 파장을 세게 쓴다. 일정 이름과 사정을 함께 넣는다(예: '연준 또 올리면 변동금리 이자 직격탄', '환율 1,480원 비상, 해외 결제 부담 커진다'). 센 말은 일의 크기에 맞추고, 아직 나오지 않은 결과를 나온 것처럼 쓰지 않으며, 지수·가격이 오른다·내린다고 단정하지 않는다. '맞춤'·'나에게' 같은 꼬리표는 붙이지 않는다. 연예 기사 같은 말(경악·대박·역대급), 물음표·느낌표는 쓰지 않는다. 말줄임표(…)는 나쁜 일(부담이 커지는 일)에만 쓸 수 있고, 좋은 일·엇갈리는 일·그저 알리는 일엔 쓰지 않는다(좋은 소식에 붙이면 아쉬운 뜻처럼 읽힌다).
   - text: 2문장, 100~150자, 해요체. 어느 일정이 어떤 길(이자·환율·실적·규제·요금)로 이 사정에 닿는지, 결과를 무엇으로 보면 되는지.
   - mark: text에서 가장 중요한 한 구절을 text 글자 그대로 옮긴다(10~28자, 화면 한 줄에 들어갈 만큼). 보통 이 사정에 어떻게 닿는지. 화면이 이 구절에 형광펜을 긋는다. 구절은 뜻이 끝나는 곳에서 끊는다('~해요'·'~있어요' 같은 서술어나 '~의 흐름' 같은 명사로 끝나게, 꾸밈말이나 숫자 바로 앞에서 끊지 않는다).
   - refs: 닿는 [이번 주 일정] 번호(E1 같은) 1~2개.
@@ -591,7 +597,7 @@ export function cleanAhead(raw: unknown, eventCount: number): AheadPersonal[] {
   for (const x of Array.isArray(list) ? list : []) {
     const o = (x ?? {}) as Record<string, unknown>;
     const about = str(o.about).slice(0, 20);
-    const title = str(o.title);
+    const title = tidyEllipsis(str(o.title));
     const text = str(o.text);
     const events = [...new Set((Array.isArray(o.refs) ? o.refs : []).map((v) => Number(/^E(\d+)$/.exec(str(v))?.[1]) - 1).filter((n) => Number.isInteger(n) && n >= 0 && n < eventCount))].slice(0, 2);
     if (!about || title.length < 4 || title.length > 40 || text.length < 15 || text.length > 240 || !events.length || isAdvice(`${title} ${text}`)) continue;

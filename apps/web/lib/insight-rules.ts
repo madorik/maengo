@@ -8,6 +8,7 @@
 // - 분야만 아는 회원에게 문화·정치 소식을 돈에 억지로 이었다(미술관 관람객 → 소비, 감찰 → 종부세) → 분야만 근거면 돈 쪽 소식만
 // - 정치 소식을 증시 심리로 이었다('정국 혼란이 투자 심리를 위축') → 요약에 증시 얘기가 없는 정치 소식은 증시로 잇지 않는다
 import type { ContextFact } from "@maengo/core/context";
+import { tidyEllipsis } from "@maengo/core/title";
 
 export type BasisKind = "recent" | "fact" | "section" | "keyword";
 
@@ -254,10 +255,11 @@ const MEMBER_MODIFIER = /(하시는|신경 쓰(시)?는|관심 있(으신|는)|�
 /**
  * 브리핑 큰 제목(핵심 요약 타이틀, 형식 13)엔 회원을 가리키는 꾸밈말(하시는·신경 쓰는·관심 있는·어제 들은)을 쓰지 않고 사정 이름만 남긴다
  * (2026-12-01 사용자 '하시는, 신경 쓰는 이런 걸로 핵심 요약 타이틀에 넣지 마'). 예: '하시는 미국 주식, …' → '미국 주식, …'.
- * '어제 들은 소식, …'처럼 꾸밈말을 떼면 남는 게 없는 머리는 통째로 뗀다. 전에는 '하시는'을 '~해요'로 알려 준 사정에만 뒀다(2026-11-16)
+ * '어제 들은 소식, …'처럼 꾸밈말을 떼면 남는 게 없는 머리는 통째로 뗀다. 전에는 '하시는'을 '~해요'로 알려 준 사정에만 뒀다(2026-11-16).
+ * 두 마디 사이 '…'는 나쁜 소식에만 남긴다(2026-12-10 사용자 '나쁜 소식에만 ... 붙여도 돼'). bad: 제목 성격이 minus인지(모르면 글로 가른다)
  */
-export function plainHeadline(text: string): string {
-  return text
+export function plainHeadline(text: string, bad?: boolean): string {
+  return tidyEllipsis(text, bad)
     .replace(new RegExp(`^${READ_CLAIM.source} ?소식, ?`), "")
     .replace(new RegExp(`${READ_CLAIM.source} `, "g"), "")
     .replace(MEMBER_MODIFIER, "")
@@ -333,7 +335,8 @@ const PUSH_META = /브리핑|소식\s*\d+\s*개|도착했|맹고/;
 const PUSH_MONEY = /(?:^|[\s…,·])돈(?:[이을은도줄]|\s|$)/;
 
 function pushText(raw: string): string {
-  return plainWords(raw)
+  // 두 마디 사이 '…'는 나쁜 소식에만, 나머지는 쉼표로(2026-12-10 사용자 '좋은글에 … 붙이니까 나쁜 의미같잖아' → '나쁜 소식에만 ... 붙여도 돼', @maengo/core/title)
+  return tidyEllipsis(plainWords(raw))
     .replace(/[!！]+/g, "")
     .replace(/["'“”‘’`]/g, "")
     .replace(/\s+/g, " ")
@@ -344,6 +347,18 @@ function pushText(raw: string): string {
 function badPush(text: string, source: string): boolean {
   // 물음으로 쓰지 않는다(2026-11-26 사용자: 왜 이렇게 물음표로 끝내)
   return /[?？]/.test(text) || PUSH_ADVICE.test(text) || BAIT.test(text) || PUSH_META.test(text) || PUSH_MONEY.test(text) || unknownNumber(text, source);
+}
+
+/**
+ * 오늘의 이슈 줄 제목 거르기(2026-12-10 사용자 '오늘의 이슈 분석 타이틀도 개선하고'): 줄 제목을 '테슬라 합병 결렬 쇼크'처럼 헤드라인 꼴로 쓰게 하면서
+ * 숫자가 들어가니 알림 한 줄과 같이 본다. 느낌표·따옴표는 떼고, 물음·권유·낚시 말·소식에 없는 숫자면 fallbacks(칸 숫자 이름표 → 판단 낱말 → 대표 소식 제목) 가운데 첫 것.
+ * 두 마디 사이 '…'는 나쁜 소식에만 남긴다(2026-12-10). bad: 그 흐름의 성격이 minus인지(모르면 글로 가른다)
+ */
+export function cleanRowTitle(raw: string, source: string, fallbacks: readonly string[], bad?: boolean): string {
+  const text = tidyEllipsis(raw.replace(/[!！"“”‘’']/g, "").replace(/\s+/g, " ").trim(), bad).replace(/[.。]+$/, "");
+  if (text && !/[?？]/.test(text) && !PUSH_ADVICE.test(text) && !BAIT.test(text) && !unknownNumber(text, source)) return text;
+  // 대신 쓰는 대표 소식 제목도 기사 버릇('회복…ETF 유입')이면 같은 기준으로
+  return tidyEllipsis(fallbacks.find((t) => t.trim()) ?? text, bad);
 }
 
 /**

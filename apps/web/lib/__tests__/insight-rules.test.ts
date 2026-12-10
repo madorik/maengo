@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { contextFactItems } from '@maengo/core/context';
-import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf } from '../insight-rules';
+import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle } from '../insight-rules';
 
 // 2026-11-13 맞춤 인사이트 품질 검토에서 운영에 실제로 나간 문장들로 시험한다
 
@@ -145,6 +145,9 @@ test('큰 제목: 회원 꾸밈말(하시는·신경 쓰는·관심 있는·어�
   assert.equal(plainHeadline('어제 들은 소식, 해임 논의가 사임으로 이어졌어요'), '해임 논의가 사임으로 이어졌어요');
   // 사정 이름이 없는 일반 제목은 그대로
   assert.equal(plainHeadline('엔비디아 악재, 반도체 전체로 번지진 않았어요'), '엔비디아 악재, 반도체 전체로 번지진 않았어요');
+  assert.equal(plainHeadline('비트코인 5만 달러 탈환… 코인 투자 숨통'), '비트코인 5만 달러 탈환, 코인 투자 숨통');
+  assert.equal(plainHeadline('연준 또 인상…대출 이자 내릴 날 멀어져', true), '연준 또 인상…대출 이자 내릴 날 멀어져');
+  assert.equal(plainHeadline('연준 또 인상…대출 이자 내릴 날 멀어져', false), '연준 또 인상, 대출 이자 내릴 날 멀어져');
 
   assert.equal(mentionsBasis('하시는 미국 주식, 이번 하락은 엔비디아만의 악재예요', '국내·미국 주식'), true);
   assert.equal(mentionsBasis('하시는 IT·개발 일, 반복 코딩 시간을 줄일 모델이 나왔어요', 'IT·개발 일'), true);
@@ -162,6 +165,9 @@ test('알림 한 줄: 단정형 줄은 그대로, 느낌표·따옴표는 뺀다
   const source = '한국은행이 기준금리를 3.00%에서 3.25%로 0.25%p 올렸어요. 엔비디아와 AMD가 8% 넘게 내렸어요.';
   assert.equal(cleanPushLine('기준금리 0.25%p 인상, 대출 이자가 올라요', source), '기준금리 0.25%p 인상, 대출 이자가 올라요');
   assert.equal(cleanPushLine('"엔비디아 8% 급락"!! 국내 주식도 흔들려요', source), '엔비디아 8% 급락 국내 주식도 흔들려요');
+  // 말줄임표는 나쁜 소식에만(2026-12-10 '나쁜 소식에만 ... 붙여도 돼'), 좋은 소식은 쉼표로
+  assert.equal(cleanPushLine('기준금리 0.25%p 인상… 대출 이자 공포', source), '기준금리 0.25%p 인상…대출 이자 공포');
+  assert.equal(cleanPushLine('엔비디아 8% 급락 뒤 반등… 개미 안도', source), '엔비디아 8% 급락 뒤 반등, 개미 안도');
 });
 
 test('알림 한 줄: 물음이면 버린다(사용자: 왜 이렇게 물음표로 끝내)', async () => {
@@ -180,7 +186,7 @@ test('알림 한 줄: 길거나, 소식에 없는 숫자, 투자 권유, 낚시 
   assert.equal(cleanPushLine('엔비디아 8% 급락, 지금 사야 할 때', source), '');
   assert.equal(cleanPushLine('경악 엔비디아 8% 급락', source), '');
   // 경제 헤드라인 말은 쓴다(2026-12-10 사용자 '자극적인 타이틀을 걸어')
-  assert.equal(cleanPushLine('엔비디아 8% 급락…반도체 쇼크', source), '엔비디아 8% 급락…반도체 쇼크');
+  assert.equal(cleanPushLine('엔비디아 8% 급락, 반도체 쇼크', source), '엔비디아 8% 급락, 반도체 쇼크');
   assert.equal(cleanPushLine('엔비디아 8% 급락…내 돈 어쩌나', source), '');
   assert.equal(cleanPushLine('엔비디아 8% 급락…돈 빠진다', source), '');
   assert.equal(cleanPushLine('   ', source), '');
@@ -282,4 +288,23 @@ test('알림 한 줄: 소식 글이 배경으로 다시 짚은 지난 일이면 
   assert.equal(stalePush('기준금리 2년 만에 인상', '한국은행이 기준금리를 올렸어요.', '2026-12-07'), false);
   // 1월 브리핑의 12월 날짜는 지난해
   assert.equal(stalePush('12월 30일 코스피 3% 급락', '코스피는 12월 30일 3% 내렸어요.', '2027-01-05'), true);
+});
+
+test('오늘의 이슈 줄 제목: 헤드라인 꼴은 그대로, 소식에 없는 숫자·물음·낚시 말이면 이름표로', () => {
+  const source = '테슬라와 스페이스X의 합병 협상이 결렬되며 테슬라 주가가 10.36% 하락했어요. 비트코인이 5만1000달러선을 회복했어요.';
+  const back = ['테슬라 주가', '하락 전환', '테슬라, 합병 무산에 급락'];
+  assert.equal(cleanRowTitle('테슬라 합병 결렬 쇼크!', source, back), '테슬라 합병 결렬 쇼크');
+  assert.equal(cleanRowTitle('비트코인 5만1000달러 탈환', source, back), '비트코인 5만1000달러 탈환');
+  // 소식에 없는 숫자(12%)
+  assert.equal(cleanRowTitle('테슬라 12% 폭락', source, back), '테슬라 주가');
+  // 물음·낚시 말
+  assert.equal(cleanRowTitle('테슬라 어디까지 떨어지나?', source, back), '테슬라 주가');
+  assert.equal(cleanRowTitle('테슬라 역대급 쇼크', source, back), '테슬라 주가');
+  // 이름표가 비면 다음 것
+  assert.equal(cleanRowTitle('', source, ['', '하락 전환']), '하락 전환');
+  // 말줄임표는 나쁜 소식에만(2026-12-10 '나쁜 소식에만 ... 붙여도 돼'), 대신 쓰는 기사 제목도 같은 기준. 흐름이 부담(minus)이 아니면 쉼표
+  assert.equal(cleanRowTitle('테슬라 합병 결렬… 쇼크', source, back), '테슬라 합병 결렬…쇼크');
+  assert.equal(cleanRowTitle('테슬라 합병 결렬… 쇼크', source, back, false), '테슬라 합병 결렬, 쇼크');
+  assert.equal(cleanRowTitle('비트코인 5만1000달러 탈환… 코인 숨통', source, back), '비트코인 5만1000달러 탈환, 코인 숨통');
+  assert.equal(cleanRowTitle('', source, ['', '비트코인 회복…ETF 유입']), '비트코인 회복, ETF 유입');
 });

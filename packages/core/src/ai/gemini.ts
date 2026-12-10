@@ -12,6 +12,7 @@ import type {
   AiClient, ClassifyInput, MapTopicsInput, ScreenInterestInput, ScreenSiteInput, SiteVerdict, SpeakInput, SpeakOutput, SummarizeInput, SummarizeOutput, UsageEvent, UsageKind, WhyInput,
 } from './types';
 import { SITE_VERDICTS } from './types';
+import { tidyEllipsis } from '../util/title';
 
 // Gemini API(AI Studio 키) 구현. 파이프라인은 summarize·embed를, 웹은 speak(듣기)를 쓴다.
 // 듣기 대본은 LLM 없이 템플릿(script.ts)으로 만들고, 음성만 Gemini TTS로 만든다.
@@ -329,7 +330,8 @@ export function summaryFrom(data: RawSummary, topicIds: readonly string[], video
   return {
     model,
     skip,
-    title: data.title?.trim() ?? '',
+    // 두 마디 사이 '…'는 나쁜 소식에만(2026-12-10 사용자 '좋은글에 … 붙이니까 나쁜 의미같잖아' → '나쁜 소식에만 ... 붙여도 돼')
+    title: tidyEllipsis(data.title?.trim() ?? ''),
     short: data.short?.trim() ?? '',
     body: (data.body ?? []).map((p) => p.trim()).filter(Boolean),
     category: isCategory(data.category) ? data.category : 'etc',
