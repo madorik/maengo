@@ -1,5 +1,5 @@
 import { lookup as dnsLookup, type LookupAddress, type LookupAllOptions } from 'node:dns';
-import http from 'node:http';
+import http, { type IncomingHttpHeaders } from 'node:http';
 import https from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 import type { Readable } from 'node:stream';
@@ -47,6 +47,7 @@ interface Hop {
   status: number;
   location: string | null;
   body: string;
+  headers: IncomingHttpHeaders;
 }
 
 /** 한 번 요청한다(리다이렉트는 따라가지 않고 location만 돌려준다). 본문은 maxBytes에서 자른다 */
@@ -61,7 +62,7 @@ function requestOnce(u: URL, headers: Record<string, string>, timeoutMs: number,
         const status = res.statusCode ?? 0;
         if (status < 200 || status >= 300) {
           res.resume();
-          return resolve({ status, location: status >= 300 && status < 400 ? (res.headers.location ?? null) : null, body: '' });
+          return resolve({ status, location: status >= 300 && status < 400 ? (res.headers.location ?? null) : null, body: '', headers: res.headers });
         }
         const len = Number(res.headers['content-length'] ?? 0);
         if (len > maxBytes) {
@@ -77,7 +78,7 @@ function requestOnce(u: URL, headers: Record<string, string>, timeoutMs: number,
         const done = () => {
           if (settled) return;
           settled = true;
-          resolve({ status, location: null, body: new TextDecoder().decode(Buffer.concat(chunks)) });
+          resolve({ status, location: null, body: new TextDecoder().decode(Buffer.concat(chunks)), headers: res.headers });
         };
         const fail = (e: Error) => {
           if (settled) return;
@@ -117,7 +118,7 @@ export interface SafeGetOptions {
 }
 
 /**
- * 바깥 주소를 GET으로 연다. 막힌 주소면 BlockedAddressError, 2xx가 아니면 status가 붙은 Error를 던진다.
+ * 바깥 주소를 GET으로 연다. 막힌 주소면 BlockedAddressError, 2xx가 아니면 status·headers(응답 머리)가 붙은 Error를 던진다.
  * 돌려주는 url은 리다이렉트 뒤 마지막 주소
  */
 export async function safeGet(url: string, opts: SafeGetOptions = {}): Promise<{ text: string; url: string }> {
@@ -139,7 +140,7 @@ export async function safeGet(url: string, opts: SafeGetOptions = {}): Promise<{
       current = new URL(r.location, current).toString();
       continue;
     }
-    if (r.status < 200 || r.status >= 300) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
+    if (r.status < 200 || r.status >= 300) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status, headers: r.headers });
     return { text: r.body, url: current };
   }
   throw new Error('리다이렉트가 너무 많아요');
