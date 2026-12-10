@@ -78,10 +78,35 @@ function Head({ deep, locked = false }: { deep?: string; locked?: boolean }) {
   return title;
 }
 
+/**
+ * 일정 안 '결과에 따라' 탭(2026-12-10 날짜별 리포트, bare)의 끝 줄: 탭 이름과 같은 제목은 빼고 '자세히 보기 ›'를 한 줄로(딥리서치 화면으로).
+ * Free는 왕관, Premium 혜택 보기 1단계엔 풀리는 왕관
+ */
+function DeepRow({ deep, locked = false }: { deep: string; locked?: boolean }) {
+  return (
+    <Link
+      href={deep}
+      aria-label={locked ? "딥리서치 자세히 보기(전체는 Premium)" : "딥리서치 자세히 보기"}
+      className="mt-4 flex min-h-11 items-center gap-1 border-y border-line py-[11px] text-[15px] font-extrabold text-mango-deep no-underline hover:underline"
+    >
+      {locked ? <PremiumBadge className="mr-0.5 [&_svg]:size-4" /> : <UnlockCrownInline step={1} at={3200} />}
+      <span className="flex-1">자세히 보기</span>
+      <IconChevronRight className="size-[18px]" />
+    </Link>
+  );
+}
+
 /** 조건 줄: 형광펜 색이 신호(신호가 없는 예전 정리는 망고). 신호 이름은 화면 읽기 프로그램에만 */
-function When({ path, className = "", style }: { path: Pick<OutlookPath, "when" | "signal">; className?: string; style?: CSSProperties }) {
+function When({ path, hit = false, className = "", style }: { path: Pick<OutlookPath, "when" | "signal">; hit?: boolean; className?: string; style?: CSSProperties }) {
   return (
     <dt className={`text-[16.5px] font-extrabold leading-snug tracking-[-0.035em] ${className}`} style={style}>
+      {/* 결과와 맞은 갈래(예전 결과 기록 탭의 '월요일에 본 갈래', 2026-12-10 날짜별 리포트) */}
+      {hit && (
+        <>
+          <CheckMark className="mr-1.5 inline-block size-[18px] align-[-3px]" />
+          <span className="sr-only">결과와 맞은 갈래, </span>
+        </>
+      )}
       <span className="outcome-mark" data-signal={path.signal}>
         {path.when}
       </span>
@@ -91,11 +116,25 @@ function When({ path, className = "", style }: { path: Pick<OutlookPath, "when" 
 }
 
 /** Premium: 두 갈래. 갈래가 없는 예전 정리는 글(detail) 그대로 */
-export function Outcome({ paths, detail, deep }: { paths?: OutlookPath[]; detail: string; deep?: string }) {
+export function Outcome({
+  paths,
+  detail,
+  deep,
+  bare = false,
+  matched,
+}: {
+  paths?: OutlookPath[];
+  detail: string;
+  deep?: string;
+  /** 일정 안 '결과에 따라' 탭: 제목 없이, '자세히 보기'는 끝 줄로 */
+  bare?: boolean;
+  /** 결과와 맞은 갈래의 조건(when). 그 갈래 앞에 망고 체크 */
+  matched?: string;
+}) {
   if (!paths?.length && !detail && !deep) return null;
   return (
-    <section aria-label="결과에 따라" className="mt-6 border-t border-line pt-[18px]">
-      <Head deep={deep} />
+    <section aria-label="결과에 따라" className={bare ? "" : "mt-6 border-t border-line pt-[18px]"}>
+      {!bare && <Head deep={deep} />}
       {paths?.length ? (
         // Premium 혜택 보기(lib/premium-tour.ts): 결제 직후 처음 올 때만 Free 때처럼 왕관 달린 빈 줄이 덮었다가 녹고 갈래가 한 줄씩 나온다(globals.css .pu-reveal)
         <div className="pu-reveal" style={{ "--pu-d": "1200ms" } as CSSProperties}>
@@ -112,8 +151,8 @@ export function Outcome({ paths, detail, deep }: { paths?: OutlookPath[]; detail
           </span>
           <dl>
             {paths.map((p, i) => (
-              <div key={p.when} className="mt-4">
-                <When path={p} className="pu-line" style={{ "--i": i * 2 } as CSSProperties} />
+              <div key={p.when} className={bare && i === 0 ? "" : "mt-4"}>
+                <When path={p} hit={!!matched && p.when === matched} className="pu-line" style={{ "--i": i * 2 } as CSSProperties} />
                 <dd className="pu-line mt-1.5 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty" style={{ "--i": i * 2 + 1 } as CSSProperties}>
                   <Marked text={p.then} mark={p.mark} signal={p.signal} />
                 </dd>
@@ -122,8 +161,9 @@ export function Outcome({ paths, detail, deep }: { paths?: OutlookPath[]; detail
           </dl>
         </div>
       ) : (
-        <p className="mt-2 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty">{detail}</p>
+        detail && <p className={`${bare ? "" : "mt-2 "}text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty`}>{detail}</p>
       )}
+      {bare && deep && <DeepRow deep={deep} />}
     </section>
   );
 }
@@ -170,12 +210,12 @@ export function GhostLines({ groups = 1 }: { groups?: number }) {
  * Free, 결과 글이 있는 첫 일정: 첫 갈래의 조건과 어떻게 되는지 두 줄쯤만 보이고(두 줄째는 흐리게) 나머지 갈래는 빈 줄(2026-12-01 사용자:
  * 결과에 따라는 첫 번째 것 2줄 정도만 보여 주고 나머지는 가리자). 서버는 앞부분(aheadPreview peek)만 보낸다
  */
-export function OutcomePeek({ peek, count, deep }: { peek: { when?: string; signal?: OutlookSignal; then: string; mark?: string }; count: number; deep?: string }) {
+export function OutcomePeek({ peek, count, deep, bare = false }: { peek: { when?: string; signal?: OutlookSignal; then: string; mark?: string }; count: number; deep?: string; bare?: boolean }) {
   return (
-    <section aria-label="결과에 따라, 앞부분만 보여요. 전부는 Premium에서 볼 수 있어요" className="mt-6 border-t border-line pt-[18px]">
-      <Head deep={deep} locked />
+    <section aria-label="결과에 따라, 앞부분만 보여요. 전부는 Premium에서 볼 수 있어요" className={bare ? "" : "mt-6 border-t border-line pt-[18px]"}>
+      {!bare && <Head deep={deep} locked />}
       <dl>
-        <div className="mt-4">
+        <div className={bare ? "" : "mt-4"}>
           {peek.when ? <When path={{ when: peek.when, signal: peek.signal }} /> : <dt className="sr-only">결과에 따라</dt>}
           <dd className="mt-1.5 line-clamp-2 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">
             <Marked text={peek.then} mark={peek.mark} signal={peek.signal} />
@@ -191,16 +231,18 @@ export function OutcomePeek({ peek, count, deep }: { peek: { when?: string; sign
         )}
       </dl>
       <p className="mt-4 text-[13px] font-bold">결과에 따라 어떻게 되는지는 Premium에서 봐요</p>
+      {bare && deep && <DeepRow deep={deep} locked />}
     </section>
   );
 }
 
 /** Free, 나머지 일정: 머리만 보이고 결과 글은 왕관 하나와 갈래 수만큼 빈 줄(서버가 보내지 않는다) */
-export function OutcomeLocked({ count, deep }: { count: number; deep?: string }) {
+export function OutcomeLocked({ count, deep, bare = false }: { count: number; deep?: string; bare?: boolean }) {
   return (
-    <section aria-label="결과에 따라, Premium에서 볼 수 있어요" className="mt-6 border-t border-line pt-[18px]">
-      <Head deep={deep} locked />
+    <section aria-label="결과에 따라, Premium에서 볼 수 있어요" className={bare ? "" : "mt-6 border-t border-line pt-[18px]"}>
+      {!bare && <Head deep={deep} locked />}
       {count > 0 && <GhostLines groups={count} />}
+      {bare && deep && <DeepRow deep={deep} locked />}
     </section>
   );
 }

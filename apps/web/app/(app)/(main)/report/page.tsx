@@ -10,12 +10,14 @@ import { ReportBody } from "@/components/report/ReportBody";
 import { ReportFree } from "@/components/report/ReportFree";
 import { MakeReport, ReportSeen, ReportVisit } from "@/components/report/ReportClient";
 import { ADD_MINE_STEPS, MAKE_STEPS, MINE_STEP } from "@/lib/report-steps";
+import { slashDate } from "@/lib/report-view";
 import { ReportTeaser } from "@/components/report/ReportTeaser";
 import { WeekStrip } from "@/components/report/WeekStrip";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { entitlements } from "@/lib/server/profile";
 import { quizViews } from "@/lib/server/quiz";
 import { eventFollowState } from "@/lib/server/result-follows";
+import { reportHead } from "@/lib/server/report-head";
 import { insightMarkets } from "@/lib/server/markets";
 import { makeableStart, reportList, reportOf } from "@/lib/server/report";
 import { usReleaseDates } from "@/lib/server/us-releases";
@@ -35,7 +37,7 @@ function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 
 /**
  * 이번 주 리포트(2026-11-29 사용자: '지난 거 봐서 뭐해? 이번 주에 어떤 이슈들이 있을지 미리 알려 주는 거', 이름 '이번 주 리포트'. 그 전엔 '주간 리포트'로 지난주를 정리했다).
- * 이번 주 리포트는 Premium이 전부, Free는 이번 주 한 줄과 일정 전부, '결과에 따라'는 첫 일정 앞부분만(2026-12-01). 2026-12-04부터 남색 한 줄 + 탭 넷(components/report/ahead/AheadReport.tsx).
+ * 이번 주 리포트는 Premium이 전부, Free는 이번 주 한 줄과 일정 전부, '결과에 따라'는 첫 일정 앞부분만(2026-12-01). 2026-12-04부터 남색 한 줄 + 탭 넷, 2026-12-10부터 이번 주 한 줄과 한 주 줄기 + 날짜별 페이지(components/report/ahead/AheadReport.tsx).
  * 예전 지난주 리포트는 그 모양 그대로 다시 볼 수 있다(ReportBody·ReportFree).
  * 2026-11-10 주간 리포트(월간은 뺐다). ?d=그 주 월요일(없으면 가장 최근 리포트). 예전 알림 주소의 ?p=는 무시한다.
  * 리포트는 아침 작업(08:00 KST)이 만들어 두고, 다 끝난 지난 기간 리포트가 아직 없으면 '지금 만들기'로 바로 만든다.
@@ -84,15 +86,17 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
   // 공유 캐시(lib/server/markets·us-releases)에 담고, 그래도 1.5초 안에 안 오면 그 칸 없이 먼저 보인다
   const ahead = report?.kind === "ahead" ? report : null;
   // Free 탭 끝 버튼 아래 '처음 구독하면 무료 체험'은 구독한 적 없는 사람만(결제 페이지와 같은 판단, 2026-12-05)
-  const [follows, quizzes, markets, releases, hadSub] = ahead
+  const [follows, quizzes, markets, releases, hadSub, head] = ahead
     ? await Promise.all([
         premium ? eventFollowState(profile.id, ahead.start, ahead.outlook) : ({} as Awaited<ReturnType<typeof eventFollowState>>),
         quizViews(profile.id, ahead.start, ahead.outlook),
         within(insightMarkets(["kospi", "usdkrw", "ktb3y", "base"], today), EXTERNAL_WAIT_MS, []),
         within(usReleaseDates(today), EXTERNAL_WAIT_MS, []),
         premium ? true : hadSubscription(profile.id).catch(() => true),
+        // 맨 위 제목 뒤에 깔 기사 사진(제목에 맞는 그 주 소식 사진, 2026-12-10). 못 받으면 사진 없이
+        reportHead(ahead.outlook).catch(() => null),
       ])
-    : [{}, {}, [], [], true];
+    : [{}, {}, [], [], true, null];
   // 이번 주 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입, 지난 7일에 앱을 안 연 Free) 지금 만들 수 있다
   const canMake = !list.some((r) => r.start === makeable);
   // 이번 주 것이 없을 때 지난 리포트로 가는 길(가장 최근 것)
@@ -117,7 +121,8 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
           <div className="ml-auto flex shrink-0 items-center rounded-full border border-line-dark">
             <Step to={older && href(older.start)} label="이전 리포트" dir="prev" />
             <span className="px-0.5 text-center text-[13.5px] font-bold tabular-nums">
-              <span aria-hidden="true">{shortWeek(report.start)}</span>
+              {/* 기간('12/7 – 12/13', 2026-12-10 날짜별 리포트 시안. 예전 '12월 2주') */}
+              <span aria-hidden="true">{weekRange(report.start)}</span>
               <span className="sr-only">{reportTitle(period, report.start, today)}</span>
             </span>
             <Step to={newer && href(newer.start)} label="다음 리포트" dir="next" />
@@ -125,7 +130,7 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
         )}
       </header>
       {report ? (
-        // 이번 주 리포트는 남색 '이번 주 한 줄' 안에 한 주 달력이 있다(AheadReport). 예전 지난주 리포트만 위에 한 주 달력
+        // 이번 주 리포트는 '이번 주 한 줄' 아래 한 주 줄기가 있다(AheadReport). 예전 지난주 리포트만 위에 한 주 달력
         report.kind === "past" && (
           <>
             <WeekStrip start={report.start} today={today} />
@@ -174,12 +179,12 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
         <>
           <ReportSeen period={period} start={report.start} />
           <div className={report.kind === "ahead" ? "" : "mt-[18px]"}>
-            {/* 이번 주 리포트: 남색 한 줄 + 탭 넷(이번 주·일정 분석·수치로 보면·결과 기록, 2026-12-04 시안 report2). Free는 서버가 추린 것만(aheadPreview) */}
+            {/* 이번 주 리포트: 이번 주 한 줄과 한 주 줄기 + 날짜별 페이지(좌우로 넘김, 일정마다 핵심·결과에 따라·수치로 보면·관련 소식, 2026-12-10). Free는 서버가 추린 것만(aheadPreview) */}
             {report.kind === "ahead" ? (
               premium ? (
-                <AheadReportPremium start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} markets={markets} releases={releases} />
+                <AheadReportPremium head={head} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} markets={markets} releases={releases} />
               ) : (
-                <AheadReportFree start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} preview={aheadPreview(report.outlook)} quizzes={quizzes} markets={markets} releases={releases} firstSub={!hadSub} />
+                <AheadReportFree head={head} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} preview={aheadPreview(report.outlook)} quizzes={quizzes} markets={markets} releases={releases} firstSub={!hadSub} />
               )
             ) : premium ? (
               <ReportBody period={period} start={report.start} data={report.data} />
@@ -217,8 +222,8 @@ function emptyMessage(lastEmpty: boolean, today: string): string {
 }
 
 /** 주 고르기 알약의 짧은 주 이름: '11월 5주'(그 주 월요일이 그 달 몇 번째 월요일인지, 화면 읽기에는 reportTitle '11월 다섯째 주') */
-function shortWeek(start: string): string {
-  return `${Number(start.slice(5, 7))}월 ${Math.floor((Number(start.slice(8, 10)) - 1) / 7) + 1}주`;
+function weekRange(start: string): string {
+  return `${slashDate(start)} – ${slashDate(addDays(start, 6))}`;
 }
 
 /** 이전·다음 주 화살표(알약 안 32px 둥근 버튼, 눌리는 자리는 ::before로 넓혔다). 갈 곳이 없으면 흐리게 */
