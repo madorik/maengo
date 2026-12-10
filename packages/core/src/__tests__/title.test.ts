@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { badTitle, tidyEllipsis } from '../util/title';
+import { badTitle, nameFirst, tidyEllipsis } from '../util/title';
 
 // 2026-12-10 사용자 '좋은글에 … 붙이니까 나쁜 의미같잖아' → '나쁜 소식에만 ... 붙여도 돼'
 test('제목 말줄임표: 좋은 일·그저 알리는 일은 쉼표로', () => {
@@ -36,4 +36,11 @@ test('제목 말줄임표: 앞·끝은 떼고, 쉼표와 겹치면 하나만', (
   assert.equal(tidyEllipsis('코스피 급락, …개미 패닉'), '코스피 급락…개미 패닉');
   // 소수점·쉼표 숫자는 그대로
   assert.equal(tidyEllipsis('금리 3.5%, 환율 1,480원'), '금리 3.5%, 환율 1,480원');
+});
+
+test('일정 제목: 첫 구분은 쉼표(일정 이름이 갈라지게)', () => {
+  assert.equal(nameFirst('미국 FOMC…인상 확률 95%, 긴축 공포'), '미국 FOMC, 인상 확률 95%, 긴축 공포');
+  assert.equal(nameFirst('미국 FOMC…긴축 공포'), '미국 FOMC, 긴축 공포');
+  assert.equal(nameFirst('미국 FOMC, 인상 확률 95%…긴축 공포'), '미국 FOMC, 인상 확률 95%…긴축 공포');
+  assert.equal(nameFirst('미국 CPI, 물가 시험대'), '미국 CPI, 물가 시험대');
 });

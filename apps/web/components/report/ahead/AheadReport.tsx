@@ -9,7 +9,7 @@ import { dayName } from "@maengo/core/report";
 import { IconChevronRight } from "@/components/icons";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 import { figureText, keepNumbers } from "@/lib/insight-card";
-import { dayClose, eventDays, firstDay, nextWeekNumbers, shortTitle, slashDate, splitTitle, tinyTitle, weekDays, type DayCloseCell, type EventDay, type ReportHead } from "@/lib/report-view";
+import { dayClose, eventDays, firstDay, nextWeekNumbers, shortTitle, slashDate, splitTitle, tinyTitle, weekDays, type DayCloseCell, type EventDay } from "@/lib/report-view";
 import type { QuizView } from "@/lib/server/quiz";
 import { articleToken } from "@/lib/server/share-token";
 import { deepHref, ExpectLine, Fuzz, Marked, Outcome, OutcomeLocked, OutcomePeek, ResultLocked, ResultNote } from "../Outcome";
@@ -17,7 +17,9 @@ import { QuizPick } from "../QuizPick";
 import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
 import { Signed } from "@/components/ui/Signed";
-import { AheadDays, EventTabs, type DayDot, type DayPage, type HeadPhoto } from "./AheadDays";
+import { Phrases } from "@/components/ui/Phrases";
+import { AheadDays, EventTabs, type DayDot, type DayPage } from "./AheadDays";
+import type { WeekNav } from "../WeekStep";
 
 /**
  * 이번 주 리포트 한 편, 날짜별(2026-12-10 캔버스 '맹고 이번 주 리포트 구성 시안' 4차, 사용자 '이걸로 앱에 구현해줘'):
@@ -40,8 +42,8 @@ type Common = {
   quizzes: Record<number, QuizView>;
   /** 주소(?e=)로 고른 일정 차례: 그 일정의 날짜를 펼친다(오늘 화면 '이번 주 일정' 줄, 2026-12-09) */
   openEvent?: number;
-  /** 맨 위 제목 뒤에 깔 기사 사진(서버가 제목에 맞춰 고른다, lib/report-view.ts pickReportHead). 없으면 사진 없이 */
-  head?: ReportHead | null;
+  /** 주 넘기기(기간과 이전·다음 주, 한 주 일정 줄 위에 그린다) */
+  nav?: WeekNav;
 };
 
 type Ev = Pick<OutlookEvent, "date" | "title" | "teaser" | "watch"> & { k: number };
@@ -59,14 +61,6 @@ function WatchValue({ value }: { value: string }) {
       <Signed text={keepNumbers(figureText(value))} tone="inherit" />
     </span>
   );
-}
-
-/** 머리 사진을 누르면 갈 곳: 사진이 나온 일정의 날짜 페이지(없으면 누를 수 없다)와 일정 이름 */
-function headOf(head: ReportHead | null | undefined, events: Ev[], days: EventDay[]): HeadPhoto | undefined {
-  if (!head) return undefined;
-  const page = days.findIndex((d) => d.ks.includes(head.k));
-  const e = events.find((x) => x.k === head.k);
-  return { url: head.url, source: head.source, k: head.k, page: page >= 0 ? page : null, name: e ? splitTitle(e.title).name : "" };
 }
 
 /** 줄기 하루하루(요일 위 그날 일정의 짧은 이름, 셋 이상이면 둘째 자리에 '외 n') */
@@ -175,7 +169,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
   }));
   return (
     <>
-      <AheadDays headline={outlook.headline} head={headOf(c.head, events, days)} days={dots(c.start, c.today, events, days, hasResult)} pages={pages} initial={initial} openEvent={c.openEvent} after={<Recap today={c.today} recap={outlook.recap} />} />
+      <AheadDays headline={outlook.headline} nav={c.nav} days={dots(c.start, c.today, events, days, hasResult)} pages={pages} initial={initial} openEvent={c.openEvent} after={<Recap today={c.today} recap={outlook.recap} />} />
       <div className="mt-11">
         <ReportAppHint />
       </div>
@@ -252,7 +246,7 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
   }));
   return (
     <>
-      <AheadDays headline={preview.headline} head={headOf(c.head, events, days)} days={dots(c.start, c.today, events, days, hasResult)} pages={pages} initial={firstDay(days, c.today, c.openEvent)} openEvent={c.openEvent} />
+      <AheadDays headline={preview.headline} nav={c.nav} days={dots(c.start, c.today, events, days, hasResult)} pages={pages} initial={firstDay(days, c.today, c.openEvent)} openEvent={c.openEvent} />
       <div className="mt-11">
         <ReportAppHint />
       </div>
@@ -276,7 +270,9 @@ function EventBlock({ k, title, first, unlock = false, bell, tabs }: { k: number
         {/* 큰 제목은 걸린 것과 파장(헤드라인), 일정 이름은 그 위에 작게(2026-12-10 사용자 '메인 타이틀들이 너무 단조로운 사실들만') */}
         <h2 className="min-w-0 break-keep">
           {t.angle && <span className="block text-[14px] font-bold leading-[1.4] tracking-[-0.02em] text-sub">{t.name}</span>}
-          <span className={`block text-[22px] font-extrabold leading-[1.36] tracking-[-0.045em] text-balance ${t.angle ? "mt-1" : ""}`}>{t.angle || t.name}</span>
+          <span className={`block text-[22px] font-extrabold leading-[1.36] tracking-[-0.045em] text-balance ${t.angle ? "mt-1" : ""}`}>
+            <Phrases text={t.angle || t.name} />
+          </span>
         </h2>
         {bell && <div className="-mr-2.5 mt-0.5 shrink-0">{bell}</div>}
       </div>

@@ -8,7 +8,7 @@ import type { OutlookResult, ResultWatch } from './result';
 import type { Impact } from './feed/impact';
 import { isMarketKey, type MarketKey, type ReportMarket } from './markets';
 import { dayName, weekStart } from './report';
-import { tidyEllipsis } from './util/title';
+import { nameFirst, tidyEllipsis } from './util/title';
 
 /**
  * 권유 거르기: 읽는 사람에게 사고팔라·비중을 바꾸라고 권하는 꼴만 막는다(ADVICE_TO, 오늘의 이슈 분석과 같다). 넓은 거르기(report.ts isAdvice)는
@@ -493,7 +493,8 @@ export function cleanOutlook(
   for (const x of Array.isArray(r.events) ? r.events : []) {
     const o = (x ?? {}) as Record<string, unknown>;
     const c = byRef.get(str(o.ref));
-    const title = tidyEllipsis(str(o.title));
+    // 첫 구분은 쉼표(일정 이름을 결과 알림·결과 찾기가 첫 쉼표 앞으로 쓴다)
+    const title = nameFirst(tidyEllipsis(str(o.title)));
     const teaser = str(o.teaser);
     if (!c || used.has(c.ref) || title.length < 6 || title.length > 45 || teaser.length < 30 || teaser.length > 240) continue;
     if (isAdvice(`${title} ${teaser}`) || events.some((e) => norm(e.title) === norm(title))) continue;

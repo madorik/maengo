@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayClose, eventDays, firstDay, nextWeekNumbers, roundLine, shortTitle, sinceCell, slashDate, splitTitle, tinyTitle, weekDays, weekRows, headCandidates, pickReportHead } from '../report-view';
+import { dayClose, eventDays, firstDay, nextWeekNumbers, roundLine, shortTitle, sinceCell, slashDate, splitTitle, tinyTitle, weekDays, weekRows } from '../report-view';
 
 const events = [
   { k: 0, date: '2026-11-30', title: '증안펀드 논의', teaser: '금융권 논의가 열려요. 둘째 문장.', watch: undefined },
@@ -136,27 +136,4 @@ test('이날 마감: 그날 값과 전 거래일 대비, 오늘 아직 없으면
   assert.ok(fx && !('pending' in fx) && fx.dir === 'up');
   assert.deepEqual(dayClose(markets, '2026-12-09', '2026-12-10'), []);
   assert.deepEqual(dayClose(markets, '2026-12-11', '2026-12-10'), []);
-});
-
-test('맨 위 제목 사진: 그 일정과 같은 이야기이고 제목 낱말이 걸리는 소식만, 이번 주 소식 먼저', () => {
-  const events = [{ title: '미국 FOMC, 인상 확률 95%…다시 번지는 긴축 공포' }, { title: '엔비디아 보고서, 주가 7.8% 끌어내린 회계 결함 쇼크' }];
-  const headline = '연준 또 올렸다, 오늘 밤 물가가 다음 인상 가른다';
-  const cands = [
-    // 지난주 배경 기사: 금리 인상 낱말은 걸리지만 연준 일정이 아니다(12-10 미리 보기에서 대통령 사진이 깔렸다)
-    { k: 0, id: 48635, title: '이재명 대통령, 금리 인상에 따른 민생 대책 주문' },
-    { k: 0, id: 53432, title: '트럼프, 연준에 대폭 금리 인하 촉구', week: true, at: '2026-12-06T23:10:00Z' },
-    { k: 0, id: 55228, title: '미 연준, 기준금리 결정 앞두고 추가 인상 전망 부상', week: true, at: '2026-12-09T08:10:00Z' },
-    { k: 0, id: 55936, title: '미 연준, 기준금리 0.25%p 인상…내년 전망도 상향', week: true, at: '2026-12-09T22:10:00Z' },
-    // 제목 낱말이 안 걸리는 다른 일정 소식
-    { k: 1, id: 55183, title: '엔비디아 5거래일 연속 하락, 고점 대비 45.7%↓', week: true, at: '2026-12-09T08:10:00Z' },
-  ];
-  const ranked = headCandidates(headline, events, cands);
-  assert.deepEqual(ranked.map((c) => c.id), [55936, 55228, 53432]);
-  // 회사 일정은 이름 낱말로: 제목이 엔비디아를 말하면 엔비디아 소식
-  assert.deepEqual(headCandidates('엔비디아 보고서 지연 쇼크, 반도체주 흔들', events, cands).map((c) => c.id), [55183]);
-  const photo = (id: number) => [id, { url: `https://img/${id}.jpg`, source: '연합뉴스' }] as const;
-  assert.deepEqual(pickReportHead(ranked, new Map([photo(48635), photo(55228), photo(55936)])), { k: 0, url: 'https://img/55936.jpg', source: '연합뉴스' });
-  // 맞는 소식에 사진이 없으면 다른 사건 사진을 깔지 않는다
-  assert.equal(pickReportHead(ranked, new Map([photo(48635), photo(55183)])), null);
-  assert.deepEqual(headCandidates('', events, cands), []);
 });

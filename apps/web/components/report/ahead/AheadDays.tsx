@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { IconCheck, IconChevronRight } from "@/components/icons";
+import { IconCheck } from "@/components/icons";
 import { CheckMark } from "@/components/today/issue/parts";
-import { PhotoImg } from "@/components/ui/PhotoImg";
+import { Phrases } from "@/components/ui/Phrases";
+import { PremiumBadge } from "@/components/ui/PremiumBadge";
+import { WeekStep, type WeekNav } from "../WeekStep";
 import { subscribeTour, tourState } from "@/lib/premium-tour";
 
 /**
  * 이번 주 리포트, 날짜별(2026-12-10 캔버스 '맹고 이번 주 리포트 구성 시안' 4차, 사용자 '이걸로 앱에 구현해줘').
- * 위: 이번 주 한 줄(맞는 기사 사진이 있으면 사진 위에, 2026-12-10)과 한 주 줄기(요일 위에 그날 일정 이름, 오늘까지 망고 선, 결과 나온 날은 체크). 날짜를 넘겨도 그대로다.
+ * 위: 제목 '이번 주 리포트'와 이번 주 한 줄, 기간과 주 넘기기(< >), 한 주 줄기(요일 위에 그날 일정 이름, 오늘까지 망고 선, 결과 나온 날은 체크). 날짜를 넘겨도 그대로다.
  * 아래: 일정 있는 날짜 칸(내려도 화면 위에 붙는다) → 그날 페이지. 좌우로 밀거나 날짜 칸·줄기의 날을 누르면 옆 날짜로.
  * 사용자 흐름: '이번 주 전체 일정의 핵심 타이틀과 일자별 요약이 한 번 보이고, 날짜별로 상세 정보' → '상단은 이렇게(줄기), 좌우로 넘기면서 날짜별 상세'
  * → '일자별로 일정 안 탭(핵심·결과에 따라·수치로 보면·관련 소식)은 두어야지' → '월별 밑에 수치는 빼도 돼, 어떤 일정인지만' → '날짜가 중복되어 나와, 타이틀이 위로'.
@@ -17,20 +19,6 @@ import { subscribeTour, tourState } from "@/lib/premium-tour";
 
 /** 움직임 줄이기 */
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** 리포트 맨 위 제목 뒤 기사 사진(AheadReport headOf). page는 사진이 나온 일정의 날짜 페이지(없으면 누를 수 없다) */
-export interface HeadPhoto {
-  url: string;
-  source: string;
-  k: number;
-  page: number | null;
-  name: string;
-}
-
-/** 일정 하나로 내린다(그 일정 머리가 날짜 칸 바로 아래에 오게, 일정의 scroll-mt) */
-function scrollToEvent(k: number) {
-  document.querySelector(`[data-event="${k}"]`)?.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });
-}
 
 /** 줄기 하루 */
 export interface DayDot {
@@ -63,7 +51,7 @@ export interface DayPage {
 
 export function AheadDays({
   headline,
-  head,
+  nav,
   days,
   pages,
   initial,
@@ -71,8 +59,8 @@ export function AheadDays({
   after,
 }: {
   headline: string;
-  /** 제목 뒤에 깔 기사 사진(제목과 맞는 사진이 없으면 없다: 사진 없이 제목만) */
-  head?: HeadPhoto;
+  /** 주 넘기기: 기간('12/7 – 12/13')과 이전·다음 주. 한 주 줄기 위에 < >로 */
+  nav?: WeekNav;
   days: DayDot[];
   pages: DayPage[];
   /** 처음 펼칠 날짜 페이지(고른 일정의 날 → 아직 지나지 않은 첫 날) */
@@ -105,23 +93,6 @@ export function AheadDays({
     toTop(always);
     document.getElementById(`${uid}-day-${next}`)?.scrollIntoView({ inline: "nearest", block: "nearest" });
   };
-
-  // 머리 사진을 누르면 그 일정으로: 다른 날짜면 그 날짜를 펼친 뒤(at이 바뀐 다음) 내린다
-  const jumpRef = useRef<number | null>(null);
-  const openHead = () => {
-    if (!head || head.page === null) return;
-    document.getElementById(`${uid}-day-${head.page}`)?.scrollIntoView({ inline: "nearest", block: "nearest" });
-    if (head.page === at) return scrollToEvent(head.k);
-    jumpRef.current = head.k;
-    setEnter(head.page > at ? "r" : "l");
-    setAt(head.page);
-  };
-  useEffect(() => {
-    const k = jumpRef.current;
-    if (k === null) return;
-    jumpRef.current = null;
-    scrollToEvent(k);
-  }, [at]);
 
   // 주소로 고른 일정이 그날 둘째 이후면 그 일정까지(첫 일정은 날짜 칸 바로 아래라 그대로 보인다)
   useEffect(() => {
@@ -216,29 +187,29 @@ export function AheadDays({
 
   return (
     <>
-      <section aria-labelledby="report-sum" data-tour="report-week" className={head ? "pt-3" : "pt-4"}>
-        {head ? (
-          // 맨 위 제목 + 관련 기사 사진(2026-12-10 사용자 '상단 메인 타이틀에 어울리는 이미지도 해당 관련 기사 이미지로'): 오늘 화면 머리 A와 같은 꼴.
-          // 사진을 화면 폭 가득, 오른쪽 위 사진 출처, 아래에 흰 제목(얇은 망고 밑줄). 사진 전체가 그 일정으로 가는 버튼이고 글자는 그 위에 얹는다.
-          // 제목을 왼쪽 위로 올려 봤다가 되돌렸다(2026-12-10 사용자 '응 리포트도 왼쪽 위로 맞춰줘' → 화면 보고 '아니다 위치는 예전처럼해줘')
-          <div className="relative -mx-5 h-[248px] overflow-hidden bg-[#1F2340] text-white lg:mx-0 lg:rounded-3xl">
-            <PhotoImg src={head.url} size="card" className="absolute inset-0 size-full" />
-            <span aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(180deg,rgba(12,13,16,0.35)_0%,rgba(12,13,16,0.05)_32%,rgba(12,13,16,0.55)_62%,rgba(12,13,16,0.86)_100%)]" />
-            {head.page !== null && <button type="button" onClick={openHead} aria-label={`${head.name || "이 일정"} 보기`} className="absolute inset-0 [--color-focus:#FFC23D]" />}
-            {head.source && <p className="pointer-events-none absolute right-3 top-3.5 max-w-[60%] truncate text-[12px] font-semibold text-white/90 [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]">사진: {head.source}</p>}
-            <div className="pointer-events-none absolute inset-x-5 bottom-[18px] flex items-end gap-2">
-              <h2 id="report-sum" className="min-w-0 flex-1 break-keep text-[23px] font-extrabold leading-[1.42] tracking-[-0.045em] text-balance [text-shadow:0_1px_8px_rgba(12,13,16,0.35)]">
-                <span className="photo-mark">{headline}</span>
-              </h2>
-              {head.page !== null && <IconChevronRight className="mb-1.5 size-5 shrink-0 text-white/75 [stroke-width:2.4]" />}
-            </div>
+      {/* 페이지 제목 '이번 주 리포트'(왕관은 Premium 기능 표시)와 이번 주 한 줄. 맨 위 기사 사진(대문)은 넣어 봤다가 뺐다
+          (2026-12-10 사용자 '상단 메인 타이틀에 어울리는 이미지도' → '아니다 이번주 리포트에 대문이미지는 넣지말자, 본문 보는게 너무 어렵다') */}
+      <section aria-labelledby="report-sum" data-tour="report-week">
+        <h1 className="flex min-h-11 items-center gap-1.5 text-[24px] font-extrabold tracking-[-0.05em]">
+          <PremiumBadge className="[&_svg]:size-[22px]" />
+          이번 주 리포트
+        </h1>
+        {/* 줄은 뜻 덩어리 사이에서만, 그 가운데 두 줄 길이가 고른 곳에서(Phrases, 2026-12-10 '연준 .. 인상, 오늘 밤 / 미국 물가가 남은 관문 이런식으로') */}
+        <h2 id="report-sum" className="mt-4 break-keep text-[22px] font-extrabold leading-[1.42] tracking-[-0.045em] text-balance">
+          <Phrases text={headline} />
+        </h2>
+        {/* 기간과 주 넘기기(2026-12-10 사용자 '기간은 밑에 일정 표에 < > 이렇게 주 단위로 이동할 수 있게 해주자'): 예전엔 맨 위 제목 줄 오른쪽 끝 알약이었다 */}
+        {nav && (
+          <div className="mt-4 flex items-center justify-between">
+            <WeekStep to={nav.prev} label="지난주 리포트" dir="prev" />
+            <p className="text-[15px] font-extrabold tabular-nums tracking-[-0.02em]">
+              <span aria-hidden="true">{nav.label}</span>
+              <span className="sr-only">{nav.sr}</span>
+            </p>
+            <WeekStep to={nav.next} label="다음 주 리포트" dir="next" />
           </div>
-        ) : (
-          <h2 id="report-sum" className="break-keep text-[22px] font-extrabold leading-[1.42] tracking-[-0.045em] text-balance">
-            {headline}
-          </h2>
         )}
-        <ol aria-label="이번 주 일정 흐름" className="mt-5 grid grid-cols-7">
+        <ol aria-label="이번 주 일정 흐름" className={`${nav ? "mt-2" : "mt-5"} grid grid-cols-7`}>
           {days.map((x, i) => {
             const node = x.done ? (
               <CheckMark className="relative size-[18px]" />

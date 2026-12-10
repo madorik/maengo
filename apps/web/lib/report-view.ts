@@ -3,8 +3,6 @@ import { tidyAmount } from "./insight-card";
 import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween } from "@maengo/core/calendar";
 import { MARKET_SERIES, formatMarket, type InsightMarket, type MarketKey } from "@maengo/core/markets";
 import type { OutlookEvent } from "@maengo/core/outlook";
-import { sameStory } from "@maengo/core/same-story";
-import { grams, wordsIn } from "./head-match";
 import { dayName } from "@maengo/core/report";
 import { monthEdge } from "@maengo/core/issue";
 import { moveText, SHORT_NAME, type Dir } from "./issue-view";
@@ -59,67 +57,6 @@ export function shortTitle(title: string): string {
 export const tinyTitle = (title: string) => shortTitle(title).split(/\s+/)[0] ?? "";
 
 /** 날짜 페이지 하나: 그날 일정(Outlook.events 차례, 같은 날이면 차례대로) */
-/** 리포트 맨 위 제목 뒤에 깔 기사 사진: 그 사진이 나온 일정(k), 사진 주소, 출처 */
-export interface ReportHead {
-  k: number;
-  url: string;
-  source: string;
-}
-
-/** 머리 사진 후보 소식: 어느 일정(k)의 소식인지, 소식 번호·제목, 이번 주(금요일부터) 요약 소식이면 week와 만든 때 */
-export interface HeadCand {
-  k: number;
-  id: number;
-  title: string;
-  week?: boolean;
-  at?: string;
-}
-
-/**
- * 리포트 맨 위 제목에 맞는 기사 사진 후보를 나은 차례로(2026-12-10 사용자 '상단 메인 타이틀에 어울리는 이미지도 해당 관련 기사 이미지로 보여줘').
- * 그 일정과 같은 이야기인 소식(core/same-story: '미국 FOMC'와 '미 연준, 기준금리 인상'은 같고, '대통령, 금리 인상 민생 대책 주문'은 다르다)이면서
- * 제목 낱말이 하나 이상 걸리는 것만. 일정 근거 소식만 보면 지난주 배경 기사(대통령 사진)가 '연준 또 올렸다' 위에 깔려서 이번 주 요약 소식도 본다.
- * 차례: 제목 낱말이 더 걸리는 것 → 이번 주 소식 → 중요한 일정(events 차례) → 최근 것. 맞는 게 없으면 빈 목록(다른 사건의 사진보다 사진 없는 머리가 낫다)
- */
-export function headCandidates(headline: string, events: readonly Pick<OutlookEvent, "title">[], cands: readonly HeadCand[]): HeadCand[] {
-  if (!headline.trim()) return [];
-  const seen = new Set<string>();
-  const scored: { c: HeadCand; n: number }[] = [];
-  for (const c of cands) {
-    const e = events[c.k];
-    if (!e || !c.title || seen.has(`${c.k}:${c.id}`)) continue;
-    seen.add(`${c.k}:${c.id}`);
-    const n = wordsIn(headline, grams(c.title));
-    if (n >= 1 && aboutEvent(e.title, c.title)) scored.push({ c, n });
-  }
-  return scored
-    .sort((a, b) => b.n - a.n || Number(!!b.c.week) - Number(!!a.c.week) || a.c.k - b.c.k || (b.c.at ?? "").localeCompare(a.c.at ?? ""))
-    .map((x) => x.c);
-}
-
-/** 일정 이름에서 흔한 말을 뺀 낱말('미국 FOMC' → FOMC, '경상수지·GDP 발표' → 경상수지·GDP) */
-const NAME_STOP = /^(미국|한국|국내|중국|일본|유럽|발표|결정|회의|공개)$/;
-
-/**
- * 소식이 그 일정 이야기인지: 일정 이름(쉼표 앞)과 같은 일정이거나(core/same-story, FOMC = 연준), 이름 낱말('엔비디아'·'GDP')이 소식 제목에 들어 있다.
- * 제목 전체(뒤의 '인상 확률 95%' 같은 말)로 견주면 '대통령, 금리 인상 민생 대책'도 같은 일정이 되어 이름만 본다
- */
-function aboutEvent(eventTitle: string, title: string): boolean {
-  const name = splitTitle(eventTitle).name;
-  if (sameStory(name, title)) return true;
-  const low = title.toLowerCase();
-  return name.split(/[\s·,]+/).some((w) => w.length >= 2 && !NAME_STOP.test(w) && low.includes(w.toLowerCase()));
-}
-
-/** 후보 차례대로 사진이 있는 첫 소식(photos: 소식 번호 → 사진, lib/server/feed.ts storyPhotos). 없으면 null */
-export function pickReportHead(ranked: readonly HeadCand[], photos: ReadonlyMap<number, { url: string; source: string }>): ReportHead | null {
-  for (const c of ranked) {
-    const p = photos.get(c.id);
-    if (p) return { k: c.k, url: p.url, source: p.source };
-  }
-  return null;
-}
-
 export interface EventDay {
   date: string;
   ks: number[];

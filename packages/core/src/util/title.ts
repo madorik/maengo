@@ -35,3 +35,14 @@ export function tidyEllipsis(text: string, bad?: boolean): string {
     .replace(/,\s*…|…\s*,/g, keep ? '…' : ', ')
     .trim();
 }
+
+/**
+ * 일정 제목('[일정 이름], [걸린 것 + 파장]')은 첫 구분을 늘 쉼표로: 결과 알림·결과 찾기가 첫 쉼표 앞을 일정 이름으로 쓴다(core/result eventPushName,
+ * 리포트 화면 splitTitle). 나쁜 소식이라 '…'를 남겼더라도 쉼표보다 앞에 있는 첫 '…'는 쉼표로 바꾼다('FOMC…인상 공포' → 'FOMC, 인상 공포')
+ */
+export function nameFirst(title: string): string {
+  const dots = title.indexOf('…');
+  const comma = title.search(/[,，]/);
+  if (dots < 0 || (comma >= 0 && comma < dots)) return title;
+  return `${title.slice(0, dots).trimEnd()}, ${title.slice(dots + 1).trimStart()}`;
+}

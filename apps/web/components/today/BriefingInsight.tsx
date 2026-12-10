@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { IconChevronRight } from "@/components/icons";
 import { useCallName } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
+import { Phrases } from "@/components/ui/Phrases";
 import { PhotoImg } from "@/components/ui/PhotoImg";
 import { slotName } from "@maengo/core/sections";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
@@ -73,7 +74,9 @@ export function InsightHead({
           {item?.photo?.source && <p className="pointer-events-none absolute right-3 top-4 max-w-[45%] truncate text-[12px] font-semibold text-white/90 [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]">사진: {item.photo.source}</p>}
           <div className="pointer-events-none absolute inset-x-5 bottom-[18px] flex items-end gap-2">
             <h1 id="briefing-title" className="min-w-0 flex-1 break-keep text-[24px] font-extrabold leading-[1.42] tracking-[-0.045em] text-balance [text-shadow:0_1px_8px_rgba(12,13,16,0.35)]">
-              <span className="photo-mark">{title}</span>
+              <span className="photo-mark">
+                <Phrases text={title} />
+              </span>
             </h1>
             <IconChevronRight className="mb-1.5 size-5 shrink-0 text-white/75 [stroke-width:2.4]" />
           </div>
@@ -85,9 +88,12 @@ export function InsightHead({
         <p className="text-[13.5px] font-semibold text-sub">
           {shortDay} {slotLabel}
         </p>
-        {/* 주황 형광펜을 글자 아래쪽에 줄마다 긋는다(globals.css insight-mark). 줄은 띄어쓰기에서만 바꾸고 두 줄 길이를 고르게 */}
+        {/* 주황 형광펜을 글자 아래쪽에 줄마다 긋는다(globals.css insight-mark). 줄은 뜻 덩어리 사이에서만, 그 가운데 두 줄 길이가 고른 곳에서 바꾼다
+            (Phrases, 2026-12-10 사용자 '연준 .. 인상, 오늘 밤 / 미국 물가가 남은 관문 이런식으로 해야해': 낱말마다 고르게 맞추면 '오늘 / 밤'처럼 갈라졌다) */}
         <h1 id="briefing-title" className="mt-1.5 break-keep text-[22px] font-extrabold leading-[1.4] tracking-[-0.045em] text-balance">
-          <span className="insight-mark">{title}</span>
+          <span className="insight-mark">
+            <Phrases text={title} />
+          </span>
         </h1>
         {/* 머리 B: 근거 그래프와 그 아래 한 줄이 한 버튼(그 이슈의 탭 시트). 한 줄 앞은 망고 세로 줄(사용자: 설명글이 눈에 안 들어온다 → 후보 중 6번),
             끝은 누르면 열린다는 꺾쇠(누름 표시 1). 그래프도 사진도 없으면 제목과 한 줄만 */}

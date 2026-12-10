@@ -34,8 +34,8 @@ function wordGrams(text: string): Set<string>[] {
 /** 낱말 하나가 other에 걸리는지(조각이 하나라도 있으면) */
 const hits = (word: Set<string>, other: Set<string>) => [...word].some((g) => other.has(g));
 
-/** 글의 낱말 중 other에 걸리는 낱말 수(리포트 머리 사진도 쓴다, lib/report-view.ts headCandidates) */
-export function wordsIn(text: string, other: Set<string>): number {
+/** 글의 낱말 중 other에 걸리는 낱말 수 */
+function wordsIn(text: string, other: Set<string>): number {
   return wordGrams(text).filter((w) => hits(w, other)).length;
 }
 

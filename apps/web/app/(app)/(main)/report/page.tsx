@@ -4,7 +4,7 @@ import { reportPreview, reportTitle, weekStart, type ReportPeriod } from "@maeng
 import { REPORT_OPENAI_FROM } from "@maengo/core/site";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { IconBack, IconChevronRight, IconTrendUp } from "@/components/icons";
+import { IconChevronRight, IconTrendUp } from "@/components/icons";
 import { AheadReportFree, AheadReportPremium } from "@/components/report/ahead/AheadReport";
 import { ReportBody } from "@/components/report/ReportBody";
 import { ReportFree } from "@/components/report/ReportFree";
@@ -13,11 +13,11 @@ import { ADD_MINE_STEPS, MAKE_STEPS, MINE_STEP } from "@/lib/report-steps";
 import { slashDate } from "@/lib/report-view";
 import { ReportTeaser } from "@/components/report/ReportTeaser";
 import { WeekStrip } from "@/components/report/WeekStrip";
+import { WeekStep, type WeekNav } from "@/components/report/WeekStep";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { entitlements } from "@/lib/server/profile";
 import { quizViews } from "@/lib/server/quiz";
 import { eventFollowState } from "@/lib/server/result-follows";
-import { reportHead } from "@/lib/server/report-head";
 import { insightMarkets } from "@/lib/server/markets";
 import { makeableStart, reportList, reportOf } from "@/lib/server/report";
 import { usReleaseDates } from "@/lib/server/us-releases";
@@ -86,17 +86,15 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
   // 공유 캐시(lib/server/markets·us-releases)에 담고, 그래도 1.5초 안에 안 오면 그 칸 없이 먼저 보인다
   const ahead = report?.kind === "ahead" ? report : null;
   // Free 탭 끝 버튼 아래 '처음 구독하면 무료 체험'은 구독한 적 없는 사람만(결제 페이지와 같은 판단, 2026-12-05)
-  const [follows, quizzes, markets, releases, hadSub, head] = ahead
+  const [follows, quizzes, markets, releases, hadSub] = ahead
     ? await Promise.all([
         premium ? eventFollowState(profile.id, ahead.start, ahead.outlook) : ({} as Awaited<ReturnType<typeof eventFollowState>>),
         quizViews(profile.id, ahead.start, ahead.outlook),
         within(insightMarkets(["kospi", "usdkrw", "ktb3y", "base"], today), EXTERNAL_WAIT_MS, []),
         within(usReleaseDates(today), EXTERNAL_WAIT_MS, []),
         premium ? true : hadSubscription(profile.id).catch(() => true),
-        // 맨 위 제목 뒤에 깔 기사 사진(제목에 맞는 그 주 소식 사진, 2026-12-10). 못 받으면 사진 없이
-        reportHead(ahead.outlook).catch(() => null),
       ])
-    : [{}, {}, [], [], true, null];
+    : [{}, {}, [], [], true];
   // 이번 주 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입, 지난 7일에 앱을 안 연 Free) 지금 만들 수 있다
   const canMake = !list.some((r) => r.start === makeable);
   // 이번 주 것이 없을 때 지난 리포트로 가는 길(가장 최근 것)
@@ -106,29 +104,36 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
   const older = at >= 0 ? ready[at + 1] : undefined;
   const newer = at > 0 ? ready[at - 1] : undefined;
   const href = (start: string) => `/report?d=${start}`;
+  // 주 넘기기(기간 '12/7 – 12/13'과 이전·다음 주). 이번 주 리포트는 아래 한 주 일정 줄 위에 둔다(AheadDays)
+  const nav: WeekNav | undefined = report
+    ? { label: weekRange(report.start), sr: reportTitle(period, report.start, today), prev: older && href(older.start), next: newer && href(newer.start) }
+    : undefined;
 
   return (
     <>
       {/* 머리: 제목 + Premium 알약, 오른쪽에 주 고르기(좁은 화면에서는 줄이 바뀐다) */}
       {/* 2026-11-29 사용자 '주간 선택하는 건 이번 주 리포트 오른쪽 끝으로': 한 줄에 들어가게 주 이름을 짧게('11월 5주') */}
+      {/* 이번 주 리포트는 이 줄 없이: 제목 줄은 AheadDays가 그리고, 기간은 아래 한 주 일정 줄 위에 < >로(2026-12-10 사용자 '기간은 밑에 일정 표에 < > 이렇게 주 단위로 이동할 수 있게 해주자') */}
+      {report?.kind !== "ahead" && (
       <header className="flex min-h-11 items-center gap-2">
         {/* 2026-11-29 사용자 '왕관 아이콘은 이번 주 리포트 문자 앞으로': Premium 기능 표시(왕관, PremiumBadge)를 제목 앞에. 'Premium' 글자 알약은 뺐다(같은 뜻이고 한 줄에 안 들어간다) */}
         <h1 className="flex shrink-0 items-center gap-1.5 text-[24px] font-extrabold tracking-[-0.05em]">
           <PremiumBadge className="[&_svg]:size-[22px]" />
           이번 주 리포트
         </h1>
-        {report && (
+        {nav && (
           <div className="ml-auto flex shrink-0 items-center rounded-full border border-line-dark">
-            <Step to={older && href(older.start)} label="이전 리포트" dir="prev" />
+            <WeekStep to={nav.prev} label="이전 리포트" dir="prev" />
             <span className="px-0.5 text-center text-[13.5px] font-bold tabular-nums">
               {/* 기간('12/7 – 12/13', 2026-12-10 날짜별 리포트 시안. 예전 '12월 2주') */}
-              <span aria-hidden="true">{weekRange(report.start)}</span>
-              <span className="sr-only">{reportTitle(period, report.start, today)}</span>
+              <span aria-hidden="true">{nav.label}</span>
+              <span className="sr-only">{nav.sr}</span>
             </span>
-            <Step to={newer && href(newer.start)} label="다음 리포트" dir="next" />
+            <WeekStep to={nav.next} label="다음 리포트" dir="next" />
           </div>
         )}
       </header>
+      )}
       {report ? (
         // 이번 주 리포트는 '이번 주 한 줄' 아래 한 주 줄기가 있다(AheadReport). 예전 지난주 리포트만 위에 한 주 달력
         report.kind === "past" && (
@@ -182,9 +187,9 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
             {/* 이번 주 리포트: 이번 주 한 줄과 한 주 줄기 + 날짜별 페이지(좌우로 넘김, 일정마다 핵심·결과에 따라·수치로 보면·관련 소식, 2026-12-10). Free는 서버가 추린 것만(aheadPreview) */}
             {report.kind === "ahead" ? (
               premium ? (
-                <AheadReportPremium head={head} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} markets={markets} releases={releases} />
+                <AheadReportPremium nav={nav} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} markets={markets} releases={releases} />
               ) : (
-                <AheadReportFree head={head} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} preview={aheadPreview(report.outlook)} quizzes={quizzes} markets={markets} releases={releases} firstSub={!hadSub} />
+                <AheadReportFree nav={nav} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} preview={aheadPreview(report.outlook)} quizzes={quizzes} markets={markets} releases={releases} firstSub={!hadSub} />
               )
             ) : premium ? (
               <ReportBody period={period} start={report.start} data={report.data} />
@@ -221,22 +226,7 @@ function emptyMessage(lastEmpty: boolean, today: string): string {
   return `다음 이번 주 리포트는 ${kstDayLabel(addDays(weekStart(today), 7))} 아침에 나와요.`;
 }
 
-/** 주 고르기 알약의 짧은 주 이름: '11월 5주'(그 주 월요일이 그 달 몇 번째 월요일인지, 화면 읽기에는 reportTitle '11월 다섯째 주') */
+/** 주 넘기기의 기간: '12/7 – 12/13'(화면 읽기에는 reportTitle '12월 둘째 주') */
 function weekRange(start: string): string {
   return `${slashDate(start)} – ${slashDate(addDays(start, 6))}`;
-}
-
-/** 이전·다음 주 화살표(알약 안 32px 둥근 버튼, 눌리는 자리는 ::before로 넓혔다). 갈 곳이 없으면 흐리게 */
-function Step({ to, label, dir }: { to: string | undefined; label: string; dir: "prev" | "next" }) {
-  const icon = dir === "prev" ? <IconBack className="size-4" /> : <IconChevronRight className="size-4" />;
-  const box = "relative inline-flex size-8 shrink-0 items-center justify-center rounded-full no-underline";
-  return to ? (
-    <Link href={to} aria-label={label} className={`${box} before:absolute before:-inset-1 before:content-[''] hover:bg-snow`}>
-      {icon}
-    </Link>
-  ) : (
-    <span aria-hidden="true" className={`${box} text-faint opacity-50`}>
-      {icon}
-    </span>
-  );
 }
