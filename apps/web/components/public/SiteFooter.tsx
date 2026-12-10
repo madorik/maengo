@@ -12,7 +12,8 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-[1100px] flex-col gap-2 px-5 pb-4 pt-8 text-[13px] font-semibold text-sub sm:flex-row sm:items-center sm:justify-between">
         <span className="flex items-center gap-2">
           <MangoIcon className="size-6" />
-          관심사에 맞춘 오늘의 소식, 맹고
+          {/* 2026-12-10 가입 흐름 점검: 관심사를 고르지 않게 된(11-29) 뒤에도 '관심사에 맞춘 오늘의 소식, 맹고'였다. 스토어 제목과 같은 말로 */}
+          AI 앵커 경제 뉴스 브리핑, 맹고
         </span>
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Link href="/terms" className={LINK}>

@@ -48,7 +48,8 @@ function rows(free: PlanLimits, plus: PlanLimits): { group: Group; label: string
     // 목소리는 음성 듣기 플랜이 Gemini(lib/server/ai.ts ttsEngineFor)
     ...(listen
       ? [
-          { group: "듣기" as Group, label: "앵커 브리핑", free: "none" as FreeCell },
+          // Free도 앵커 브리핑 앞부분은 듣는다(core/briefing-script previewOf). 소개·스토어·기능 안내가 '앞부분은 무료'라 표도 '일부'(2026-12-10 가입 흐름 점검, 그 전엔 X)
+          { group: "듣기" as Group, label: "앵커 브리핑", free: "part" as FreeCell, plus: "전체" },
           { group: "듣기" as Group, label: "브리핑 듣기", free: "part" as FreeCell, plus: "출퇴근 두 번" },
           { group: "듣기" as Group, label: "소식 듣기", free: (free.dailyListens > 0 ? "part" : "none") as FreeCell, plus: "무제한" },
           { group: "듣기" as Group, label: "자연스러운 목소리", free: "none" as FreeCell },

@@ -70,7 +70,7 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
 
   // 처음 온 회원(가입 선물이 있는 7일)의 기능 안내(../FeatureTour.tsx)는 이 판(앵커 버튼)이 그려진 뒤에 시작한다.
   // 예전엔 오늘 화면(TodayList)에서 소식이 들어오자마자 시작해, 이슈 분석을 만드는 몇 초 동안 짚을 곳 없이 어두운 화면만 있었다(2026-12-08 갤럭시 사용자).
-  // 다음에 확인할 것이 있는 이슈가 없으면 2단계(이슈 시트의 종)를 뺀다
+  // 다음에 확인할 것이 있는 이슈가 없으면 이슈 시트(종) 단계를 뺀다(12-10부터 알림 묻기 다음 3단계)
   const tourSeen = useTourSeen();
   const newMember = !!data.signupGift;
   const hasWatch = flows.some((f) => !!f.watch?.length);

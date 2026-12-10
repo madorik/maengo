@@ -14,7 +14,7 @@ export function TopBar() {
   return (
     <header data-topbar className="sticky top-0 z-20 border-b border-line bg-paper pt-[env(safe-area-inset-top)] lg:hidden">
       <div className="mx-auto flex min-h-14 max-w-[640px] items-center gap-1 pl-5 pr-2">
-        {/* 머리말 '맹고 | 오늘 경제 핵심 요약'(2026-11-12 '오늘 뉴스 핵심 요약' → 2026-11-29 사용자 '이제 오늘 뉴스가 아니고 오늘 경제 핵심 요약이야') */}
+        {/* 머리말 '맹고 | AI 앵커 경제 뉴스 브리핑'(스토어 제목 앞부분과 같은 말, 2026-12-10 가입 흐름 점검). 11-29~12-10엔 '오늘 경제 핵심 요약'(사용자 '이제 오늘 뉴스가 아니고 오늘 경제 핵심 요약이야'), 그 전엔 '오늘 뉴스 핵심 요약' */}
         <HomeLink className="flex min-w-0 items-center gap-2.5 no-underline">
           {/* Premium이면 유튜브처럼 맹고 옆에 작게 'Premium'(2026-12-03 사용자) */}
           <span className="flex shrink-0 items-start gap-1">
@@ -22,7 +22,7 @@ export function TopBar() {
             {premium && <span className="pt-[3px] text-[12px] font-black tracking-[-0.01em] premium-gold">Premium</span>}
           </span>
           <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-line-dark" />
-          <span className="truncate text-[15px] font-medium tracking-[-0.02em] text-sub">오늘 경제 핵심 요약</span>
+          <span className="truncate text-[15px] font-medium tracking-[-0.02em] text-sub">AI 앵커 경제 뉴스 브리핑</span>
         </HomeLink>
         {/* 받은 알림 종(2026-12-02 사용자) + 계정 메뉴 */}
         <div className="ml-auto flex items-center">

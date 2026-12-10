@@ -22,6 +22,9 @@
 ### 제목·부제(2026-12-07 정함)
 '앵커가 경제 뉴스 브리핑하는 느낌'(사용자 12-07)으로 낸 후보 셋 가운데 2번(사용자 '2번으로 하자'): 제목 `맹고 - AI 앵커 경제 뉴스 브리핑, 출퇴근길 듣기`(29자), 부제 `오늘 핵심 요약부터 이번 주 일정까지`(20자). 나머지 후보는 1. `맹고 - 앵커가 브리핑하는 오늘의 경제 뉴스` / `출퇴근길 3분, 핵심 요약과 이번 주 일정`, 3. 11-29 그대로였다. 부제는 제목과 겹치는 낱말이 없고, 키워드에 넣었던 '앵커'는 제목에 들어가서 다시 뺐다. iOS 이름·부제는 1.4.3과 함께 바뀐다
 
+### 브리핑 시각(2026-12-10 고침)
+아침 브리핑은 2026-12-08부터 7시 10분(core/kst BRIEFING_TIMES, 약관 12-08 시행)인데 전체 설명·심사 메모가 '8시 10분'으로 남아 두 스토어에 그대로 나가 있었다(12-10 가입 흐름 점검). 설명과 심사 메모를 7시 10분으로 고쳤다. Play는 글만 다시 올리고(upload.mjs --text), App Store 설명은 다음 버전 때 따라간다(1.4.4는 심사 중이라 못 고침). 스크린샷(4번 알림 목록의 '오전 8시 10분')은 다음 캡처 때 바꾼다.
+
 ### 짧은 설명(Play, 80자 이내)
 오늘의 경제 뉴스를 AI 앵커가 브리핑해요. 출퇴근길 하루 두 번, 핵심만 귀로 들어요.
 
@@ -51,7 +54,7 @@
 • 원고를 보며 듣고, 다 들으면 오늘 소식으로 이어져요
 
 ▶ 출근길·퇴근길 브리핑
-• 오전 8시 10분, 오후 5시 10분에 브리핑이 와요(주말은 오전·오후)
+• 아침 7시 10분, 오후 5시 10분에 브리핑이 와요(주말은 오전·오후)
 • 브리핑마다 경제 뉴스 10개, 같은 사건을 다룬 기사는 하나로 묶어 요약해요
 • 요약마다 언론사와 원문 링크를 남겨요
 • 화면을 꺼도 다음 소식까지 이어서 읽어 줘요
@@ -226,7 +229,7 @@ App Review 팀이 영어로 읽는다. 연락처(이름·전화·이메일)는 �
 Maengo summarizes Korean economic news and reads it aloud for the commute. Sign in with Apple or Google creates an account instantly (no demo account needed); today's briefing opens right after sign-in.
 
 Native features beyond the web content:
-- Push notifications: morning (8:10) and evening (17:10) briefing alerts, result alerts for this week's economic schedule, and an opt-in intraday market alert (KOSPI/KOSDAQ sidecar, circuit breaker or a 3%+ move, at most once a weekday) for Premium users (Settings > 알림).
+- Push notifications: morning (7:10) and evening (17:10) briefing alerts, result alerts for this week's economic schedule, and an opt-in intraday market alert (KOSPI/KOSDAQ sidecar, circuit breaker or a 3%+ move, at most once a weekday) for Premium users (Settings > 알림).
 - Background audio: briefings are read aloud by text-to-speech; playback continues with the screen locked or while using other apps, with lock-screen / Control Center controls (Now Playing).
 - In-App Purchase: Premium monthly auto-renewable subscription (7-day free trial), with Restore Purchases and Manage Subscription in Settings > 플랜.
 - New in this version: an updated App Store listing for the AI anchor briefing. The anchor briefing is a ~3-minute text-to-speech summary of the day's key economic issues, read in a news-anchor style with the script shown on screen (Premium; free users hear the opening part). To hear it: on the 브리핑 (Briefing) tab, tap the '앵커 브리핑' button. The anchor photos on the sign-in screen and in the screenshots are AI-generated and labeled 'AI 가상 앵커' (AI virtual anchor); the briefing itself is audio, not video.

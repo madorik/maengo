@@ -101,15 +101,17 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
       plus.audio && !free.audio ? "Free는 앞부분을 듣고, Premium은 끝까지 들은 뒤 오늘 소식으로 이어서 들어요." : "다 들으면 오늘 소식으로 이어서 들어요."
     }`,
   ],
-  // 2026-11-12 재테크하는 직장인: 핵심 질문 '그게 나한테 어떤 영향을 주지?'와 투자 권유를 안 한다는 답을 앞에
+  // 2026-11-12 재테크하는 직장인: 핵심 질문 '그게 나한테 어떤 영향을 주지?'와 투자 권유를 안 한다는 답을 앞에.
+  // 2026-12-10 가입 흐름 점검: 관심 분야를 고르지 않게 된 뒤에도 '관심 분야 소식이…'로 물어 바로 아래 '따로 고르지 않아요'와 어긋났다
   [
-    "관심 분야 소식이 나한테 어떤 영향인지도 알려 주나요?",
+    "경제 소식이 나한테 어떤 영향인지도 알려 주나요?",
     "네. 오늘의 이슈 분석에서 받은 소식을 이슈 몇 개로 엮고, 이슈마다 핵심 숫자와 그게 나에게 부담 요인인지 긍정 요인인지, 아니면 지켜볼 변수인지 짚어 드려요. 변동금리 대출이나 미국 주식처럼 내 사정에 비춰 얼마나 달라지는지도 보여 드려요. 내 상황을 알려 주면 더 맞춰지고, 없으면 읽고 듣던 소식과 자주 보는 분야를 바탕으로 짚어요. Free에서도 돼요.",
   ],
   ["사거나 팔라는 말도 하나요?", "아니요. 맹고는 투자를 권하지 않아요. 소식이 무슨 뜻인지, 무엇을 확인해 보면 좋은지만 짚고, 모든 소식에 원문 출처를 붙여요."],
+  // 2026-12-10: 묻는 말도 '관심사는 어떻게 정해요?'에서 고를 게 없다는 답에 맞게
   [
-    "관심사는 어떻게 정해요?",
-    `따로 고르지 않아요. 맹고는 ${SECTION_NAMES.join("·")} 소식을 다뤄요. 그 안에서 주식·코인·금리·세금·부동산 가운데 무엇을 더 받을지는 읽고 듣고 북마크한 소식과 '덜 받기'를 누른 소식에 맞춰 계속 맞춰요.`,
+    "분야나 관심사를 골라야 하나요?",
+    `아니요, 따로 고르지 않아요. 맹고는 ${SECTION_NAMES.join("·")} 소식을 다뤄요. 그 안에서 주식·코인·금리·세금·부동산 가운데 무엇을 더 받을지는 읽고 듣고 북마크한 소식과 '덜 받기'를 누른 소식에 맞춰 계속 맞춰요.`,
   ],
   ["어떤 소식을 모아요?", `${SECTION_NAMES.join("·")} 소식을 국내 언론사와 해외 매체에서 모아요. 여러 곳에서 같은 소식을 다루면 하나로 묶고, 많이 다룬 소식을 먼저 놓고, 모든 소식에 원문 출처와 사진을 붙여요.`],
   ["해외 소식도 한국어로 받을 수 있나요?", "네. 해외 매체와 공식 블로그의 영어 글도 한국어로 요약해요. 원문 링크가 함께 붙어서 필요하면 바로 원문을 확인할 수 있어요."],
@@ -256,11 +258,11 @@ export async function Landing() {
       <LandingJsonLd faq={FAQ} premiumKrw={plus.priceKrw} />
       <header className="sticky top-0 z-20 border-b border-line bg-paper/95 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-3 px-5">
-          {/* 앱 머리말과 같은 '맹고 | 오늘 경제 핵심 요약'. 좁은 휴대폰에서는 뒤 문구를 숨겨 메뉴가 한 줄에 들어가게 한다 */}
+          {/* 앱 머리말과 같은 '맹고 | AI 앵커 경제 뉴스 브리핑'(2026-12-10, 그 전엔 '오늘 경제 핵심 요약'). 좁은 휴대폰에서는 뒤 문구를 숨겨 메뉴가 한 줄에 들어가게 한다 */}
           <Link href="/" className="flex min-w-0 items-center gap-2.5 no-underline">
             <span className="text-[22px] font-bold tracking-[-0.035em] text-ink">맹고</span>
             <span aria-hidden="true" className="h-4 w-px bg-line-dark max-[519px]:hidden" />
-            <span className="text-[15px] font-medium text-sub max-[519px]:hidden">오늘 경제 핵심 요약</span>
+            <span className="text-[15px] font-medium text-sub max-[519px]:hidden">AI 앵커 경제 뉴스 브리핑</span>
           </Link>
           <nav aria-label="소개 메뉴" className="flex items-center gap-1 whitespace-nowrap">
             <a href="#pricing" className={navLink}>

@@ -40,7 +40,8 @@ export const ANALYTICS_EVENTS = [
   "purchase_complete",
   "premium_welcome",
   "premium_tour",
-  // 처음 온 회원 기능 안내(components/today/FeatureTour.tsx, 2026-12-06): 단계를 보였을 때(step), 끝났을 때(step·action: done·skip·push_on·push_later·push_fail)
+  // 처음 온 회원 기능 안내(components/today/FeatureTour.tsx, 2026-12-06): 단계를 보였을 때(step), 끝났을 때(step·action: done·skip).
+  // 2026-12-10 알림 묻기가 2단계로 당겨져 끝이 아니게 됐다: 그 답은 tour_step(step·action: push_on·push_later·push_fail), skip은 '바로 써 보기'. 12-09까지 tour_end의 push_*는 끝(6단계)에서 답한 것
   "tour_step",
   "tour_end",
   "report_open",

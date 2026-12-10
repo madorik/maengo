@@ -16,12 +16,16 @@ import { registerThisBrowser } from "@/lib/web-push";
 /**
  * 처음 온 회원(가입 선물이 있는 7일)에게 실제 화면을 옮겨 다니며 한 단계씩 짚어 준다(2026-11-06 처음, 2026-12-06 사용자 '페이지 이동하면서 알려 주는 방식으로' → 시안 6단계 '진행해').
  *   1 브리핑: 이슈 분석 옆 '🎧 앵커 브리핑' 버튼
- *   2 이슈 시트: 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열고 첫 결과 알림 종(Free는 왕관)
- *   3 브리핑: 플레이어 막대
- *   4 리포트: '이번 주 한 줄'과 한 주 달력
- *   5 능력치: 출퇴근 도장
- *   6 브리핑: '브리핑이 오면 알려 드릴까요?' → 네, 받을게요(휴대폰 알림 허용) / 나중에. 알림을 이미 켰거나 물을 수 없는 기기면 이 단계 없이 5에서 끝
- * 화면을 옮길 때는 그 화면으로 가서 짚을 곳이 그려질 때까지 기다린다. '건너뛰기'는 알림 묻기(없으면 끝)로.
+ *   2 브리핑: '브리핑이 오면 알려 드릴까요?' → 네, 받을게요(휴대폰 알림 허용) / 나중에, 어느 쪽이든 3으로. 알림을 이미 켰거나 물을 수 없는 기기면 이 단계 없음
+ *   3 이슈 시트: 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열고 첫 결과 알림 종(Free는 왕관)
+ *   4 브리핑: 플레이어 막대
+ *   5 리포트: '이번 주 한 줄'과 한 주 달력
+ *   6 능력치: 출퇴근 도장
+ * 2026-12-10 알림 묻기를 맨 끝(6)에서 2로 당겼다(사용자 '지금 고쳐도 되는 거 다 수정해' — 가입 흐름 점검): 끝까지 가기 전에 앱을 닫으면 휴대폰 권한 창을 한 번도 못 봤다.
+ * 12-08~12-10 가입 6명 중 알림을 켠 사람은 1명, 끝난 가입일 39명 중 다음 날 들은 사람은 알림 켬 14명 중 7명·끔 25명 중 1명. 온보딩에서 바로 묻던 11-29 전엔 8명 중 6명이 켰다.
+ * 같은 날 사용자 '온보딩 닫고 바로 써보기 버튼도 넣어줘, 온보딩 패스하게': 카드마다 '바로 써 보기'(예전 '건너뛰기'는 알림 묻기로 갔다)로 안내를 바로 닫는다.
+ * 닫으면 미뤄 둔 플레이어가 바로 펼쳐지고(ListenWidget), 알림은 오늘 화면 위 띠(AppPushOffer)가 묻는다.
+ * 화면을 옮길 때는 그 화면으로 가서 짚을 곳이 그려질 때까지 기다린다.
  * 그리기는 맨 위에 열린 <dialog>(이슈 시트) 안, 없으면 body(혜택 보기 components/premium/PremiumTour.tsx와 같다): 나중에 열린 시트에 가리지 않게.
  * 시작은 오늘 화면의 이슈 분석(issue/IssueBoard.tsx startTour: 앵커 버튼이 그려진 뒤), 그리기는 (app) 레이아웃의 TourHost라 화면을 옮겨도 이어진다. 본 것은 이 기기에만 남기고, 진행 단계는 sessionStorage에 둔다.
  * 끝나면 가입 축하(7일 무료 체험) 팝업은 그날이 아니라 다음 날, 또는 첫 브리핑을 다 들은 뒤에 뜬다(components/today/TodayList.tsx).
@@ -30,10 +34,10 @@ import { registerThisBrowser } from "@/lib/web-push";
  * 짚을 곳 없이 4초씩 어두운 화면만 있었고(그 위로 스스로 펴진 플레이어), 새로 온 회원은 이번 주 리포트가 아직 없어 8초를 기다렸다. 그래서
  *   - 첫 카드 전에는 화면을 덮지 않고, 다음 단계를 기다리는 동안은 앞 카드를 그 자리에 두고 '다음'에 도는 고리를 단다
  *   - 짚을 곳이 다른 창(듣던 플레이어 등)에 가렸으면 첫 카드는 그 창이 닫힐 때까지 기다린다
- *   - 다음에 확인할 것이 있는 이슈가 없으면 2단계를 뺀다. 리포트가 없으면 '지금 만들 수 있어요' 칸을 짚는다
+ *   - 다음에 확인할 것이 있는 이슈가 없으면 이슈 시트 단계를 뺀다. 리포트가 없으면 '지금 만들 수 있어요' 칸을 짚는다
  */
 
-/** 기능 안내 2단계: 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열어 달라는 창 이벤트(issue/IssueBoard.tsx가 연다) */
+/** 기능 안내 이슈 시트 단계(12-10부터 3단계): 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열어 달라는 창 이벤트(issue/IssueBoard.tsx가 연다) */
 export const ISSUE_OPEN_WATCH_EVENT = "maengo:open-issue-watch";
 
 const TOUR_KEY = "maengo_feature_tour_seen";
@@ -41,6 +45,9 @@ const STATE_KEY = "maengo_feature_tour_state";
 
 type Page = "today" | "report" | "abilities";
 type Step = { page: Page; target: string | null; title: string; body: string; open?: "watch"; ask?: true };
+
+/** 알림 묻기 자리: 첫 카드(앵커 브리핑 버튼) 바로 다음(2026-12-10, 맨 끝이던 것을 당겼다) */
+const ASK_AT = 1;
 
 function steps(audio: boolean, ask: boolean, watch: boolean): Step[] {
   const all: Step[] = [
@@ -69,13 +76,13 @@ function steps(audio: boolean, ask: boolean, watch: boolean): Step[] {
     { page: "abilities", target: '[data-tour="stamps"]', title: "출석체크가 쌓여요", body: "앱을 열거나 브리핑을 들은 날마다 출석이 체크되고 능력치가 자라요." },
   ];
   const list = all.filter((x) => watch || x.open !== "watch");
-  if (ask) list.push({ page: "today", target: null, ask: true, title: "브리핑이 오면 알려 드릴까요?", body: "하루 두 번, 출근길과 퇴근길에만 보내요. 설정에서 언제든 끌 수 있어요." });
+  if (ask) list.splice(ASK_AT, 0, { page: "today", target: null, ask: true, title: "브리핑이 오면 알려 드릴까요?", body: "하루 두 번, 출근길과 퇴근길에만 보내요. 설정에서 언제든 끌 수 있어요." });
   return list;
 }
 
 // ---------- 진행 상태(화면을 옮겨도 이어지게 모듈에 두고, 새로 고침에 대비해 sessionStorage에도) ----------
 
-/** watch: 다음에 확인할 것이 있는 이슈가 있는지(없으면 2단계를 뺀다) */
+/** watch: 다음에 확인할 것이 있는 이슈가 있는지(없으면 이슈 시트 단계를 뺀다) */
 type TourState = { step: number; watch: boolean } | null;
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => {
@@ -233,11 +240,18 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     let alive = true;
     canAskPush(pushOn)
       .catch(() => false)
-      .then((v) => alive && setAskable(v));
+      .then((v) => {
+        if (!alive) return;
+        // 알림 묻기 단계가 빠지면 그 뒤 단계 번호가 하나씩 당겨진다. 이미 그 뒤로 넘어갔으면(답이 늦게 온 기기) 보던 단계를 그대로 잇게 번호를 맞춘다
+        if (!v && state && state.step > ASK_AT) setTour({ ...state, step: state.step - 1 });
+        setAskable(v);
+      });
     return () => {
       alive = false;
     };
   }, [tour, askable, pushOn]);
+  /** 안내 중에 알림을 켰으면 끝날 때 화면을 새로 읽는다(중간에 읽으면 열어 둔 이슈 시트가 다시 그려진다) */
+  const refreshOnEnd = useRef(false);
 
   // 단계마다: 그 화면으로 옮기고(이슈 시트 단계는 시트를 열고), 짚을 곳이 그려질 때까지 기다렸다가 위쪽으로 스크롤하고 자리를 따라간다
   useEffect(() => {
@@ -313,9 +327,13 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   };
 
   const finish = useCallback(
-    (how: "done" | "skip" | "push_on" | "push_later" | "push_fail") => {
+    (how: "done" | "skip") => {
       if (!state) return;
       track("tour_end", { step: step + 1, action: how });
+      if (refreshOnEnd.current) {
+        refreshOnEnd.current = false;
+        router.refresh();
+      }
       try {
         localStorage.setItem(TOUR_KEY, "1");
       } catch {}
@@ -349,14 +367,20 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     setTour({ step: to, watch });
   };
   const next = () => (step >= list.length - 1 ? finish("done") : go(step + 1));
-  const skip = () => {
-    const ask = list.findIndex((x) => x.ask);
-    if (ask > step) go(ask);
-    else finish("skip");
-  };
+  /** '바로 써 보기': 남은 안내 없이 바로 닫는다(2026-12-10 사용자 '온보딩 패스하게'). 알림은 오늘 화면 위 띠가 묻는다 */
+  const skip = () => finish("skip");
+  /** 알림 묻기에 답한 것(GA4 tour_step에 action으로, 끝은 아니라 tour_end로 남기지 않는다) */
+  const answered = (action: "push_on" | "push_later" | "push_fail") => track("tour_step", { step: step + 1, action });
   const later = () => {
     markPushAsked();
-    finish("push_later");
+    answered("push_later");
+    next();
+  };
+  /** 켜지 못해 알린 뒤 '다음'으로 안내를 잇는다 */
+  const afterError = () => {
+    answered("push_fail");
+    setError(null);
+    next();
   };
   const turnOn = async () => {
     setBusy(true);
@@ -375,9 +399,10 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
       setError("알림을 켜지 못했어요. 설정 > 알림에서 다시 켜 주세요.");
       return;
     }
-    finish("push_on");
+    answered("push_on");
+    refreshOnEnd.current = true;
     toast.showError("다음 브리핑이 오면 알려 드릴게요");
-    router.refresh();
+    next();
   };
 
   if (!tour || !s || !layer) return null;
@@ -422,8 +447,8 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
                 </p>
               )}
               <div className="mt-5 flex items-center gap-2">
-                <button type="button" onClick={error ? () => finish("push_fail") : later} disabled={!ready} className="min-h-12 px-4 text-[15px] font-extrabold text-sub hover:underline">
-                  {error ? "닫기" : "나중에"}
+                <button type="button" onClick={error ? afterError : later} disabled={!ready} className="min-h-12 px-4 text-[15px] font-extrabold text-sub hover:underline">
+                  {error ? "다음" : "나중에"}
                 </button>
                 {!error && (
                   <button ref={ready ? nextRef : undefined} type="button" onClick={() => void turnOn()} disabled={busy || !ready} className="btn min-h-12 flex-1 text-[16px]">
@@ -437,7 +462,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
               <span className="text-[13px] font-extrabold tabular-nums text-faint">{`${shown.at + 1} / ${list.length}`}</span>
               <div className="flex items-center gap-1">
                 <button type="button" onClick={skip} disabled={!ready} className="min-h-11 px-3 text-[15px] font-extrabold text-sub hover:underline">
-                  건너뛰기
+                  바로 써 보기
                 </button>
                 <button ref={ready ? nextRef : undefined} type="button" onClick={next} disabled={!ready} className="btn btn-ink min-h-11 px-5 text-[15px]">
                   {ready ? (

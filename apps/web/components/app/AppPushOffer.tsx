@@ -241,7 +241,8 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
         <div className="flex items-center gap-3">
           <BrandMango className="size-10 shrink-0" />
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] font-bold leading-snug text-balance">{kind === "listen" ? listenTitle : pushOn ? "핵심 요약 브리핑 나오면 이 휴대폰으로 알려 드릴까요?" : "핵심 요약 브리핑 나오면 알려 드릴까요?"}</p>
+            {/* 2026-12-10 '핵심 요약 브리핑 나오면…'에서 옛 이름(11-29~12-07 '오늘 경제 핵심 요약')을 뺐다. 기능 안내의 '브리핑이 오면 알려 드릴까요?'와 같은 말 */}
+            <p className="text-[14px] font-bold leading-snug text-balance">{kind === "listen" ? listenTitle : pushOn ? "브리핑이 나오면 이 휴대폰으로 알려 드릴까요?" : "브리핑이 나오면 알려 드릴까요?"}</p>
             <p className="mt-0.5 text-[12px] font-medium text-sub">
               <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.am)}</span>·<wbr />
               <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.pm)}에 나와요</span>
