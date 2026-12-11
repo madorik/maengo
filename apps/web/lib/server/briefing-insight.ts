@@ -1308,7 +1308,9 @@ async function enrich(made: BriefingInsight, items: TodayData['items'], date: st
   const ownList = ownCells(own, markets).filter((c) => !(shock.has(c.market) && behind(c.market)));
   const stories = storiesOf(made.flows, textOf, rows);
   const flows = made.flows.map((f, k) => {
-    const mine = markets.filter((m) => keysByFlow[k]!.includes(m.key));
+    // 그래프(머리 근거 그래프·숫자로 보면)도 같은 까닭으로 뺀다: 그날 종가(lib/server/markets.ts liveClose)까지 못 받으면 어제에서 끝나
+    // 급락 제목 아래 한 달 오름선이 선다(2026-12-11 사용자 '급락인데 무슨 한달 사이에 상승 그래프인게 말이되냐??')
+    const mine = markets.filter((m) => keysByFlow[k]!.includes(m.key) && !(shock.has(m.key) && behind(m.key)));
     const dates = (f.watch ?? []).map((w) => dueOf(w, date) ?? usReleaseFor(w, releases) ?? '');
     return {
       ...f,

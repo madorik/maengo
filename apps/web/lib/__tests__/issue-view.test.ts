@@ -49,6 +49,19 @@ test('머리 근거 그래프: ECOS 한 달 → 소식 속 날짜별 값, 두 �
   assert.deepEqual(headRows(undefined), []);
 });
 
+test('머리 근거 그래프: 지수가 하루 2% 넘게 움직인 날은 오른쪽 글이 하루 등락', () => {
+  // 2026-12-11 코스닥: 한 달 전 705.10 → 12월 10일 733.78 → 12월 11일 707.88(−3.5%). 한 달로 보면 ▲0.4%라 급락 제목 아래 오름 글이 섰다
+  const kosdaq = [705.1, 696.53, 699.66, 665.65, 650.06, 662.81, 684.81, 645.68, 635.45, 665.88, 650.64, 655.71, 708.99, 736.55, 731.72, 732.2, 756.13, 711.39, 707.27, 729.53, 724.63, 733.78, 707.88];
+  const pts = kosdaq.map((value, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, value }));
+  const [row] = headRows(flow({ markets: [{ key: 'kosdaq', points: pts }] }));
+  assert.equal(row?.name, '코스닥, 한 달');
+  assert.equal(row?.right, '707.88 ▼3.5% 하루');
+  assert.equal(row?.dir, 'down');
+  // 조용한 날(하루 2% 안쪽)은 한 달 등락 그대로
+  const calm = pts.slice(0, -1);
+  assert.equal(headRows(flow({ markets: [{ key: 'kosdaq', points: calm }] }))[0]?.right, '733.78 ▲4.1% 한 달');
+});
+
 test('이번 주 일정: 리포트 일정 + 이슈 확인거리, 같은 일정은 한 번, 날짜 차례 네 개까지', () => {
   const week: WeekEvent[] = [
     { start: '2026-11-30', index: 4, date: '2026-12-04', title: '미국 11월 고용보고서', watch: { label: '예상', value: '8만 5천 명' }, on: true, open: true },

@@ -113,6 +113,10 @@ function seriesValue(v: number, unit: string, change: boolean): string {
   return `${sign}${num}${unit}`;
 }
 
+/** 머리 그래프 오른쪽 글을 하루 등락으로 바꾸는 지수와 그 크기(2%) */
+const DAY_MOVE_KEYS: MarketKey[] = ["kospi", "kosdaq"];
+const DAY_MOVE = 0.02;
+
 /**
  * 머리 근거 그래프(머리 B, 2026-12-04 사용자 '근거 그래프가 없으면 이미지로'): 제목이 짚은 흐름의 ECOS 지표(한 달 흐름) → 소식 글 속 같은 지표의 날짜별 값.
  * 두 줄까지. 날짜별 숫자가 셋보다 적으면 줄을 만들지 않는다(빈 배열이면 화면은 사진으로).
@@ -126,10 +130,14 @@ export function headRows(flow: Flow | undefined): HeadRow[] {
     const monthly = MARKET_SERIES[m.key].cycle === "M";
     const first = m.points[0]!;
     const last = m.points.at(-1)!;
-    const mv = moveText(m.key, first.value, last.value);
-    const edge = monthly ? null : monthEdge(m.points);
     const span = monthly ? `${m.points.length - 1}개월` : "한 달";
-    const right = `${formatMarket(m.key, last.value)} ${edge ? edge.replace("한 달 중 가장 높아요", "한 달 최고").replace("한 달 중 가장 낮아요", "한 달 최저") : `${mv.text} ${span}`}`;
+    // 지수가 하루에 2% 넘게 움직인 날은 그날 등락이 소식이라 오른쪽 글도 하루 등락(2026-12-11 사용자 '급락인데 무슨 한달 사이에 상승 그래프인게 말이되냐??':
+    // 코스닥이 그날 −3.5%인데 한 달 전과 견주면 '▲0.4% 한 달'이라 급락 제목 아래 빨간 오름 글이 섰다). 선은 그대로 한 달, 끝이 꺾여 내려간다
+    const prev = m.points.at(-2)!;
+    const day = !monthly && DAY_MOVE_KEYS.includes(m.key) && Math.abs((last.value - prev.value) / prev.value) >= DAY_MOVE ? moveText(m.key, prev.value, last.value) : null;
+    const mv = day ?? moveText(m.key, first.value, last.value);
+    const edge = monthly || day ? null : monthEdge(m.points);
+    const right = `${formatMarket(m.key, last.value)} ${edge ? edge.replace("한 달 중 가장 높아요", "한 달 최고").replace("한 달 중 가장 낮아요", "한 달 최저") : `${mv.text} ${day ? "하루" : span}`}`;
     rows.push({
       key: m.key,
       name: `${SHORT_NAME[m.key]}, ${span}`,
