@@ -3,16 +3,22 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { PREVIEW_TAIL } from "@maengo/core/briefing-script";
 import { kstDate } from "@maengo/core/kst";
-import { URGENT_NAME } from "@maengo/core/urgent";
+import { URGENT_NAME, urgentMove } from "@maengo/core/urgent";
 import { noteUrgentPreviewDone } from "@/app/actions";
-import { Crown, IconClose, IconPause, IconPlay } from "@/components/icons";
+import { Crown, IconChevronRight, IconClose, IconPause, IconPlay } from "@/components/icons";
+import { SeekBar } from "@/components/listen/SeekBar";
 import { BOOSTER_CHECK_EVENT } from "@/components/premium/BoosterPopup";
 import { useAnchor } from "@/components/providers/AnchorProvider";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
+import { Phrases } from "@/components/ui/Phrases";
+import { Sheet } from "@/components/ui/Sheet";
+import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
+import { paraAt, paraStarts } from "@/lib/player/anchor-time";
 import { IDLE_ITEM, itemAudio } from "@/lib/player/item-audio";
 
 // 1분 긴급 브리핑 토스트(2026-12-09 사용자 '상단에 영역을 추가하지 말고, toast 형태로 못보여줘?', core/urgent.ts).
@@ -21,8 +27,22 @@ import { IDLE_ITEM, itemAudio } from "@/lib/player/item-audio";
 // 또는 알림·종을 눌러 왔을 때(?urgent=날짜) 그날 것을 늘. 1분 남짓이라 플레이어 창 없이 여기서 바로 튼다.
 // Premium은 끝까지, Free는 앞부분(끝에 앵커가 '끝까지는 프리미엄에서…')을 듣고, 다 들으면 묻고 답하는 Premium 권유와 핫부스터(까닭 urgent).
 // 듣는 동안은 다른 화면으로 옮겨도 남아 이어진다. 오늘 소식·앵커 브리핑·글 듣기와 소리가 겹치지 않게 서로 멈춘다. (app) 레이아웃에 한 번 둔다
+// 2026-12-11 원고 시트(사용자 '재생만 누를 수 있고 왜 그런지 브리핑 원고를 못보는게 좀 아쉬워' → 시안 B안 고름): 토스트 글자를 누르면 아래에서 원고가 올라온다.
+// 앵커 브리핑 플레이어의 원고(components/listen/AnchorPanel.tsx)와 같은 모양: 지금 읽는 문단에 망고 세로 줄, 문단을 누르면 거기부터.
+// 다른 점은 듣기 전엔 모든 문단을 진하게(소리 없이 읽기만 하는 사람), 원인 문장(why)에 오늘 화면 큰 제목과 같은 망고 형광펜.
+// Free는 듣는 범위와 같게 첫머리만 보이고 나머지는 흐리게, 끝에 '왜 떨어졌는지 들어 보시겠어요?' + '네, 들을게요'. 시트가 열린 동안 토스트는 숨고 소리는 이어진다
 
-type Urgent = { date: string; title: string; outlet: string | null; time: string; paragraphs: string[]; hidden: number; preview: boolean };
+type Urgent = {
+  date: string;
+  title: string;
+  outlet: string | null;
+  time: string;
+  paragraphs: string[];
+  hidden: number;
+  preview: boolean;
+  /** 원인을 말하는 문장(paragraphs 안 글자 그대로). 보이는 원고에 없으면 null */
+  why: string | null;
+};
 type Status = "idle" | "loading" | "playing" | "paused" | "done" | "error";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -85,6 +105,13 @@ function UrgentToastHost() {
   const [pos, setPos] = useState(0);
   const [ended, setEnded] = useState(false);
   const [hover, setHover] = useState(false);
+  /** 원고 시트가 열려 있는지. 열린 동안 토스트는 숨고(닫히지 않고) 소리는 이어진다 */
+  const [script, setScript] = useState(false);
+  /** 원고의 지금 읽는 문단·재생 막대용(ms). 길이를 모르면 0 */
+  const [posMs, setPosMs] = useState(0);
+  const [durMs, setDurMs] = useState(0);
+  /** 길이를 알기 전에 누른 문단(길이를 알면 거기로 옮긴다) */
+  const pendingRef = useRef<number | null>(null);
   const on = status === "playing" || status === "loading";
   // 지금 떠 있는 날(닫혀 있으면 null). 다시 물어 온 것이 같은 날이면 이어 간다
   const shownRef = useRef<string | null>(null);
@@ -111,6 +138,10 @@ function UrgentToastHost() {
           setPos(0);
           setEnded(false);
           setHover(false);
+          setScript(false);
+          setPosMs(0);
+          setDurMs(0);
+          pendingRef.current = null;
           setLow(offerShown());
         }
         setData(d);
@@ -187,19 +218,19 @@ function UrgentToastHost() {
     }
   };
 
-  // 다른 화면으로 옮기면 걷는다. 듣는 중이면 남겨 끝까지 잇는다
+  // 다른 화면으로 옮기면 걷는다. 듣는 중이거나 원고를 보는 중이면 남겨 끝까지 잇는다
   const [path, setPath] = useState(pathname);
   if (path !== pathname) {
     setPath(pathname);
-    if (open && !on) setOpen(false);
+    if (open && !on && !script) setOpen(false);
   }
 
-  // 손대지 않으면 닫힌다. 듣는 동안·올려 두는 동안은 기다린다
+  // 손대지 않으면 닫힌다. 듣는 동안·올려 두는 동안·원고를 보는 동안은 기다린다
   useEffect(() => {
-    if (!open || on || hover) return;
+    if (!open || on || hover || script) return;
     const t = window.setTimeout(close, status === "done" && !data?.preview ? DONE_MS : SHOW_MS);
     return () => window.clearTimeout(t);
-  }, [open, on, hover, status, data?.preview, close]);
+  }, [open, on, hover, script, status, data?.preview, close]);
 
   // Esc로 닫기(시트가 열려 있으면 Esc는 시트 몫이라 알림에 포커스가 있을 때만)
   useEffect(() => {
@@ -224,11 +255,15 @@ function UrgentToastHost() {
   if (!open || !data) return null;
   const src = withBase(`/api/urgent/audio?d=${data.date}&voice=${voice}`);
   const mode = data.preview ? "urgent_preview" : "urgent";
+  // 원고 시트의 지금 읽는 문단: 음성이 파일 하나라 글자 수로 어림한다(lib/player/anchor-time.ts). Free 음성은 첫머리 + 끝 한 마디
+  const starts = paraStarts(data.preview ? [...data.paragraphs, PREVIEW_TAIL] : data.paragraphs, durMs);
+  const reading = durMs > 0 && (status === "playing" || status === "paused" || status === "loading");
+  const cur = reading ? paraAt(starts, posMs) : -1;
 
-  const toggle = () => {
+  /** 튼다. fromMs면 거기부터(원고 문단을 눌렀을 때) */
+  const play = (fromMs?: number) => {
     const a = audioRef.current;
     if (!a) return;
-    if (on) return a.pause();
     // 다른 소리를 먼저 멈춘다(누르는 순간 play()를 불러야 iOS가 소리를 낸다)
     if (player.status === "playing") player.pause();
     if (anchor.status === "playing" || anchor.status === "loading") anchor.pause();
@@ -237,8 +272,13 @@ function UrgentToastHost() {
       if (status === "error") a.load();
       a.currentTime = 0;
       setPos(0);
+      setPosMs(0);
       setEnded(false);
       startedRef.current = false;
+    }
+    if (fromMs !== undefined) {
+      a.currentTime = fromMs / 1000;
+      setPosMs(fromMs);
     }
     setStatus("loading");
     a.play().catch(() => setStatus("error"));
@@ -246,6 +286,40 @@ function UrgentToastHost() {
       startedRef.current = true;
       track("listen_start", { mode });
     }
+  };
+
+  const toggle = () => {
+    const a = audioRef.current;
+    if (!a) return;
+    if (on) return a.pause();
+    play();
+  };
+
+  /** 원고 문단을 누르면 거기부터. 길이를 아직 모르면(처음 누름) 틀고, 길이를 알게 되면 옮긴다 */
+  const goPara = (i: number) => {
+    const a = audioRef.current;
+    if (!a) return;
+    if (durMs > 0) {
+      const at = starts[i] ?? 0;
+      if (a.paused) return play(at);
+      a.currentTime = at / 1000;
+      setPosMs(at);
+      return;
+    }
+    pendingRef.current = i;
+    if (!on) play();
+  };
+
+  const seekTo = (ms: number) => {
+    const a = audioRef.current;
+    if (!a || !durMs) return;
+    a.currentTime = ms / 1000;
+    setPosMs(ms);
+  };
+
+  const openScript = () => {
+    setScript(true);
+    track("script_tab_open", { mode });
   };
 
   const onEnded = () => {
@@ -270,65 +344,75 @@ function UrgentToastHost() {
     status === "error" ? "지금은 들을 수 없어요. 다시 눌러 주세요" : status === "loading" && pos === 0 ? "준비하고 있어요" : data.title;
 
   return (
-    <div
-      ref={cardRef}
-      role="region"
-      aria-label={URGENT_NAME}
-      data-urgent-toast=""
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
-      onClickCapture={(e) => {
-        if (!swiped.current) return;
-        swiped.current = false;
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-      onPointerEnter={() => setHover(true)}
-      onPointerLeave={() => setHover(false)}
-      onFocus={() => setHover(true)}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setHover(false);
-      }}
-      className={`fixed inset-x-3 z-50 mx-auto max-w-[420px] overflow-hidden rounded-[20px] bg-[#1F2340] text-white shadow-[0_12px_32px_rgb(31_35_64/0.3)] dark:bg-[#2A2E40] dark:ring-2 dark:ring-[#383D53] ${place}`}
-    >
-      {data.preview && ended ? (
-        // Free가 앞부분을 다 들었다: 묻고 답하기(2026-12-02 사용자 권유 문구 규칙)
-        <div className="flex items-center gap-2.5 py-1.5 pl-4 pr-1.5">
-          <Crown className="size-6" />
-          <p className="min-w-0 flex-1 break-keep text-[15px] font-bold leading-snug">끝까지 들어 보시겠어요?</p>
-          <Link href="/premium?from=urgent" className="flex min-h-11 shrink-0 items-center rounded-xl px-3 text-[15px] font-extrabold text-mango no-underline hover:bg-white/10 active:bg-white/15">
-            네, 들을게요
-          </Link>
-          <CloseButton onClick={close} />
-        </div>
-      ) : (
-        <div className="flex items-center gap-3 py-2.5 pl-3 pr-1.5">
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={on ? `${URGENT_NAME} 멈추기` : `${URGENT_NAME} 듣기`}
-            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-mango text-[#1F2340] active:scale-[0.96]"
-          >
-            {on ? <IconPause className="size-5" /> : <IconPlay className="size-[22px] translate-x-px" />}
-          </button>
-          <div className="min-w-0 flex-1" aria-live="polite">
-            <p className="flex items-center gap-1 text-[12.5px] font-extrabold tracking-[-0.01em] text-mango">
-              {URGENT_NAME}
-              {data.preview && <Crown className="size-3.5" />}
-              <span className="ml-0.5 font-semibold text-white/60">{data.time}</span>
-            </p>
-            <p className="mt-0.5 truncate text-[15px] font-bold tracking-[-0.02em]">{line}</p>
-          </div>
-          <CloseButton onClick={close} />
+    <>
+      {!script && (
+        <div
+          ref={cardRef}
+          role="region"
+          aria-label={URGENT_NAME}
+          data-urgent-toast=""
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerEnd}
+          onPointerCancel={onPointerEnd}
+          onClickCapture={(e) => {
+            if (!swiped.current) return;
+            swiped.current = false;
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onPointerEnter={() => setHover(true)}
+          onPointerLeave={() => setHover(false)}
+          onFocus={() => setHover(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setHover(false);
+          }}
+          className={`fixed inset-x-3 z-50 mx-auto max-w-[420px] overflow-hidden rounded-[20px] bg-[#1F2340] text-white shadow-[0_12px_32px_rgb(31_35_64/0.3)] dark:bg-[#2A2E40] dark:ring-2 dark:ring-[#383D53] ${place}`}
+        >
+          {data.preview && ended ? (
+            // Free가 앞부분을 다 들었다: 묻고 답하기(2026-12-02 사용자 권유 문구 규칙)
+            <div className="flex items-center gap-2.5 py-1.5 pl-4 pr-1.5">
+              <Crown className="size-6" />
+              <p className="min-w-0 flex-1 break-keep text-[15px] font-bold leading-snug">끝까지 들어 보시겠어요?</p>
+              <Link href="/premium?from=urgent" className="flex min-h-11 shrink-0 items-center rounded-xl px-3 text-[15px] font-extrabold text-mango no-underline hover:bg-white/10 active:bg-white/15">
+                네, 들을게요
+              </Link>
+              <CloseButton onClick={close} />
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 py-2.5 pl-3 pr-1.5">
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label={on ? `${URGENT_NAME} 멈추기` : `${URGENT_NAME} 듣기`}
+                className="flex size-11 shrink-0 items-center justify-center rounded-full bg-mango text-[#1F2340] active:scale-[0.96]"
+              >
+                {on ? <IconPause className="size-5" /> : <IconPlay className="size-[22px] translate-x-px" />}
+              </button>
+              {/* 글자를 누르면 원고 시트(2026-12-11 B안) */}
+              <button type="button" onClick={openScript} className="flex min-h-11 min-w-0 flex-1 items-center gap-1 rounded-xl text-left">
+                <span className="min-w-0 flex-1" aria-live="polite">
+                  <span className="sr-only">원고 보기, </span>
+                  <span className="flex items-center gap-1 text-[12.5px] font-extrabold tracking-[-0.01em] text-mango">
+                    {URGENT_NAME}
+                    {data.preview && <Crown className="size-3.5" />}
+                    <span className="ml-0.5 font-semibold text-white/60">{data.time}</span>
+                  </span>
+                  <span className="mt-0.5 block truncate text-[15px] font-bold tracking-[-0.02em]">{line}</span>
+                </span>
+                <IconChevronRight className="size-5 shrink-0 text-white/70" />
+              </button>
+              <CloseButton onClick={close} />
+            </div>
+          )}
+          {status !== "idle" && !(data.preview && ended) && (
+            <div className="h-[3px] bg-white/15" aria-hidden="true">
+              <div className="h-full bg-mango transition-[width] duration-300" style={{ width: `${Math.round(pos * 1000) / 10}%` }} />
+            </div>
+          )}
         </div>
       )}
-      {status !== "idle" && !(data.preview && ended) && (
-        <div className="h-[3px] bg-white/15" aria-hidden="true">
-          <div className="h-full bg-mango transition-[width] duration-300" style={{ width: `${Math.round(pos * 1000) / 10}%` }} />
-        </div>
-      )}
+      {/* 원고 시트가 열려 토스트가 숨어도 소리는 이어지게 바깥에 둔다 */}
       <audio
         ref={audioRef}
         src={src}
@@ -338,14 +422,124 @@ function UrgentToastHost() {
         onPause={(e) => {
           if (!e.currentTarget.ended) setStatus("paused");
         }}
+        onDurationChange={(e) => {
+          const a = e.currentTarget;
+          if (!(a.duration > 0 && Number.isFinite(a.duration))) return;
+          const d = a.duration * 1000;
+          setDurMs(d);
+          // 길이를 알기 전에 누른 문단으로 옮긴다
+          const k = pendingRef.current;
+          if (k === null) return;
+          pendingRef.current = null;
+          const at = paraStarts(data.preview ? [...data.paragraphs, PREVIEW_TAIL] : data.paragraphs, d)[k] ?? 0;
+          a.currentTime = at / 1000;
+          setPosMs(at);
+        }}
         onTimeUpdate={(e) => {
           const a = e.currentTarget;
           if (a.duration > 0 && Number.isFinite(a.duration)) setPos(a.currentTime / a.duration);
+          setPosMs(a.currentTime * 1000);
         }}
         onEnded={onEnded}
         onError={() => setStatus("error")}
       />
-    </div>
+      <Sheet
+        title={`${URGENT_NAME} 원고`}
+        open={script}
+        onClose={() => setScript(false)}
+        head={
+          <>
+            <p className="flex items-center gap-1 text-[13px] font-extrabold text-mango-deep">
+              {URGENT_NAME}
+              {data.preview && <Crown className="size-3.5" />}
+            </p>
+            <h2 className="mt-1.5 break-keep text-balance text-[21px] font-black leading-[1.34] tracking-[-0.035em]">
+              <Phrases text={data.title} />
+            </h2>
+            <p className="mt-1.5 text-[13px] font-semibold text-sub">{data.outlet ? `${data.outlet}, ${data.time}` : data.time}</p>
+          </>
+        }
+      >
+        {/* 열 때만 그린다(형광펜이 열 때 한 번 그어지게). 닫을 땐 시트가 다 내려간 뒤에 onClose라 끝까지 보인다 */}
+        {script && (
+          <>
+            <div className="sticky top-0 z-10 -mx-5 flex items-center gap-3.5 border-b border-line bg-paper px-5 pb-3 pt-1">
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label={on ? `${URGENT_NAME} 멈추기` : `${URGENT_NAME} 듣기`}
+                aria-busy={status === "loading" || undefined}
+                className="btn btn-sky size-[52px] min-h-0 shrink-0 rounded-full p-0"
+              >
+                {status === "loading" ? <Spinner className="size-6" /> : on ? <IconPause className="size-6" /> : <IconPlay className="size-7 translate-x-px" />}
+              </button>
+              <div className="min-w-0 flex-1">
+                <SeekBar valueMs={posMs} totalMs={durMs} onSeek={seekTo} disabled={!durMs} label={`${URGENT_NAME} 재생 위치`} className="h-3" />
+              </div>
+            </div>
+            {status === "error" && <p className="pt-3 text-[14px] font-semibold text-sub">지금은 들을 수 없어요. 다시 눌러 주세요</p>}
+            <ol className="flex flex-col gap-3.5 pt-4">
+              {data.paragraphs.map((p, i) => {
+                const now = i === cur;
+                return (
+                  <li key={i}>
+                    <button
+                      type="button"
+                      onClick={() => goPara(i)}
+                      aria-current={now || undefined}
+                      className={`block break-keep text-left text-[16px] leading-[1.7] tracking-[-0.02em] ${
+                        now ? "-ml-4 w-[calc(100%+16px)] border-l-[3px] border-mango pl-[13px] font-bold text-ink" : `w-full font-medium ${reading ? "text-sub" : "text-ink"}`
+                      }`}
+                    >
+                      <Marked text={p} mark={data.why} />
+                    </button>
+                  </li>
+                );
+              })}
+              {data.preview &&
+                HIDDEN_TEXT.slice(0, Math.min(HIDDEN_TEXT.length, data.hidden)).map((t) => (
+                  <li key={t} aria-hidden="true" className="select-none text-[16px] font-medium leading-[1.7] text-faint blur-[4.5px]">
+                    {t}
+                  </li>
+                ))}
+            </ol>
+            {data.preview && data.hidden > 0 && (
+              <div className="mt-5 border-t border-line pt-4">
+                <p className="break-keep text-[17px] font-extrabold tracking-[-0.03em]">{askWhy(data.title)}</p>
+                <Link href="/premium?from=urgent" className="btn mt-3 min-h-12 w-full text-[15px] no-underline">
+                  네, 들을게요
+                </Link>
+              </div>
+            )}
+          </>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+/** Free에게 가린 원고 자리(흐리게 그리는 자리 채움 글. 실제 원고는 보내지 않는다, AnchorPanel과 같다) */
+const HIDDEN_TEXT = [
+  "이어서 왜 이런 움직임이 나왔는지 원인을 짚고, 시장이 어떻게 반응하고 있는지 차례로 전합니다.",
+  "장 마감까지 지켜볼 대목을 정리하고, 퇴근길 브리핑으로 이어집니다.",
+];
+
+/** Free 원고 끝의 물음(권유 문구 규칙: 묻고 답하기). 방향은 통신사 제목으로 */
+function askWhy(title: string): string {
+  const move = urgentMove(title);
+  return `왜 ${move === "down" ? "떨어졌는지" : move === "up" ? "올랐는지" : "흔들렸는지"} 들어 보시겠어요?`;
+}
+
+/** 원인 문장에 망고 형광펜(오늘 화면 큰 제목 insight-mark와 같은 모양, 열 때 한 번 그어진다) */
+function Marked({ text, mark }: { text: string; mark: string | null }) {
+  const at = mark ? text.indexOf(mark) : -1;
+  if (!mark || at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="insight-mark">{mark}</span>
+      {text.slice(at + mark.length)}
+    </>
   );
 }
 

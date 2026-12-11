@@ -47,7 +47,7 @@
 | `listen_start` | 듣기 시작(쉬다가 다시 누른 것은 빼고, 처음이나 다 들은 뒤만) | `mode`: `anchor`(앵커 브리핑, Premium)·`anchor_preview`(Free 앵커 앞부분)·`today`(오늘 소식)·`today_from`(고른 소식부터)·`today_one`·`playlist`(`count` 소식 수)·`item`(글 화면 듣기)·`deep`(리포트 딥리서치)·`urgent`(1분 긴급 브리핑, Premium)·`urgent_preview`(Free 앞부분, 2026-12-09), 앵커는 `slot`(am·pm) |
 | `listen_complete` | 끝까지 들음 | `mode`(anchor·anchor_preview·today·playlist·item·deep·urgent·urgent_preview), 앵커는 `slot` |
 | `player_tab` | 플레이어 창 맨 위 탭을 바꿈(누르거나 밀어서, 2026-12-08) | `kind`(anchor·today) |
-| `script_tab_open` | 듣기 창 '대본' 탭 | `mode`(today·playlist) |
+| `script_tab_open` | 듣기 창 '대본' 탭, 1분 긴급 브리핑 원고 시트(2026-12-11, 토스트 글자 누름) | `mode`(today·playlist·urgent·urgent_preview) |
 | `feedback` | 좋아요·싫어요 | `kind`(more·skip·clear) |
 | `topic_edit` | 관심사 고치기 | `action`(group·add·remove·text·rename), `group`, `picks`, `topic`(직접 적은 건 custom) |
 | `link_edit` | 내 관심 링크 넣기·빼기(2026-12-08부터 화면에서 뺌) | `action`(add·remove·fail), `reason` |

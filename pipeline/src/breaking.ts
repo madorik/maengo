@@ -5,6 +5,7 @@ import { openaiChatJson } from '@maengo/core/openai';
 import {
   cleanUrgentBody,
   composeUrgent,
+  pickUrgentWhy,
   URGENT_NAME,
   URGENT_SCHEMA,
   URGENT_SYSTEM,
@@ -51,6 +52,16 @@ const RELATED_MS = 90 * 60_000;
 const RELATED_MAX = 2;
 const ARTICLE_CHARS = 2_500;
 const KR_MARKET = /(코스피|코스닥|국내 증시|유가증권시장|사이드카|서킷\s?브레이커)/;
+/**
+ * 원인 재료([배경], 2026-12-11): 급변 전에 맹고가 모은 해외 시장 소식. 아침 급변은 대개 밤사이 미국 증시가 까닭인데
+ * 통신사 개장 기사는 '美 증시 급락에'까지만 써서 원고의 왜가 거기서 멈췄다(그날 맹고엔 이미 '뉴욕증시, 추가 긴축·AI 투자 불안에 일제히 급락'이 있었다).
+ * 제목은 넷까지(같은 묶음은 하나), 본문은 가장 최근 것 하나만 읽는다
+ */
+const BACKGROUND_MS = 14 * 3600_000;
+const BACKGROUND_MAX = 4;
+const BACKGROUND_CHARS = 1_500;
+/** PostgREST imatch(대소문자 무시 정규식)로 DB에서 거른다 */
+const OVERSEAS = '(뉴욕\\s?증시|미\\s?증시|미국\\s?증시|美\\s?증시|나스닥|다우|S&P|월가|연준|FOMC|국제유가|닛케이|중국\\s?증시|홍콩\\s?증시)';
 /** 그날 줄(원고 포함)을 두는 기간: 소식 보관과 같은 14일 */
 const KEEP_DAYS = 14;
 
@@ -81,16 +92,50 @@ async function findShock(now: Date): Promise<(Found & { related: Found[] }) | nu
   return { title: breakingTitle(first.e.title), url: first.e.url, outlet: first.outlet, at: first.e.publishedAt!, related };
 }
 
+/** 급변 전 14시간 안에 맹고가 모은 해외 시장 소식(원인 재료). 국내 증시 기사는 [기사]가 다루니 뺀다. 못 읽으면 빈 목록(원고는 [기사]만으로) */
+async function background(found: Found): Promise<UrgentArticle[]> {
+  const { data, error } = await db
+    .from('items')
+    .select('title,canonical_url,published_at,cluster_id,sources(name)')
+    .gte('published_at', new Date(found.at.getTime() - BACKGROUND_MS).toISOString())
+    .lte('published_at', found.at.toISOString())
+    .filter('title', 'imatch', OVERSEAS)
+    .order('published_at', { ascending: false })
+    .limit(40);
+  if (error) {
+    console.warn(`[breaking] 배경 소식 읽기 실패: ${error.message.slice(0, 120)}`);
+    return [];
+  }
+  type Row = { title: string; canonical_url: string; published_at: string | null; cluster_id: number | null; sources: { name: string } | { name: string }[] | null };
+  const seen = new Set<string>();
+  const picked = ((data ?? []) as Row[])
+    .filter((r) => r.published_at && !KR_MARKET.test(r.title))
+    .filter((r) => {
+      const key = r.cluster_id ? `c${r.cluster_id}` : breakingTitle(r.title);
+      return seen.has(key) ? false : (seen.add(key), true);
+    })
+    .slice(0, BACKGROUND_MAX);
+  const first = picked[0];
+  const body = first ? await extractArticle(first.canonical_url, BACKGROUND_CHARS).catch(() => '') : '';
+  return picked.map((r, i) => {
+    const src = Array.isArray(r.sources) ? r.sources[0] : r.sources;
+    return { title: breakingTitle(r.title), outlet: src?.name ?? '뉴스', at: r.published_at!, body: i === 0 ? body : '' };
+  });
+}
+
 /**
- * 1분 긴급 브리핑 원고(core/urgent.ts): 급변 기사와 최근 국내 증시 기사를 읽어 루나가 본문을 쓰고, 첫·끝 문장과 사이드카 풀이를 붙인다.
- * 못 쓰면 null(키 없음·기사를 못 읽음·검사에서 너무 많이 빠짐)
+ * 1분 긴급 브리핑 원고(core/urgent.ts): 급변 기사와 최근 국내 증시 기사, 그 전의 해외 시장 소식([배경])을 읽어 루나가 본문을 쓰고, 첫·끝 문장과 사이드카 풀이를 붙인다.
+ * 원인 문장(why)은 화면 원고 시트가 형광펜을 긋는다. 못 쓰면 null(키 없음·기사를 못 읽음·검사에서 너무 많이 빠짐)
  */
 async function writeUrgent(found: Found, others: Found[]): Promise<UrgentAnchor | null> {
   if (!env.openaiKey) return null;
-  const docs = await mapLimit([found, ...others], 3, async (f) => ({ f, body: await extractArticle(f.url, ARTICLE_CHARS).catch(() => '') }));
+  const [docs, bg] = await Promise.all([
+    mapLimit([found, ...others], 3, async (f) => ({ f, body: await extractArticle(f.url, ARTICLE_CHARS).catch(() => '') })),
+    background(found).catch(() => []),
+  ]);
   const articles: UrgentArticle[] = docs.map(({ f, body }) => ({ title: f.title, outlet: f.outlet, at: f.at.toISOString(), body }));
   if (!articles[0]?.body) return null;
-  const source = urgentPrompt(articles);
+  const source = urgentPrompt(articles, bg);
   const raw = await openaiChatJson<unknown>({
     apiKey: env.openaiKey,
     model: OPENAI_MODELS.anchor,
@@ -106,7 +151,14 @@ async function writeUrgent(found: Found, others: Found[]): Promise<UrgentAnchor 
   const body = cleanUrgentBody(raw, source);
   if (!body) return null;
   const time = urgentTimeLabel(found.at);
-  return { v: URGENT_VERSION, paragraphs: composeUrgent(body, time, `${found.title} ${articles[0].body}`), time, at: new Date().toISOString() };
+  const why = pickUrgentWhy(raw, body);
+  return {
+    v: URGENT_VERSION,
+    paragraphs: composeUrgent(body, time, `${found.title} ${articles[0].body}`),
+    time,
+    at: new Date().toISOString(),
+    ...(why ? { why } : {}),
+  };
 }
 
 /** 종에만 남길 회원(알림을 받는 사람 빼고 모두: Free와 장중 급변 알림을 안 켠 Premium) */

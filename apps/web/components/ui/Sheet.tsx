@@ -25,8 +25,10 @@ export function Sheet({
   onClose,
   full = false,
   frame = false,
+  head,
   children,
 }: {
+  /** 제목 줄의 제목. head가 있으면 보이지 않고 시트 이름(aria-label)으로만 쓴다 */
   title: string;
   open: boolean;
   onClose: () => void;
@@ -37,6 +39,8 @@ export function Sheet({
    * 탭을 바꿔도 시트 높이가 출렁이지 않는다. 스크롤하는 부분은 full처럼 data-no-sheet-drag를 단다
    */
   frame?: boolean;
+  /** 제목 대신 그릴 머리(이름표·두 줄 제목·출처처럼 한 줄 제목으로 모자랄 때, 1분 긴급 브리핑 원고 2026-12-11). ✕는 그대로 오른쪽 위 */
+  head?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -359,8 +363,8 @@ export function Sheet({
         {/* 손잡이·제목 줄. 여기는 늘 끌 수 있다 */}
         <div className="touch-none px-5 pt-2">
           <span aria-hidden className="mx-auto block h-[5px] w-10 rounded-full bg-line-dark" />
-          <div className="mt-1.5 flex items-center justify-between">
-            <h2 className="text-[20px] font-black">{title}</h2>
+          <div className={`mt-1.5 flex justify-between ${head ? "items-start gap-2" : "items-center"}`}>
+            {head ? <div className="min-w-0 flex-1 pt-1.5">{head}</div> : <h2 className="text-[20px] font-black">{title}</h2>}
             {/* 고른 값은 누르는 즉시 저장된다. 여기서는 창만 닫는다(바깥 누르기·Esc·끌어 내리기로도 닫힌다) */}
             <button type="button" onClick={() => ctl.current?.dismiss()} aria-label="닫기" className="flex size-11 items-center justify-center rounded-xl text-faint hover:bg-snow hover:text-ink">
               <IconClose className="size-6 [stroke-width:2.4]" />
