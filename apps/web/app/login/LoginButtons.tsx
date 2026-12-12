@@ -20,11 +20,14 @@ export function LoginButtons({
   youtube = false,
   tone = "light",
   anchor,
+  onStart,
 }: {
   /** 구글 로그인 때 유튜브 구독으로 관심사 찾기(YOUTUBE_INTERESTS=1) */
   youtube?: boolean;
   tone?: LoginTone;
   anchor?: "female" | "male";
+  /** 로그인을 누른 순간(로그인 화면의 앵커 샘플 소리를 멈춘다) */
+  onStart?: () => void;
 }) {
   const { pending, data } = useFormStatus();
   const inApp = useSyncExternalStore(noSubscribe, () => isAppUserAgent(navigator.userAgent), () => false);
@@ -48,8 +51,8 @@ export function LoginButtons({
   // 앱이면 폼을 보내지 않고 앱 로그인을 연다
   const appProps = (provider: Provider) =>
     inApp
-      ? { type: "button" as const, onClick: () => (track("login_start", { provider, kind: anchor }), void appLogin(provider)) }
-      : { type: "submit" as const, onClick: () => track("login_start", { provider, kind: anchor }) };
+      ? { type: "button" as const, onClick: () => (onStart?.(), track("login_start", { provider, kind: anchor }), void appLogin(provider)) }
+      : { type: "submit" as const, onClick: () => (onStart?.(), track("login_start", { provider, kind: anchor })) };
 
   return (
     <>

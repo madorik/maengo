@@ -44,7 +44,7 @@
 | `today_fill` · `today_more` | '남은 소식 n개 받기'·'소식 더 보기' | `count`(남은 소식 수) |
 | `item_open` | 글 상세를 열 때 | `category`, `kind`(article·video), `today`(오늘 피드인지) |
 | `source_open` | 원문 링크 | `category`, `kind` |
-| `listen_start` | 듣기 시작(쉬다가 다시 누른 것은 빼고, 처음이나 다 들은 뒤만) | `mode`: `anchor`(앵커 브리핑, Premium)·`anchor_preview`(Free 앵커 앞부분)·`today`(오늘 소식)·`today_from`(고른 소식부터)·`today_one`·`playlist`(`count` 소식 수)·`item`(글 화면 듣기)·`deep`(리포트 딥리서치)·`urgent`(1분 긴급 브리핑, Premium)·`urgent_preview`(Free 앞부분, 2026-12-09), 앵커는 `slot`(am·pm) |
+| `listen_start` | 듣기 시작(쉬다가 다시 누른 것은 빼고, 처음이나 다 들은 뒤만) | `mode`: `anchor`(앵커 브리핑, Premium)·`anchor_preview`(Free 앵커 앞부분)·`today`(오늘 소식)·`today_from`(고른 소식부터)·`today_one`·`playlist`(`count` 소식 수)·`item`(글 화면 듣기)·`deep`(리포트 딥리서치)·`urgent`(1분 긴급 브리핑, Premium)·`urgent_preview`(Free 앞부분, 2026-12-09)·`sample`(로그인 화면 앵커 샘플, `where` login·`voice` f·m, 2026-12-12), 앵커는 `slot`(am·pm) |
 | `listen_complete` | 끝까지 들음 | `mode`(anchor·anchor_preview·today·playlist·item·deep·urgent·urgent_preview), 앵커는 `slot` |
 | `player_tab` | 플레이어 창 맨 위 탭을 바꿈(누르거나 밀어서, 2026-12-08) | `kind`(anchor·today) |
 | `script_tab_open` | 듣기 창 '대본' 탭, 1분 긴급 브리핑 원고 시트(2026-12-11, 토스트 글자 누름) | `mode`(today·playlist·urgent·urgent_preview) |
