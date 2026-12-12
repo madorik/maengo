@@ -16,6 +16,14 @@ export function marketOpen(now: Date): boolean {
   return d >= 1 && d <= 5 && m >= OPEN_MIN && m < CLOSE_MIN;
 }
 
+/**
+ * 밤사이 해외 소식([배경])을 원인 재료로 넘겨도 되는 급변인지: 급변 기사가 오전 10시(KST) 전이면.
+ * 그 뒤엔 밤사이 소식이 이미 시초가에 반영됐을 가능성이 커서, 오후 급락의 원인처럼 읽히면 기사에 없는 인과를 만든 셈이 된다
+ * (2026-12-12 디스콰이엇 댓글 '오전 10시 이후 급변에는 배경을 빼는 편이 안전', 사용자 '먼저 고치고')
+ */
+const BACKGROUND_UNTIL_MIN = 10 * 60;
+export const backgroundFits = (shockAt: Date) => kstMinutes(shockAt) < BACKGROUND_UNTIL_MIN;
+
 /** 다음 장 시작(다음 평일 09:00 KST). 오늘 장 전이면 오늘 09:00 */
 export function nextOpen(now: Date): Date {
   let day = kstDate(now);

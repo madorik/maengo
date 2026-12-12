@@ -21,7 +21,7 @@ import { extractArticle } from './lib/extract';
 import { parseFeed } from './lib/feed';
 import { fetchText } from './lib/http';
 import { mapLimit } from './lib/limit';
-import { breakingTitle, marketOpen, nextOpen } from './lib/breaking-time';
+import { backgroundFits, breakingTitle, marketOpen, nextOpen } from './lib/breaking-time';
 import { pushToUser, rememberNotification } from './lib/push';
 import { recordOpenAiUsage } from './lib/usage';
 
@@ -57,7 +57,8 @@ const KR_MARKET = /(코스피|코스닥|국내 증시|유가증권시장|사이�
 /**
  * 원인 재료([배경], 2026-12-11): 급변 전에 맹고가 모은 해외 시장 소식. 아침 급변은 대개 밤사이 미국 증시가 까닭인데
  * 통신사 개장 기사는 '美 증시 급락에'까지만 써서 원고의 왜가 거기서 멈췄다(그날 맹고엔 이미 '뉴욕증시, 추가 긴축·AI 투자 불안에 일제히 급락'이 있었다).
- * 제목은 넷까지(같은 묶음은 하나), 본문은 가장 최근 것 하나만 읽는다
+ * 제목은 넷까지(같은 묶음은 하나), 본문은 가장 최근 것 하나만 읽는다.
+ * 2026-12-12부터 급변 기사가 오전 10시 전일 때만 넘긴다(lib/breaking-time backgroundFits): 오후 급락에 밤사이 소식이 원인처럼 붙지 않게
  */
 const BACKGROUND_MS = 14 * 3600_000;
 const BACKGROUND_MAX = 4;
@@ -94,8 +95,9 @@ async function findShock(now: Date): Promise<(Found & { related: Found[] }) | nu
   return { title: breakingTitle(first.e.title), url: first.e.url, outlet: first.outlet, at: first.e.publishedAt!, related };
 }
 
-/** 급변 전 14시간 안에 맹고가 모은 해외 시장 소식(원인 재료). 국내 증시 기사는 [기사]가 다루니 뺀다. 못 읽으면 빈 목록(원고는 [기사]만으로) */
+/** 급변 전 14시간 안에 맹고가 모은 해외 시장 소식(원인 재료). 국내 증시 기사는 [기사]가 다루니 뺀다. 오전 10시 뒤 급변이거나 못 읽으면 빈 목록(원고는 [기사]만으로) */
 async function background(found: Found): Promise<UrgentArticle[]> {
+  if (!backgroundFits(found.at)) return [];
   const { data, error } = await db
     .from('items')
     .select('title,canonical_url,published_at,cluster_id,sources(name)')
