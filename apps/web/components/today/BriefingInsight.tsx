@@ -1,7 +1,9 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import Link from "next/link";
 import { IconChevronRight } from "@/components/icons";
+import type { HeardLink } from "@/components/listen/JustHeard";
 import { useCallName } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { Phrases } from "@/components/ui/Phrases";
@@ -10,6 +12,7 @@ import { slotName } from "@maengo/core/sections";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 import { headRows, type WeekEvent } from "@/lib/issue-view";
 import { keepNumbers } from "@/lib/insight-card";
+import { noteOpenFrom } from "@/lib/analytics";
 import { BulbMark, HeadChart } from "./issue/parts";
 import { ISSUE_OPEN_EVENT, IssueBoard } from "./issue/IssueBoard";
 
@@ -27,6 +30,7 @@ export function InsightHead({
   lead = null,
   flow = null,
   photoId = null,
+  readIds = [],
   failed = false,
   plain = false,
 }: {
@@ -38,6 +42,8 @@ export function InsightHead({
   flow?: BriefingInsight["flows"][number] | null;
   /** 머리에 깔 사진 소식(제목 글과 맞춰 서버가 고른다, lib/head-match.ts pickHead). 없으면 사진 없이 */
   photoId?: number | null;
+  /** 머리 안 기사 줄 후보: 제목이 짚은 이야기의 소식 먼저, 그다음 다른 이야기 차례(서버가 고른다). 퇴근길에만 둘을 보인다 */
+  readIds?: readonly number[];
   /** 소식은 있는데 만들지 못했다(모델 오류·키 없음). 다시 열면 다시 만든다 */
   failed?: boolean;
   /** 남색 머리 없이 글자만(오늘 소식이 아직 없어 아래에 남색 카드가 올 때: 한 화면에 남색 덩어리는 하나) */
@@ -55,6 +61,7 @@ export function InsightHead({
   const shortDay = day.replace(/\s*[월화수목금토일]요일$/, "");
   if (headline) {
     const rows = headRows(flow ?? undefined);
+    const reads = data.slot === "pm" ? headReads(readIds, data.items) : [];
     // 그래프가 없으면 제목에 맞춘 사진 소식(맞는 사진이 없으면 사진 없이 제목과 근거 줄만: 다른 사건의 사진을 깔지 않는다)
     const item = !rows.length && photoId !== null ? data.items.find((i) => i.clusterId === photoId) : undefined;
     const photo = item?.photo?.url ?? item?.thumbnail ?? "";
@@ -66,7 +73,7 @@ export function InsightHead({
     // 제목을 왼쪽 위로 올려 봤다가 되돌렸다(2026-12-10 사용자 '브리핑에 메인 타이틀은 좌측 상단으로 옮겨줘' → '아니다 위치는 예전처럼해줘' → '응 브리핑도 예전처럼 해줘').
     // 오늘 화면 맨 위(안내 띠가 없을 때)면 바깥 여백을 지우고 머리말에 붙인다
     if (photo) {
-      return (
+      const head = (
         <div className="relative -mx-[22px] h-[262px] overflow-hidden bg-[#1F2340] text-white [section:first-child>&]:-mt-5 lg:mx-0 lg:rounded-3xl lg:[section:first-child>&]:mt-0">
           <PhotoImg src={photo} size="card" className="absolute inset-0 size-full" />
           <span aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(180deg,rgba(12,13,16,0.35)_0%,rgba(12,13,16,0.05)_32%,rgba(12,13,16,0.55)_62%,rgba(12,13,16,0.86)_100%)]" />
@@ -84,6 +91,15 @@ export function InsightHead({
             <IconChevronRight className="mb-1.5 size-5 shrink-0 text-white/75 [stroke-width:2.4]" />
           </div>
         </div>
+      );
+      // 퇴근길 사진 머리는 사진 바로 아래 흰 바탕에 같은 기사 두 줄(남색 머리와 같은 시험)
+      return reads.length ? (
+        <>
+          {head}
+          <HeadReads reads={reads} />
+        </>
+      ) : (
+        head
       );
     }
     // 머리 B는 남색 머리(2026-12-12 사용자 '1 정돈된 느낌이 좋긴한데, 너무 다 흰색 배경이라 가독성이 좋진 않아. 자극적인 제목이 잘 드러나게' → 4안):
@@ -116,6 +132,7 @@ export function InsightHead({
             )}
           </button>
         )}
+        {reads.length > 0 && <HeadReads reads={reads} navy first={!(rows.length > 0 || lead?.fact)} />}
       </div>
     );
   }
@@ -136,6 +153,46 @@ export function InsightHead({
         </p>
       )}
     </div>
+  );
+}
+
+/** 머리 안 기사 줄 수 */
+const HEAD_READS = 2;
+
+/** 후보 차례대로 오늘 화면에 있는 소식 둘 */
+function headReads(ids: readonly number[], items: readonly { clusterId: number; token: string; title: string }[]): HeardLink[] {
+  const byId = new Map(items.map((i) => [i.clusterId, i]));
+  const out: HeardLink[] = [];
+  for (const id of ids) {
+    const item = byId.get(id);
+    if (item && !out.some((r) => r.token === item.token)) out.push({ token: item.token, title: item.title });
+    if (out.length === HEAD_READS) break;
+  }
+  return out;
+}
+
+/**
+ * 퇴근길 머리 안 기사 두 줄(2026-12-12 듣기·읽기 점검 5번 → 9안, 사용자 '9안 괜찮네'):
+ * 듣기는 아침 7~9시(59%), 기사 열기는 오후 5시·밤 10시~1시에 몰리는데 퇴근길 첫 화면엔 기사로 가는 곳이 없었다(오늘 소식은 두 화면쯤 아래).
+ * 순서는 그대로 두고 큰 제목 이야기의 기사를 머리 안에 둔다. 출근길(듣기)은 그대로. GA4 item_open where=head로 견준다(news_view·오늘 소식과)
+ */
+function HeadReads({ reads, navy = false, first = false }: { reads: readonly HeardLink[]; navy?: boolean; first?: boolean }) {
+  return (
+    <ul aria-label="큰 제목 기사" className={navy ? (first ? "mt-5" : "mt-4") : "divide-y divide-line border-b border-line"}>
+      {reads.map((r) => (
+        <li key={r.token}>
+          <Link
+            href={`/article/${r.token}`}
+            onClick={() => noteOpenFrom("head")}
+            className={`flex min-h-12 items-center gap-2.5 no-underline ${navy ? "border-t border-white/16 text-white" : "text-ink"}`}
+          >
+            <span className={`shrink-0 text-[13px] font-extrabold ${navy ? "text-mango" : "text-mango-deep"}`}>기사</span>
+            <span className="min-w-0 flex-1 truncate text-[15.5px] font-bold leading-[1.4] tracking-[-0.02em]">{r.title}</span>
+            <IconChevronRight className={`size-[18px] shrink-0 [stroke-width:2.4] ${navy ? "text-[#CECFD5]" : "text-faint"}`} />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

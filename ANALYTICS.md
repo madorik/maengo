@@ -44,7 +44,7 @@
 | `login` | 가입했던 사람의 로그인이 끝남(같은 방식) | `provider` |
 | `today_build` | '오늘 맹고 받기' | `reason`(first·waiting·exhausted·none) |
 | `today_fill` · `today_more` | '남은 소식 n개 받기'(2026-12-12 버튼을 없애 더는 안 보낸다)·'소식 더 보기' | `count`(남은 소식 수) |
-| `item_open` | 글 상세를 열 때 | `category`, `kind`(article·video), `today`(오늘 피드인지), `where`(2026-12-12부터 듣기에서 넘어온 글만: `anchor_script` 앵커 원고 문단 아래 기사·`script` 소식 원고 끝 '전체 기사 읽기'·`just_heard` 다 들은 자리의 '방금 들은 소식', 나머지는 비어 있음) |
+| `item_open` | 글 상세를 열 때 | `category`, `kind`(article·video), `today`(오늘 피드인지), `where`(2026-12-12부터 듣기에서 넘어온 글만: `anchor_script` 앵커 원고 문단 아래 기사·`script` 소식 원고 끝 '전체 기사 읽기'·`just_heard` 다 들은 자리의 '방금 들은 소식'·`head` 퇴근길 남색 머리 안 기사 두 줄, 나머지는 비어 있음) |
 | `source_open` | 원문 링크 | `category`, `kind` |
 | `listen_start` | 듣기 시작(쉬다가 다시 누른 것은 빼고, 처음이나 다 들은 뒤만) | `mode`: `anchor`(앵커 브리핑, Premium)·`anchor_preview`(Free 앵커 앞부분)·`today`(오늘 소식)·`today_from`(고른 소식부터)·`today_one`·`playlist`(`count` 소식 수)·`item`(글 화면 듣기)·`item_next`(글 화면 듣기를 다 듣고 다음 글로 저절로 이어 들음, 2026-12-12)·`deep`(리포트 딥리서치)·`urgent`(1분 긴급 브리핑, Premium)·`urgent_preview`(Free 앞부분, 2026-12-09)·`sample`(로그인 화면 앵커 샘플, `where` login·`voice` f·m, 2026-12-12), 앵커는 `slot`(am·pm)·`where`(어디서 눌렀나: `open_offer` 앱을 열 때 듣기 권유·`issue_button` 이슈 분석 옆 🎧, 2026-12-12) |
 | `listen_complete` | 끝까지 들음 | `mode`(anchor·anchor_preview·today·playlist·item·deep·urgent·urgent_preview), 앵커는 `slot` |

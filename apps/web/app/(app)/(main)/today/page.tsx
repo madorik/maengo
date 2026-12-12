@@ -93,7 +93,9 @@ async function TodayHead() {
   // 근거 줄이 원래 흐름의 핵심 사실(제목 근거를 못 받아 채운 것)이었으면 바꾼 흐름의 핵심 사실로
   const fact = insight.lead && pick.flow !== was && insight.lead.fact === insight.flows[was]?.fact ? (flow?.fact ?? insight.lead.fact) : insight.lead?.fact;
   const lead = insight.lead ? { ...insight.lead, flow: pick.flow, fact: fact ?? "" } : null;
-  return <InsightHead headline={insight.headline} lead={lead} flow={flow} photoId={pick.photoId} failed={failed} />;
+  // 퇴근길 머리 안 기사 줄 후보(9안): 제목이 짚은 이야기의 소식 먼저, 모자라면 다른 이야기 차례로
+  const readIds = [...new Set([...(flow?.ids ?? []), ...insight.flows.flatMap((f) => f.ids)])];
+  return <InsightHead headline={insight.headline} lead={lead} flow={flow} photoId={pick.photoId} readIds={readIds} failed={failed} />;
 }
 
 /**

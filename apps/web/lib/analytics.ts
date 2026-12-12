@@ -109,7 +109,7 @@ export function markInternalDevice(): void {
 
 /**
  * 글을 어디서 열었는지(item_open의 where). 글 화면이 열리며 한 번 읽고 지운다(components/article/ArticleView.tsx).
- * 2026-12-12 듣기·읽기 점검 '듣기에서 기사로 가는 다리': 앵커 원고(anchor_script)·소식 원고(script)·다 들은 자리(just_heard)에서 연 글을 센다
+ * 2026-12-12 듣기·읽기 점검 '듣기에서 기사로 가는 다리': 앵커 원고(anchor_script)·소식 원고(script)·다 들은 자리(just_heard)에서 연 글을 센다. 퇴근길 머리 안 기사 두 줄(head, 9안)도
  */
 const OPEN_FROM_KEY = "maengo_open_from";
 export function noteOpenFrom(where: string): void {
