@@ -22,13 +22,15 @@ export const BRIEFING_AM_LABEL = notifyTimeLabel(BRIEFING_TIMES.am);
 export const BRIEFING_PM_LABEL = notifyTimeLabel(BRIEFING_TIMES.pm);
 /** 2026-12-01 SEO 점검: 124자라 모바일 검색 결과에서 잘렸다 → 80자 안팎, 고정 시각을 넣었다. 2026-12-07 앵커 판으로(제목과 같은 말을 앞에) */
 export const SITE_DESCRIPTION = `AI 앵커 경제 뉴스 브리핑, 출퇴근길 듣기. 경제·부동산 뉴스의 핵심과 나한테 미칠 영향을 매일 ${BRIEFING_AM_LABEL}·${BRIEFING_PM_LABEL}에 앵커가 전해 드려요.`;
-// 2026-11-12 재테크하는 직장인: 검색어 칸이라 경제·주식·금리·환율·부동산을 써도 된다(화면엔 안 보인다)
+// 2026-11-12 재테크하는 직장인: 검색어 칸이라 경제·주식·금리·환율·부동산을 써도 된다(화면엔 안 보인다).
+// 2026-12-12 검색 노출 점검: 지금 맹고와 다른 말(관심 분야·코인·맞춤 뉴스)을 빼고, 네이버 서치어드바이저에 실제로 들어온 검색어(출근길브리핑·아침 뉴스 브리핑앱·앵커 앱)를 넣었다
 export const SITE_KEYWORDS = [
   "맹고",
   "맹고 앱",
   "Maengo",
-  "관심 분야 뉴스 요약",
-  "재테크 인사이트",
+  "AI 앵커 경제 뉴스",
+  "경제 뉴스 브리핑 앱",
+  "경제 뉴스 듣기",
   "경제 뉴스 요약",
   "주식 뉴스 요약",
   "재테크 뉴스",
@@ -37,14 +39,14 @@ export const SITE_KEYWORDS = [
   "부동산 뉴스",
   "미국 주식 뉴스",
   "증시 브리핑",
-  "코인 뉴스",
   "직장인 재테크",
   "출근길 경제 뉴스",
+  "출근길 브리핑",
+  "아침 뉴스 브리핑",
   "출근길 뉴스 듣기",
   "뉴스 읽어주는 앱",
   "뉴스 요약",
   "AI 뉴스 요약",
-  "맞춤 뉴스",
   "오디오 브리핑",
   "출퇴근길 브리핑",
 ];
@@ -74,7 +76,7 @@ export function pageMetadata(o: { title: string; description: string; path: stri
 /** 처음 구독하는 회원의 무료 체험 일수(App Store·Google Play 상품 설정과 같게, 앱은 스토어 값을 쓴다). 소개·FAQ·llms.txt 글에만 쓴다 */
 export const TRIAL_DAYS = 7;
 /** 소개 페이지 문구를 바꾼 날. 사이트맵 lastmod로 나간다(빌드 시각을 쓰면 배포마다 모두 '바뀜'이 돼 검색엔진이 믿지 않는다) */
-export const LANDING_UPDATED_ON = "2026-12-01";
+export const LANDING_UPDATED_ON = "2026-12-12";
 
 /**
  * 다른 이름. 검색·AI가 과일 '망고'(Mango)나 비슷한 이름의 다른 서비스와 헷갈리지 않게 구조화 데이터에 같이 적는다
@@ -108,13 +110,21 @@ export const ANDROID_LATEST_VERSION = "1.4.4";
 export function storeAppUrl(platform: "ios" | "android"): string {
   return platform === "android" ? "market://details?id=kr.maengo.app" : `itms-apps://apps.apple.com/app/id${APP_STORE_ID}`;
 }
-/** 구조화 데이터 sameAs·운영체제 */
+/** 디스콰이엇 맹고 제품 페이지(2026-12-07 개편판). 구조화 데이터 sameAs에만 쓴다 */
+export const DISQUIET_URL = "https://disquiet.io/products/morning-and-evening-news-go";
+/**
+ * 구조화 데이터 sameAs·운영체제. 2026-12-12 검색 노출 점검: 스토어 둘에 디스콰이엇 제품 페이지를 더해 검색엔진이 '맹고'를 한 앱으로 묶게 한다
+ * (네이버가 '맹고 앱'을 '망고앱'으로 고쳐 검색했다). 바꾸면 apps/company/index.html의 SoftwareApplication sameAs도 같이 고친다
+ */
 export const STORE_URLS = [APP_STORE_URL, PLAY_STORE_URL].filter((u): u is string => !!u);
+export const APP_SAME_AS = [...STORE_URLS, DISQUIET_URL];
 export const APP_OPERATING_SYSTEMS = ["Web", "iOS", ...(PLAY_STORE_URL ? ["Android"] : [])].join(", ");
 
 // ---- 운영사(와타랩스) ----
 export const COMPANY_NAME = "와타랩스";
 export const COMPANY_NAME_EN = "WataLabs";
+/** 와타랩스 네이버 블로그(맹고 소개·경제 분석 글). 운영사 구조화 데이터 sameAs로 회사와 잇는다(2026-12-12). apps/company/index.html의 Organization sameAs와 같게 둔다 */
+export const COMPANY_BLOG_URL = "https://blog.naver.com/nomad-rich";
 
 /** 회사 사이트 주소(https://watalabs.com/) */
 export function companyUrl(): string {
@@ -136,6 +146,7 @@ export function organizationJsonLd() {
     url: companyUrl(),
     logo: new URL("/apple-touch-icon.png", siteUrl()).toString(),
     email: SUPPORT_EMAIL,
+    sameAs: [COMPANY_BLOG_URL],
   };
 }
 

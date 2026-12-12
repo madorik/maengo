@@ -10,6 +10,7 @@ import { SiteFooter } from "@/components/public/SiteFooter";
 import { ASK_DAILY } from "@/lib/ask";
 import { MORE_STEP } from "@/lib/more";
 import {
+  APP_SAME_AS,
   APP_OPERATING_SYSTEMS,
   APP_STORE_URL,
   BRIEFING_AM_LABEL,
@@ -22,7 +23,6 @@ import {
   SITE_DESCRIPTION,
   SITE_NAME,
   SITE_NAME_EN,
-  STORE_URLS,
   SUPPORT_EMAIL,
   TRIAL_DAYS,
   appUrl,
@@ -594,7 +594,7 @@ function LandingJsonLd({ faq, premiumKrw }: { faq: [string, string][]; premiumKr
             name: SITE_NAME,
             alternateName: SITE_ALT_NAMES,
             url,
-            sameAs: STORE_URLS,
+            sameAs: APP_SAME_AS,
             installUrl: PLAY_STORE_URL ?? APP_STORE_URL,
             applicationCategory: "NewsApplication",
             operatingSystem: APP_OPERATING_SYSTEMS,
