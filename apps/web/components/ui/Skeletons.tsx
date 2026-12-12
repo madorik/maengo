@@ -21,11 +21,12 @@ export function TodaySkeleton() {
     <div aria-busy="true">
       <Status />
       <div aria-hidden="true" className="mx-auto max-w-[640px] px-4 pb-4 pt-5 lg:pt-8">
-        <div className="px-1.5">
-          <div className="sk-ink h-3.5 w-44 rounded-full" />
-          <div className="sk mt-3 h-[22px] w-11/12 max-w-[300px] rounded-lg" />
-          <div className="sk mt-2 h-[22px] w-3/5 max-w-[210px] rounded-lg" />
-          <div className="sk mt-3.5 h-4 w-full max-w-[340px] rounded-md" />
+        {/* 머리는 남색(2026-12-12 브리핑 4안): 다 불러온 머리와 같은 자리·같은 색이라 바뀔 때 번쩍이지 않게 */}
+        <div className="-mx-4 -mt-5 bg-[#1F2340] px-5 pb-[22px] pt-6 lg:mx-0 lg:mt-0 lg:rounded-3xl lg:px-7">
+          <div className="h-3.5 w-36 rounded-full bg-white/14" />
+          <div className="mt-3.5 h-[30px] w-11/12 max-w-[300px] rounded-lg bg-white/12" />
+          <div className="mt-2.5 h-[30px] w-3/5 max-w-[210px] rounded-lg bg-white/12" />
+          <div className="mt-5 h-[92px] w-full rounded-xl bg-white/6" />
         </div>
 
         <div className="mt-7 flex min-h-11 items-center justify-between px-1.5">

@@ -16,6 +16,16 @@ import { DIR_STROKE, type HeadRow } from "@/lib/issue-view";
  * 확인할 것 앞의 체크(2026-12-04 사용자 '체크해야 되는 거 있으면 체크 아이콘 넣어줘, 회색 카드 쓰지 말라고 했지'): 망고 동그라미 + 남색 체크.
  * 다크에서도 같은 색(망고 위 남색은 대비가 충분하다)
  */
+/** 머리 근거 한 줄 앞 전구(2026-12-12 4안, 사용자 '설명글이 눈에 안 들어온다'에 이어): 망고로 채운 전구. 남색 머리 위에서도 같은 색 */
+export function BulbMark({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={`shrink-0 ${className}`}>
+      <path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z" fill="#FFC23D" stroke="#FFC23D" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M9 21h6" fill="none" stroke="#FFC23D" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function CheckMark({ className = "size-[22px]" }: { className?: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" className={`shrink-0 ${className}`}>
@@ -31,14 +41,26 @@ const ROW_H = 62;
 const FEW_H = 92;
 const GAP = 12;
 
+/** 그래프 색: 흰 바탕(토큰, 다크에선 다크 값)과 남색 머리(2026-12-12 4안: 밝기 설정과 상관없이 남색 위 밝은 색) */
+const PAPER_INK = { sub: "var(--color-sub)", line: "var(--color-line)", zero: "var(--color-line-dark)", dot: "var(--color-paper)", stroke: DIR_STROKE };
+const NAVY_INK = {
+  sub: "#CECFD5",
+  line: "rgb(255 255 255 / 0.16)",
+  zero: "rgb(255 255 255 / 0.35)",
+  dot: "#1F2340",
+  // 남색 위 오름·내림은 밝은 빨강·파랑(남색 사정 칸과 같은 값)
+  stroke: { up: "#FF5C66", down: "#5B9BFF", flat: "#FFFFFF" },
+};
+
 /**
  * 머리 근거 그래프(머리 B, 2026-12-04 사용자 '제목 + 근거 그래프로 하자'): 줄마다 왼쪽 이름·오른쪽 값과 판단, 그 아래 꺾은선과 끝 점.
  * 0을 지나는 값이면 0 점선, 점이 적은 줄(소식 글 속 지난주·이번 주)은 처음과 끝을 글로 단다. 줄 사이는 얇은 선 하나.
  * 2026-12-05 사용자 '차트 위치도 이상해': 점이 적은 줄을 오른쪽에 몰아 그리고 끝 날짜를 끝 점 밑에 달았더니
  * 오르는 선이 날짜 글자를 그었고, 처음 값 글자는 선 왼쪽에 떠 있었다 → 점을 폭 가득 펼치고, 처음(왼쪽 끝)·끝(오른쪽 끝) 글자는 선 아래 줄에
  */
-export function HeadChart({ rows, className = "" }: { rows: HeadRow[]; className?: string }) {
+export function HeadChart({ rows, navy = false, className = "" }: { rows: HeadRow[]; /** 남색 머리 위에 그린다 */ navy?: boolean; className?: string }) {
   if (!rows.length) return null;
+  const c = navy ? NAVY_INK : PAPER_INK;
   const heights = rows.map((r) => (r.values.length <= 3 ? FEW_H : ROW_H));
   const tops = heights.map((_, k) => heights.slice(0, k).reduce((a, b) => a + b + GAP, 0));
   const h = tops.at(-1)! + heights.at(-1)!;
@@ -59,12 +81,12 @@ export function HeadChart({ rows, className = "" }: { rows: HeadRow[]; className
         const ys = (v: number) => chartTop + pad + (1 - (v - min) / span) * (chartH - pad * 2);
         const d = `M${r.values.map((v, i) => `${x(i).toFixed(1)} ${ys(v).toFixed(1)}`).join(" L")}`;
         const end = { x: x(r.values.length - 1), y: ys(r.values.at(-1)!) };
-        const stroke = DIR_STROKE[r.dir];
+        const stroke = c.stroke[r.dir];
         const labelY = top + FEW_H - 3;
         return (
           <g key={r.key}>
-            {k > 0 && <line x1="0" y1={top - GAP / 2} x2={W} y2={top - GAP / 2} stroke="var(--color-line)" />}
-            <text x="0" y={top + 11} fontSize="13" fontWeight="700" fill="var(--color-sub)">
+            {k > 0 && <line x1="0" y1={top - GAP / 2} x2={W} y2={top - GAP / 2} stroke={c.line} />}
+            <text x="0" y={top + 11} fontSize="13" fontWeight="700" fill={c.sub}>
               {r.name}
             </text>
             <text x={W} y={top + 11} fontSize="12.5" fontWeight="800" fill={stroke} textAnchor="end">
@@ -72,23 +94,23 @@ export function HeadChart({ rows, className = "" }: { rows: HeadRow[]; className
             </text>
             {r.zero && (
               <>
-                <line x1="4" y1={ys(0)} x2={W - 10} y2={ys(0)} stroke="var(--color-line-dark)" strokeDasharray="4 4" />
-                <text x="4" y={ys(0) - 4} fontSize="13" fontWeight="700" fill="var(--color-sub)">
+                <line x1="4" y1={ys(0)} x2={W - 10} y2={ys(0)} stroke={c.zero} strokeDasharray="4 4" />
+                <text x="4" y={ys(0) - 4} fontSize="13" fontWeight="700" fill={c.sub}>
                   0
                 </text>
               </>
             )}
             <path d={d} fill="none" stroke={stroke} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
             {few &&
-              r.values.slice(0, -1).map((v, i) => <circle key={i} cx={x(i)} cy={ys(v)} r="4" fill="var(--color-paper)" stroke={stroke} strokeWidth="2" />)}
+              r.values.slice(0, -1).map((v, i) => <circle key={i} cx={x(i)} cy={ys(v)} r="4" fill={c.dot} stroke={stroke} strokeWidth="2" />)}
             <circle cx={end.x} cy={end.y} r="4.5" fill={stroke} />
             {few && r.first && (
-              <text x="0" y={labelY} fontSize="13" fontWeight="700" fill="var(--color-sub)">
+              <text x="0" y={labelY} fontSize="13" fontWeight="700" fill={c.sub}>
                 {signGlyph(r.first)}
               </text>
             )}
             {few && r.last && (
-              <text x={W} y={labelY} fontSize="13" fontWeight="700" fill="var(--color-sub)" textAnchor="end">
+              <text x={W} y={labelY} fontSize="13" fontWeight="700" fill={c.sub} textAnchor="end">
                 {r.last}
               </text>
             )}
@@ -126,4 +148,12 @@ export function WatchBell({ on, premium, onToggle, at }: { on: boolean; premium:
       {at !== undefined && <UnlockCrown step={2} at={at} className="right-[7px] top-[6px]" />}
     </button>
   );
+}
+
+/**
+ * 칸 사이 띠(2026-12-12 4안, 사용자 '너무 다 흰색 배경이라 가독성이 좋진 않아'): 화면 폭 가득 10px 연한 남색(다크에선 바탕보다 어두운 남색).
+ * 판(상자)으로 감싸지 않고 칸과 칸 사이만 끊는다. 이슈 분석 끝·장중 알림 권유 끝에 둔다
+ */
+export function SectionBand({ className = "" }: { className?: string }) {
+  return <div aria-hidden="true" className={`-mx-[22px] h-2.5 bg-band lg:mx-0 lg:rounded-full ${className}`} />;
 }

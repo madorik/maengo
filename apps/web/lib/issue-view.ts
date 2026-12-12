@@ -215,9 +215,12 @@ export interface WeekEvent {
   open: boolean;
 }
 
-/** 확인거리 글 앞의 날짜('12월 10일 ')를 뗀다(날짜는 줄 왼쪽에 따로 보인다) */
+/**
+ * 확인거리 글 앞의 날짜('12월 10일 ')를 뗀다(날짜는 줄 왼쪽에 따로 보인다).
+ * 날짜 뒤에 토씨가 붙으면('12일부터 적용되는 석유 최고가격') 떼지 않는다: 2026-12-12 '부터 적용되는 석유 최고가격'으로 남았다
+ */
 export function withoutDate(text: string): string {
-  return text.replace(/^(\d{1,2}월\s?)?\d{1,2}일(\s?(오전|오후|밤|새벽)\s?\d{1,2}(시|:\d{2}))?\s*/, "").trim() || text;
+  return text.replace(/^(\d{1,2}월\s?)?\d{1,2}일(\s?(오전|오후|밤|새벽)\s?\d{1,2}(시|:\d{2}))?(\s+|$)/, "").trim() || text;
 }
 
 type Followup = NonNullable<BriefingInsight["followups"]>[number];

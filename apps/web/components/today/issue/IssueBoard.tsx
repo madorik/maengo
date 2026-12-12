@@ -21,7 +21,7 @@ import { DIR_TEXT, dDay, figureParts, marketTile, railDate, railItems, railResul
 import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 import { ISSUE_OPEN_WATCH_EVENT, startTour as startFeatureTour, useTourSeen } from "../FeatureTour";
-import { CheckMark, WatchBell } from "./parts";
+import { CheckMark, SectionBand, WatchBell } from "./parts";
 import { IssueSheet, type IssueTab } from "./IssueSheet";
 
 /**
@@ -210,79 +210,56 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
   const followedOf = (k: number) => (marks.follow ?? []).filter((x) => x.flow === k).map((x) => x.text);
 
   return (
-    <section aria-labelledby="flows-title" className="mt-[18px] px-1.5">
+    <section aria-labelledby="flows-title" className="mt-6 px-1.5">
       {/* 제목 옆 '앵커 브리핑' 버튼: 누르면 플레이어가 앵커 브리핑으로 펼쳐져 재생(2026-12-06) */}
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="flows-title" className="text-[17px] font-extrabold tracking-[-0.035em]">
+      <div className="flex items-center justify-between gap-3 pb-2">
+        <h2 id="flows-title" className="text-[19px] font-black tracking-[-0.035em]">
           오늘의 이슈 분석
         </h2>
         <AnchorButton />
       </div>
-      <ul aria-label="오늘의 이슈 분석" className="mt-1 divide-y divide-line">
+      <ul aria-label="오늘의 이슈 분석" className="divide-y divide-line border-t border-line">
         {flows.map((f, k) => (
           <IssueRow key={`${k}:${f.title}`} flow={f} today={today} onOpen={() => openFlow(k)} />
         ))}
       </ul>
 
+      {/* 사정(전세·미국 주식으로 보면)은 상자 없이 체크 줄(2026-12-12 4안, 사용자 '확인·계산 줄은 상자 없이 체크 아이콘'·'회색·남색 상자 싫어'):
+          남색 덩어리는 머리 하나만. '전세라면 +16.5만 원'(오르면 빨강·내리면 파랑) 아래에 무엇을 어떻게 셈했는지 한 줄. 지표가 나온 이슈가 있으면 눌러 그 이슈의 '수치로 보면' */}
       {own.length > 0 && (
-        <section aria-labelledby="own-title" className="mt-4">
-          <h2 id="own-title" className="text-[15px] font-extrabold tracking-[-0.03em]">
-            {ownTitle(own)}
-          </h2>
-          <ul className="mt-2 grid grid-cols-2 gap-2">
-            {own.map((c, i) => {
-              // 이 칸의 지표가 나온 이슈가 있으면 그 이슈의 '수치로 보면'을 연다
-              const k = flows.findIndex((f) => f.markets?.some((m) => m.key === c.market));
-              const signed = arrowSign(c.value);
-              // 남색 칸 위 밝은 빨강(오름)·파랑(내림): 부호·숫자·단위 모두 같은 색, 방향이 없으면 흰색
-              const navyTone = signed.includes("▲") ? "text-[#FF5C66]" : signed.includes("▼") ? "text-[#5B9BFF]" : "";
-              // 칸이 홀수면 마지막 칸이 두 열을 다 쓴다(2026-12-06 사용자 '홀수인 경우에도 넓이 조절해서 UI가 깨지지 않게': 하나면 반쪽만 차고 오른쪽이 비었다).
-              // 넓은 칸은 숫자 옆에 설명을 둔다(같은 날 '수치 옆으로 텍스트 보여지게, 줄 낭비다 빈 공간이 많아')
-              const wide = own.length % 2 === 1 && i === own.length - 1;
-              const head = (
-                <>
-                  <span className="block text-[13px] font-extrabold text-[#FFC23D]">{c.label}</span>
-                  <span className={`mt-0.5 block whitespace-nowrap text-[26px] font-extrabold leading-[1.2] tracking-[-0.04em] tabular-nums ${navyTone}`}>
-                    {/* 남색 칸: 수치 전체를 오르면 밝은 빨강·내리면 밝은 파랑(2026-12-04 사용자 '여기 수치도 하락이면 파랑, 상승이면 붉은색') */}
-                    <Signed text={signed} tone="inherit" />
-                    <small className="ml-px text-[15px]">{c.unit}</small>
+        <ul aria-label={ownTitle(own)} className="grid gap-3.5 border-t border-line pb-1 pt-[18px]">
+          {own.map((c) => {
+            const k = flows.findIndex((f) => f.markets?.some((m) => m.key === c.market));
+            const body = (
+              <>
+                <CheckMark className="mt-px size-[22px]" />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-keep text-[15.5px] font-bold leading-[1.5] tracking-[-0.02em] text-ink">
+                    {c.label}{" "}
+                    <b className={`whitespace-nowrap font-extrabold tabular-nums ${DIR_TEXT[c.dir]}`}>
+                      <Signed text={arrowSign(c.value)} tone="inherit" />
+                      {c.unit}
+                    </b>
                   </span>
-                </>
-              );
-              const note = <span className={`block break-keep text-[12.5px] font-semibold leading-[1.45] text-white/78 tabular-nums ${wide ? "min-w-0 flex-1 pb-1" : "mt-1"}`}>{c.note}</span>;
-              const body = (
-                <>
-                  {/* 여는 이슈가 있으면 오른쪽 위에 꺾쇠(누름 표시 1) */}
-                  {k >= 0 && <IconChevronRight className="absolute right-3 top-3.5 size-4 text-white/55 [stroke-width:2.4]" />}
-                  {wide ? (
-                    <span className={`flex items-end gap-4 ${k >= 0 ? "pr-5" : ""}`}>
-                      <span className="shrink-0">{head}</span>
-                      {note}
-                    </span>
-                  ) : (
-                    <>
-                      {head}
-                      {note}
-                    </>
-                  )}
-                </>
-              );
-              // 남색 칸은 밝기 설정과 상관없이 같은 색(흰 글자). keep-light는 글자색을 남색으로 덮어서 쓰지 않는다
-              const cls = "relative block h-full w-full rounded-[18px] bg-[#1F2340] px-3.5 pb-3.5 pt-3 text-left text-white";
-              return (
-                <li key={c.key} className={wide ? "col-span-2" : undefined}>
-                  {k >= 0 ? (
-                    <button type="button" aria-haspopup="dialog" onClick={() => openFlow(k, "numbers")} className={`${cls} active:scale-[0.99] motion-reduce:active:scale-100`}>
-                      {body}
-                    </button>
-                  ) : (
-                    <div className={cls}>{body}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+                  <span className="mt-0.5 block break-keep text-[14px] font-medium leading-[1.5] text-ink/75 tabular-nums">{keepNumbers(c.note)}</span>
+                </span>
+                {k >= 0 && <IconChevronRight className="mt-1 size-4 shrink-0 text-faint [stroke-width:2.4]" />}
+              </>
+            );
+            const cls = "flex w-full items-start gap-2.5 text-left";
+            return (
+              <li key={c.key}>
+                {k >= 0 ? (
+                  <button type="button" aria-haspopup="dialog" onClick={() => openFlow(k, "numbers")} className={`${cls} rounded-lg active:bg-snow motion-reduce:active:bg-transparent`}>
+                    {body}
+                  </button>
+                ) : (
+                  <div className={cls}>{body}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       {(rail.length > 0 || results.length > 0) && (
@@ -296,6 +273,9 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
           onOpen={(k) => openFlow(k, "next")}
         />
       )}
+
+      {/* 아래 칸(장중 알림 권유·오늘 소식)과 나누는 띠(2026-12-12 4안: 흰 바탕만 이어져 읽기 힘들다) */}
+      <SectionBand className="mt-4" />
 
       <Sheet frame title={opened?.title ?? ""} open={!!opened} onClose={() => setOpen(null)}>
         {opened && open !== null && (
@@ -338,7 +318,7 @@ function IssueRow({ flow, today, onOpen }: { flow: BriefingInsight["flows"][numb
     big = (
       <span className={DIR_TEXT[fig.dir]}>
         <Signed text={fig.num} tone="inherit" />
-        {fig.unit && <small className="ml-px text-[13px]">{fig.unit}</small>}
+        {fig.unit && <small className="ml-px text-[14px]">{fig.unit}</small>}
       </span>
     );
     small = flow.figure!.label;
@@ -346,7 +326,7 @@ function IssueRow({ flow, today, onOpen }: { flow: BriefingInsight["flows"][numb
     big = (
       <>
         {mt.num}
-        {mt.unit && <small className="ml-px text-[13px]">{mt.unit}</small>}
+        {mt.unit && <small className="ml-px text-[14px]">{mt.unit}</small>}
       </>
     );
     small = (
@@ -365,16 +345,16 @@ function IssueRow({ flow, today, onOpen }: { flow: BriefingInsight["flows"][numb
         type="button"
         aria-haspopup="dialog"
         onClick={onOpen}
-        className="grid w-full grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-3 py-[15px] text-left active:bg-snow motion-reduce:active:bg-transparent"
+        className="grid w-full grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-3 py-[18px] text-left active:bg-snow motion-reduce:active:bg-transparent"
       >
         <span className="min-w-0">
-          <span className="block break-keep text-[16.5px] font-extrabold leading-[1.35] tracking-[-0.035em] text-ink">{flow.title}</span>
-          {read && <span className="mt-[3px] block break-keep text-[14px] font-medium leading-[1.5] text-ink/72 tabular-nums">{keepNumbers(read)}</span>}
+          <span className="block break-keep text-[17px] font-extrabold leading-[1.35] tracking-[-0.03em] text-ink">{flow.title}</span>
+          {read && <span className="mt-[5px] block break-keep text-[15px] font-medium leading-[1.5] text-ink/80 tabular-nums">{keepNumbers(read)}</span>}
         </span>
         {big ? (
           <span className="max-w-[9.5rem] text-right tabular-nums">
-            <span className="block whitespace-nowrap text-[20px] font-extrabold leading-[1.2] tracking-[-0.035em] text-ink">{big}</span>
-            {small && <span className="mt-0.5 block truncate text-[12px] font-bold text-sub">{small}</span>}
+            <span className="block whitespace-nowrap text-[21px] font-extrabold leading-[1.2] tracking-[-0.03em] text-ink">{big}</span>
+            {small && <span className="mt-[3px] block truncate text-[13px] font-semibold text-sub">{small}</span>}
           </span>
         ) : (
           <span />
@@ -418,7 +398,7 @@ function WeekRail({
   const total = results.length + items.length;
   return (
     <section aria-labelledby="week-rail-title" className="mt-[18px]">
-      <h2 id="week-rail-title" className="text-[15px] font-extrabold tracking-[-0.03em]">
+      <h2 id="week-rail-title" className="text-[17px] font-extrabold tracking-[-0.03em]">
         이번 주 일정
       </h2>
       <ol className="mt-2.5">
@@ -436,8 +416,8 @@ function WeekRail({
                 {!last && <span className="absolute -bottom-0 top-[18px] w-[1.5px] bg-line" />}
               </span>
               <span className={`min-w-0 pt-0.5 ${last ? "" : "pb-3.5"}`}>
-                <span className="block break-keep text-[14.5px] font-extrabold leading-[1.35] tracking-[-0.03em] text-ink">{keepNumbers(withoutDate(r.watch))}</span>
-                <span className="mt-px block break-keep text-[12.5px] font-semibold leading-[1.45] text-ink/75 tabular-nums">{keepNumbers(r.result)}</span>
+                <span className="block break-keep text-[15.5px] font-extrabold leading-[1.35] tracking-[-0.03em] text-ink">{keepNumbers(withoutDate(r.watch))}</span>
+                <span className="mt-px block break-keep text-[13.5px] font-semibold leading-[1.45] text-ink/75 tabular-nums">{keepNumbers(r.result)}</span>
               </span>
               <span className="flex justify-end pt-0.5">{token && <IconChevronRight className="size-4 text-faint" />}</span>
             </>
@@ -470,8 +450,8 @@ function WeekRail({
                 {!last && <span className="absolute -bottom-0 top-[18px] w-[1.5px] bg-line" />}
               </span>
               <span className={`min-w-0 pt-0.5 ${last ? "" : "pb-3.5"}`}>
-                <span className="block break-keep text-[14.5px] font-extrabold leading-[1.35] tracking-[-0.03em] text-ink">{keepNumbers(it.title)}</span>
-                {it.sub && <span className="mt-px block break-keep text-[12.5px] font-semibold leading-[1.45] text-ink/75 tabular-nums">{keepNumbers(it.sub)}</span>}
+                <span className="block break-keep text-[15.5px] font-extrabold leading-[1.35] tracking-[-0.03em] text-ink">{keepNumbers(it.title)}</span>
+                {it.sub && <span className="mt-px block break-keep text-[13.5px] font-semibold leading-[1.45] text-ink/75 tabular-nums">{keepNumbers(it.sub)}</span>}
               </span>
             </>
           );

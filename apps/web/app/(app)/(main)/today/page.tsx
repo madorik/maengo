@@ -128,8 +128,9 @@ async function TodayFlows() {
   });
   return (
     <>
-      {showBreaking && <BreakingOffer />}
       <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} />
+      {/* 장중 급변 알림 권유는 이슈 분석 아래(2026-12-12 4안) */}
+      {showBreaking && <BreakingOffer />}
     </>
   );
 }

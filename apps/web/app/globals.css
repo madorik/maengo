@@ -46,6 +46,8 @@
   --color-rise: #D7323C;
   --color-fall: #2563EB;
   --color-snow: #F6F7FB;
+  /* 칸 사이 띠(2026-12-12 브리핑 4안: 흰 바탕만 이어져 읽기 힘들다). 연한 남색, 다크에선 바탕보다 어두운 남색 */
+  --color-band: #EDF0F8;
 
   --color-mango: #FFC23D;
   --color-mango-dark: #E09A12;
@@ -91,6 +93,7 @@
   --color-line: #2A2E40;
   --color-line-dark: #383D53;
   --color-snow: #1D2030;
+  --color-band: #0E1019;
   --color-mango-deep: #F4B740;
   /* 연노랑 제거 (2026-11-26 사용자: 연노랑 다 제거): 다크의 snow 값 */
   --color-mango-tint: #1D2030;
@@ -123,6 +126,7 @@
     --color-line: #2A2E40;
     --color-line-dark: #383D53;
     --color-snow: #1D2030;
+    --color-band: #0E1019;
     --color-mango-deep: #F4B740;
     --color-mango-tint: #1D2030;
     --color-leaf: #3CC77A;
@@ -147,6 +151,7 @@
   --color-line: #E4E6EE;
   --color-line-dark: #CDD1DC;
   --color-snow: #F6F7FB;
+  --color-band: #EDF0F8;
   --color-mango-deep: #A86A00;
   --color-mango-tint: #F6F7FB;
   --color-leaf: #23914F;

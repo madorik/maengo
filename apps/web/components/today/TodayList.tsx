@@ -82,7 +82,7 @@ export function TodayList({
           사진 머리는 이 칸이 맨 위일 때 위 여백을 지워 머리말에 붙는다(BriefingInsight [section:first-child>&]). 그래서 화면 위에 뜨는 창(가입 축하·결과 알림 시트)은
           이 칸 뒤에 둔다(2026-12-06 사용자 '상단에 이미지 사이에 빈 공간': 닫혀 있어도 그려지는 <dialog>가 앞에 있어 맨 위가 아니었다) */}
       <section aria-labelledby="briefing-title" className="px-1.5">
-        {game.total > 0 ? head : <InsightHead headline={null} />}
+        {game.total > 0 ? head : <InsightHead headline={null} plain />}
       </section>
       {/* 가입 축하(7일 무료 체험) 팝업: 기능 안내를 본 뒤, 가입한 날이 아니거나(다음 날부터) 첫 브리핑을 다 들었을 때(2026-12-06 안내 6단계와 같이 정함) */}
       {data.signupGift?.offer && tourSeen && (kstDate(new Date(data.signupGift.at)) < kstDate() || player.status === "done") && <SignupGift gift={data.signupGift} />}
@@ -216,7 +216,7 @@ function NewsSection({
   return (
     <section aria-labelledby="news-title" className="mt-6">
       <div className="flex min-h-11 items-center justify-between gap-2 px-1.5">
-        <h2 id="news-title" className="text-[19px] font-extrabold tracking-[-0.035em]">
+        <h2 id="news-title" className="text-[19px] font-black tracking-[-0.035em]">
           오늘 소식
         </h2>
         <span className="flex items-center gap-3">
@@ -286,15 +286,15 @@ function NewsRow({
       data-listen-index={index}
       data-cluster={item.clusterId}
       data-tour={first ? "card" : undefined}
-      className={`group relative flex items-start gap-3.5 border-b py-4 ${FOLLOW_MARGIN} ${listening ? "-mx-3 rounded-2xl border-transparent bg-snow px-3" : "border-line"}`}
+      className={`group relative flex items-start gap-3.5 border-b py-[18px] ${FOLLOW_MARGIN} ${listening ? "-mx-3 rounded-2xl border-transparent bg-snow px-3" : "border-line"}`}
     >
       <div className={`flex min-w-0 flex-1 flex-col ${photo ? "min-h-[92px]" : ""}`}>
-        <p className={`text-[12px] font-bold ${done ? "text-sub" : "text-mango-deep"}`}>
+        <p className={`text-[12.5px] font-extrabold ${done ? "text-sub" : "text-mango-deep"}`}>
           <span className="sr-only">분야 </span>
           {sectionLabel(item)}
         </p>
-        {/* 제목은 두 줄까지, 넘치면 …(2026-11-10 사용자) */}
-        <h3 className={`mt-1 line-clamp-2 text-[16px] font-bold leading-[1.45] tracking-[-0.03em] ${done ? "text-sub" : "text-ink"}`}>
+        {/* 제목은 두 줄까지, 넘치면 …(2026-11-10 사용자). 17px(2026-12-12 4안 가독성) */}
+        <h3 className={`mt-1 line-clamp-2 text-[17px] font-bold leading-[1.45] tracking-[-0.025em] ${done ? "text-sub" : "text-ink"}`}>
           <Link href={`/article/${item.token}`} aria-current={listening ? "true" : undefined} className="no-underline after:absolute after:inset-0">
             {item.title}
           </Link>
@@ -315,9 +315,9 @@ function NewsRow({
         </div>
       </div>
       {photo && (
-        <div className={`relative size-[92px] shrink-0 overflow-hidden rounded-[14px] bg-snow ${done ? "opacity-75" : ""}`}>
+        <div className={`relative size-[92px] shrink-0 overflow-hidden rounded-2xl bg-snow ${done ? "opacity-75" : ""}`}>
           <Thumb item={item} className="absolute inset-0 size-full object-cover" />
-          <span aria-hidden="true" className="absolute inset-0 rounded-[14px] ring-1 ring-inset ring-ink/[0.07]" />
+          <span aria-hidden="true" className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-ink/[0.07]" />
         </div>
       )}
     </li>

@@ -10,13 +10,13 @@ import { slotName } from "@maengo/core/sections";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 import { headRows, type WeekEvent } from "@/lib/issue-view";
 import { keepNumbers } from "@/lib/insight-card";
-import { HeadChart } from "./issue/parts";
+import { BulbMark, HeadChart } from "./issue/parts";
 import { ISSUE_OPEN_EVENT, IssueBoard } from "./issue/IssueBoard";
 
 /**
  * 오늘 화면의 인사이트 두 조각. 서버가 흐름을 만들어 끼운다(today/page.tsx, lib/server/briefing-insight.ts).
- * - InsightHead: 머리 B(2026-12-04 사용자 '머리 B 제목 + 근거 그래프로 하자, 근거 그래프가 없으면 이미지로'): 작은 줄 '12월 4일 목요일 출근길' 아래
- *   인사이트 한 줄이 굵은 제목(망고 형광펜) → 제목이 짚은 이슈의 근거 그래프(ECOS 한 달 흐름·소식 글 속 날짜별 값) → 없으면 그 이슈 기사 사진
+ * - InsightHead: 머리 B(2026-12-04 사용자 '머리 B 제목 + 근거 그래프로 하자, 근거 그래프가 없으면 이미지로'): 작은 줄 '12월 4일 출근길' 아래
+ *   인사이트 한 줄이 굵은 제목(2026-12-12 4안부터 남색 머리 위 흰 글자·망고 밑줄) → 제목이 짚은 이슈의 근거 그래프(ECOS 한 달 흐름·소식 글 속 날짜별 값) → 없으면 그 이슈 기사 사진
  *   → 사진도 없으면 제목과 한 줄 설명만. 그 아래 근거 사실 한 줄. 그래프·사진을 누르면 그 이슈의 탭 시트가 열린다(글자만 있는 머리는 '심심하다, 썰렁해').
  *   인사이트가 없거나 만드는 중이면 '출근길 브리핑'과 '날짜, 소식 n개' 한 줄.
  * - InsightFlows: 오늘의 이슈 분석 숫자판(issue/IssueBoard.tsx: 칸 2×2·사정 칸·이번 주 일정·탭 시트).
@@ -28,6 +28,7 @@ export function InsightHead({
   flow = null,
   photoId = null,
   failed = false,
+  plain = false,
 }: {
   /** 인사이트 한 줄. 없으면(못 만들었거나 만드는 중) 제목만 */
   headline: string | null;
@@ -39,6 +40,8 @@ export function InsightHead({
   photoId?: number | null;
   /** 소식은 있는데 만들지 못했다(모델 오류·키 없음). 다시 열면 다시 만든다 */
   failed?: boolean;
+  /** 남색 머리 없이 글자만(오늘 소식이 아직 없어 아래에 남색 카드가 올 때: 한 화면에 남색 덩어리는 하나) */
+  plain?: boolean;
 }) {
   const { data } = useToday();
   const name = useCallName();
@@ -73,7 +76,7 @@ export function InsightHead({
           </p>
           {item?.photo?.source && <p className="pointer-events-none absolute right-3 top-4 max-w-[45%] truncate text-[12px] font-semibold text-white/90 [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]">사진: {item.photo.source}</p>}
           <div className="pointer-events-none absolute inset-x-5 bottom-[18px] flex items-end gap-2">
-            <h1 id="briefing-title" className="min-w-0 flex-1 break-keep text-[26px] font-extrabold leading-[1.38] tracking-[-0.045em] text-balance [text-shadow:0_1px_8px_rgba(12,13,16,0.35)]">
+            <h1 id="briefing-title" className="min-w-0 flex-1 break-keep text-[30px] font-black leading-[1.38] tracking-[-0.045em] text-balance [text-shadow:0_1px_8px_rgba(12,13,16,0.35)]">
               <span className="photo-mark">
                 <Phrases text={title} />
               </span>
@@ -83,54 +86,65 @@ export function InsightHead({
         </div>
       );
     }
+    // 머리 B는 남색 머리(2026-12-12 사용자 '1 정돈된 느낌이 좋긴한데, 너무 다 흰색 배경이라 가독성이 좋진 않아. 자극적인 제목이 잘 드러나게' → 4안):
+    // 머리말 바로 아래 화면 폭 가득 남색, 망고 날짜 줄 → 흰 큰 제목(30px, 망고 밑줄) → 근거 그래프(남색 위 밝은 빨강·파랑) → 전구 + 근거 한 줄.
+    // 남색은 밝기 설정과 상관없이 같다. 그래프·사진 머리와 같이 오늘 화면 맨 위(안내 띠가 없을 때)면 머리말에 붙는다
     return (
-      <>
-        <p className="text-[13.5px] font-semibold text-sub">
+      <div className={NAVY_HEAD}>
+        <p className="text-[13.5px] font-extrabold text-mango">
           {shortDay} {slotLabel}
         </p>
-        {/* 주황 형광펜을 글자 아래쪽에 줄마다 긋는다(globals.css insight-mark). 줄은 뜻 덩어리 사이에서만, 그 가운데 두 줄 길이가 고른 곳에서 바꾼다
-            (Phrases, 2026-12-10 사용자 '연준 .. 인상, 오늘 밤 / 미국 물가가 남은 관문 이런식으로 해야해': 낱말마다 고르게 맞추면 '오늘 / 밤'처럼 갈라졌다) */}
-        {/* 크기 26px(2026-12-12 사용자 '브리핑에 메인 텍스트 크기가 너무 작아': 22px → 26px, 사진 머리도 24px → 26px. 12-08~12-11 제목 60개 중 59개가 두 줄 안) */}
-        <h1 id="briefing-title" className="mt-1.5 break-keep text-[26px] font-extrabold leading-[1.36] tracking-[-0.045em] text-balance">
-          <span className="insight-mark">
+        {/* 줄은 뜻 덩어리 사이에서만, 그 가운데 두 줄 길이가 고른 곳에서 바꾼다
+            (Phrases, 2026-12-10 사용자 '연준 .. 인상, 오늘 밤 / 미국 물가가 남은 관문 이런식으로 해야해': 낱말마다 고르게 맞추면 '오늘 / 밤'처럼 갈라졌다).
+            크기 30px(2026-12-12 4안. 같은 날 앞서 22px → 26px '브리핑에 메인 텍스트 크기가 너무 작아') */}
+        <h1 id="briefing-title" className="mt-2.5 break-keep text-[30px] font-black leading-[1.4] tracking-[-0.045em] text-balance">
+          <span className="photo-mark">
             <Phrases text={title} />
           </span>
         </h1>
-        {/* 머리 B: 근거 그래프와 그 아래 한 줄이 한 버튼(그 이슈의 탭 시트). 한 줄 앞은 망고 세로 줄(사용자: 설명글이 눈에 안 들어온다 → 후보 중 6번),
-            끝은 누르면 열린다는 꺾쇠(누름 표시 1). 그래프도 사진도 없으면 제목과 한 줄만 */}
+        {/* 근거 그래프와 그 아래 한 줄이 한 버튼(그 이슈의 탭 시트). 한 줄 앞은 망고 전구(사용자: 설명글이 눈에 안 들어온다), 끝은 누르면 열린다는 꺾쇠(누름 표시 1).
+            그래프도 사진도 없으면 제목과 한 줄만 */}
         {(rows.length > 0 || lead?.fact) && (
-          <button type="button" aria-haspopup="dialog" onClick={openLead} aria-label={rows.length ? label : undefined} className="mt-3.5 block w-full text-left">
-            {rows.length > 0 && <HeadChart rows={rows} />}
+          <button type="button" aria-haspopup="dialog" onClick={openLead} aria-label={rows.length ? label : undefined} className="mt-5 block w-full text-left">
+            {rows.length > 0 && <HeadChart rows={rows} navy />}
             {lead?.fact && (
-              <span className={`flex items-start gap-2.5 break-keep text-[13.5px] font-bold leading-[1.5] text-ink tabular-nums ${rows.length ? "mt-2.5" : ""}`}>
-                <span aria-hidden="true" className="w-[3px] shrink-0 self-stretch rounded-full bg-[#FFC23D]" />
+              <span className={`flex items-start gap-2.5 break-keep text-[15.5px] font-semibold leading-[1.55] text-white tabular-nums ${rows.length ? "mt-4 border-t border-white/16 pt-4" : ""}`}>
+                <BulbMark className="mt-0.5 size-5" />
                 <span className="min-w-0 flex-1">{keepNumbers(lead.fact)}</span>
-                <IconChevronRight className="mt-px size-[18px] shrink-0 text-faint [stroke-width:2.4]" />
+                <IconChevronRight className="mt-[3px] size-[18px] shrink-0 text-[#CECFD5] [stroke-width:2.4]" />
               </span>
             )}
           </button>
         )}
-      </>
+      </div>
     );
   }
   const count = data.items.length;
+  // 인사이트를 만드는 중이거나 못 만들었을 때도 같은 남색 머리(다 되면 제목만 바뀌게). 오늘 소식이 아직 없으면 글자만
   return (
-    <>
-      <h1 id="briefing-title" className="text-[24px] font-extrabold tracking-[-0.04em]">
+    <div className={plain ? "" : NAVY_HEAD}>
+      <h1 id="briefing-title" className={`break-keep tracking-[-0.04em] ${plain ? "text-[24px] font-extrabold" : "text-[28px] font-black"}`}>
         {slotLabel} 브리핑
       </h1>
-      <p className="mt-1 text-[14px] font-medium text-sub">
+      <p className={`mt-1 text-[14px] font-medium ${plain ? "text-sub" : "text-[#CECFD5]"}`}>
         {day}
         {count > 0 && `, 소식 ${count}개`}
       </p>
       {failed && (
-        <p role="status" className="mt-1.5 text-[14px] font-medium leading-snug text-sub">
+        <p role="status" className={`mt-1.5 text-[14px] font-medium leading-snug ${plain ? "text-sub" : "text-[#CECFD5]"}`}>
           오늘의 인사이트를 만들지 못했어요. 잠시 뒤 다시 열어 주세요.
         </p>
       )}
-    </>
+    </div>
   );
 }
+
+/**
+ * 남색 머리 틀(2026-12-12 4안): 화면 폭 가득(바깥 여백 22px을 되돌린다), 오늘 화면 맨 위면 머리말에 붙는다. 넓은 화면에선 둥근 판.
+ * 안쪽 초점 테두리는 망고(남색 위 남색 테두리는 안 보인다)
+ */
+const NAVY_HEAD =
+  "-mx-[22px] bg-[#1F2340] px-5 pb-[22px] pt-6 text-white [--color-focus:#FFC23D] [section:first-child>&]:-mt-5 lg:mx-0 lg:rounded-3xl lg:px-7 lg:[section:first-child>&]:mt-0";
 
 /** AI가 쓴 글에 남은 'OO님'·'회원님'을 프로필 이름으로(이름 없는 계정(운영엔 없다)만 '회원님') */
 export function callName(s: string, name: string | null): string {
@@ -203,10 +217,10 @@ export function InsightFallback() {
   const count = Math.min(data.items.length, data.dailyLimit || data.items.length);
   const lines = makingLines(name, count);
   return (
-    <section aria-labelledby="flows-title" className="mt-[18px] px-1.5">
+    <section aria-labelledby="flows-title" className="mt-6 px-1.5">
       <div className="flex min-h-10 items-center">
         {/* 2026-11-26 사용자: '오늘의 흐름'은 밖에서 보면 뜻이 애매하다 → '오늘의 핵심 이슈', 2026-11-27 → '오늘의 이슈 분석' */}
-        <h2 id="flows-title" className="text-[17px] font-extrabold tracking-[-0.035em]">
+        <h2 id="flows-title" className="text-[19px] font-black tracking-[-0.035em]">
           오늘의 이슈 분석
         </h2>
       </div>
