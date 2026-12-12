@@ -99,7 +99,7 @@ function DeepRow({ deep, locked = false }: { deep: string; locked?: boolean }) {
 /** 조건 줄: 형광펜 색이 신호(신호가 없는 예전 정리는 망고). 신호 이름은 화면 읽기 프로그램에만 */
 function When({ path, hit = false, className = "", style }: { path: Pick<OutlookPath, "when" | "signal">; hit?: boolean; className?: string; style?: CSSProperties }) {
   return (
-    <dt className={`text-[16.5px] font-extrabold leading-snug tracking-[-0.035em] ${className}`} style={style}>
+    <dt className={`text-[17px] font-extrabold leading-snug tracking-[-0.035em] ${className}`} style={style}>
       {/* 결과와 맞은 갈래(예전 결과 기록 탭의 '월요일에 본 갈래', 2026-12-10 날짜별 리포트) */}
       {hit && (
         <>
@@ -153,7 +153,7 @@ export function Outcome({
             {paths.map((p, i) => (
               <div key={p.when} className={bare && i === 0 ? "" : "mt-4"}>
                 <When path={p} hit={!!matched && p.when === matched} className="pu-line" style={{ "--i": i * 2 } as CSSProperties} />
-                <dd className="pu-line mt-1.5 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty" style={{ "--i": i * 2 + 1 } as CSSProperties}>
+                <dd className="pu-line mt-1.5 text-[16px] font-medium leading-[1.68] text-ink/85 text-pretty" style={{ "--i": i * 2 + 1 } as CSSProperties}>
                   <Marked text={p.then} mark={p.mark} signal={p.signal} />
                 </dd>
               </div>
@@ -161,7 +161,7 @@ export function Outcome({
           </dl>
         </div>
       ) : (
-        detail && <p className={`${bare ? "" : "mt-2 "}text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty`}>{detail}</p>
+        detail && <p className={`${bare ? "" : "mt-2 "}text-[16px] font-medium leading-[1.68] text-ink/85 text-pretty`}>{detail}</p>
       )}
       {bare && deep && <DeepRow deep={deep} />}
     </section>
@@ -177,7 +177,7 @@ export function OutcomeList({ paths, matched }: { paths: OutlookPath[]; matched?
           <When path={p} />
           {/* 결과가 나왔으면 맞은 시나리오에 글자로(칩 없이) */}
           {matched === i && <p className="mt-1 text-[13px] font-extrabold text-mango-deep">결과가 이렇게 됐어요</p>}
-          <dd className="mt-1.5 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty">
+          <dd className="mt-1.5 text-[16px] font-medium leading-[1.68] text-ink/85 text-pretty">
             <Marked text={p.then} mark={p.mark} signal={p.signal} />
           </dd>
         </div>
@@ -217,7 +217,7 @@ export function OutcomePeek({ peek, count, deep, bare = false }: { peek: { when?
       <dl>
         <div className={bare ? "" : "mt-4"}>
           {peek.when ? <When path={{ when: peek.when, signal: peek.signal }} /> : <dt className="sr-only">결과에 따라</dt>}
-          <dd className="mt-1.5 line-clamp-2 text-[15px] font-medium leading-[1.65] text-ink/78 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">
+          <dd className="mt-1.5 line-clamp-2 text-[16px] font-medium leading-[1.68] text-ink/85 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)]">
             <Marked text={peek.then} mark={peek.mark} signal={peek.signal} />
           </dd>
         </div>
@@ -274,7 +274,7 @@ export function ExpectLine({ value, past, className = "mt-3" }: { value: string;
   const line = expectLine(value, past);
   const at = line.indexOf(value);
   return (
-    <p className={`break-keep text-[15px] font-semibold leading-[1.6] text-ink/78 text-pretty ${className}`}>
+    <p className={`break-keep text-[15.5px] font-semibold leading-[1.6] text-ink/85 text-pretty ${className}`}>
       {line.slice(0, at)}
       <b className="font-extrabold text-ink">{value}</b>
       {line.slice(at + value.length)}
@@ -289,17 +289,17 @@ export function ExpectLine({ value, past, className = "mt-3" }: { value: string;
  */
 export function ResultLocked({ at, className = "" }: { at: string; className?: string }) {
   return (
-    <Link href="/premium?from=result_locked" aria-label="결과, Premium에서 볼 수 있어요" className={`grid grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 text-ink no-underline ${className}`}>
-      <CheckMark className="mt-px size-[22px]" />
+    <Link href="/premium?from=result_locked" aria-label="결과, Premium에서 볼 수 있어요" className={`grid grid-cols-[24px_minmax(0,1fr)] gap-x-2.5 text-ink no-underline ${className}`}>
+      <CheckMark className="mt-px size-6" />
       <div>
-        <p className="flex items-center gap-1 text-[12.5px] font-bold text-mango-deep tabular-nums">
+        <p className="flex items-center gap-1 text-[13px] font-extrabold text-mango-deep tabular-nums">
           {`결과 · ${resultAt(at)}`}
           <PremiumBadge className="[&_svg]:size-3.5" />
         </p>
-        <p className="mt-0.5 text-[16px] font-extrabold leading-[1.5] tracking-[-0.03em]">
+        <p className="mt-1 text-[18px] font-extrabold leading-[1.45] tracking-[-0.03em]">
           <Fuzz fake={FAKE_HEADLINE} />
         </p>
-        <p className="mt-1.5 text-[14.5px] font-medium leading-[1.62] text-ink/78">
+        <p className="mt-2 text-[16px] font-medium leading-[1.68] text-ink/85">
           <Fuzz fake={FAKE_MEANING} />
         </p>
       </div>
@@ -325,13 +325,13 @@ export function ResultNote({
   className?: string;
 }) {
   return (
-    <section aria-label="결과" className={`grid grid-cols-[22px_minmax(0,1fr)] gap-x-2.5 ${className}`}>
-      <CheckMark className="mt-px size-[22px]" />
+    <section aria-label="결과" className={`grid grid-cols-[24px_minmax(0,1fr)] gap-x-2.5 ${className}`}>
+      <CheckMark className="mt-px size-6" />
       <div>
-        <p className="text-[12.5px] font-bold text-mango-deep tabular-nums">{`결과 · ${resultAt(result.at)}`}</p>
-        <p className="mt-0.5 text-[16px] font-extrabold leading-[1.5] tracking-[-0.03em] text-pretty">{result.headline}</p>
+        <p className="text-[13px] font-extrabold text-mango-deep tabular-nums">{`결과 · ${resultAt(result.at)}`}</p>
+        <p className="mt-1 text-[18px] font-extrabold leading-[1.45] tracking-[-0.03em] text-pretty">{result.headline}</p>
         {result.meaning && (
-          <p className="mt-1.5 text-[14.5px] font-medium leading-[1.62] text-ink/78 text-pretty">
+          <p className="mt-2 text-[16px] font-medium leading-[1.68] text-ink/85 text-pretty">
             <Marked text={result.meaning} mark={result.mark} signal={signal} />
           </p>
         )}

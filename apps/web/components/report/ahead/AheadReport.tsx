@@ -102,7 +102,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
     const watch = e.watch?.value && !figures.some((f) => f.value === e.watch!.value) ? e.watch : undefined;
     const teaser = (
       // 혜택 보기 때는 Free처럼 두 줄에서 전부로 펼쳐진다(globals.css .pu-teaser)
-      <p className={`pu-teaser break-keep text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty ${result ? "mt-4 border-t border-line pt-4" : ""}`}>
+      <p className={`pu-teaser break-keep text-[16px] font-medium leading-[1.72] text-ink/85 text-pretty ${result ? "mt-5 border-t border-line pt-5" : ""}`}>
         <Marked text={e.teaser} mark={full.mark} />
       </p>
     );
@@ -190,7 +190,7 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
     const figures = shownFigures(e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : [], e.date, expect);
     // 2~3줄은 두 줄까지만, 둘째 줄은 흐리게(서버도 앞부분만 보낸다)
     const teaser = (
-      <p className={`line-clamp-2 break-keep text-[15px] font-medium leading-[1.7] text-ink/80 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)] ${e.result ? "mt-4 border-t border-line pt-4" : ""}`}>
+      <p className={`line-clamp-2 break-keep text-[16px] font-medium leading-[1.72] text-ink/85 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)] ${e.result ? "mt-5 border-t border-line pt-5" : ""}`}>
         <Marked text={e.teaser} mark={e.mark} />
       </p>
     );
@@ -256,7 +256,7 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
 
 /**
  * 일정 한 편: 머리(이름 크게·관점 보통 + 결과 알림 종) → 탭. 날짜는 위 날짜 칸에 있어 머리에 다시 쓰지 않는다(2026-12-10 사용자 '날짜가 중복되어 나와, 타이틀이 위로').
- * 같은 날 둘째 일정부터는 위에 선을 긋고 띄운다
+ * 같은 날 둘째 일정부터는 위에 연한 남색 띠(화면 폭 가득 10px)로 나눈다. 일정 이름은 망고 작은 줄, 걸린 것은 24px(2026-12-12 10안, 사용자 '10안으로 진행해')
  */
 function EventBlock({ k, title, first, unlock = false, bell, tabs }: { k: number; title: string; first: boolean; unlock?: boolean; bell: ReactNode; tabs: { key: string; label: string; content: ReactNode }[] }) {
   const t = splitTitle(title);
@@ -264,13 +264,13 @@ function EventBlock({ k, title, first, unlock = false, bell, tabs }: { k: number
     <article
       data-event={k}
       data-unlock-event={unlock ? "" : undefined}
-      className={`scroll-mt-[calc(58px+76px+env(safe-area-inset-top))] lg:scroll-mt-[90px] ${first ? "pt-5" : "mt-9 border-t border-line-dark pt-6"}`}
+      className={`scroll-mt-[calc(58px+76px+env(safe-area-inset-top))] lg:scroll-mt-[90px] ${first ? "pt-6" : "-mx-5 mt-8 border-t-[10px] border-band px-5 pt-7"}`}
     >
       <div className="flex items-start justify-between gap-2">
         {/* 큰 제목은 걸린 것과 파장(헤드라인), 일정 이름은 그 위에 작게(2026-12-10 사용자 '메인 타이틀들이 너무 단조로운 사실들만') */}
         <h2 className="min-w-0 break-keep">
-          {t.angle && <span className="block text-[14px] font-bold leading-[1.4] tracking-[-0.02em] text-sub">{t.name}</span>}
-          <span className={`block text-[22px] font-extrabold leading-[1.36] tracking-[-0.045em] text-balance ${t.angle ? "mt-1" : ""}`}>
+          {t.angle && <span className="block text-[14px] font-extrabold leading-[1.4] tracking-[-0.02em] text-mango-deep">{t.name}</span>}
+          <span className={`block text-[24px] font-black leading-[1.38] tracking-[-0.045em] text-balance ${t.angle ? "mt-1.5" : ""}`}>
             <Phrases text={t.angle || t.name} />
           </span>
         </h2>
@@ -333,7 +333,7 @@ function NewsLinks({ ids, items }: { ids: number[]; items: Outlook["items"] }) {
       {shown.map((id) => (
         <li key={id} className="border-t border-line">
           {/* 기사 제목은 두 줄까지(한 줄에서 잘리면 무슨 기사인지 몰랐다, 2026-12-07 시안) */}
-          <Link href={`/article/${articleToken(id)}`} className="flex min-h-11 items-center gap-2 py-[11px] text-[14.5px] font-bold leading-[1.45] no-underline hover:text-mango-deep">
+          <Link href={`/article/${articleToken(id)}`} className="flex min-h-12 items-center gap-2 py-3 text-[15.5px] font-bold leading-[1.45] no-underline hover:text-mango-deep">
             <span className="line-clamp-2 min-w-0 flex-1 break-keep">{items[id]!.title}</span>
             <IconChevronRight className="size-4 shrink-0 text-sub" />
           </Link>
@@ -347,8 +347,8 @@ function NewsLinks({ ids, items }: { ids: number[]; items: Outlook["items"] }) {
 function SubHead({ title, note, className = "" }: { title: string; note?: string; className?: string }) {
   return (
     <p className={`flex items-baseline justify-between gap-3 ${className}`}>
-      <b className="text-[15.5px] font-extrabold tracking-[-0.03em]">{title}</b>
-      {note && <span className="truncate text-[12px] font-semibold text-sub">{note}</span>}
+      <b className="text-[19px] font-black tracking-[-0.035em]">{title}</b>
+      {note && <span className="truncate text-[13px] font-semibold text-sub">{note}</span>}
     </p>
   );
 }
@@ -364,27 +364,28 @@ function DayCloseSection({ cells, free = false }: { cells: DayCloseCell[]; free?
   if (!cells.length) return null;
   const closed = kstMinutes() >= 15 * 60 + 30;
   return (
-    <section aria-label="이날 마감" className="mt-10">
+    // 일정과는 연한 남색 띠로 나눈다(10안)
+    <section aria-label="이날 마감" className="-mx-5 mt-8 border-t-[10px] border-band px-5 pt-6">
       <SubHead title="이날 마감" note="한국은행 ECOS" />
-      <dl className="mt-2.5 grid gap-x-3 border-t border-line pt-3" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
+      <dl className="mt-3 grid gap-x-3 border-t border-line pt-4" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
         {cells.map((c, i) => (
           <div key={c.key} className="min-w-0">
-            <dt className="text-[12px] font-bold text-sub">{c.name}</dt>
+            <dt className="text-[13.5px] font-semibold text-sub">{c.name}</dt>
             {"pending" in c ? (
-              <dd className="mt-[3px] text-[14px] font-bold text-sub">{closed ? "집계 중" : "장 중"}</dd>
+              <dd className="mt-1 text-[15px] font-bold text-sub">{closed ? "집계 중" : "장 중"}</dd>
             ) : free && i > 0 ? (
               <>
-                <dd className="mt-[3px] text-[16px] font-extrabold tracking-[-0.03em] tabular-nums">
+                <dd className="mt-1 text-[20px] font-extrabold tracking-[-0.03em] tabular-nums">
                   <Fuzz fake={FAKE_VALUE[c.key] ?? "0.00"} num />
                 </dd>
-                <dd className="mt-px text-[12.5px] font-extrabold tabular-nums text-sub">
+                <dd className="mt-0.5 text-[14px] font-bold tabular-nums text-sub">
                   <Fuzz fake="+0.00" num />
                 </dd>
               </>
             ) : (
               <>
-                <dd className="mt-[3px] truncate text-[16px] font-extrabold tracking-[-0.03em] tabular-nums">{c.value}</dd>
-                <dd className={`mt-px text-[12.5px] font-extrabold tabular-nums ${c.dir === "flat" ? "text-sub" : DIR_TEXT[c.dir]}`}>
+                <dd className="mt-1 truncate text-[20px] font-extrabold tracking-[-0.03em] tabular-nums">{c.value}</dd>
+                <dd className={`mt-0.5 text-[14px] font-bold tabular-nums ${c.dir === "flat" ? "text-sub" : DIR_TEXT[c.dir]}`}>
                   {c.dir === "flat" ? c.move : <Signed text={c.move} tone="inherit" />}
                 </dd>
               </>

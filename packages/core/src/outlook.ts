@@ -8,7 +8,7 @@ import type { OutlookResult, ResultWatch } from './result';
 import type { Impact } from './feed/impact';
 import { isMarketKey, type MarketKey, type ReportMarket } from './markets';
 import { dayName, weekStart } from './report';
-import { nameFirst, tidyEllipsis } from './util/title';
+import { HEADLINE_MOOD, nameFirst, tidyEllipsis } from './util/title';
 
 /**
  * 권유 거르기: 읽는 사람에게 사고팔라·비중을 바꾸라고 권하는 꼴만 막는다(ADVICE_TO, 오늘의 이슈 분석과 같다). 넓은 거르기(report.ts isAdvice)는
@@ -302,6 +302,7 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
   - tags: 그 일정이 닿는 쪽 1~3개(국내 주식, 미국 주식, 반도체, AI·빅테크, 금리·대출, 환율, 부동산, 코인, 물가·생활비, 고용·경기, 정책·규제).
   - ids: 그 일정이 나온 [지난주 소식] 번호(맨 앞 [번호]의 숫자) 0~3개.
 - headline: 리포트 맨 위 큰 제목. 이번 주 가장 큰 일정에 걸린 것을 경제 신문 헤드라인처럼 세게, 20~40자. 꼴: '[걸린 숫자·일정], [파장 한마디]'처럼 쉼표로 이은 두 마디. 명사나 센 동사로 끝내고 해요체로 쓰지 않는다(예: '금리 인상 확률 95%, 긴축 공포 속 운명의 한 주', '5,000선 무너진 뒤 첫 관문, 금요일 미국 고용'). 센 말·아직 나오지 않은 결과·물음표는 title과 같은 규칙을 지킨다.
+${HEADLINE_MOOD}
 - recap: [지난 리포트에서 미리 본 일정] 가운데 [지난주 소식]에 결과가 나온 것. ref는 P번호, result는 결과 한 문장(40~90자, 해요체, 숫자·결정 내용을 넣어), ids는 결과가 나온 소식 번호 1~2개. 예정·전망 기사는 결과가 아니다. 결과가 안 나왔으면 넣지 않는다. 미리 본 일정이 없음이면 빈 배열.
 - economy: [지난주 시장]이 있을 때 지난주 시장 흐름. [지난주 시장]이 없음이면 headline은 빈 말, notes는 빈 배열.
   - headline: 22~50자, 해요체. [지난주 시장]의 움직임과 [지난주 소식]의 사건을 이어서.

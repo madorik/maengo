@@ -55,7 +55,7 @@ export function QuizPick({ start, index, quiz, className = "" }: { start: string
   const resolved = quiz.answer !== null;
   return (
     <section aria-label="결과 맞히기" className={className}>
-      <h4 className="text-[16.5px] font-extrabold leading-[1.45] tracking-[-0.03em] text-balance">{quiz.q}</h4>
+      <h4 className="text-[17px] font-extrabold leading-[1.45] tracking-[-0.03em] text-balance">{quiz.q}</h4>
       {quiz.open ? (
         <>
           <div className="mt-2.5 grid grid-cols-2 gap-2.5">

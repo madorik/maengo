@@ -187,56 +187,64 @@ export function AheadDays({
 
   return (
     <>
-      {/* 페이지 제목 '이번 주 리포트'(왕관은 Premium 기능 표시)와 이번 주 한 줄. 맨 위 기사 사진(대문)은 넣어 봤다가 뺐다
-          (2026-12-10 사용자 '상단 메인 타이틀에 어울리는 이미지도' → '아니다 이번주 리포트에 대문이미지는 넣지말자, 본문 보는게 너무 어렵다') */}
-      <section aria-labelledby="report-sum" data-tour="report-week">
-        <h1 className="flex min-h-11 items-center gap-1.5 text-[24px] font-extrabold tracking-[-0.05em]">
-          <PremiumBadge className="[&_svg]:size-[22px]" />
+      {/* 남색 머리(2026-12-12 10안, 사용자 '10안으로 진행해'. 브리핑 4안과 같은 말씨): 망고 작은 줄 '이번 주 리포트'(왕관은 Premium 기능 표시) → 흰 큰 제목(30px, 망고 밑줄)
+          → 기간과 주 넘기기 → 한 주 줄기까지 남색 안에. 날짜 칸부터 흰 바탕. 남색은 밝기 설정과 상관없이 같다. 리포트 화면 맨 위면 머리말에 붙는다.
+          맨 위 기사 사진(대문)은 넣어 봤다가 뺐다(2026-12-10 사용자 '아니다 이번주 리포트에 대문이미지는 넣지말자, 본문 보는게 너무 어렵다') */}
+      <section
+        aria-labelledby="report-sum"
+        data-tour="report-week"
+        className="-mx-5 bg-[#1F2340] px-5 pb-[18px] pt-6 text-white [--color-focus:#FFC23D] [div:first-child>&]:-mt-3.5 lg:mx-0 lg:rounded-3xl lg:px-7 lg:[div:first-child>&]:mt-0"
+      >
+        <h1 className="flex items-center gap-1.5 text-[13.5px] font-extrabold text-mango">
+          <PremiumBadge className="[&_svg]:size-5" />
           이번 주 리포트
         </h1>
         {/* 줄은 뜻 덩어리 사이에서만, 그 가운데 두 줄 길이가 고른 곳에서(Phrases, 2026-12-10 '연준 .. 인상, 오늘 밤 / 미국 물가가 남은 관문 이런식으로') */}
-        <h2 id="report-sum" className="mt-4 break-keep text-[22px] font-extrabold leading-[1.42] tracking-[-0.045em] text-balance">
-          <Phrases text={headline} />
+        <h2 id="report-sum" className="mt-2.5 break-keep text-[30px] font-black leading-[1.4] tracking-[-0.045em] text-balance">
+          <span className="photo-mark">
+            <Phrases text={headline} />
+          </span>
         </h2>
         {/* 기간과 주 넘기기(2026-12-10 사용자 '기간은 밑에 일정 표에 < > 이렇게 주 단위로 이동할 수 있게 해주자'): 예전엔 맨 위 제목 줄 오른쪽 끝 알약이었다 */}
         {nav && (
-          <div className="mt-4 flex items-center justify-between">
-            <WeekStep to={nav.prev} label="지난주 리포트" dir="prev" />
-            <p className="text-[15px] font-extrabold tabular-nums tracking-[-0.02em]">
+          <div className="mt-5 flex items-center justify-between border-t border-white/16 pt-2.5">
+            <WeekStep to={nav.prev} label="지난주 리포트" dir="prev" navy />
+            <p className="text-[17px] font-extrabold tabular-nums tracking-[-0.01em]">
               <span aria-hidden="true">{nav.label}</span>
               <span className="sr-only">{nav.sr}</span>
             </p>
-            <WeekStep to={nav.next} label="다음 주 리포트" dir="next" />
+            <WeekStep to={nav.next} label="다음 주 리포트" dir="next" navy />
           </div>
         )}
-        <ol aria-label="이번 주 일정 흐름" className={`${nav ? "mt-2" : "mt-5"} grid grid-cols-7`}>
+        <ol aria-label="이번 주 일정 흐름" className={`${nav ? "mt-2" : "mt-5 border-t border-white/16 pt-3"} grid grid-cols-7`}>
           {days.map((x, i) => {
+            // 남색 위(10안): 지난 선·점은 망고, 앞 선은 흐린 흰, 일정 있는 날은 속이 남색인 흰 테 동그라미, 결과 나온 날은 망고 체크
             const node = x.done ? (
-              <CheckMark className="relative size-[18px]" />
+              <CheckMark className="relative size-[22px]" />
             ) : x.page !== null ? (
-              <i className={`relative block size-3.5 rounded-full ${x.today ? "bg-mango-dark shadow-[0_0_0_3px_rgba(255,194,61,0.35)]" : "border-2 border-line-dark bg-paper"}`} />
+              <i className={`relative block size-4 rounded-full ${x.today ? "bg-mango shadow-[0_0_0_3px_rgba(255,194,61,0.35)]" : "border-[2.5px] border-[#CECFD5] bg-[#1F2340]"}`} />
             ) : x.today ? (
-              <i className="relative block size-[9px] rounded-full bg-mango-dark" />
+              <i className="relative block size-3 rounded-full bg-mango" />
             ) : x.past ? (
-              <i className="relative block size-[7px] rounded-full bg-mango-dark" />
+              <i className="relative block size-2 rounded-full bg-mango" />
             ) : (
-              <i className="relative block size-[5px] rounded-full bg-line-dark" />
+              <i className="relative block size-1.5 rounded-full bg-white/30" />
             );
             const inner = (
               <>
-                <span className="flex w-full flex-col items-center justify-end pb-1 text-[12px] font-bold leading-[1.3]" style={{ height: labelLines ? labelLines * 15.6 + 4 : 4 }}>
+                <span className="flex w-full flex-col items-center justify-end pb-1 text-[12.5px] font-bold leading-[1.3] text-[#DFE1EA]" style={{ height: labelLines ? labelLines * 16.25 + 4 : 4 }}>
                   {x.labels.map((l) => (
                     <span key={l} className="max-w-full truncate px-0.5">
                       {l}
                     </span>
                   ))}
                 </span>
-                <span aria-hidden="true" className="relative flex h-[18px] w-full items-center justify-center">
-                  {i > 0 && <i className={`absolute left-0 right-1/2 top-[7.5px] h-[3px] ${i <= lit ? "bg-mango-dark" : "bg-line"}`} />}
-                  {i < days.length - 1 && <i className={`absolute left-1/2 right-0 top-[7.5px] h-[3px] ${i < lit ? "bg-mango-dark" : "bg-line"}`} />}
+                <span aria-hidden="true" className="relative flex h-[22px] w-full items-center justify-center">
+                  {i > 0 && <i className={`absolute left-0 right-1/2 top-[9.5px] h-[3px] ${i <= lit ? "bg-mango" : "bg-white/22"}`} />}
+                  {i < days.length - 1 && <i className={`absolute left-1/2 right-0 top-[9.5px] h-[3px] ${i < lit ? "bg-mango" : "bg-white/22"}`} />}
                   {node}
                 </span>
-                <span className={`mt-1.5 text-[13px] ${x.today ? "font-extrabold text-mango-deep" : x.page !== null && !x.past ? "font-bold text-ink" : "font-bold text-sub"}`}>
+                <span className={`mt-1.5 text-[14px] ${x.today ? "font-extrabold text-mango" : x.page !== null && !x.past ? "font-bold text-white" : "font-semibold text-[#CECFD5]"}`}>
                   {x.today ? "오늘" : x.name}
                 </span>
                 {x.done && <span className="sr-only">결과 나옴</span>}
@@ -245,7 +253,7 @@ export function AheadDays({
             return (
               <li key={x.date} aria-current={x.today ? "date" : undefined} className="flex min-w-0 flex-col items-center">
                 {x.page !== null ? (
-                  <button type="button" onClick={() => go(x.page!, true)} aria-label={`${x.today ? "오늘" : `${x.name}요일`} ${x.labels.join(", ")} 자세히 보기`} className="flex w-full flex-col items-center text-ink">
+                  <button type="button" onClick={() => go(x.page!, true)} aria-label={`${x.today ? "오늘" : `${x.name}요일`} ${x.labels.join(", ")} 자세히 보기`} className="flex w-full flex-col items-center text-white">
                     {inner}
                   </button>
                 ) : (
@@ -257,8 +265,8 @@ export function AheadDays({
         </ol>
       </section>
 
-      {/* 날짜 칸이 붙기 전 자리(날짜를 바꾸면 여기까지 올린다). 화면 위 막대(58px) 아래에 붙는다 */}
-      <div ref={anchorRef} aria-hidden="true" className="mt-6 scroll-mt-[calc(58px+env(safe-area-inset-top))] lg:scroll-mt-0" />
+      {/* 날짜 칸이 붙기 전 자리(날짜를 바꾸면 여기까지 올린다). 화면 위 막대(58px) 아래에 붙는다. 10안부터 남색 머리 바로 아래(넓은 화면은 둥근 판이라 띄운다) */}
+      <div ref={anchorRef} aria-hidden="true" className="scroll-mt-[calc(58px+env(safe-area-inset-top))] lg:mt-6 lg:scroll-mt-0" />
       {pages.length > 0 && (
         <div
           role="tablist"
@@ -277,17 +285,17 @@ export function AheadDays({
                 aria-selected={on}
                 aria-controls={`${uid}-page-${i}`}
                 onClick={() => go(i)}
-                className={`flex min-w-[96px] flex-1 shrink-0 flex-col items-center gap-[3px] px-1 pb-3 pt-[11px] ${on ? "shadow-[inset_0_-3px_0_var(--color-ink)]" : ""}`}
+                className={`flex min-w-[96px] flex-1 shrink-0 flex-col items-center gap-1 px-1 pb-3 pt-3.5 ${on ? "shadow-[inset_0_-3px_0_var(--color-ink)]" : ""}`}
               >
-                <span className={`text-[16px] tracking-[-0.03em] tabular-nums ${p.today ? "text-mango-deep" : on ? "text-ink" : "text-sub"} ${on ? "font-black" : "font-bold"}`}>
+                <span className={`text-[18px] tracking-[-0.03em] tabular-nums ${p.today ? "text-mango-deep" : on ? "text-ink" : "text-sub"} ${on ? "font-black" : "font-bold"}`}>
                   {p.label} <span className={`text-[13.5px] ${on ? "font-extrabold" : "font-semibold"}`}>{p.sub}</span>
                 </span>
-                <span className={`flex max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap text-[12px] ${on ? "font-bold text-ink/72" : "font-semibold text-sub"}`}>
+                <span className={`flex max-w-full items-center gap-2 overflow-hidden whitespace-nowrap text-[13.5px] ${on ? "font-extrabold text-ink" : "font-semibold text-sub"}`}>
                   {p.shorts.map((s) => (
                     <span key={s.name} className="inline-flex min-w-0 items-center gap-[3px]">
                       {s.done && (
                         <>
-                          <IconCheck className="size-[11px] shrink-0 text-mango-dark [stroke-width:3.2]" />
+                          <IconCheck className="size-[13px] shrink-0 text-mango-dark [stroke-width:3.2]" />
                           <span className="sr-only">결과 나옴</span>
                         </>
                       )}
@@ -337,7 +345,7 @@ export function EventTabs({ name, tabs, tourTab }: { name: string; tabs: { key: 
   if (!tabs.length) return null;
   return (
     <>
-      <div role="tablist" aria-label={`${name} 나눠 보기`} className="mt-3 flex gap-[18px] overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div role="tablist" aria-label={`${name} 나눠 보기`} className="mt-4 flex gap-[22px] overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -347,14 +355,14 @@ export function EventTabs({ name, tabs, tourTab }: { name: string; tabs: { key: 
             aria-selected={cur === t.key}
             aria-controls={`${uid}-${t.key}-panel`}
             onClick={() => setChosen(t.key)}
-            className={`h-11 shrink-0 text-[15px] tracking-[-0.02em] ${cur === t.key ? "font-extrabold text-ink shadow-[inset_0_-3px_0_var(--color-ink)]" : "font-semibold text-sub"}`}
+            className={`h-[46px] shrink-0 text-[16px] tracking-[-0.02em] ${cur === t.key ? "font-extrabold text-ink shadow-[inset_0_-3px_0_var(--color-ink)]" : "font-semibold text-sub"}`}
           >
             {t.label}
           </button>
         ))}
       </div>
       {tabs.map((t) => (
-        <div key={t.key} role="tabpanel" id={`${uid}-${t.key}-panel`} aria-labelledby={`${uid}-${t.key}`} hidden={cur !== t.key} className="pt-4">
+        <div key={t.key} role="tabpanel" id={`${uid}-${t.key}-panel`} aria-labelledby={`${uid}-${t.key}`} hidden={cur !== t.key} className="pt-5">
           {t.content}
         </div>
       ))}
