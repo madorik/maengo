@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { PREVIEW_TAIL } from "@maengo/core/briefing-script";
 import { kstDate } from "@maengo/core/kst";
-import { URGENT_NAME, urgentMove } from "@maengo/core/urgent";
+import { URGENT_NAME, URGENT_PREVIEW_TAIL, urgentMove } from "@maengo/core/urgent";
 import { noteUrgentPreviewDone } from "@/app/actions";
 import { Crown, IconChevronRight, IconClose, IconPause, IconPlay } from "@/components/icons";
 import { SeekBar } from "@/components/listen/SeekBar";
@@ -25,12 +24,13 @@ import { IDLE_ITEM, itemAudio } from "@/lib/player/item-audio";
 // 화면 위에 남색 알림으로 내려온다(같은 날 '상단에 띄워야 눈에 잘 띄지 않나?': 휴대폰 알림처럼 위, 아래는 플레이어 버튼·메뉴·되돌리기 알림이 있다).
 // 위로 밀면 닫힌다. 장중 급변을 찾은 날 퇴근길 브리핑이 열리기 전(17:10)까지 이 기기에서 하루 한 번,
 // 또는 알림·종을 눌러 왔을 때(?urgent=날짜) 그날 것을 늘. 1분 남짓이라 플레이어 창 없이 여기서 바로 튼다.
-// Premium은 끝까지, Free는 앞부분(끝에 앵커가 '끝까지는 프리미엄에서…')을 듣고, 다 들으면 묻고 답하는 Premium 권유와 핫부스터(까닭 urgent).
+// Premium은 끝까지, Free는 무슨 일까지(끝에 앵커가 '왜 그런지는 프리미엄에서…')를 듣고, 다 들으면 묻고 답하는 Premium 권유('왜 떨어졌는지 들어 보시겠어요?')와 핫부스터(까닭 urgent).
+// 2026-12-12 사용자 '푸시알림은 Free도 받게 하자. 그런데 이유는 프리미엄만 보게하고 프리미엄으로 유도하는 버튼 보여주자': 알림은 앱 알림을 켠 모두에게 가고, 원인 문장은 Premium만(core/urgent.ts urgentFreePart).
 // 듣는 동안은 다른 화면으로 옮겨도 남아 이어진다. 오늘 소식·앵커 브리핑·글 듣기와 소리가 겹치지 않게 서로 멈춘다. (app) 레이아웃에 한 번 둔다
 // 2026-12-11 원고 시트(사용자 '재생만 누를 수 있고 왜 그런지 브리핑 원고를 못보는게 좀 아쉬워' → 시안 B안 고름): 토스트 글자를 누르면 아래에서 원고가 올라온다.
 // 앵커 브리핑 플레이어의 원고(components/listen/AnchorPanel.tsx)와 같은 모양: 지금 읽는 문단에 망고 세로 줄, 문단을 누르면 거기부터.
 // 다른 점은 듣기 전엔 모든 문단을 진하게(소리 없이 읽기만 하는 사람), 원인 문장(why)에 오늘 화면 큰 제목과 같은 망고 형광펜.
-// Free는 듣는 범위와 같게 첫머리만 보이고 나머지는 흐리게, 끝에 '왜 떨어졌는지 들어 보시겠어요?' + '네, 들을게요'. 시트가 열린 동안 토스트는 숨고 소리는 이어진다
+// Free는 듣는 범위와 같게 무슨 일까지만 보이고 나머지는 흐리게(원인 자리에 흐린 형광펜), 끝에 '왜 떨어졌는지 들어 보시겠어요?' + '네, 들을게요'. 시트가 열린 동안 토스트는 숨고 소리는 이어진다
 
 type Urgent = {
   date: string;
@@ -40,7 +40,7 @@ type Urgent = {
   paragraphs: string[];
   hidden: number;
   preview: boolean;
-  /** 원인을 말하는 문장(paragraphs 안 글자 그대로). 보이는 원고에 없으면 null */
+  /** 원인을 말하는 문장(paragraphs 안 글자 그대로). Free·보이는 원고에 없으면 null */
   why: string | null;
 };
 type Status = "idle" | "loading" | "playing" | "paused" | "done" | "error";
@@ -255,8 +255,8 @@ function UrgentToastHost() {
   if (!open || !data) return null;
   const src = withBase(`/api/urgent/audio?d=${data.date}&voice=${voice}`);
   const mode = data.preview ? "urgent_preview" : "urgent";
-  // 원고 시트의 지금 읽는 문단: 음성이 파일 하나라 글자 수로 어림한다(lib/player/anchor-time.ts). Free 음성은 첫머리 + 끝 한 마디
-  const starts = paraStarts(data.preview ? [...data.paragraphs, PREVIEW_TAIL] : data.paragraphs, durMs);
+  // 원고 시트의 지금 읽는 문단: 음성이 파일 하나라 글자 수로 어림한다(lib/player/anchor-time.ts). Free 음성은 무슨 일까지 + 끝 한 마디
+  const starts = paraStarts(data.preview ? [...data.paragraphs, URGENT_PREVIEW_TAIL] : data.paragraphs, durMs);
   const reading = durMs > 0 && (status === "playing" || status === "paused" || status === "loading");
   const cur = reading ? paraAt(starts, posMs) : -1;
 
@@ -373,7 +373,7 @@ function UrgentToastHost() {
             // Free가 앞부분을 다 들었다: 묻고 답하기(2026-12-02 사용자 권유 문구 규칙)
             <div className="flex items-center gap-2.5 py-1.5 pl-4 pr-1.5">
               <Crown className="size-6" />
-              <p className="min-w-0 flex-1 break-keep text-[15px] font-bold leading-snug">끝까지 들어 보시겠어요?</p>
+              <p className="min-w-0 flex-1 break-keep text-[15px] font-bold leading-snug">{askWhy(data.title)}</p>
               <Link href="/premium?from=urgent" className="flex min-h-11 shrink-0 items-center rounded-xl px-3 text-[15px] font-extrabold text-mango no-underline hover:bg-white/10 active:bg-white/15">
                 네, 들을게요
               </Link>
@@ -431,7 +431,7 @@ function UrgentToastHost() {
           const k = pendingRef.current;
           if (k === null) return;
           pendingRef.current = null;
-          const at = paraStarts(data.preview ? [...data.paragraphs, PREVIEW_TAIL] : data.paragraphs, d)[k] ?? 0;
+          const at = paraStarts(data.preview ? [...data.paragraphs, URGENT_PREVIEW_TAIL] : data.paragraphs, d)[k] ?? 0;
           a.currentTime = at / 1000;
           setPosMs(at);
         }}
@@ -497,9 +497,10 @@ function UrgentToastHost() {
                 );
               })}
               {data.preview &&
-                HIDDEN_TEXT.slice(0, Math.min(HIDDEN_TEXT.length, data.hidden)).map((t) => (
+                HIDDEN_TEXT.slice(0, Math.min(HIDDEN_TEXT.length, data.hidden)).map((t, i) => (
                   <li key={t} aria-hidden="true" className="select-none text-[16px] font-medium leading-[1.7] text-faint blur-[4.5px]">
-                    {t}
+                    {/* 원인 문장 자리: Premium 원고처럼 형광펜이 흐리게 비친다(왜는 Premium만, 2026-12-12) */}
+                    {i === 0 ? <Marked text={t} mark={HIDDEN_WHY} /> : t}
                   </li>
                 ))}
             </ol>
@@ -519,8 +520,9 @@ function UrgentToastHost() {
 }
 
 /** Free에게 가린 원고 자리(흐리게 그리는 자리 채움 글. 실제 원고는 보내지 않는다, AnchorPanel과 같다) */
+const HIDDEN_WHY = "왜 이런 움직임이 나왔는지 원인을 짚는 문장입니다.";
 const HIDDEN_TEXT = [
-  "이어서 왜 이런 움직임이 나왔는지 원인을 짚고, 시장이 어떻게 반응하고 있는지 차례로 전합니다.",
+  `이어서 시장이 어떻게 반응하고 있는지 전합니다. ${HIDDEN_WHY}`,
   "장 마감까지 지켜볼 대목을 정리하고, 퇴근길 브리핑으로 이어집니다.",
 ];
 

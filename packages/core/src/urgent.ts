@@ -1,12 +1,14 @@
 import { ADVICE_TO } from './context';
 import { numbersOk, sourceNumbers } from './deep';
 import { PRICE_CALL } from './outlook';
-import { PREVIEW_TAIL, previewOf, sameAmounts } from './briefing-script';
+import { sameAmounts } from './briefing-script';
 
 // 1분 긴급 브리핑(2026-12-09 사용자 '흔들리는 날 앵커 설계 보여줘봐' → '1번 1분 긴급 브리핑, 2번 종 알림에만 추가(옆엔 프리미엄 아이콘), 3번 띄워').
 // 장중 급변 알림(pipeline/src/breaking.ts)이 코스피·코스닥 급변을 찾으면, 통신사 기사로 앵커가 1분 남짓 읽는 원고를 쓴다.
 // 무슨 일(숫자 하나) → 왜(기사에 나온 원인만) → 다음에 볼 것. 겁주지 않는 말투. 사이드카·서킷브레이커 풀이와 첫·끝 문장은 코드가 붙인다(AI가 지어내지 않게).
-// 원고는 하나라 모두 같은 음성을 듣는다. Premium은 끝까지, Free는 첫머리(previewOf)와 끝 한 마디(종 알림·오늘 화면에서, 알림은 오지 않는다).
+// 원고는 하나라 모두 같은 음성을 듣는다. Premium은 끝까지, Free는 무슨 일까지(urgentFreePart: 원인 문장 앞)와 끝 한 마디 '왜 그런지는 프리미엄에서'.
+// 2026-12-12 사용자 '푸시알림은 Free도 받게 하자. 그런데 이유는 프리미엄만 보게하고 프리미엄으로 유도하는 버튼 보여주자' → '장중급변알림 설정 제거해 그냥 알림 켠 옵션으로':
+// 알림(푸시)은 앱 알림을 켠 모두에게(pipeline/src/breaking.ts), 왜는 Premium만. 그 전엔 Free가 첫머리 230자(previewOf)를 들어 원인 문장까지 들을 때가 있었다.
 // 2026-12-11 원고를 글로도 본다(사용자 '왜 그런지 브리핑 원고를 못보는게 좀 아쉬워' → B안 원고 시트, components/app/UrgentToast.tsx).
 // 그날 원고가 '기사에는 … 언급되지 않았습니다', '원인을 더 넓혀 단정할 수는 없습니다'처럼 자료 이야기를 해 글로 보면 변명처럼 읽혔고,
 // 왜는 '미국 증시 급락 영향'에서 멈췄다(통신사 개장 기사엔 그것뿐인데, 맹고는 이미 '뉴욕증시, 추가 긴축·AI 투자 불안에 일제히 급락'을 모아 두었다).
@@ -174,7 +176,28 @@ export function urgentMove(title: string): 'down' | 'up' | null {
   return down === up ? null : down ? 'down' : 'up';
 }
 
-/** Free가 듣는 첫머리(20~30초)와 끝 한 마디. 화면에 보이는 원고는 첫머리만(previewOf) */
-export function urgentPreviewSpeech(script: readonly string[]): string[] {
-  return [...previewOf(script), PREVIEW_TAIL];
+/** Free 음성의 끝 한 마디(2026-12-12: 왜는 Premium만) */
+export const URGENT_PREVIEW_TAIL = '왜 그런지는 프리미엄에서 들으실 수 있습니다.';
+
+/**
+ * Free가 보고 듣는 부분(2026-12-12 사용자 '이유는 프리미엄만 보게'): 무슨 일만. 첫 문단에서 원인 문장(why) 앞까지와, 바로 뒤 사이드카·서킷브레이커 풀이(코드가 붙인 제도 설명).
+ * 원인을 말하는 문단(둘째부터)은 보이지 않는다. why는 원고에 저장된 원인 문장(없으면 urgentWhy 어림)
+ */
+export function urgentFreePart(paragraphs: readonly string[], why?: string | null): string[] {
+  const cause = why && paragraphs.some((p) => sentencesOf(p).includes(why)) ? why : urgentWhy(paragraphs);
+  const out: string[] = [];
+  for (const [i, p] of paragraphs.entries()) {
+    if (i > 0 && !/^(사이드카|서킷브레이커)는/.test(p)) break;
+    const sentences = sentencesOf(p);
+    const stop = cause ? sentences.indexOf(cause) : -1;
+    const take = stop < 0 ? sentences : sentences.slice(0, stop);
+    if (take.length) out.push(take.join(' '));
+    if (stop >= 0) break;
+  }
+  return out;
+}
+
+/** Free가 듣는 글: 무슨 일까지(urgentFreePart)와 끝 한 마디 */
+export function urgentPreviewSpeech(paragraphs: readonly string[], why?: string | null): string[] {
+  return [...urgentFreePart(paragraphs, why), URGENT_PREVIEW_TAIL];
 }

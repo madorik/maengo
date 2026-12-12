@@ -190,20 +190,6 @@ export async function savePushTime(slot: "am" | "pm", value: string): Promise<Pu
 }
 
 /**
- * 장중 급변 알림 켜고 끄기(Premium, 2026-12-04 사용자 '장중 속보알림은 따로 설정에 두자. 켜는 사람만' → '프리미엄 기능으로').
- * 켜려면 Premium이어야 한다(끄기는 언제나). 보내기는 pipeline/src/breaking.ts(알림을 켠 사람에게만)
- */
-export async function setBreakingPush(on: boolean): Promise<{ on: boolean; error?: string }> {
-  const profile = await requireProfile();
-  const next = on === true;
-  if (next && !entitlements(profile).audio) return { on: false, error: "premium" };
-  const { error } = await db.from("profiles").update({ breaking_push: next }).eq("id", profile.id);
-  if (error) return { on: !next, error: "save_failed" };
-  revalidatePath("/settings");
-  return { on: next };
-}
-
-/**
  * 1분 긴급 브리핑 미리 듣기를 끝까지 들은 Free(2026-12-09 사용자 '3번 띄워'): 핫부스터 까닭 'urgent'를 남긴다(lib/server/booster.ts).
  * 화면은 이 뒤에 팝업이 다시 묻게 한다(components/premium/BoosterPopup.tsx). 핫부스터 대상이 아니면 아무 일도 없다
  */

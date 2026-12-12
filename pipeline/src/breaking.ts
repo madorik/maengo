@@ -25,14 +25,16 @@ import { breakingTitle, marketOpen, nextOpen } from './lib/breaking-time';
 import { pushToUser, rememberNotification } from './lib/push';
 import { recordOpenAiUsage } from './lib/usage';
 
-// 장중 급변 알림(Premium, 켠 사람만. 2026-12-04 사용자 '장중 속보알림은 따로 설정에 두자. 켜는 사람만 받을 수 있게' → '프리미엄 기능으로 하자').
+// 장중 급변 알림(처음엔 Premium, 켠 사람만. 2026-12-04 사용자 '장중 속보알림은 따로 설정에 두자. 켜는 사람만 받을 수 있게' → '프리미엄 기능으로 하자').
 // 브리핑 알림은 하루 두 번 고정이라 12-04 코스피 -4.8%·매도 사이드카(14:15)가 17:10에야, 그것도 피드에 든 일부에게만 갔다.
 // 평일 장중(09:00~15:40 KST) 10분마다 통신사 최신 RSS 제목에서 국내 장중 급변(core/feed isKoreaMarketShock)을 찾아 하루 한 번까지 보낸다.
 // AI를 부르지 않고 통신사 제목 그대로(숫자를 지어낼 일이 없다). 장이 아닌 때는 다음 평일 09:00까지 돌지 않는다(크론은 할 일 있을 때만 부른다).
-// 표: profiles.breaking_push, breaking_alerts(하루 한 줄), 작업 줄 scheduler_tasks 'breaking'(마이그레이션 20261204220000)
+// 표: breaking_alerts(하루 한 줄), 작업 줄 scheduler_tasks 'breaking'(마이그레이션 20261204220000). profiles.breaking_push는 2026-12-12부터 쓰지 않는다(아래)
 // 2026-12-09 1분 긴급 브리핑(사용자 '1번 1분 긴급 브리핑, 2번 종 알림에만 추가(옆엔 프리미엄 아이콘), 3번 띄워', core/urgent.ts):
 // 급변을 찾으면 통신사 기사 셋까지 읽어 루나가 앵커 원고를 쓰고(breaking_alerts.anchor, 마이그레이션 20261209180000), 웹이 음성을 여·남 목소리로 만든 뒤(onUrgentSaved)
 // 켠 Premium에게 알림을 보낸다. 그 밖의 회원(Free, 안 켠 Premium)은 알림 없이 종(받은 알림 목록)에만 남긴다. 원고를 못 쓰면 예전처럼 제목 알림만(종도 켠 사람만).
+// 2026-12-12 사용자 '푸시알림은 Free도 받게 하자. 그런데 이유는 프리미엄만 보게하고 프리미엄으로 유도하는 버튼 보여주자' → '장중급변알림 설정 제거해 그냥 알림 켠 옵션으로 대응하자':
+// 따로 켜는 설정을 없애고 앱 알림을 켠 회원 모두(Free·Premium)에게 보낸다. 원인 문장은 Premium만(core/urgent.ts urgentFreePart, 화면은 Free에게 Premium 권유). 알림을 끈 회원은 종에만.
 
 /** 통신사 최신 RSS(결과 알림 report-result LIVE_FEEDS와 같은 곳) */
 const FEEDS: { url: string; outlet: string }[] = [
@@ -161,17 +163,14 @@ async function writeUrgent(found: Found, others: Found[]): Promise<UrgentAnchor 
   };
 }
 
-/** 종에만 남길 회원(알림을 받는 사람 빼고 모두: Free와 장중 급변 알림을 안 켠 Premium) */
+/** 종에만 남길 회원(알림을 받는 사람 빼고 모두: 앱 알림을 끈 회원) */
 async function everyone(): Promise<string[]> {
   return (await selectAll<{ id: string }>((f, t) => db.from('profiles').select('id').order('id').range(f, t))).map((r) => r.id);
 }
 
-/** Premium(체험 포함, 기한 안)이고 알림과 장중 급변 알림을 켠 회원 */
-async function recipients(now: Date): Promise<string[]> {
-  const rows = await selectAll<{ id: string; premium_until: string | null }>((f, t) =>
-    db.from('profiles').select('id,premium_until').eq('plan', 'plus').eq('push_enabled', true).eq('breaking_push', true).order('id').range(f, t),
-  );
-  return rows.filter((r) => !r.premium_until || Date.parse(r.premium_until) > now.getTime()).map((r) => r.id);
+/** 앱 알림을 켠 회원 모두(Free·Premium, 2026-12-12부터. 그 전엔 장중 급변 알림을 켠 Premium만) */
+async function recipients(): Promise<string[]> {
+  return (await selectAll<{ id: string }>((f, t) => db.from('profiles').select('id').eq('push_enabled', true).order('id').range(f, t))).map((r) => r.id);
 }
 
 /** 1분 긴급 브리핑 음성을 만들 때 기다리는 최대 시간(그 뒤엔 알림부터 보내고, 누른 사람은 그 자리에서 만든 음성을 듣는다) */
@@ -230,7 +229,7 @@ export async function runBreaking(now = new Date(), deadline = now.getTime() + 2
   };
   let users: string[];
   try {
-    users = await recipients(now);
+    users = await recipients();
   } catch (e) {
     await release(String((e as Error)?.message ?? e).slice(0, 120));
     throw e;
@@ -250,7 +249,7 @@ export async function runBreaking(now = new Date(), deadline = now.getTime() + 2
     await release('한 명도 못 보냄');
     return { stats: { ...stats, found: found.title, sent, users: users.length } };
   }
-  // 알림을 받지 않는 회원은 종에만(원고가 있을 때만: 누르면 들을 게 있어야 한다). Free는 목록에서 Premium 왕관이 붙는다(components/app/NotificationItem.tsx)
+  // 알림을 받지 않는 회원(앱 알림을 끔)은 종에만(원고가 있을 때만: 누르면 들을 게 있어야 한다). Free는 목록에서 Premium 왕관이 붙는다(components/app/NotificationItem.tsx)
   let inboxed = 0;
   if (saved) {
     const pushed = new Set(users);

@@ -1,13 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { previewOf } from "@maengo/core/briefing-script";
-import { urgentWhy } from "@maengo/core/urgent";
+import { urgentFreePart, urgentWhy } from "@maengo/core/urgent";
 import { entitlements } from "@/lib/server/profile";
 import { currentProfile } from "@/lib/server/session";
 import { readUrgent, urgentDateNow } from "@/lib/server/urgent";
 
 // 1분 긴급 브리핑 원고(2026-12-09, lib/server/urgent.ts). 오늘 화면에 뜨는 토스트(components/app/UrgentToast.tsx)가 읽는다.
-// Premium은 원고 전부, Free는 첫머리만(나머지 문단 수 hidden). 음성은 api/urgent/audio
-// why: 원인을 말하는 문장(원고 시트의 형광펜, 2026-12-11). 원고에 저장된 것(그날부터), 없으면 어림(core/urgent.ts urgentWhy). 보이는 원고에 없으면 null
+// Premium은 원고 전부, Free는 무슨 일까지(core/urgent.ts urgentFreePart: 원인 문장 앞, 2026-12-12 사용자 '이유는 프리미엄만 보게'). hidden은 다 못 본 문단 수. 음성은 api/urgent/audio
+// why: 원인을 말하는 문장(원고 시트의 형광펜, 2026-12-11). 원고에 저장된 것(그날부터), 없으면 어림(core/urgent.ts urgentWhy). Free에겐 보내지 않는다(null)
 
 const noStore = { headers: { "cache-control": "no-store" } };
 
@@ -23,11 +22,13 @@ export async function GET(request: NextRequest) {
   if (!alert) return new NextResponse(null, { status: 404 });
   const preview = !entitlements(profile).audio;
   const all = alert.anchor.paragraphs;
-  const paragraphs = preview ? previewOf(all) : all;
   const saved = alert.anchor.why;
-  const why = (saved && paragraphs.some((p) => p.includes(saved)) ? saved : urgentWhy(paragraphs)) ?? null;
+  const paragraphs = preview ? urgentFreePart(all, saved) : all;
+  const why = preview ? null : ((saved && all.some((p) => p.includes(saved)) ? saved : urgentWhy(all)) ?? null);
+  // 첫 문단을 원인 문장 앞에서 잘랐으면 그 문단도 다 못 본 것으로 센다(Free 권유가 늘 보이게)
+  const hidden = all.length - paragraphs.filter((p, i) => p === all[i]).length;
   return NextResponse.json(
-    { date: alert.date, title: alert.title, outlet: alert.outlet, time: alert.anchor.time, paragraphs, hidden: Math.max(0, all.length - paragraphs.length), preview, why },
+    { date: alert.date, title: alert.title, outlet: alert.outlet, time: alert.anchor.time, paragraphs, hidden, preview, why },
     noStore,
   );
 }

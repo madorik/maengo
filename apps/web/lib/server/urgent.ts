@@ -6,7 +6,7 @@ import { anchorAudioObject } from './anchor';
 import { db } from './db';
 
 // 1분 긴급 브리핑(2026-12-09, core/urgent.ts). 원고는 파이프라인이 장중 급변을 찾았을 때 써서 그날 급변 줄(breaking_alerts.anchor)에 둔다(pipeline/src/breaking.ts).
-// 음성은 앵커 브리핑과 같은 목소리·말투(anchorAudioObject: Premium 목소리 + 앵커 말투, 원고·목소리 해시로 한 번만). Premium은 전부, Free는 첫머리와 끝 한 마디.
+// 음성은 앵커 브리핑과 같은 목소리·말투(anchorAudioObject: Premium 목소리 + 앵커 말투, 원고·목소리 해시로 한 번만). Premium은 전부, Free는 무슨 일까지와 끝 한 마디(왜는 Premium만, 2026-12-12).
 // 원고를 저장하면 스케줄러가 여·남 목소리로 미리 만들고(prewarmUrgent) 알림을 보낸다. 못 만들었으면 누를 때 만든다.
 
 export interface UrgentAlert {
@@ -30,8 +30,8 @@ export async function readUrgent(date: string): Promise<UrgentAlert | null> {
   return { date: row.date, title: row.title, outlet: row.outlet, anchor: a };
 }
 
-/** 듣는 글: Premium은 원고 전부, Free는 첫머리와 끝 한 마디('끝까지는 프리미엄에서 들으실 수 있습니다.') */
-export const urgentSpeech = (anchor: UrgentAnchor, preview: boolean) => (preview ? urgentPreviewSpeech(anchor.paragraphs) : anchor.paragraphs);
+/** 듣는 글: Premium은 원고 전부, Free는 원인 문장 앞까지와 끝 한 마디('왜 그런지는 프리미엄에서 들으실 수 있습니다.', core/urgent.ts urgentFreePart) */
+export const urgentSpeech = (anchor: UrgentAnchor, preview: boolean) => (preview ? urgentPreviewSpeech(anchor.paragraphs, anchor.why) : anchor.paragraphs);
 
 /** 음성 파일의 저장소 키. 없으면 만든다(수십 초). userId는 새로 만든 음성 기록(미리 만들기는 null) */
 export function urgentAudio(anchor: UrgentAnchor, voice: Voice, preview: boolean, userId: string | null): Promise<string> {

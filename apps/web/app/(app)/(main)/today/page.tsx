@@ -7,8 +7,6 @@ import { InsightFallback, InsightFlows, InsightHead } from "@/components/today/B
 import { EmptyToday } from "@/components/today/EmptyToday";
 import { FollowResultSheet } from "@/components/today/FollowResultSheet";
 import { TodayList } from "@/components/today/TodayList";
-import { BreakingOffer } from "@/components/today/BreakingOffer";
-import { breakingPushOf } from "@/lib/server/profile";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
 import { previewSpeech } from "@maengo/core/briefing-script";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
@@ -104,15 +102,13 @@ async function TodayHead() {
  */
 async function TodayFlows() {
   const profile = await requireProfile();
-  // 장중 급변 알림 권하기(Premium·알림 켬·아직 안 켬, components/today/BreakingOffer.tsx)
-  const offerBreaking = profile.limits.audio && profile.pushEnabled ? breakingPushOf(profile.id).then((on) => on === false) : Promise.resolve(false);
-  const [{ insight, personalOff, date, slot }, week, showBreaking] = await Promise.all([
+  // 장중 급변 알림 권유 줄(BreakingOffer)은 2026-12-12 설정과 함께 없앴다(1분 긴급 브리핑은 앱 알림을 켠 모두에게)
+  const [{ insight, personalOff, date, slot }, week] = await Promise.all([
     loadInsight(),
     weekRailEvents(profile).catch((e: unknown) => {
       console.error("[today] 이번 주 일정 읽기 실패", String((e as Error)?.message ?? e).slice(0, 200));
       return [];
     }),
-    offerBreaking.catch(() => false),
   ]);
   if (!insight) return null;
   // 앵커 브리핑은 플레이어의 '앵커 브리핑' 탭으로 듣는다(2026-12-06, 입구는 이슈 분석 제목 옆 버튼·브리핑 알림). 화면을 보낸 뒤 원고와 음성을 미리 만들어 둔다
@@ -128,13 +124,7 @@ async function TodayFlows() {
       console.warn("[today] 앵커 미리 만들기 실패", String((e as Error)?.message ?? e).slice(0, 160));
     }
   });
-  return (
-    <>
-      <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} />
-      {/* 장중 급변 알림 권유는 이슈 분석 아래(2026-12-12 4안) */}
-      {showBreaking && <BreakingOffer />}
-    </>
-  );
+  return <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} />;
 }
 
 /**

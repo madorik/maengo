@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PREVIEW_TAIL } from '../briefing-script';
-import { cleanUrgentBody, composeUrgent, haltNote, pickUrgentWhy, URGENT_CLOSE, urgentMove, urgentPreviewSpeech, urgentPrompt, urgentTimeLabel, urgentWhy } from '../urgent';
+import { cleanUrgentBody, composeUrgent, haltNote, pickUrgentWhy, URGENT_CLOSE, URGENT_PREVIEW_TAIL, urgentFreePart, urgentMove, urgentPreviewSpeech, urgentPrompt, urgentTimeLabel, urgentWhy } from '../urgent';
 
 test('시각: KST 오전·오후(2026-12-09 1분 긴급 브리핑)', () => {
   assert.equal(urgentTimeLabel(new Date('2026-12-04T05:15:00Z')), '오후 2시 15분');
@@ -17,15 +16,33 @@ test('사이드카·서킷브레이커 풀이는 코드에 고정(매수·매도
   assert.equal(haltNote('코스피 5% 급락'), null);
 });
 
-test('원고 붙이기: 첫 문장·풀이·끝 문장, Free는 첫머리와 끝 한 마디', () => {
+test('원고 붙이기: 첫 문장·풀이·끝 문장, Free는 무슨 일과 끝 한 마디', () => {
   const script = composeUrgent(['코스피가 약 5% 떨어지면서 매도 사이드카가 발동됐습니다.', '오늘 장이 어디서 마감할지가 관심입니다.'], '오후 2시 15분', '[속보] 코스피 매도 사이드카 발동');
   assert.equal(script[0], '오후 2시 15분, 1분 긴급 브리핑입니다. 코스피가 약 5% 떨어지면서 매도 사이드카가 발동됐습니다.');
   assert.match(script[1]!, /^사이드카는/);
   assert.equal(script.at(-1), URGENT_CLOSE);
   assert.equal(composeUrgent(['가.'], '오전 10시', '코스피 3% 급등').length, 2);
-  const preview = urgentPreviewSpeech(script);
-  assert.equal(preview.at(-1), PREVIEW_TAIL);
-  assert.ok(preview.slice(0, -1).join(' ').length <= 230);
+  // 사이드카 풀이는 제도 설명이라 Free도 듣는다. 원인이 없는 원고는 첫 문단과 풀이까지
+  assert.deepEqual(urgentPreviewSpeech(script), [script[0], script[1], URGENT_PREVIEW_TAIL]);
+});
+
+// 2026-12-12 사용자 '푸시알림은 Free도 받게 하자. 그런데 이유는 프리미엄만 보게하고': Free는 원인 문장 앞까지
+test('Free 부분: 원인 문장(why) 앞에서 멈추고, 둘째 문단부터는 보이지 않는다', () => {
+  const why = '미국 증시 급락에 금리 인상 우려와 AI 데이터센터 자금난이 겹친 영향이라는 분석입니다.';
+  const script = [
+    '오전 9시 2분, 1분 긴급 브리핑입니다. 코스피가 장 초반 3.95% 하락하며 약세로 출발했습니다. 코스닥도 하락 출발해 국내 양대 시장이 모두 약세로 장을 열었습니다.',
+    `뉴욕증시는 연준의 기준금리 인상 우려와 AI 데이터센터 자금난 우려가 겹쳐 크게 하락했습니다. ${why}`,
+    '장 마감까지 코스피가 낙폭을 얼마나 줄일지가 관심입니다.',
+    URGENT_CLOSE,
+  ];
+  assert.deepEqual(urgentFreePart(script, why), [script[0]]);
+  // 원인이 첫 문단에 있으면 그 문장 앞까지
+  const one = [`오후 2시 15분, 1분 긴급 브리핑입니다. 코스피가 약 5% 떨어졌습니다. ${why} 장 마감까지 흐름이 관심입니다.`, URGENT_CLOSE];
+  assert.deepEqual(urgentFreePart(one, why), ['오후 2시 15분, 1분 긴급 브리핑입니다. 코스피가 약 5% 떨어졌습니다.']);
+  // 저장된 why가 없으면 어림(urgentWhy)으로 자른다
+  assert.deepEqual(urgentFreePart(one), ['오후 2시 15분, 1분 긴급 브리핑입니다. 코스피가 약 5% 떨어졌습니다.']);
+  assert.equal(urgentPreviewSpeech(script, why).at(-1), URGENT_PREVIEW_TAIL);
+  assert.ok(!urgentPreviewSpeech(script, why).join(' ').includes('우려'));
 });
 
 test('본문 다듬기: 겁주는 말·권유·기사에 없는 숫자가 든 문장은 빼고, 너무 짧으면 null', () => {

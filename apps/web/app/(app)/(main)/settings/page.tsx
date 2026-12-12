@@ -16,7 +16,6 @@ import { ManageSubscription, TrialLine } from "@/components/premium/StoreParts";
 import { billingNoticeOf } from "@/lib/billing/notice";
 import { subscriptionView } from "@/lib/server/billing";
 import { PushToggle } from "@/components/settings/PushToggle";
-import { BreakingToggle } from "@/components/settings/BreakingToggle";
 import { PersonalInsightToggle } from "@/components/settings/PersonalInsightToggle";
 import { MyContext } from "@/components/settings/MyContext";
 import { personalOn } from "@/lib/context";
@@ -29,7 +28,7 @@ import { ShareApp } from "@/components/settings/ShareApp";
 import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS, SHOW_KEYWORDS_PAGE } from "@/lib/interest-ui";
 import { requireProfile } from "@/lib/server/session";
 import { demoToolsEnabled, isDemoAccount } from "@/lib/server/demo";
-import { breakingPushOf, entitlements, webPushTokens } from "@/lib/server/profile";
+import { webPushTokens } from "@/lib/server/profile";
 import { userTopics } from "@/lib/server/topics";
 import { appInfoOf } from "@/lib/app-client";
 import { appUrl, storeReviewUrl } from "@/lib/site";
@@ -48,13 +47,12 @@ export default async function SettingsPage() {
   const profile = await requireProfile();
   const demoTools = demoToolsEnabled();
   // 2026-11-12 맹고(재화)를 걷어 내서 지갑 칸·지갑 내역은 뺐다(지갑 표와 결제 기록은 남겨 둔다)
-  const [webTokens, received, sub, topics, breaking] = await Promise.all([
+  const [webTokens, received, sub, topics] = await Promise.all([
     webPushTokens(profile.id),
     receivedTotal(profile).catch(() => null),
     subscriptionView(profile.id),
     // 관심 링크 줄의 개수 설명에만 쓴다(줄을 감추면 읽지 않는다, 2026-12-08)
     SHOW_KEYWORDS_PAGE ? userTopics(profile).catch(() => []) : [],
-    breakingPushOf(profile.id).catch(() => null),
   ]);
   const view = toProfileView(profile);
   const today = kstDate();
@@ -140,12 +138,7 @@ export default async function SettingsPage() {
         <Section id="notify" title="알림" action={<PushToggle enabled={profile.pushEnabled} webTokens={webTokens} />}>
           {/* 출근길·퇴근길 알림 시각(2026-12-08 사용자: 브리핑은 모두 7:10·17:10에 열리고 알림만 고른 시각에, 알람처럼 시·분 바퀴). 주말엔 오전·오후 브리핑 */}
           <PushTimeRows names={{ am: `${slotName("am", today)} 브리핑`, pm: `${slotName("pm", today)} 브리핑` }} pushAt={profile.pushAt} />
-          {/* 장중 급변 알림(Premium, 켠 사람만, 2026-12-04). 칸을 못 읽으면(마이그레이션 전) 숨긴다 */}
-          {breaking !== null && (
-            <div className="mt-3">
-              <BreakingToggle on={breaking} premium={entitlements(profile).audio} pushOn={profile.pushEnabled} />
-            </div>
-          )}
+          {/* 장중 급변 알림 스위치(2026-12-04 Premium, 켠 사람만)는 2026-12-12 없앴다(사용자 '장중급변알림 설정 제거해 그냥 알림 켠 옵션으로 대응하자'): 1분 긴급 브리핑은 위 '알림'을 켠 모두에게 간다 */}
         </Section>
 
         {/* 맞춤 인사이트(2026-11-11): 끄면 내 맞춤 정보·최근 본 소식을 오늘의 흐름에 쓰지 않는다(개인정보 처리방침 5조 국외 이전 거부 방법) */}

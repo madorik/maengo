@@ -23,6 +23,7 @@ export const ANALYTICS_EVENTS = [
   "topic_edit",
   "link_edit",
   "notify_toggle",
+  // 2026-12-12 장중 급변 알림 설정을 없애 더 보내지 않는다(GTM 트리거·gtm-import.json엔 남아 있어 같이 둔다)
   "breaking_toggle",
   "push_time",
   "push_open",

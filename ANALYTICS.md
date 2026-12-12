@@ -54,7 +54,7 @@
 | `topic_edit` | 관심사 고치기 | `action`(group·add·remove·text·rename), `group`, `picks`, `topic`(직접 적은 건 custom) |
 | `link_edit` | 내 관심 링크 넣기·빼기(2026-12-08부터 화면에서 뺌) | `action`(add·remove·fail), `reason` |
 | `notify_toggle` | 알림 켜고 끄기 | `on`, `where`(settings·feature_tour·after_listen·today_offer·today_offer_device·today_offer_again), `via`(settings: 휴대폰 설정 화면에서 켜고 돌아옴) |
-| `breaking_toggle` | 장중 급변 알림 켜고 끄기(Premium) | `on`, `where`(settings·today_offer) |
+| `breaking_toggle` | 장중 급변 알림 켜고 끄기(Premium). 2026-12-12 설정과 오늘 화면 권유를 없애 더 보내지 않음(1분 긴급 브리핑은 앱 알림을 켠 모두에게) | `on`, `where`(settings·today_offer) |
 | `push_time` | 알림 시각을 바꿔 저장(2026-12-08) | `slot`(am·pm), `time`(HH:MM) |
 | `push_open` | 알림을 눌러 들어옴(`?from=push`) | — |
 | `widget_open` | 홈 화면 위젯을 눌러 들어옴(`?from=widget`, 앱 1.3부터) | — |

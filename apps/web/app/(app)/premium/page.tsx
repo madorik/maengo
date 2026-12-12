@@ -60,9 +60,10 @@ function rows(free: PlanLimits, plus: PlanLimits): { group: Group; label: string
     { group: "리포트", label: "딥리서치 전체", free: "part" },
     { group: "리포트", label: "딥리서치 듣기", free: "none" },
     { group: "리포트", label: "수치·결과 기록", free: "part" },
-    // 알림: 딥리서치가 있는 주요 일정 결과는 Premium 모두에게 자동(pipeline/src/report-result.ts, 끈 사람만 뺀다), 장중 급변은 켠 사람만(설정)
+    // 알림: 딥리서치가 있는 주요 일정 결과는 Premium 모두에게 자동(pipeline/src/report-result.ts, 끈 사람만 뺀다).
+    // 1분 긴급 브리핑은 알림이 모두에게 가고 왜 그런지는 Premium만(2026-12-12, 그 전 줄 '장중 급변 알림' Free X)
     { group: "알림", label: "주요 일정 결과 알림", free: "none", plus: "자동" },
-    { group: "알림", label: "장중 급변 알림", free: "none" },
+    { group: "알림", label: "1분 긴급 브리핑", free: "part", plus: "원인까지" },
   ];
   if (plus.dailyItems > free.dailyItems) all.push({ group: "그 밖에", label: "브리핑마다 소식", free: "part", plus: `${plus.dailyItems}개` });
   const longer = plus.archiveDays == null ? free.archiveDays != null : free.archiveDays != null && plus.archiveDays > free.archiveDays;
