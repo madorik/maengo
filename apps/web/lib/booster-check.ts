@@ -4,11 +4,11 @@
 
 export const BOOSTER_CHECK_EVENT = "maengo:booster-check";
 
-/** 신호에 실어 보내는 것: 이번에 물어서 팝업이 떴는지 알려 줄 곳 */
-export type BoosterCheckDetail = { done?: (opened: boolean) => void };
+/** 신호에 실어 보내는 것: 이번에 물어서 팝업이 떴는지 알려 줄 곳. 팝업이 받았으면 taken을 켠다(없으면 바로 false) */
+export type BoosterCheckDetail = { done?: (opened: boolean) => void; taken?: boolean };
 
-/** 팝업이 답하지 않을 때(앱 밖·팝업이 없는 화면) 기다리는 한도(ms) */
-const ANSWER_MS = 5000;
+/** 팝업이 받고도 답이 늦을 때 기다리는 한도(ms). 다시 온 사람 권유는 2.5초 뒤에 띄우고 스토어도 불러야 한다 */
+const ANSWER_MS = 8000;
 
 /** 팝업이 다시 묻게 한다(답은 기다리지 않는다) */
 export function askBoosterAgain(): void {
@@ -17,7 +17,7 @@ export function askBoosterAgain(): void {
 
 /**
  * 팝업이 다시 묻고, 그래서 팝업이 떴는지 돌려준다. 별점 부탁처럼 같은 순간 다른 창을 띄울 곳이
- * 핫부스터가 뜨면 이번엔 물러서도록(두 창이 한꺼번에 뜨지 않게). 팝업이 없으면 ANSWER_MS 뒤 false
+ * 핫부스터가 뜨면 이번엔 물러서도록(두 창이 한꺼번에 뜨지 않게). 팝업이 없으면(Premium·웹) 바로 false
  */
 export function checkBooster(): Promise<boolean> {
   return new Promise((resolve) => {
@@ -29,6 +29,8 @@ export function checkBooster(): Promise<boolean> {
       resolve(opened);
     };
     const timer = window.setTimeout(() => done(false), ANSWER_MS);
-    window.dispatchEvent(new CustomEvent<BoosterCheckDetail>(BOOSTER_CHECK_EVENT, { detail: { done } }));
+    const detail: BoosterCheckDetail = { done };
+    window.dispatchEvent(new CustomEvent<BoosterCheckDetail>(BOOSTER_CHECK_EVENT, { detail }));
+    if (!detail.taken) done(false);
   });
 }

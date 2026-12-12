@@ -21,7 +21,8 @@ import { slotName } from "@maengo/core/sections";
  * 막대 자리가 잠깐 커지며 고른 목소리의 앵커 얼굴과 '출근길 브리핑, 앵커가 읽어 드릴까요?' + 괜찮아요 / 네, 들을게요.
  * 듣기 입구(막대)가 직접 묻게 해서, 닫힌 뒤에도 다음엔 여기를 누르면 된다는 게 남는다. 언제 띄울지는 lib/listen-offer.ts.
  * 다른 창(<dialog>)·긴급 브리핑·알림 권유 띠·아래쪽 알림(도장·리포트·맞춤 정보 질문, data-bottom-toast)이 떠 있으면 닫힐 때까지 기다리고,
- * 떠 있는 동안은 리포트·맞춤 정보 질문 알림과 알림 권유 띠가 기다린다(useListenOfferOpen). 한 순간에 하나만 묻는다
+ * 떠 있는 동안은 리포트·맞춤 정보 질문 알림과 알림 권유 띠가 기다린다(useListenOfferOpen). 한 순간에 하나만 묻는다.
+ * 다시 온 사람 핫부스터도 이 권유가 닫힐 때까지 기다린다(listenOfferPhase, 2026-12-12 사용자 '듣기 권유 먼저 띄우고 핫부스터는 그 뒤에')
  */
 
 /** 다른 권유가 떠 있는지(있으면 이 권유는 기다린다) */
@@ -41,6 +42,14 @@ const subscribe = (l: () => void) => {
 };
 /** 듣기 권유가 떠 있는지 */
 export const useListenOfferOpen = () => useSyncExternalStore(subscribe, () => offerOpen, () => false);
+
+/**
+ * 이번 브리핑 듣기 권유가 어디까지 왔는지(핫부스터가 순서를 맞춘다, components/premium/BoosterPopup.tsx).
+ * waiting 띄울 참이거나 떠 있음 · listening '네, 들을게요'로 듣는 중 · accepted 들을게요 뒤 소리가 멈춤(다 들음·멈춤) · declined 괜찮아요·저절로 닫힘 · none 띄울 일 없음
+ */
+export type ListenOfferPhase = "none" | "waiting" | "listening" | "accepted" | "declined";
+let phase: ListenOfferPhase = "none";
+export const listenOfferPhase = (): ListenOfferPhase => phase;
 
 /** 이 기기에서 마지막으로 물은 브리핑. 저장소를 못 쓰면 undefined(매번 뜨지 않게 띄우지 않는다) */
 const readAsked = (): string | null | undefined => {
@@ -82,6 +91,8 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
   /** 띄운 브리핑(기다림이 끝나 화면에 나왔다)과 닫은 브리핑 */
   const [shown, setShown] = useState<string | null>(null);
   const [closed, setClosed] = useState<string | null>(null);
+  /** 어떻게 닫았는지(들을게요면 핫부스터가 다 들은 뒤로 미룬다) */
+  const [accepted, setAccepted] = useState(false);
   const [touched, setTouched] = useState(false);
 
   const input = {
@@ -134,7 +145,18 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
   useEffect(() => {
     setOfferOpen(visible);
   }, [visible]);
-  useEffect(() => () => setOfferOpen(false), []);
+  const sounding = a.status === "playing" || a.status === "loading" || p.status === "playing";
+  const now: ListenOfferPhase = closed === briefing ? (accepted ? (sounding ? "listening" : "accepted") : "declined") : kind || needHeard ? "waiting" : "none";
+  useEffect(() => {
+    phase = now;
+  }, [now]);
+  useEffect(
+    () => () => {
+      setOfferOpen(false);
+      phase = "none";
+    },
+    [],
+  );
 
   // 가려지지 않고 3초 보였으면 물은 것으로 남긴다(그 전에 앱을 닫으면 다음에 다시 뜬다)
   useEffect(() => {
@@ -149,6 +171,7 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
   const close = (action: "accept" | "dismiss" | "idle") => {
     markAsked(briefing);
     setClosed(briefing);
+    setAccepted(action === "accept");
     track("listen_offer", { action, kind: kind ?? undefined, slot });
   };
 

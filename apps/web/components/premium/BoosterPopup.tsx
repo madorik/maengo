@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { IconClose } from "@/components/icons";
 import { useProfile } from "@/components/providers/ProfileProvider";
+import { listenOfferPhase } from "@/components/listen/ListenOffer";
 import { useToday } from "@/components/providers/TodayProvider";
 import { signupGiftSeenBefore } from "@/components/today/SignupGift";
 import { track } from "@/lib/analytics";
@@ -20,7 +21,7 @@ import { loadOnce, useInApp } from "./useStore";
 // 띄울 수 있다고 확인한 뒤에만 서버에 2시간 타이머를 건다(POST).
 // ✕·바깥 누르기·Esc·뒤로 가기·아래로 밀기로 닫는다. 한 번 닫으면 이 앱 실행 동안은 다시 안 띄운다(시간 안에 앱을 다시 열면 한 번 더).
 // 결제 페이지는 그 자리에 가격·타이머가 있어 띄우지 않는다. 모두에게 뜨는 게 아니라서 '오픈 기념'이라 하지 않고, 뜬 까닭에 맞춘 문장을 쓴다.
-// 다른 날 다시 온 사람(까닭 revisit, 2026-12-09)은 오늘 화면에서, 화면이 그려지고 잠시 뒤에 띄운다(열자마자 뜨면 어리둥절). 위에 다른 창이 떠 있거나
+// 다른 날 다시 온 사람(까닭 revisit, 2026-12-09)은 오늘 화면에서, 화면이 그려지고 잠시 뒤에 띄운다(열자마자 뜨면 어리둥절). 앱을 열 때 듣기 권유가 있으면 그 뒤에(2026-12-12). 위에 다른 창이 떠 있거나
 // 가입 선물(7일 무료 체험 권유)을 아직 안 봤거나 오늘 봤으면 미룬다(체험 권유와 할인 권유가 한꺼번에 나오지 않게). 타이머는 띄울 때 걸리므로 미뤄도 줄어들지 않는다.
 // 스토어를 못 불러왔거나 핫부스터 상품이 없어 못 띄우면 GA4에 남긴다(action skip, 2026-12-09 안 뜬 까닭을 짚으려고).
 
@@ -29,8 +30,11 @@ type Booster = { expiresAt: string; priceKrw: number; listPriceKrw: number | nul
 /** GET은 아직 타이머를 걸지 않았으면 expiresAt이 null */
 type Offer = Omit<Booster, "expiresAt"> & { expiresAt: string | null };
 
-/** 다시 온 사람 권유를 오늘 화면이 그려지고 이만큼(ms) 뒤에 띄운다 */
+/** 다시 온 사람 권유를 오늘 화면이 그려지고 이만큼(ms) 뒤에 띄운다. 듣기 권유가 먼저 떴으면 그게 닫히고 이만큼 뒤 */
 const REVISIT_DELAY_MS = 2500;
+/** 듣기 권유가 닫혔는지 다시 보는 간격(ms) */
+const LISTEN_OFFER_POLL_MS = 500;
+const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 /** 못 띄운 까닭(skip)을 이번 앱 실행에서 남겼는지 */
 let skipNoted = false;
 
@@ -81,8 +85,11 @@ export function BoosterPopup() {
   const waiting = useRef<((opened: boolean) => void)[]>([]);
   useEffect(() => {
     const again = (e: Event) => {
-      const done = (e as CustomEvent<BoosterCheckDetail | null>).detail?.done;
-      if (done) waiting.current.push(done);
+      const detail = (e as CustomEvent<BoosterCheckDetail | null>).detail;
+      if (detail?.done) {
+        detail.taken = true;
+        waiting.current.push(detail.done);
+      }
       setAsked((n) => n + 1);
     };
     window.addEventListener(BOOSTER_CHECK_EVENT, again);
@@ -110,8 +117,18 @@ export function BoosterPopup() {
       if (!live || !offer?.listPriceKrw) return false;
       if (offer.reason === "revisit" && !offer.expiresAt) {
         if (pathname !== "/today" || (giftAt && !signupGiftSeenBefore({ at: giftAt }))) return false;
-        await new Promise((r) => window.setTimeout(r, REVISIT_DELAY_MS));
-        if (!live || document.querySelector("dialog[open]")) return false;
+        await sleep(REVISIT_DELAY_MS);
+        // 앱을 열 때 묻는 '앵커가 읽어 드릴까요?'(components/listen/ListenOffer.tsx)가 먼저다(2026-12-12 사용자 '듣기 권유 먼저 띄우고 핫부스터는 그 뒤에').
+        // 권유가 떠 있거나 띄울 참이면 닫힐 때까지 기다리고, 닫힌 뒤 잠시 있다 띄운다. '네, 들을게요'로 듣는 중이면 지금은 띄우지 않는다
+        // (다 들은 순간 플레이어가 다시 묻는다 lib/booster-check.ts, 아니면 듣기를 멈춘 뒤 화면을 옮길 때)
+        let waited = false;
+        while (live && listenOfferPhase() === "waiting") {
+          waited = true;
+          await sleep(LISTEN_OFFER_POLL_MS);
+        }
+        if (waited) await sleep(REVISIT_DELAY_MS);
+        // 들을게요를 누른 바로 그때는 소리가 나기 전이라 기다린 뒤에 본다
+        if (!live || listenOfferPhase() === "listening" || document.querySelector("dialog[open]")) return false;
       }
       // 스토어가 할인 상품을 파는지 먼저 본다(못 사는 가격을 보여 주지도, 타이머를 흘려보내지도 않게)
       const store = await loadOnce(uid).catch(() => null);
