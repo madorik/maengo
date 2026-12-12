@@ -20,6 +20,7 @@ import { LISTEN_COLLAPSED_COOKIE } from "@/lib/ui-prefs";
 import { briefingKey, setProgram, useProgram, type Program } from "@/lib/player/program";
 import { slotName } from "@maengo/core/sections";
 import { AnchorPanel, BarsMark } from "./AnchorPanel";
+import { heardLinks, JustHeard } from "./JustHeard";
 import { Queue, Switch } from "./controls";
 import { ListenLimit } from "./ListenLimit";
 import { ListenOfferCard, useListenOffer } from "./ListenOffer";
@@ -46,7 +47,7 @@ import { SeekBar, SKIP_MS, SkipButton } from "./SeekBar";
 export function ListenWidget({ initialCollapsed, inApp = false }: { initialCollapsed: boolean; /** 앱(Capacitor)인지. 서버가 User-Agent로 정한다 */ inApp?: boolean }) {
   const p = usePlayer();
   const a = useAnchor();
-  const { game, data } = useToday();
+  const { game, data, listened } = useToday();
   // 지금 고른 쪽(창의 탭). 고른 적 없으면 앵커 브리핑(Free는 앞부분을 듣고 오늘 소식으로 이어 간다, 2026-12-09 사용자 '1, 4')
   const briefing = briefingKey(data.date, data.slot);
   const program = useProgram("anchor", briefing);
@@ -307,6 +308,10 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
     </button>
   );
 
+  // 오늘 소식을 다 들었으면 이번에 들은 소식 셋을 기사로(2026-12-12 듣기에서 기사로 가는 다리, ./JustHeard.tsx)
+  const doneHeard = p.status === "done" && !p.playlist ? heardLinks(p.chapters, listened, data.items) : [];
+  const justHeard = doneHeard.length > 0 && <JustHeard items={doneHeard} where="just_heard" className="border-t border-line px-5 pb-2 pt-3" />;
+
   const controls = (
     <div className={big ? "px-5 pb-5 pt-2" : "px-4 pb-4 pt-3"}>
       <p className={`line-clamp-2 font-bold leading-snug tracking-[-0.02em] ${big ? "min-h-[56px] text-[20px]" : "min-h-[44px] text-[15px]"}`}>
@@ -556,6 +561,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
                   {rateButton}
                 </div>
                 {controls}
+                {justHeard}
                 {tabs}
                 {tabPanel}
                 {footer}
@@ -599,6 +605,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
             ) : (
               <>
                 {controls}
+                {justHeard}
                 {tabs}
                 {tabPanel}
                 {footer}

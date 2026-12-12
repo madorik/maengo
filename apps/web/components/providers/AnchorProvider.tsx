@@ -38,6 +38,13 @@ export interface AnchorScript {
   topics: string[];
   /** Free: 가린 문단 수(첫머리 뒤) */
   hidden: number;
+  /** 문단마다 그 이야기의 기사(둘까지, 없으면 빈 배열, 2026-12-12 듣기에서 기사로 가는 다리) */
+  links: ScriptLink[][];
+}
+
+export interface ScriptLink {
+  token: string;
+  title: string;
 }
 
 export interface AnchorApi {
@@ -177,8 +184,11 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     fetch(withBase(`/api/briefing/anchor-script?d=${date}&slot=${slot}`))
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
-        const j = (await res.json()) as { paragraphs: string[] | null; topics: string[]; hidden: number };
-        setLoaded(j.paragraphs?.length ? { key, state: "ready", script: { paragraphs: j.paragraphs, topics: j.topics ?? [], hidden: j.hidden ?? 0 } } : { key, state: "none", script: null });
+        const j = (await res.json()) as { paragraphs: string[] | null; topics: string[]; hidden: number; links?: ScriptLink[][] };
+        const ps = j.paragraphs;
+        // links는 2026-12-12부터(그 전 서버는 없다)
+        const links = ps?.map((_, i) => (Array.isArray(j.links?.[i]) ? j.links[i]! : []));
+        setLoaded(ps?.length ? { key, state: "ready", script: { paragraphs: ps, topics: j.topics ?? [], hidden: j.hidden ?? 0, links: links ?? [] } } : { key, state: "none", script: null });
       })
       .catch(() => setLoaded({ key, state: "error", script: null }));
   }, [loaded.key, loaded.state, key, date, slot]);

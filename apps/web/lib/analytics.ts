@@ -104,6 +104,26 @@ export function markInternalDevice(): void {
   } catch {}
 }
 
+/**
+ * 글을 어디서 열었는지(item_open의 where). 글 화면이 열리며 한 번 읽고 지운다(components/article/ArticleView.tsx).
+ * 2026-12-12 듣기·읽기 점검 '듣기에서 기사로 가는 다리': 앵커 원고(anchor_script)·소식 원고(script)·다 들은 자리(just_heard)에서 연 글을 센다
+ */
+const OPEN_FROM_KEY = "maengo_open_from";
+export function noteOpenFrom(where: string): void {
+  try {
+    sessionStorage.setItem(OPEN_FROM_KEY, where);
+  } catch {}
+}
+export function takeOpenFrom(): string | undefined {
+  try {
+    const v = sessionStorage.getItem(OPEN_FROM_KEY);
+    if (v) sessionStorage.removeItem(OPEN_FROM_KEY);
+    return v ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** 네이버 검색광고 전환으로도 보내는 이벤트(components/NaverAnalytics.tsx가 공통 스크립트를 실었을 때만 간다). 가입 완료는 2026-12-08부터 sign_up(그전 onboarding_complete) */
 const NAVER_CONVERSIONS: Partial<Record<AnalyticsEvent, string>> = { sign_up: "sign_up" };
 

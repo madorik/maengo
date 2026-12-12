@@ -35,6 +35,19 @@ const listeners = new Set<() => void>();
 let onListened: ((clusterId: number) => void) | null = null;
 let marked = false;
 
+/**
+ * 다 들은 뒤 이어 들을 글(2026-12-12 듣기·읽기 점검 → 사용자 '모두 진행해' 4번: '이 글 듣기'가 한 글로 멈췄다).
+ * 글 화면(components/article/ArticleView.tsx)이 걸어 둔다. 화면이 꺼져 있으면(hidden) 끝나는 순간 이 자리에서 바로 다음 글을 튼다:
+ * 같은 오디오로 곧장 이어야 iOS·안드로이드가 앱을 재우지 않는다(앵커 → 오늘 소식 넘어가기와 같은 까닭). 화면이 켜져 있으면 글 화면이 3초 세고 튼다
+ */
+export interface ItemNext {
+  clusterId: number;
+  query: string;
+  /** 다음 글을 튼 뒤(글 화면을 그 글로 옮긴다) */
+  onStart?: () => void;
+}
+let nextPicker: ((finished: number) => ItemNext | null) | null = null;
+
 function set(patch: Partial<ItemAudioState>) {
   state = { ...state, ...patch };
   for (const l of listeners) l();
@@ -50,8 +63,15 @@ function ensureAudio(): HTMLAudioElement {
   a.addEventListener("pause", () => (state.status === "done" || state.status === "idle" ? undefined : set({ status: "paused" })));
   a.addEventListener("seeked", () => set({ seeks: state.seeks + 1 }));
   a.addEventListener("ended", () => {
+    const finished = state.clusterId;
     set({ status: "done" });
     track("listen_complete", { mode: "item" });
+    // 화면이 꺼져 있으면 바로 다음 글로(켜져 있으면 글 화면이 센다)
+    if (finished === null || typeof document === "undefined" || document.visibilityState !== "hidden" || !onListened) return;
+    const next = nextPicker?.(finished);
+    if (!next) return;
+    itemAudio.play(next.clusterId, next.query, a.playbackRate, onListened, "item_next");
+    next.onStart?.();
   });
   a.addEventListener("playing", () => {
     set({ preparing: false });
@@ -102,8 +122,19 @@ export const itemAudio = {
   /** 잠금 화면 버튼이 쓰는 지금 오디오(없으면 null) */
   element: (): HTMLAudioElement | null => audio,
 
-  /** 이 소식을 튼다. 다른 소식이 걸려 있었으면 이 소식으로 바꾼다. 처음 듣는 목소리면 그 요청에서 서버가 음성을 만든다(수십 초) */
-  play(clusterId: number, query: string, rate: number, listened: (clusterId: number) => void) {
+  /** 다 들은 뒤 이어 들을 글을 고르는 함수를 건다(없애려면 돌려준 함수를 부른다) */
+  setNext(picker: (finished: number) => ItemNext | null): () => void {
+    nextPicker = picker;
+    return () => {
+      if (nextPicker === picker) nextPicker = null;
+    };
+  },
+
+  /**
+   * 이 소식을 튼다. 다른 소식이 걸려 있었으면 이 소식으로 바꾼다. 처음 듣는 목소리면 그 요청에서 서버가 음성을 만든다(수십 초).
+   * mode: GA4 listen_start의 mode(다 듣고 저절로 이어 들으면 item_next)
+   */
+  play(clusterId: number, query: string, rate: number, listened: (clusterId: number) => void, mode: "item" | "item_next" = "item") {
     const a = ensureAudio();
     onListened = listened;
     window.dispatchEvent(new CustomEvent(ITEM_PLAY_EVENT, { detail: clusterId }));
@@ -116,7 +147,7 @@ export const itemAudio = {
       if (state.status === "done") a.currentTime = 0;
       set({ error: null });
     }
-    if (state.status === "idle" || state.status === "done") track("listen_start", { mode: "item" });
+    if (state.status === "idle" || state.status === "done") track("listen_start", { mode });
     a.defaultPlaybackRate = rate;
     a.playbackRate = rate;
     a.play().catch(() => {});

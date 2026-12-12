@@ -5,12 +5,14 @@ import { IconNext, IconPause, IconPlay, IconPrev } from "@/components/icons";
 import { useAnchor } from "@/components/providers/AnchorProvider";
 import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "./controls";
+import { JustHeard, ParaLink } from "./JustHeard";
 import { SeekBar, SKIP_MS, SkipButton } from "./SeekBar";
 
 /**
  * 플레이어 창의 '앵커 브리핑' 쪽(2026-12-06 시안 ②·④, 사용자 '오늘 플레이어를 브리핑이랑 오늘 소식 둘 다 가능하게').
  * 위: 맹고 소리 막대 + 지금 상태, 제목('서울 아파트값부터 미국 11월 고용까지'), 재생 막대, ⏮(이전 이슈) −15 ▶ +15 ⏭(다음 이슈).
  * 아래: 원고. 지금 읽는 문단에 망고 세로 줄(글자 수로 어림한 자리, lib/player/anchor-time.ts), 문단을 누르면 거기부터.
+ * 문단 아래엔 그 이야기의 기사 한 줄, 끝까지 들으면 위에 '방금 들은 소식'(2026-12-12 듣기에서 기사로 가는 다리, lib/script-links.ts).
  * Premium은 '다 들으면 오늘 소식 이어 듣기'. Free는 첫머리만 보이고 나머지 문단은 흐리게 가린다(리포트 '은근히 가리기'와 같게),
  * 앞부분이 끝나면 '이어서 끝까지 들어 볼까요?' + '네, Premium으로 들을게요' / '오늘 소식은 무료로 끝까지 들을 수 있어요' + '오늘 소식 듣기'
  */
@@ -37,6 +39,9 @@ export function AnchorPanel({ big }: { big: boolean }) {
                 ? "앞부분은 무료로 들을 수 있어요"
                 : "오늘 핵심을 앵커가 이어서 전해요";
   const askNow = a.preview && a.status === "done";
+  // 끝까지 들었으면 원고에 짝지은 기사를 위에 모아 둔다(2026-12-12 듣기에서 기사로 가는 다리). Free 앞부분은 문단 아래 기사로
+  const links = a.script?.links ?? [];
+  const heard = a.status === "done" && !a.preview ? links.flat() : [];
 
   return (
     <>
@@ -71,6 +76,7 @@ export function AnchorPanel({ big }: { big: boolean }) {
           </>
         )}
       </div>
+      {heard.length > 0 && <JustHeard items={heard} where="just_heard" className="border-t border-line px-5 pb-2 pt-3" />}
       <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-2.5">
         <h3 className="text-[14px] font-extrabold">원고</h3>
         {!a.preview && (
@@ -101,6 +107,7 @@ export function AnchorPanel({ big }: { big: boolean }) {
                   >
                     {p}
                   </button>
+                  {links[i]?.map((l) => <ParaLink key={l.token} link={l} where="anchor_script" />)}
                 </li>
               );
             })}

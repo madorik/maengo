@@ -12,6 +12,7 @@ import { slotName } from "@maengo/core/sections";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { WaitProgress } from "./WaitProgress";
 import { Queue, Switch } from "./controls";
+import { heardLinks, JustHeard } from "./JustHeard";
 import { ListenLimit } from "./ListenLimit";
 import { PlusLock } from "./PlusLock";
 import { SeekBar, SKIP_MS, SkipButton } from "./SeekBar";
@@ -41,7 +42,7 @@ export function ListenScreen() {
 /** 듣기 화면. 지금 읽는 문장이 칸으로 쌓이고, 캐릭터가 있던 자리에는 새 앱 아이콘이 있다(2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */
 function TodayListenScreen() {
   const p = usePlayer();
-  const { data, game } = useToday();
+  const { data, game, listened } = useToday();
   // 지금 브리핑 이름(2026-11-10 하루 두 번: 출근길·퇴근길)
   const briefing = `${slotName(data.slot, data.date)} 브리핑`;
   const [sheet, setSheet] = useState(false);
@@ -117,6 +118,8 @@ function TodayListenScreen() {
                 오늘 목록으로
               </Link>
             </div>
+            {/* 이번에 들은 소식을 기사로(2026-12-12 듣기에서 기사로 가는 다리) */}
+            <JustHeard items={p.playlist ? [] : heardLinks(p.chapters, listened, data.items)} where="just_heard" className="mt-10 w-full text-left" />
           </div>
         ) : (
           <>

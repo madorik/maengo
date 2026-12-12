@@ -1,6 +1,6 @@
 "use client";
 
-import { track } from "@/lib/analytics";
+import { takeOpenFrom, track } from "@/lib/analytics";
 import type { FeedbackKind } from "@maengo/core/types";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
@@ -18,6 +18,7 @@ import { AskDock } from "./AskDock";
 import { ListenBar } from "./ListenBar";
 import { useItemAudio } from "./useItemAudio";
 import { useTodayAudio } from "./useTodayAudio";
+import { useAutoNext } from "./useAutoNext";
 import { ArticleCover, ArticleTopBar } from "./ArticleHero";
 import { ArticleFigures, ArticleImpacts, ArticleSummary, ArticleWatch } from "./ArticleBlocks";
 import type { ArticleInsight } from "@/lib/server/article-insight";
@@ -89,14 +90,18 @@ export function ArticleView({
     if (viaPlayer && singleBusy) cancelSingle?.();
   }, [viaPlayer, singleBusy, cancelSingle]);
   // 들을 수 없으면(Free가 오늘 몫을 다 씀) 오늘 쪽 막대가 잠금 안내를 보여 준다
-  const audio = viaPlayer || access === null ? today : single;
+  const picked = viaPlayer || access === null ? today : single;
+  // 다 들으면 오늘 목록의 다음 글로 이어 듣는다(2026-12-12, ./useAutoNext.ts)
+  const { ctl: barCtl, autoNext } = useAutoNext(picked.ctl, picked === today ? "player" : "single", item.clusterId, next);
+  const audio = { ...picked, ctl: barCtl };
   const activePara = audio.activePara;
   const playing = audio.ctl.state === "playing";
 
   // 글을 열면 읽음으로 친다
   const id = item.clusterId;
   useEffect(() => {
-    track("item_open", { category: item.category, kind: item.kind, today: index >= 0 });
+    // where: 원고·다 들은 자리에서 열었으면 그 자리(lib/analytics.ts noteOpenFrom, 2026-12-12)
+    track("item_open", { category: item.category, kind: item.kind, today: index >= 0, where: takeOpenFrom() });
     // 소식이 바뀔 때만 센다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -278,7 +283,7 @@ export function ArticleView({
       <AskDock item={item} />
 
       {/* 오늘 몫을 쓰게 되는 처음 듣는 글이면 버튼에 '오늘 무료'를 붙인다 */}
-      <ListenBar ctl={audio.ctl} free={access === "free" && !listened.has(item.clusterId)} />
+      <ListenBar ctl={audio.ctl} free={access === "free" && !listened.has(item.clusterId)} autoNext={autoNext} />
     </div>
   );
 }

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { usePlayer } from "@/components/providers/PlayerProvider";
+import { useToday } from "@/components/providers/TodayProvider";
+import { ParaLink } from "./JustHeard";
 
 /** 손으로 대본을 올리고 내린 뒤 이 시간 동안은 지금 줄로 끌고 오지 않는다 */
 const HOLD_MS = 4000;
@@ -9,11 +11,15 @@ const HOLD_MS = 4000;
 /**
  * 듣기 창의 '대본'(유튜브 뮤직 가사 보기처럼). 지금 소식의 대본을 줄마다 보여 주고, 읽는 줄을 진하게 해 가운데로 따라간다.
  * 줄을 누르면 그 줄부터 듣는다(재생을 시작한 뒤에만). 시작 전에는 첫 소식의 대본을 보여 준다.
+ * 끝에는 그 소식의 기사로 가는 줄(2026-12-12 듣기·읽기 점검: 원고 탭을 11명이 열었는데 기사로 갈 길이 없었다)
  */
 export function Script() {
   const p = usePlayer();
+  const { data } = useToday();
   const shown = Math.max(p.cur, 0);
   const ch = p.chapters[shown];
+  // 이 소식의 기사(오늘 화면에 있는 소식만, 2026-12-12 듣기에서 기사로 가는 다리)
+  const item = ch && !p.playlist ? data.items.find((i) => i.clusterId === ch.clusterId) : undefined;
   const active = p.cur >= 0 ? p.lineIndex : -1;
   const boxRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -63,6 +69,11 @@ export function Script() {
           </button>
         );
       })}
+      {item && (
+        <div className="mt-4 border-t border-line pt-1">
+          <ParaLink link={item} where="script" label="전체 기사 읽기" />
+        </div>
+      )}
     </div>
   );
 }

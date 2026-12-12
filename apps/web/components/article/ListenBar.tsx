@@ -7,6 +7,7 @@ import { MyMangoIcon } from "@/components/abilities/MyTier";
 import { SeekBar, SKIP_MS, SkipButton } from "@/components/listen/SeekBar";
 import { WaitProgress } from "@/components/listen/WaitProgress";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
+import type { AutoNext } from "./useAutoNext";
 
 /** 막대 높이(px)를 담는 CSS 변수. 플레이어 위젯(ListenWidget)이 막대 바로 위에 뜨고, 글 화면 아래 여백(ArticleView)도 이 높이를 따른다 */
 const BAR_HEIGHT_VAR = "--listen-bar-h";
@@ -32,12 +33,15 @@ export interface ListenBarCtl {
   cancel?: () => void;
   /** 오류 뒤 다시 시도 */
   retry?: () => void;
-  /** 다 들은 뒤 "다음 글 듣기"(오늘 글만) */
+  /** 다 들은 뒤 "다음 글 듣기"(오늘 글만. 글 하나 듣기도 다음 글을 들을 수 있으면, ./useAutoNext.ts) */
   next?: () => void;
 }
 
-/** free: Free의 오늘 듣기 몫으로 듣는 글이라 '이 글 듣기' 옆에 '오늘 무료'를 붙인다 */
-export function ListenBar({ ctl, free = false }: { ctl: ListenBarCtl; free?: boolean }) {
+/**
+ * free: Free의 오늘 듣기 몫으로 듣는 글이라 '이 글 듣기' 옆에 '오늘 무료'를 붙인다.
+ * autoNext: 다 듣고 다음 글로 이어 듣기까지 세는 중(./useAutoNext.ts, 2026-12-12)
+ */
+export function ListenBar({ ctl, free = false, autoNext = null }: { ctl: ListenBarCtl; free?: boolean; autoNext?: AutoNext | null }) {
   const playing = ctl.state === "playing";
   const retry = ctl.retry ?? ctl.play;
   const barRef = useRef<HTMLDivElement>(null);
@@ -120,6 +124,19 @@ export function ListenBar({ ctl, free = false }: { ctl: ListenBarCtl; free?: boo
           </button>
         </div>
       </>
+    );
+  } else if (ctl.state === "finished" && autoNext) {
+    body = (
+      <div className="flex items-center gap-3">
+        <MyMangoIcon className="size-12 shrink-0" />
+        <div className="min-w-0 flex-1" aria-live="polite">
+          <p className="text-[13px] font-bold text-sub">{autoNext.seconds}초 뒤 이어서 들려 드려요</p>
+          <p className="truncate text-[15px] font-extrabold tracking-[-0.02em]">{autoNext.title}</p>
+        </div>
+        <button type="button" onClick={autoNext.cancel} className="btn btn-ghost min-h-12 shrink-0 px-4 text-[15px]">
+          그만 듣기
+        </button>
+      </div>
     );
   } else if (ctl.state === "finished") {
     body = (
