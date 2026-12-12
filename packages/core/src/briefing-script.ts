@@ -25,6 +25,8 @@ export interface BriefingScriptInput {
   issues: { title: string; claim?: string; fact?: string; effect?: string; reasons?: string[]; figure?: { label: string; value: string }; watch?: { text: string; date?: string }[]; fund?: string }[];
   /** 그 브리핑의 소식(차례대로): 제목·요약·본문 */
   items: { title: string; short: string; body: string[] }[];
+  /** 토·일 브리핑이라 국내·미국 증시가 쉰다(2026-12-13 주말 브리핑: 금요일 급락을 일요일에도 지금 일처럼 말했다) */
+  marketClosed?: boolean;
 }
 
 // 2026-12-05 사용자 '브리핑은 입니다체로 바꿔, 전문가가 작성한 내용으로 핵심만 이어서 정리해 주고, 브리핑 뉴스 앵커 같은 목소리로'
@@ -49,7 +51,16 @@ const TONE = {
   say: "'…하겠다고 밝혔습니다', '…할 계획이라고 합니다', '…할 것으로 보입니다', '…라는 분석이 나옵니다'",
 };
 
-export function briefingScriptSystem(): string {
+/** 주말 원고 규칙(2026-12-13 사용자 '주말엔 주식 시장도 안하고 뉴스기사도 재료가 달라'). 이슈 분석의 주말 규칙(apps/web briefing-insight weekendRules)과 같은 뜻 */
+const WEEKEND_SCRIPT_RULE = `
+
+[주말] 오늘은 토·일이라 국내·미국 증시가 쉰다. 지난 거래일(금요일)의 지수·주가·환율 움직임은 '금요일'·'이번 주'를 붙여 지난 일로 말하고, 지금 벌어지는 일처럼(공포가 번지고 있다·흔들리고 있다) 말하지 않는다. 시장 이야기는 한 주를 돌아보는 꼴로 짧게, 주말에 새로 나온 정책·생활 경제·다음 주 일정을 앞세운다.`;
+
+export function briefingScriptSystem(opts: { marketClosed?: boolean } = {}): string {
+  return `${scriptSystem()}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}`;
+}
+
+function scriptSystem(): string {
   const t = TONE;
   return `[브리핑]을 출퇴근길에 듣는 3분 안쪽 경제 뉴스 브리핑 원고로 쓴다. ${t.who} 소식을 하나씩 나열하지 않고, 오늘 꼭 알아야 할 핵심만 골라 흐름이 이어지게 정리한다.
 
