@@ -50,7 +50,7 @@ export const KEEP_RATE = 0.08;
 export const STAMP_DAYS_WINDOW = 14;
 /** 한 번 할 때마다 오르는 점수(raw). 실제로 오르는 건 applyRaw를 거친다 */
 export const GAIN = {
-  /** 출근·퇴근 도장 하나(주말도) */
+  /** 출석 도장 하나(하루 한 번, 주말도. 2026-12-12 전엔 출근·퇴근 따로) */
   stamp: 2,
   /** 들은 소식 하나(5개에 +1) */
   listen: 0.2,

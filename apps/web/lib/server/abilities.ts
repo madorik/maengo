@@ -8,7 +8,7 @@ import type { Profile } from './profile';
 import { outlookOf } from './report';
 
 // 경제 능력치와 출퇴근 도장(2026-12-02 사용자). 규칙은 packages/core/src/abilities.ts, 표·점수 계산은 마이그레이션 20261202150000_abilities.sql.
-// - 오르는 일: 소식을 처음 들음(청취력, 그날 오전·오후 첫 소식이면 출근·퇴근 도장 = 지구력), 소식을 처음 엶(독해력),
+// - 오르는 일: 소식을 처음 들음(청취력, 그날 첫 소식이면 출석 도장 = 지구력, 2026-12-12부터 하루 한 번), 소식을 처음 엶(독해력),
 //   맹고 AI 질문(분석력, 하루 2개까지), Premium은 이슈 분석 자세히·딥리서치(분석력, 하루 한 번씩). Free가 연 이슈 분석은 독해력.
 // - 깎이는 일은 정산 때(settle): 도장 없는 날(주말·공휴일도)은 다음 날, 나머지는 월요일에 지난주 기록으로(아예 안 한 능력만 깎고, 모든 능력에서 유지비 KEEP_RATE를 뺀다).
 //   따로 도는 일 없이 그 사람이 무언가 할 때·능력치 화면을 열 때 한다. 시즌(분기 초기화)은 12-03 없앴다(사용자 '시즌제로 하지 말자').
@@ -177,7 +177,8 @@ async function topicOf(clusterId: number): Promise<string | null> {
 export type StampResult = { slot: BriefingSlot; gain: number; before: AbilityScores; after: AbilityScores; stampDays: number; tierBefore: TierId; tierAfter: TierId };
 
 /**
- * 소식을 처음 들었거나 처음 열었을 때(lib/server/feed.ts markRead). 그날 그 때(오전·오후) 처음 들은 소식이면 도장을 찍어 돌려준다.
+ * 소식을 처음 들었거나 처음 열었을 때(lib/server/feed.ts markRead). 그날 처음 들은 소식이고 오늘 도장이 없으면 도장을 찍어 돌려준다
+ * (출석 도장은 하루 한 번, 2026-12-12 사용자 '출석 도장은 하루 1회만 출석용으로 받아. 하루 1회'. 전엔 오전·오후 따로 하루 두 번).
  * 화면은 도장과 '지구력 +2'를 잠깐 보인다(components/abilities/StampToast.tsx)
  */
 export async function noteListenRead(profile: Profile, clusterId: number, { listened, read }: { listened: boolean; read: boolean }): Promise<{ stamp: StampResult | null; gains: Gain[] }> {
@@ -193,7 +194,8 @@ export async function noteListenRead(profile: Profile, clusterId: number, { list
     const stampKey = `stamp:${today}:${slot}`;
     const items: Item[] = [];
     if (listened) {
-      items.push({ key: stampKey, ability: 'endure', raw: GAIN.stamp, week });
+      // 출석 도장은 하루 한 번: 오늘 이미 찍었으면(오전이든 오후든) 다시 찍지 않는다. 열쇠는 'stamp:날짜:때' 그대로(관리자 통계 함수가 이 꼴로 센다)
+      if (!days.has(today)) items.push({ key: stampKey, ability: 'endure', raw: GAIN.stamp, week });
       items.push({ key: `listen:${clusterId}`, ability: 'listen', raw: GAIN.listen, week, topic });
     }
     if (read) items.push({ key: `read:${clusterId}`, ability: 'read', raw: GAIN.read, week, topic });
@@ -212,13 +214,15 @@ export async function noteListenRead(profile: Profile, clusterId: number, { list
 /**
  * 앱을 열었을 때 그날 그때(오전·오후) 출퇴근 도장(2026-12-05 사용자 '출퇴근 도장이 잘 안 찍혀, 앱에 로그인돼 있을 때도 안 찍혀, 토요일하고 일요일도').
  * 전엔 브리핑 소식을 처음 들어야만 찍혀서 열어 보기만 한 날·듣지 못한 Free(같은 날 오전 듣기 잠금)는 도장이 없었다. 요일은 가리지 않는다.
- * 듣기로 찍는 도장(noteListenRead)과 같은 열쇠라 두 번 찍히지 않는다. 이미 찍었으면 null
+ * 듣기로 찍는 도장(noteListenRead)과 같은 열쇠라 두 번 찍히지 않는다. 이미 찍었으면 null.
+ * 2026-12-12부터 하루 한 번(사용자 '출석 도장은 하루 1회만 출석용으로 받아'): 오늘 다른 때에 찍었어도 null
  */
 export async function noteAttendance(profile: Profile): Promise<StampResult | null> {
   try {
     const now = new Date();
     const today = kstDate(now);
     const [row, days] = await Promise.all([settle(profile.id, today), stampDaysOf(profile.id, today)]);
+    if (days.has(today)) return null;
     const before = row?.scores ?? startScores();
     const daysBefore = days.size;
     const slot = briefingSlot(now);

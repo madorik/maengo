@@ -319,6 +319,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
           fetch(withBase("/api/anchor/heard"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: w.date, slot: w.slot }), keepalive: true }).catch(() => {
             heardRef.current = "";
           });
+          // 별점 부탁 기준(서로 다른 날 2번 이상 듣거나 읽은 사람)에 오늘을 센다(lib/native/review.ts, 2026-12-12)
+          void import("@/lib/native/review").then((m) => m.countReviewDay());
         }
         // 다 들으면 오늘 소식으로 넘어갈 거면 그 첫 소식 음성을 지금 미리 만들어 둔다. 넘어가는 순간 음성을 만드느라 소리가 끊기면
         // 화면을 끈 채로는 앱이 잠들어 오늘 소식이 안 나온다(오늘 플레이어가 다음 소식을 미리 만드는 것과 같은 까닭). 잘못 눌러 바로 끈 것은 빼려고 HEARD_SEC 뒤에
@@ -349,7 +351,9 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         a.currentTime = 0;
         // Premium이 끝까지 들었으면 오늘 소식으로 이어 간다(창의 '다 들으면 오늘 소식 이어 듣기'). Free는 창이 묻는다
         if (!a.src.includes("anchor-preview")) {
-          if (continueRef.current) bridgeThenToday();
+          // 끝까지 들었다: 별점이 잘 나올 순간(lib/native/review.ts, 2026-12-12). 오늘 소식으로 이어 가면 그 끝에서 묻는다(소리 중간에 창을 띄우지 않게)
+          if (continueRef.current) return bridgeThenToday();
+          void import("@/lib/native/review").then((m) => m.askReviewAt("listened"));
           return;
         }
         // Free 앞부분이 끝나면 오늘 소식을 무료로 들을 수 있을 때 그대로 이어 간다(앵커가 끝에 '끝까지는 프리미엄에서…'라고 말한다).

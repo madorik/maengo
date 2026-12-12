@@ -651,7 +651,11 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
 
   /** 다 들었을 때 */
   const finish = (complete: boolean) => {
-    if (complete) track("listen_complete", { mode: playlistRef.current ? "playlist" : "today" });
+    if (complete) {
+      track("listen_complete", { mode: playlistRef.current ? "playlist" : "today" });
+      // 끝까지 들었다: 별점이 잘 나올 순간(lib/native/review.ts, 2026-12-12)
+      void import("@/lib/native/review").then((m) => m.askReviewAt("listened"));
+    }
     setStatus("done");
     setCur(-1);
     if (!playlistRef.current) {

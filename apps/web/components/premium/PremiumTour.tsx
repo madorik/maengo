@@ -183,6 +183,8 @@ export function PremiumTour() {
   const done = () => {
     track("premium_tour", { step: "done" });
     endTour();
+    // 결제하고 혜택을 끝까지 본 순간: 별점이 잘 나올 순간(lib/native/review.ts, 2026-12-12)
+    void import("@/lib/native/review").then((m) => m.askReviewAt("premium_tour"));
   };
 
   const card = !here

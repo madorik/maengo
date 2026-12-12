@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { ABILITY, daysLeftLine, gainsBetween, shownDelta, stampLine, TIERS, tierUpLine, type AbilityScores, type TierId } from "@maengo/core/abilities";
 import { kstDate } from "@maengo/core/kst";
 import { track } from "@/lib/analytics";
@@ -16,7 +16,7 @@ const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
 
 /**
  * 출석체크(2026-12-06 사용자 '앱 로그인하면 출퇴근 도장이 아니라 앱 출석체크로 바꿔'. 처음엔 출퇴근 도장, 2026-12-02 사용자 '출근하셨군요! 도장 하나 쾅 찍고 끝내는 식으로, 퇴근할 때는 적절한 거 찾아봐', '지구력 +n 보여 줘야 알지').
- * 그날 오전·오후에 처음 소리가 난 소식에서 서버가 도장을 찍으면(lib/server/abilities.ts noteListenRead) 잠깐 보이고 저절로 사라진다.
+ * 그날 처음 소리가 난 소식(또는 앱을 연 때)에서 서버가 도장을 찍으면(하루 한 번, 2026-12-12)(lib/server/abilities.ts noteListenRead) 잠깐 보이고 저절로 사라진다.
  * 오늘 화면에 출석판을 두지 않는다(사용자 '핵심 기능이 아니잖아'). 누르면 내 경제 능력치로. 등급이 오르면 그 줄을 더 보인다(내려갈 때는 알리지 않는다)
  */
 export function StampToast({ stamp, onDone }: { stamp: Stamp; onDone: () => void }) {
@@ -49,11 +49,19 @@ export function StampToast({ stamp, onDone }: { stamp: Stamp; onDone: () => void
   // 라이트 맹고 전 도장: 내일 또 오게(2026-12-02, 가입 다음 날 다시 듣는 비율). 12-03부터 3일이라 '2일 더 들으면', '내일도 들으면'
   const lightDays = TIERS[1].need.days;
   const tomorrow = !up && stamp.tierAfter === "green" && stamp.stampDays >= 1 && stamp.stampDays < lightDays ? `${daysLeftLine(lightDays, stamp.stampDays)} 라이트 맹고로 익어요` : "";
+  // 도장이 사라진 뒤(저절로든 눌러서든 한 번) 별점이 잘 나올 순간으로 묻는다(lib/native/review.ts, 2026-12-12). 도장 위에 창이 겹치지 않게 사라진 뒤에
+  const asked = useRef(false);
+  const close = useCallback(() => {
+    onDone();
+    if (asked.current) return;
+    asked.current = true;
+    void import("@/lib/native/review").then((m) => m.askReviewAt("stamp"));
+  }, [onDone]);
   useEffect(() => {
     // 오른 점수가 도장 밑까지 올라왔다 사라질 때까지(2026-12-03) 조금 더 둔다
-    const t = setTimeout(onDone, up || tomorrow ? 3200 : 2700);
+    const t = setTimeout(close, up || tomorrow ? 3200 : 2700);
     return () => clearTimeout(t);
-  }, [onDone, up, tomorrow]);
+  }, [close, up, tomorrow]);
 
   const am = stamp.slot === "am";
   const today = kstDate();
@@ -68,7 +76,7 @@ export function StampToast({ stamp, onDone }: { stamp: Stamp; onDone: () => void
       ref={ref}
       type="button"
       onClick={() => {
-        onDone();
+        close();
         router.push("/abilities");
       }}
       aria-label={`출석체크했어요. ${message} ${gainLine}${up ? `. ${upLine}` : tomorrow ? `. ${tomorrow}` : ""}. 누르면 내 경제 능력치를 봐요`}

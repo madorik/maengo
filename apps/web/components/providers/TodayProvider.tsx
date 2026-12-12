@@ -10,7 +10,6 @@ import { StampToast, type Stamp } from "@/components/abilities/StampToast";
 import { showGains, type GainShow } from "@/lib/gains";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { withBase } from "@/lib/base-path";
-import { briefingSlot } from "@maengo/core/sections";
 import { briefingFreeFor, groupOf } from "@/lib/listen-free";
 import type { TodayData } from "@/lib/types";
 
@@ -60,6 +59,9 @@ function post(url: string, body: unknown) {
 const OPEN_SETTLE_MS = 20_000;
 
 /** 오늘 피드와 읽음·들음·의견 상태. (app) 레이아웃에 있어 화면을 옮겨도 유지된다. */
+/** 별점 부탁 기준(서로 다른 날 2번 이상 브리핑·소식을 듣거나 읽은 사람)에 오늘을 센다(lib/native/review.ts, 2026-12-12) */
+const countReviewDay = () => void import("@/lib/native/review").then((m) => m.countReviewDay());
+
 export function TodayProvider({ initial, children }: { initial: TodayData; children: React.ReactNode }) {
   const [read, setRead] = useState(() => new Set(initial.read));
   const profile = useProfile();
@@ -136,6 +138,7 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
 
   const markRead = useCallback((id: number) => {
     setRead((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
+    countReviewDay();
     // 열면 읽음으로만 친다. 독해력은 끝까지 내렸을 때(markReadEnd, 2026-12-03 사용자 '클릭하자마자 나오는 게 아니라 스크롤 끝까지')
     fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, read: true }), keepalive: true }).catch(() => {});
   }, []);
@@ -150,15 +153,15 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
       .catch(() => {});
   }, []);
 
-  // 그날 오전·오후에 처음 들은 소식이면 서버가 출퇴근 도장을 돌려준다(2026-12-02 경제 능력치, components/abilities/StampToast.tsx)
+  // 그날 처음 들은 소식이고 오늘 도장이 없으면 서버가 출석 도장을 돌려준다(2026-12-02 경제 능력치, 2026-12-12부터 하루 한 번, components/abilities/StampToast.tsx)
   const [stamp, setStamp] = useState<Stamp | null>(null);
   const pendingStamp = useRef<Stamp | null>(null);
-  // 앱을 열면(다시 앞으로 오면) 그날 그때 출퇴근 도장(2026-12-05 사용자 '앱에 로그인돼 있을 때도 도장이 안 찍혀, 토요일하고 일요일도').
-  // 그날 그때 한 번만 부른다(이 기기 기억, 서버도 한 번만 찍는다). 요일은 가리지 않는다
+  // 앱을 열면(다시 앞으로 오면) 그날 출석 도장(2026-12-05 사용자 '앱에 로그인돼 있을 때도 도장이 안 찍혀, 토요일하고 일요일도').
+  // 하루 한 번만 부른다(2026-12-12 '출석 도장은 하루 1회', 이 기기 기억, 서버도 하루 한 번만 찍는다). 요일은 가리지 않는다
   useEffect(() => {
     const tryStamp = () => {
       if (document.visibilityState !== "visible") return;
-      const key = `maengo_stamp_${kstDate()}_${briefingSlot(new Date())}`;
+      const key = `maengo_stamp_${kstDate()}`;
       try {
         if (localStorage.getItem(key)) return;
       } catch {}
@@ -197,6 +200,7 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
     }
     if (!listenedRef.current.has(id) && !(g && g.key === free)) setListenedToday((prev) => new Set(prev).add(id));
     setListened((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
+    countReviewDay();
     fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, listened: true }), keepalive: true })
       .then((r) => (r.ok ? (r.json() as Promise<{ stamp?: Stamp; gains?: GainShow["gains"] }>) : null))
       .then((j) => {

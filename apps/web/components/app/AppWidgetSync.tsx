@@ -33,7 +33,7 @@ export function AppWidgetSync() {
 
   useEffect(() => {
     if (!inApp.current || !game.allDone) return;
-    void import("@/lib/native/review").then((m) => m.maybeAskReview(data.date));
+    void import("@/lib/native/review").then((m) => m.askReviewAt("all_done"));
   }, [game.allDone, data.date]);
 
   return null;
