@@ -7,8 +7,7 @@ import { DarkModeSwitch } from "@/components/settings/DarkModeSwitch";
 import { DeleteAccount } from "@/components/settings/DeleteAccount";
 import { ListenPrefs } from "@/components/settings/ListenPrefs";
 import { LogoutRow } from "@/components/settings/LogoutRow";
-import { kstDate } from "@maengo/core/kst";
-import { slotName } from "@maengo/core/sections";
+import { SLOT_LABEL } from "@maengo/core/sections";
 import { PushTimeRows } from "@/components/settings/PushTimeRows";
 import { ProfileHead } from "@/components/settings/ProfileHead";
 import { BillingBanner } from "@/components/premium/BillingBanner";
@@ -55,7 +54,6 @@ export default async function SettingsPage() {
     SHOW_KEYWORDS_PAGE ? userTopics(profile).catch(() => []) : [],
   ]);
   const view = toProfileView(profile);
-  const today = kstDate();
   const ctx = await getUserContext(profile.id).catch(() => ({}));
   const notice = billingNoticeOf(sub);
   const pastDue = notice?.kind === "past_due" ? notice : null;
@@ -136,8 +134,10 @@ export default async function SettingsPage() {
         </Section>
 
         <Section id="notify" title="알림" action={<PushToggle enabled={profile.pushEnabled} webTokens={webTokens} />}>
-          {/* 출근길·퇴근길 알림 시각(2026-12-08 사용자: 브리핑은 모두 7:10·17:10에 열리고 알림만 고른 시각에, 알람처럼 시·분 바퀴). 주말엔 오전·오후 브리핑 */}
-          <PushTimeRows names={{ am: `${slotName("am", today)} 브리핑`, pm: `${slotName("pm", today)} 브리핑` }} pushAt={profile.pushAt} />
+          {/* 출근길·퇴근길 알림 시각(2026-12-08 사용자: 브리핑은 모두 7:10·17:10에 열리고 알림만 고른 시각에, 알람처럼 시·분 바퀴).
+              알림은 평일에만 가서(2026-12-13 사용자 '토, 일은 푸시알림 보내지마') 주말에도 출근길·퇴근길로 부른다 */}
+          <PushTimeRows names={{ am: `${SLOT_LABEL.am} 브리핑`, pm: `${SLOT_LABEL.pm} 브리핑` }} pushAt={profile.pushAt} />
+          <p className="mt-1 text-[13px] font-semibold text-sub">토·일에는 알림을 보내지 않아요.</p>
           {/* 장중 급변 알림 스위치(2026-12-04 Premium, 켠 사람만)는 2026-12-12 없앴다(사용자 '장중급변알림 설정 제거해 그냥 알림 켠 옵션으로 대응하자'): 1분 긴급 브리핑은 위 '알림'을 켠 모두에게 간다 */}
         </Section>
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { slotName } from "@maengo/core/sections";
-import { addDays, kstDate } from "@maengo/core/kst";
+import { kstDate, nextPushDay } from "@maengo/core/kst";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { MangoIcon } from "@/components/MangoIcon";
@@ -33,8 +33,9 @@ export function WebAppNudges({ pushEnabled }: { pushEnabled: boolean }) {
   const pathname = usePathname();
   const [nudge, setNudge] = useState<Nudge | null>(null);
   const label = data.notifyLabel;
-  // '내일 출근길에도 알려 드릴까요?'(내일이 주말이면 오전·오후, 2026-12-06)
-  const commute = slotName(data.slot, addDays(kstDate(), 1));
+  // '내일 출근길에도 알려 드릴까요?'. 토·일엔 알림이 없어 금·토에는 '월요일 출근길에도…'(2026-12-13)
+  const next = nextPushDay(kstDate());
+  const commute = `${next.label} ${slotName(data.slot, next.date)}`;
 
   const show = (n: Nudge) => {
     if (!nudgeAllowed()) return;
@@ -109,7 +110,7 @@ export function WebAppNudges({ pushEnabled }: { pushEnabled: boolean }) {
     const was = prevStatus.current;
     prevStatus.current = status;
     if (was === "playing" && status === "done" && !usesApp) {
-      show({ where: "after_listen", title: `내일 ${commute}에도 알려 드릴까요?`, sub: `맹고 앱이 ${label}에 알려 줘요. ${SAME_ACCOUNT}` });
+      show({ where: "after_listen", title: `${commute}에도 알려 드릴까요?`, sub: `맹고 앱이 ${label}에 알려 줘요. ${SAME_ACCOUNT}` });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 듣기 상태가 바뀔 때만 본다
   }, [status]);

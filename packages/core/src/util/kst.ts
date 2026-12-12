@@ -98,6 +98,25 @@ export function kstDate(now: Date = new Date()): string {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
+/** 'YYYY-MM-DD'(KST 날짜)가 토·일인지 */
+export function isWeekendDate(date: string): boolean {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
+}
+
+/**
+ * 브리핑 알림(푸시)을 보내는 날인지. 토·일에는 보내지 않는다(2026-12-13 사용자 '토일 주말에는 경제 뉴스 기사가 거의 안올라와. 토, 일은 푸시알림 보내지마').
+ * 브리핑은 주말에도 열리고 받은 알림 목록(종)에도 남는다. 출퇴근 브리핑은 그 브리핑 날짜로 본다(금요일 퇴근길 24:00 알림은 토요일 0시에 간다)
+ */
+export const isPushDay = (date: string) => !isWeekendDate(date);
+
+/** today 다음으로 알림이 가는 날과 그 이름('내일' 또는 '월요일'). 금·토에 '내일 알려 드릴까요?'라고 묻지 않게 */
+export function nextPushDay(today: string): { date: string; label: '내일' | '월요일' } {
+  let date = addDays(today, 1);
+  while (!isPushDay(date)) date = addDays(date, 1);
+  return { date, label: date === addDays(today, 1) ? '내일' : '월요일' };
+}
+
 /** '10월 9일 목요일 아침' */
 export function kstGreetingDate(now: Date = new Date()): string {
   const { m, d, wd, h } = kstParts(now);

@@ -1,7 +1,7 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
 import { cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, keywordPrompt, type OutlookDeep } from '@maengo/core/deep';
 import { shownExpect } from '@maengo/core/expect';
-import { addDays, kstDate } from '@maengo/core/kst';
+import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
 import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
 import type { Outlook } from '@maengo/core/outlook';
 import { weekStart } from '@maengo/core/report';
@@ -260,9 +260,11 @@ async function pushEventResult(
   const told = await recentResultNames(members.map((m) => m.id), now);
   const same = members.filter((m) => toldAlready(told, m.id, eventPushName(e))).length;
   let sent = 0;
+  // 토·일에는 푸시 없이 종에만(2026-12-13 사용자 '토, 일은 푸시알림 보내지마'. 금요일 밤 미국 지표 결과가 토요일 아침에 나와도)
+  const weekend = !isPushDay(kstDate(new Date()));
   await mapLimit(members, 5, async (m) => {
     if (toldAlready(told, m.id, eventPushName(e))) return;
-    if (!m.push) return rememberNotification(m.id, msg);
+    if (!m.push || weekend) return rememberNotification(m.id, msg);
     const r = await pushToUser(m.id, msg).catch(() => null);
     if (r?.status === 'sent') sent++;
   });
@@ -273,7 +275,7 @@ async function pushEventResult(
   await mapLimit(free, 5, (id) => rememberNotification(id, freeMsg, { once: path }));
   const { deferred: _deferred, ...plain } = result;
   await saveResult(start, k, { watch, result: { ...plain, pushed: { count: sent, at: new Date().toISOString() } } });
-  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline}${result.call ? ` [${result.call}]` : ''} (알림 ${sent}/${users.length}, 목록만 ${members.length - users.length}, 이미 받음 ${same}, Free 목록 ${free.length})`);
+  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline}${result.call ? ` [${result.call}]` : ''} (알림 ${sent}/${users.length}${weekend ? '·주말이라 종에만' : ''}, 목록만 ${members.length - users.length}, 이미 받음 ${same}, Free 목록 ${free.length})`);
   return sent;
 }
 
@@ -437,7 +439,15 @@ async function pushWatchResult(id: number, userId: string, text: string, result:
     console.log(`[report_result] 확인거리 #${id} 결과 알림 건너뜀(같은 결과를 이미 알림)`);
     return false;
   }
-  const sent = await pushToUser(userId, { title: resultPushTitle(text), body: resultPushBody(result), path: `/today?follow=${id}&from=result`, ttlSeconds: RESULT_TTL_S }).catch(() => null);
+  const msg = { title: resultPushTitle(text), body: resultPushBody(result), path: `/today?follow=${id}&from=result`, ttlSeconds: RESULT_TTL_S };
+  // 토·일에는 푸시 없이 종에만(2026-12-13 사용자 '토, 일은 푸시알림 보내지마')
+  if (!isPushDay(kstDate(now))) {
+    await rememberNotification(userId, msg);
+    await db.from('result_follows').update({ pushed_at: now.toISOString() }).eq('id', id);
+    console.log(`[report_result] 확인거리 #${id} 결과 알림: 주말이라 종에만`);
+    return false;
+  }
+  const sent = await pushToUser(userId, msg).catch(() => null);
   await db.from('result_follows').update({ pushed_at: new Date().toISOString() }).eq('id', id);
   console.log(`[report_result] 확인거리 #${id} 결과 알림 ${sent?.status ?? '실패'}`);
   return sent?.status === 'sent';

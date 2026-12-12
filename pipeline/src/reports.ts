@@ -3,7 +3,7 @@ import { fetchUsReleases } from '@maengo/core/calendar';
 import { isCategory } from '@maengo/core/categories';
 import { contextFacts, personalOn, type UserContext } from '@maengo/core/context';
 import { isImpact } from '@maengo/core/feed';
-import { addDays, kstDate } from '@maengo/core/kst';
+import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
 import { marketPromptLine } from '@maengo/core/markets';
 import { openaiChatJson } from '@maengo/core/openai';
 import {
@@ -393,17 +393,19 @@ export async function runReportPushes(now = new Date(), deadline = now.getTime()
     for (const p of ps) enabled.add(p.id);
   }
   let unfinished = false;
+  // 토·일에는 푸시를 보내지 않는다(2026-12-13 사용자 '토, 일은 푸시알림 보내지마'). 리포트는 월~목에 만들어 그날 09:00에 보내니 대개 없고, 밀린 줄만 종에 남긴다
+  const weekend = !isPushDay(kstDate(now));
   for (const [n, r] of rows.entries()) {
     if (deadline - Date.now() < PUSH_MS) {
       stats.later += rows.length - n;
       unfinished = true;
       break;
     }
-    const skip = r.seen_at ? 'seen' : !isAheadData(r.data) ? 'skipped: not v2' : !enabled.has(r.user_id) ? 'muted' : null;
+    const skip = r.seen_at ? 'seen' : !isAheadData(r.data) ? 'skipped: not v2' : !enabled.has(r.user_id) ? 'muted' : weekend ? 'weekend' : null;
     if (skip) {
       stats.skipped++;
       // 알림을 꺼 둔 사람도 받은 알림 목록(종)에는 남긴다(2026-12-08 사용자 '푸시 꺼둬도 종 알림 쌓게해주자. 그래야 뭐가 들어왔었는지 알수있지'). 이미 연 사람은 남기지 않는다
-      if (skip === 'muted') await rememberNotification(r.user_id, reportPush(start, aheadPushBody(outlook, r.data as AheadData)));
+      if (skip === 'muted' || skip === 'weekend') await rememberNotification(r.user_id, reportPush(start, aheadPushBody(outlook, r.data as AheadData)));
       await setPushResult(r.user_id, start, skip);
       continue;
     }

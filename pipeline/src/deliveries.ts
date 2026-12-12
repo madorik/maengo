@@ -1,6 +1,6 @@
 import { bestTopic, cosine, isMarketQuote, isMarketShock, linkCap, rankDistinct, rankFeed, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
-import { addDays, kstDate } from '@maengo/core/kst';
+import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
 import { briefingPushPath, slotName } from '@maengo/core/sections';
 import { summarizeCluster } from './jobs/summarize';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
@@ -30,7 +30,8 @@ import { flushUsage, recordUsage } from './lib/usage';
 //      AI가 막혔으면(크레딧 소진·지출 상한) 이미 요약된 소식으로만, 그것도 없으면 30분 뒤 다시. 시간 안에 못 한 사람은 다음 실행이 잇는다
 //      일주일 넘게 앱을 안 연 사람은 새로 요약하지 않고 이미 요약된 소식으로만 만든다(알림은 보내 다시 부른다)
 //      한 사람이 실패하면(DB 오류 등) 그 사람만 5분 뒤 다시(세 번까지). 배송이 만든 피드(built_by 'delivery')가 이미 있으면 지난 실행이 멈춘 것이라 이어서 알린다
-//   4. 알림 시각이 된 ready 줄을 FCM으로 보낸다 → sent / no_device / muted(알림 꺼 둠) / seen(알림 시각 전에 그 브리핑을 이미 봄, 2026-12-08).
+//   4. 알림 시각이 된 ready 줄을 FCM으로 보낸다 → sent / no_device / muted(알림 꺼 둠) / seen(알림 시각 전에 그 브리핑을 이미 봄, 2026-12-08)
+//      / weekend(알림 켠 사람의 토·일 브리핑은 보내지 않음, 2026-12-13. 브리핑은 열리고 종에도 남는다).
 //      알림 시각이 브리핑 시각과 같으면(고르지 않은 사람) 만든 그 실행에서 바로 보낸다
 //      본문은 뉴스 제목이 아니라 그 사람 사정에 닿는 오늘의 흐름 큰 제목(또는 확인할 것)으로(2026-11-19, lib/push-copy.ts). 흐름이 없거나 시간을 넘기면 첫 소식 제목
 //      FCM이 잠깐 실패하면(429·5xx·인증) 1분 → 5분 → 15분 뒤 다시 보낸다(그날 안에서만)
@@ -110,6 +111,8 @@ export interface DeliveryResult {
   muted: number;
   /** 알림 시각 전에 그 브리핑을 이미 봐서 보내지 않음(2026-12-08) */
   seen: number;
+  /** 알림은 켰지만 토·일 브리핑이라 보내지 않음(2026-12-13, core/kst isPushDay) */
+  weekend: number;
   /** 푸시가 잠깐 실패해 잠시 뒤 다시 보낼 사람 */
   retried: number;
   /** 첫 소식 제목이 아니라 오늘의 흐름(큰 제목·확인할 것)으로 문구를 쓴 알림 수 */
@@ -423,7 +426,7 @@ async function expireStale(today: string, now: Date): Promise<number> {
 export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {}): Promise<DeliveryResult> {
   const started = Date.now();
   const ctx = makeCtx(now, started + AI_RETRY_BUDGET_MS);
-  const out: DeliveryResult = { planned: 0, reclaimed: 0, expired: 0, built: 0, had: 0, empty: 0, blocked: 0, later: 0, summarized: 0, failed: 0, sent: 0, noDevice: 0, muted: 0, seen: 0, retried: 0, insightPush: 0 };
+  const out: DeliveryResult = { planned: 0, reclaimed: 0, expired: 0, built: 0, had: 0, empty: 0, blocked: 0, later: 0, summarized: 0, failed: 0, sent: 0, noDevice: 0, muted: 0, seen: 0, weekend: 0, retried: 0, insightPush: 0 };
   const deadline = started + BUILD_BUDGET_MS;
   out.planned = Number(check(await db.rpc('plan_deliveries', { p_date: ctx.date }), 'plan_deliveries') ?? 0);
   out.reclaimed = Number(check(await db.rpc('reclaim_stuck_deliveries'), 'reclaim') ?? 0);
@@ -516,11 +519,11 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
     for (const p of rows) pushOn.add(p.id);
   });
   // 알림 시각 전에 그 브리핑을 이미 본 사람은 알리지 않는다(2026-12-08 사용자 '미리 들어와서 오전/오후 브리핑 읽거나 들었으면 알림 안보내도돼')
-  const seen = await seenBriefings(sends.filter((j) => pushOn.has(j.user_id)));
+  const seen = await seenBriefings(sends.filter((j) => pushOn.has(j.user_id) && isPushDay(j.date)));
   // 알림 문구에 쓸 오늘의 흐름을 사람마다 모은다: 지금 보낼 사람과, 이번에 만들고 나중 시각에 보낼 사람(알림 켠 사람만).
   // 받은 알림 목록에 지금 남기는 문구가 그때 가는 푸시와 같게(그때는 저장된 흐름을 읽는다). 못 모으면 첫 소식 제목으로
   const insightJobs = new Map<string, { userId: string; slot: Slot }>();
-  for (const j of [...sends.filter((j) => !seen.has(jobKey(j))), ...madeNow]) {
+  for (const j of [...sends.filter((j) => !seen.has(jobKey(j)) && isPushDay(j.date)), ...madeNow]) {
     const slot = (j.slot ?? 'am') as Slot;
     if (pushOn.has(j.user_id)) insightJobs.set(insightKey(j.user_id, slot), { userId: j.user_id, slot });
   }
@@ -569,6 +572,13 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
     if (!pushOn.has(job.user_id)) {
       out.muted++;
       await setStatus(job, { status: 'muted' });
+      continue;
+    }
+    // 토·일 브리핑은 푸시를 보내지 않는다(2026-12-13 사용자 '토일 주말에는 경제 뉴스 기사가 거의 안올라와. 토, 일은 푸시알림 보내지마').
+    // 받은 알림 목록(종)에는 브리핑을 만들 때 이미 남겼다. 알림을 꺼 둔 사람은 위에서 muted(주말에도 '알림 끔' 수가 그대로 읽히게)
+    if (!isPushDay(job.date)) {
+      out.weekend++;
+      await setStatus(job, { status: 'weekend', last_error: null });
       continue;
     }
     if (seen.has(jobKey(job))) {

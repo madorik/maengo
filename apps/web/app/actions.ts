@@ -23,7 +23,7 @@ import { addCustomTopics, addTopics, removeTopic, setGroupPicks } from "@/lib/se
 import { signSession } from "@/lib/session-token";
 import { supabaseAuth } from "@/lib/supabase/server";
 import { isReportPeriod } from "@maengo/core/report";
-import { isPushTime, kstDate, notifyTimeMs } from "@maengo/core/kst";
+import { isPushDay, isPushTime, kstDate, nextPushDay, notifyTimeMs } from "@maengo/core/kst";
 import type { TopicResult } from "@/lib/types";
 
 const cookieOpts = { sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 } as const;
@@ -137,8 +137,10 @@ export async function setPushEnabled(enabled: boolean): Promise<PushResult> {
 export interface PushTimeResult {
   /** 저장된 알림 시각 'HH:MM'(못 바꿨으면 그대로인 시각) */
   at: string;
-  /** 오늘 그 알림부터 새 시각인지(아니면 내일부터) */
+  /** 오늘 그 알림부터 새 시각인지(아니면 다음 알림 날부터) */
   fromToday: boolean;
+  /** 새 시각으로 처음 알리는 날: '오늘부터'·'내일부터'·'월요일부터'(토·일엔 알림이 없어서, 2026-12-13) */
+  from: string;
   error?: string;
 }
 
@@ -163,9 +165,9 @@ export async function savePushTime(slot: "am" | "pm", value: string): Promise<Pu
   const profile = await requireProfile();
   const s = slot === "pm" ? "pm" : "am";
   const current = profile.pushAt[s];
-  if (!isPushTime(s, value)) return { at: current, fromToday: false, error: "고를 수 없는 시각이에요." };
+  if (!isPushTime(s, value)) return { at: current, fromToday: false, from: "", error: "고를 수 없는 시각이에요." };
   const { error } = await db.from("profiles").update(s === "pm" ? { notify_at_pm: value } : { notify_at: value }).eq("id", profile.id);
-  if (error) return { at: current, fromToday: false, error: "알림 시각을 바꾸지 못했어요." };
+  if (error) return { at: current, fromToday: false, from: "", error: "알림 시각을 바꾸지 못했어요." };
   const at = notifyTimeMs(value);
   let fromToday = false;
   if (at > Date.now()) {
@@ -186,7 +188,9 @@ export async function savePushTime(slot: "am" | "pm", value: string): Promise<Pu
     }
   }
   revalidatePath("/settings");
-  return { at: value, fromToday };
+  const today = kstDate();
+  const from = fromToday && isPushDay(today) ? "오늘부터" : `${nextPushDay(today).label}부터`;
+  return { at: value, fromToday, from };
 }
 
 /**

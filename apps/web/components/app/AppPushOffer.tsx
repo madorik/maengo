@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { addDays, BRIEFING_TIMES, kstDate, notifyTimeLabel } from "@maengo/core/kst";
+import { BRIEFING_TIMES, kstDate, nextPushDay, notifyTimeLabel } from "@maengo/core/kst";
 import { slotName } from "@maengo/core/sections";
 import { setPushEnabled } from "@/app/actions";
 import { BrandMango } from "@/components/abilities/MyTier";
@@ -236,8 +236,9 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     });
 
   if (!kind) return null;
-  // 들은 직후 묻기 문구: 웹의 같은 자리(WebAppNudges after_listen)와 같은 '내일 출근길에도 알려 드릴까요?'(내일이 주말이면 오전·오후)
-  const listenTitle = `내일 ${slotName(data.slot, addDays(kstDate(), 1))}에도 알려 드릴까요?`;
+  // 들은 직후 묻기 문구: 웹의 같은 자리(WebAppNudges after_listen)와 같은 '내일 출근길에도 알려 드릴까요?'(토·일엔 알림이 없어 금·토에는 '월요일 출근길에도…', 2026-12-13)
+  const next = nextPushDay(kstDate());
+  const listenTitle = `${next.label} ${slotName(data.slot, next.date)}에도 알려 드릴까요?`;
   // 문구(2026-12-02 사용자): '알림 받기'처럼 시키는 말은 거부감이 들어 묻고 답하는 말로. 처음·다시 묻기 모두 같은 문구.
   // 이 휴대폰만 빠진 회원도 '꺼져 있어요' 같은 상태 알림 대신 받고 싶게 묻는다(2026-12-09 사용자 '알림을 유도하는 문장으로 바꿔')
   // 시각은 '5시 / 10분'처럼 중간에서 끊기지 않게 하나씩 묶는다

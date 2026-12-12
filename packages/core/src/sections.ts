@@ -6,6 +6,7 @@ import type { CategoryId } from './categories';
 import { TOPIC_BY_ID } from './topics/dictionary';
 import { isCustomTopicId } from './topics/interests';
 import { isLinkTopicId } from './topics/links';
+import { isWeekendDate } from './util/kst';
 
 export const SECTIONS = [
   { id: 'politics', label: '정치' },
@@ -143,8 +144,7 @@ export const SLOT_LABEL: Readonly<Record<BriefingSlot, string>> = { am: '출근�
  * date는 'YYYY-MM-DD'(KST 날짜). 소개·마케팅 문구('출퇴근길 듣기')는 그대로 두고, 그날 브리핑 이름(오늘 화면·플레이어·보관함·알림·앵커 원고·도장)에 쓴다
  */
 export function slotName(slot: BriefingSlot, date: string): string {
-  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
-  if (day === 0 || day === 6) return slot === 'am' ? '오전' : '오후';
+  if (isWeekendDate(date)) return slot === 'am' ? '오전' : '오후';
   return SLOT_LABEL[slot];
 }
 
