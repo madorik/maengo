@@ -176,7 +176,7 @@ export function isPremiumProduct(id: string): boolean {
   return base === PREMIUM_PRODUCT || base === BOOST_PRODUCT;
 }
 
-/** 브리핑을 들은 횟수: 끝까지 들은 소식 시각(ISO)을 KST 날짜·오전/오후로 묶어 센다(같은 브리핑에서 여러 소식을 들어도 한 번) */
+/** 브리핑을 들은 횟수: 들은 시각(ISO, 소식을 들은 때·앵커 브리핑을 들은 때)을 KST 날짜·오전/오후로 묶어 센다(같은 브리핑에서 여러 소식을 들어도 한 번) */
 export function listenTimes(listenedAt: readonly string[]): number {
   const keys = new Set<string>();
   for (const iso of listenedAt) {

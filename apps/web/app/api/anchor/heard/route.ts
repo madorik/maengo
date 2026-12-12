@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
+import { noteBoosterSignal } from "@/lib/server/booster";
 import { db } from "@/lib/server/db";
 import { currentProfile } from "@/lib/server/session";
 
@@ -44,5 +45,7 @@ export async function POST(request: NextRequest) {
   }
   const { error: pruneError } = await db.from("anchor_listens").delete().lt("heard_at", new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString());
   if (pruneError) console.warn("[anchor] 지난 들음 지우기 실패", pruneError.message);
+  // 핫부스터 '브리핑 여러 번 들음'에 앵커 브리핑도 센다(lib/server/booster.ts, 2026-12-12). 팝업은 이어 듣는 오늘 소식을 끝까지 들었을 때·화면을 옮길 때 묻는다
+  after(() => noteBoosterSignal(profile, "listen"));
   return NextResponse.json({ ok: true });
 }

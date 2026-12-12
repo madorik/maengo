@@ -127,8 +127,14 @@ export async function noteBoosterSignal(profile: Profile, kind: BoostSignal): Pr
     // 1분 긴급 브리핑 미리 듣기를 끝까지 들음(2026-12-09): 그 순간 바로
     if (kind === 'urgent') due = true;
     if (kind === 'listen') {
-      const { data } = await db.from('reads').select('listened_at').eq('user_id', profile.id).not('listened_at', 'is', null).limit(500);
-      due = listenTimes(((data ?? []) as { listened_at: string }[]).map((r) => r.listened_at)) >= BOOST_LISTEN_TIMES;
+      // 소식을 하나씩 들은 때(reads)와 앵커 브리핑을 들은 때(anchor_listens, 소리가 10초 넘게 남)를 같이 센다.
+      // 알림을 누르면 앵커 쪽이 먼저 열려(12-06) 앵커만 듣는 사람이 많은데, 예전엔 reads만 세서 그 사람들에겐 뜨지 않았다(2026-12-12 그로스 점검)
+      const [reads, anchors] = await Promise.all([
+        db.from('reads').select('listened_at').eq('user_id', profile.id).not('listened_at', 'is', null).limit(500),
+        db.from('anchor_listens').select('heard_at').eq('user_id', profile.id).limit(100),
+      ]);
+      const times = [...((reads.data ?? []) as { listened_at: string }[]).map((r) => r.listened_at), ...((anchors.data ?? []) as { heard_at: string }[]).map((r) => r.heard_at)];
+      due = listenTimes(times) >= BOOST_LISTEN_TIMES;
     }
     if (due) await db.from('boosters').upsert({ user_id: profile.id, reason: kind }, { onConflict: 'user_id', ignoreDuplicates: true });
   } catch (e) {

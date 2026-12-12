@@ -10,6 +10,7 @@ import { useToday } from "@/components/providers/TodayProvider";
 import { signupGiftSeenBefore } from "@/components/today/SignupGift";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
+import { BOOSTER_CHECK_EVENT, type BoosterCheckDetail } from "@/lib/booster-check";
 import { useCountdown } from "./useCountdown";
 import { loadOnce, useInApp } from "./useStore";
 
@@ -46,8 +47,8 @@ const LEAD: Record<BoostReason, { title: readonly [string, string]; sub: string 
   urgent: { title: ["시장이 흔들릴 때,", "끝까지 듣고 싶으셨죠"], sub: `1분 긴급 브리핑까지 듣는 Premium을 ${BOOST_HOURS}시간 동안` },
 };
 
-/** 화면이 핫부스터 까닭을 막 남겼을 때 팝업이 다시 묻게 한다(화면을 옮기지 않아도. 1분 긴급 브리핑 미리 듣기 끝, 2026-12-09) */
-export const BOOSTER_CHECK_EVENT = "maengo:booster-check";
+/** 화면이 핫부스터 까닭을 막 남겼을 때 팝업이 다시 묻게 한다(화면을 옮기지 않아도. 1분 긴급 브리핑 미리 듣기 끝, 2026-12-09). lib/booster-check.ts */
+export { BOOSTER_CHECK_EVENT };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const seenKey = (b: Booster) => `maengo_booster_seen_${b.expiresAt}`;
@@ -76,37 +77,52 @@ export function BoosterPopup() {
   const swallowClick = useRef(false);
   /** 다시 물을 때마다 하나씩 는다(BOOSTER_CHECK_EVENT) */
   const [asked, setAsked] = useState(0);
+  /** 떴는지 알려 달라고 한 곳들(lib/booster-check.ts checkBooster). 다음 물음이 끝나면 답한다 */
+  const waiting = useRef<((opened: boolean) => void)[]>([]);
   useEffect(() => {
-    const again = () => setAsked((n) => n + 1);
+    const again = (e: Event) => {
+      const done = (e as CustomEvent<BoosterCheckDetail | null>).detail?.done;
+      if (done) waiting.current.push(done);
+      setAsked((n) => n + 1);
+    };
     window.addEventListener(BOOSTER_CHECK_EVENT, again);
     return () => window.removeEventListener(BOOSTER_CHECK_EVENT, again);
   }, []);
 
   useEffect(() => {
-    if (!inApp || pathname.startsWith("/premium")) return;
+    // 이번 물음을 기다리는 곳들. 끝나면 떴는지 알려 준다(줄은 늘 같은 배열이라 붙잡아 둔다)
+    const queue = waiting.current;
+    const waiters = queue.splice(0);
+    let answered = false;
+    const answer = (opened: boolean) => {
+      if (answered) return;
+      answered = true;
+      for (const done of waiters) done(opened);
+    };
+    if (!inApp || pathname.startsWith("/premium")) return answer(false);
     let live = true;
     const ask = async (method: "GET" | "POST") => {
       const r = await fetch(withBase("/api/booster"), { method, cache: "no-store" });
       return r.ok ? ((await r.json()) as { booster: Offer | null }).booster : null;
     };
-    void (async () => {
+    void (async (): Promise<boolean> => {
       const offer = await ask("GET");
-      if (!live || !offer?.listPriceKrw) return;
+      if (!live || !offer?.listPriceKrw) return false;
       if (offer.reason === "revisit" && !offer.expiresAt) {
-        if (pathname !== "/today" || (giftAt && !signupGiftSeenBefore({ at: giftAt }))) return;
+        if (pathname !== "/today" || (giftAt && !signupGiftSeenBefore({ at: giftAt }))) return false;
         await new Promise((r) => window.setTimeout(r, REVISIT_DELAY_MS));
-        if (!live || document.querySelector("dialog[open]")) return;
+        if (!live || document.querySelector("dialog[open]")) return false;
       }
       // 스토어가 할인 상품을 파는지 먼저 본다(못 사는 가격을 보여 주지도, 타이머를 흘려보내지도 않게)
       const store = await loadOnce(uid).catch(() => null);
-      if (!live) return;
+      if (!live) return false;
       if (!store?.boost) {
         // 화면을 옮길 때마다 묻기라 이번 앱 실행에서 한 번만 남긴다
         if (!offer.expiresAt && !skipNoted) {
           skipNoted = true;
           track("booster", { action: "skip", reason: offer.reason, kind: store ? "no_product" : "store_error" });
         }
-        return;
+        return false;
       }
       // 첫 달만 할인(2026-12-08): 스토어가 이 사람에게 첫 달 가격을 주면 다음 달부터 매달 가격을 함께 적는다. 스토어에 첫 달 할인이 없으면(바꾸기 전) 예전처럼 계속 할인.
       // 첫 달 할인을 못 받는데(이미 쓴 계정, iOS 자격 조회 실패) 스토어 매달 가격이 핫부스터 가격보다 비싸면 띄우지 않는다
@@ -118,10 +134,10 @@ export function BoosterPopup() {
           skipNoted = true;
           track("booster", { action: "skip", reason: offer.reason, kind: "no_intro" });
         }
-        return;
+        return false;
       }
       const b = offer.expiresAt ? offer : await ask("POST");
-      if (!live || !b?.expiresAt || !b.listPriceKrw) return;
+      if (!live || !b?.expiresAt || !b.listPriceKrw) return false;
       const renew = store.boost.first ? (p.currencyCode === "KRW" ? won(p.price) : p.priceString) : null;
       const shown = { ...b, expiresAt: b.expiresAt, renew };
       setBooster(shown);
@@ -131,9 +147,19 @@ export function BoosterPopup() {
         sessionStorage.setItem(seenKey(shown), "1");
       } catch {}
       if (!seen) setOpen(true);
-    })().catch(() => {});
+      return !seen;
+    })()
+      .catch(() => false)
+      .then((opened) => {
+        if (live) answer(opened);
+      });
     return () => {
       live = false;
+      // 끝나기 전에 다시 묻게 됐으면(화면을 옮김·또 물음) 기다리던 곳은 다음 물음의 답을 받는다
+      if (!answered) {
+        answered = true;
+        queue.unshift(...waiters);
+      }
     };
   }, [pathname, inApp, uid, giftAt, asked]);
 

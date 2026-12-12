@@ -3,6 +3,7 @@ import 'server-only';
 import { isNotPhoto } from '../photo';
 import { articleToken } from './share-token';
 import { cache } from 'react';
+import { after } from 'next/server';
 import { isCategory, type CategoryId } from '@maengo/core/categories';
 import { excludesCluster, feedbackDelta, linkCap, popularityBoost, rankDistinct, WEIGHT_MAX, WEIGHT_MIN, type Impact, type RankCandidate, type SimilarityKey } from '@maengo/core/feed';
 import { assembleClusterInfo, partsOfEmbedded, TIERS, type ClusterInfo, type EmbeddedCluster, type ItemRow, type RepRow, type SummaryRow, type WhyRow } from '../cluster-info';
@@ -1251,8 +1252,8 @@ export async function markRead(profile: Profile, clusterId: number, { read, list
     ),
     'reads upsert',
   );
-  // 처음 들은 소식이면 핫부스터 신호(브리핑을 3번 넘게 들었는지, lib/server/booster.ts). 기다리지 않는다
-  if (listened && !cur?.listened_at) void noteBoosterSignal(profile, 'listen');
+  // 처음 들은 소식이면 핫부스터 신호(브리핑을 3번 넘게 들었는지, lib/server/booster.ts). 답을 보낸 뒤에 센다(기다리지 않되, 서버가 답을 보내고 일을 끊지 않게 after)
+  if (listened && !cur?.listened_at) after(() => noteBoosterSignal(profile, 'listen'));
   // 처음 연 것·처음 들은 것만 분야 비중을 올린다(같은 소식을 다시 열어도 한 번만)
   const delta = (read && !cur?.read_at ? NUDGE.read : 0) + (listened && !cur?.listened_at ? NUDGE.listen : 0);
   if (delta) await nudgeSection(profile, clusterId, delta);
