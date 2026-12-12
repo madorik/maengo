@@ -23,6 +23,7 @@ import { db, must } from './db';
 import { instantBuilding } from './instant-lock';
 import { entitlements, type Profile } from './profile';
 import { topicNames } from './topics';
+import { hadSubscription } from './billing';
 import { recentSignupGift } from './wallet';
 
 // 피드 읽기. 소식(요약·why·토픽)은 일일 파이프라인(pipeline/)이 Supabase에 만들어 두고, 웹은 읽기만 한다.
@@ -606,6 +607,16 @@ function headlineFirst(items: FeedItem[]): FeedItem[] {
   return best <= 0 ? items : [items[best]!, ...items.slice(0, best), ...items.slice(best + 1)];
 }
 
+/**
+ * 가입 선물(7일 무료 체험 권유)은 구독한 적 없는 Free만(2026-12-12 결제 점검: 가입 7일 안이면 이미 Premium이거나 체험을 쓴 사람에게도 '7일 무료로 써 보세요'가 떴다.
+ * 체험은 첫 구독만이라 다시 구독하면 바로 결제다, lib/server/billing.ts hadSubscription)
+ */
+async function signupGiftFor(profile: Profile): Promise<Awaited<ReturnType<typeof recentSignupGift>>> {
+  if (profile.plan !== 'free') return null;
+  const gift = await recentSignupGift(profile.id, profile.createdAt);
+  return gift && !(await hadSubscription(profile.id)) ? gift : null;
+}
+
 export async function getTodayData(profile: Profile): Promise<TodayData> {
   const [today, carried] = await Promise.all([todayFeed(profile), carriedBriefing(profile)]);
   // 오늘 브리핑이 오기 전이면 가장 최근에 받은 지난 브리핑을 그대로 보여 준다(2026-12-04 사용자)
@@ -614,7 +625,7 @@ export async function getTodayData(profile: Profile): Promise<TodayData> {
   const [allItems, { reads, feedback }, signupGift] = await Promise.all([
     itemsFor(profile, visibleRows(day), day.date, day.info),
     readsAndFeedback(profile.id),
-    recentSignupGift(profile.id, profile.createdAt),
+    signupGiftFor(profile),
   ]);
   // 지금 브리핑(출근길·퇴근길)의 소식만 보여 준다. 다른 브리핑 소식은 보관함에 있다
   const slot = carried?.slot ?? displaySlot(day.rows);

@@ -107,10 +107,20 @@ export function BoosterPopup() {
         }
         return;
       }
+      // 첫 달만 할인(2026-12-08): 스토어가 이 사람에게 첫 달 가격을 주면 다음 달부터 매달 가격을 함께 적는다. 스토어에 첫 달 할인이 없으면(바꾸기 전) 예전처럼 계속 할인.
+      // 첫 달 할인을 못 받는데(이미 쓴 계정, iOS 자격 조회 실패) 스토어 매달 가격이 핫부스터 가격보다 비싸면 띄우지 않는다
+      // (2026-12-12 결제 점검: 팝업은 '월 ₩1,900, 해지할 때까지'인데 결제 창은 ₩3,800이 됐다). 타이머도 시작하지 않는다
+      const p = store.boost.pkg.product;
+      const monthly = p.currencyCode === "KRW" ? p.price : null;
+      if (!store.boost.first && (monthly === null || monthly > offer.priceKrw)) {
+        if (!offer.expiresAt && !skipNoted) {
+          skipNoted = true;
+          track("booster", { action: "skip", reason: offer.reason, kind: "no_intro" });
+        }
+        return;
+      }
       const b = offer.expiresAt ? offer : await ask("POST");
       if (!live || !b?.expiresAt || !b.listPriceKrw) return;
-      // 첫 달만 할인(2026-12-08): 스토어가 이 사람에게 첫 달 가격을 주면 다음 달부터 매달 가격을 함께 적는다. 스토어에 첫 달 할인이 없으면(바꾸기 전) 예전처럼 계속 할인
-      const p = store.boost.pkg.product;
       const renew = store.boost.first ? (p.currencyCode === "KRW" ? won(p.price) : p.priceString) : null;
       const shown = { ...b, expiresAt: b.expiresAt, renew };
       setBooster(shown);
