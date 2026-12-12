@@ -1,3 +1,4 @@
+import { App } from "@capacitor/app";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { FirebaseMessaging, Importance } from "@capacitor-firebase/messaging";
 import { APP_PUSH_TOKEN_KEY } from "@/lib/app-client";
@@ -14,7 +15,18 @@ const TOKEN_KEY = APP_PUSH_TOKEN_KEY;
 const ASKED_KEY = "maengo_app_push_asked";
 
 const platform = () => (Capacitor.getPlatform() === "ios" ? "ios" : "android");
-const appVersion = () => navigator.userAgent.match(/MaengoApp\/([\d.]+)/)?.[1];
+/**
+ * 기기에 남길 앱 버전: 설치된 앱의 실제 버전(App.getInfo). 못 읽으면 앱 이름표(UA)의 버전.
+ * 2026-12-12 점검: UA 버전은 빌드 때 apps/mobile/package.json에서 오는데, 11-11~12-03 iOS 1.3.4~1.4.0 빌드가 1.3.2 그대로 나가 기기 버전 숫자가 틀렸다
+ */
+async function appVersion(): Promise<string | undefined> {
+  const ua = navigator.userAgent.match(/MaengoApp\/([\d.]+)/)?.[1];
+  try {
+    return (await App.getInfo()).version || ua;
+  } catch {
+    return ua;
+  }
+}
 
 function stored(): string | null {
   try {
@@ -41,7 +53,7 @@ async function save(token: string): Promise<boolean> {
   const res = await fetch(withBase("/api/devices"), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ token, platform: platform(), appVersion: appVersion() }),
+    body: JSON.stringify({ token, platform: platform(), appVersion: await appVersion() }),
   });
   if (res.ok) remember(token);
   return res.ok;
@@ -188,21 +200,35 @@ export function startAppPush(navigate: (path: string) => void): () => void {
     }),
   ];
   void ensureChannel();
-  if (stored()) {
-    void FirebaseMessaging.checkPermissions()
-      .then(async (p) => {
-        if (p.receive === "granted") await save((await FirebaseMessaging.getToken()).token);
-        // 휴대폰 설정에서 알림을 껐으면 서버의 이 기기 토큰을 지운다(보내도 안 보이는데 '보냄'으로 셌다, 2026-12-04 점검)
-        else if (p.receive === "denied") {
-          const token = stored();
-          // 서버에서 지워졌을 때만 이 기기 기억도 지운다(로그인이 풀려 401이면 다음에 앱을 열 때 다시 한다, 2026-12-04 리뷰)
-          const res = token ? await fetch(withBase("/api/devices"), { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) }).catch(() => null) : null;
-          if (!token || res?.ok) remember(null);
-        }
-      })
-      .catch(() => {});
-  }
+  void syncPermission(true);
+  // 앱이 다시 앞으로 올 때도 본다(2026-12-12 점검): iOS는 화면이 뒤에 살아 있다가 돌아오는 일이 많아, 처음 불러올 때만 보면
+  // 휴대폰 설정에서 알림을 끈 뒤에도 몇 날이고 '보냄'으로 셀 수 있었다(12-03~12-11 iOS 보냄 182건 중 눌러 들어옴 4건, 끈 사람이 섞였을 수 있다)
+  const onShow = () => {
+    if (document.visibilityState === "visible") void syncPermission(false);
+  };
+  document.addEventListener("visibilitychange", onShow);
   return () => {
+    document.removeEventListener("visibilitychange", onShow);
     for (const h of handles) void h.then((x) => x.remove());
   };
+}
+
+/**
+ * 이 기기의 알림 권한을 서버와 맞춘다(전에 알림을 켠 기기만). 휴대폰 설정에서 알림을 껐으면 서버의 이 기기 토큰을 지운다
+ * (보내도 안 보이는데 '보냄'으로 셌다, 2026-12-04 점검). full이면(앱을 처음 불러올 때) 권한이 있을 때 지금 토큰을 다시 등록해 last_seen_at을 갱신한다.
+ * 다시 앞으로 올 때는 끈 것만 본다(돌아올 때마다 등록 요청을 보내지 않게)
+ */
+async function syncPermission(full: boolean): Promise<void> {
+  if (!stored()) return;
+  try {
+    const p = await FirebaseMessaging.checkPermissions();
+    if (p.receive === "granted") {
+      if (full) await save((await FirebaseMessaging.getToken()).token);
+    } else if (p.receive === "denied") {
+      const token = stored();
+      // 서버에서 지워졌을 때만 이 기기 기억도 지운다(로그인이 풀려 401이면 다음에 앱을 열 때 다시 한다, 2026-12-04 리뷰)
+      const res = token ? await fetch(withBase("/api/devices"), { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) }).catch(() => null) : null;
+      if (!token || res?.ok) remember(null);
+    }
+  } catch {}
 }
