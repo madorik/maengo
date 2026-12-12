@@ -48,18 +48,18 @@ import { CheckMark, HeadChart, WatchBell } from "./parts";
 
 /**
  * 이슈 탭 시트(형식 21, 2026-12-04 시안 TabA1~4, 사용자 '탭으로 나누기 하자, 애널리스트가 작성해서 보여 주자, 보여 줄 수 있는 데이터로'):
- * 핵심(판단 상태·핵심 한 줄·근거 그래프·근거 둘과 반대 신호·내 사정 한 줄) / 수치로 보면(소식 속 숫자 줄·ECOS 표·이자 계산) /
- * 다음에 볼 것(다음 숫자 D-day·결과에 따라 갈래·다른 분기점과 결과 알림 종) / 관련 소식(이야기 흐름·근거가 된 소식·숫자 확인).
+ * 핵심(판단 상태·핵심 한 줄·근거 그래프·근거 둘과 반대 신호·내 사정 한 줄, 그 아래 관련 기사·이야기 흐름·숫자 확인) / 수치로 보면(소식 속 숫자 줄·ECOS 표·이자 계산) /
+ * 다음에 볼 것(다음 숫자 D-day·결과에 따라 갈래·다른 분기점과 결과 알림 종).
+ * 2026-12-12 사용자 '관련 소식 탭을 없애고, 핵심으로 해당 내용 보여지게하자. 소식이라는 관련 기사로바꿔': 넷째 탭 '관련 소식'을 없애고 그 내용을 핵심 끝에 붙였다(근거가 된 소식 → 관련 기사).
  * 탭마다 휴대폰 한 화면 안에 들어가게 쓰고(넘치면 그 탭 안에서만 스크롤), 물어보기·이 이슈부터 듣기는 맨 아래 고정.
  * 박스·회색 면은 쓰지 않는다(사용자). 확인할 것은 망고 체크 표시(CheckMark). '맹고 AI 애널리스트' 같은 글쓴이 줄은 쓰지 않는다(사용자)
  */
 
-export type IssueTab = "core" | "numbers" | "next" | "story";
+export type IssueTab = "core" | "numbers" | "next";
 const TABS: { key: IssueTab; label: string }[] = [
   { key: "core", label: "핵심" },
   { key: "numbers", label: "수치로 보면" },
   { key: "next", label: "다음에 볼 것" },
-  { key: "story", label: "관련 소식" },
 ];
 
 type Flow = BriefingInsight["flows"][number];
@@ -189,7 +189,7 @@ export function IssueSheet({
           <span ref={barRef} aria-hidden="true" className="pointer-events-none absolute -bottom-px left-0 h-[2.5px] w-0 rounded-full bg-ink" />
         </div>
       </div>
-      {/* 탭 내용: 네 장을 옆으로 붙여 두고 좌우로 밀어 넘긴다(2026-12-04 사용자 '탭으로 나눴는데 좌우 스와이프가 안 된다').
+      {/* 탭 내용: 세 장을 옆으로 붙여 두고 좌우로 밀어 넘긴다(2026-12-04 사용자 '탭으로 나눴는데 좌우 스와이프가 안 된다').
           한 장씩 딱 맞게 멈추고(scroll-snap), 장마다 위아래로 따로 스크롤한다. 끌어 내려 닫기와 섞이지 않게 data-no-sheet-drag.
           장의 overscroll은 위아래만 막는다(가로까지 막으면 옆으로 민 손짓이 이 줄까지 오지 않아 넘어가지 않았다) */}
       <div
@@ -207,17 +207,11 @@ export function IssueSheet({
             inert={tab !== t.key}
             className="h-full w-full shrink-0 snap-start snap-always overflow-y-auto overscroll-y-contain px-5 pb-8 pt-4"
           >
-            {k === 0 && <CoreTab insight={insight} flow={flow} related={related} personalOff={personalOff} onTab={go} past={!!source && source.date !== kstDate()} />}
+            {k === 0 && <CoreTab insight={insight} flow={flow} related={related} personalOff={personalOff} onTab={go} onClose={onClose} past={!!source && source.date !== kstDate()} />}
             {k === 1 && <NumbersTab flow={flow} />}
             {k === 2 && <NextTab flow={flow} followed={followed} onFollow={onFollow} premium={premium} base={data.date} />}
-            {k === 3 && <StoryTab flow={flow} related={related} onClose={onClose} />}
-            {/* 두 번째(시트 안 항목: 근거들·반론·숫자 목록·결과에 따라·할 일)를 아직 받는 중이면 한 줄(2026-12-06 두 번에 나눠 받기). 다 되면 화면이 새로 그려져 채워진다 */}
-            {insight.detail === "pending" && k < 3 && (
-              <p role="status" className="mt-5 flex items-center gap-2 text-[13.5px] font-semibold text-sub">
-                <Spinner className="size-4" />
-                숫자와 근거를 마저 정리하고 있어요
-              </p>
-            )}
+            {/* 핵심은 관련 기사 위에 이 줄을 둔다(CoreTab) */}
+            {insight.detail === "pending" && k > 0 && <Pending />}
             {/* 탭 끝: 다음 탭으로(마지막 탭은 다음 이슈로) 이어 읽기. 옆으로 미는 걸 모르는 사람도 끝까지 읽고 넘어간다 */}
             {k < TABS.length - 1 ? (
               <button type="button" onClick={() => go(TABS[k + 1]!.key)} className="mt-6 flex min-h-11 w-full items-center justify-end gap-1 text-[14px] font-bold text-sub hover:text-ink">
@@ -303,6 +297,16 @@ export function IssueSheet({
   );
 }
 
+/** 두 번째(시트 안 항목: 근거들·반론·숫자 목록·결과에 따라·할 일·숫자 확인)를 아직 받는 중이면 한 줄(2026-12-06 두 번에 나눠 받기). 다 되면 화면이 새로 그려져 채워진다 */
+function Pending() {
+  return (
+    <p role="status" className="mt-5 flex items-center gap-2 text-[13.5px] font-semibold text-sub">
+      <Spinner className="size-4" />
+      숫자와 근거를 마저 정리하고 있어요
+    </p>
+  );
+}
+
 /** 탭 안 소제목 줄: 왼쪽 굵은 이름, 오른쪽 흐린 출처·때 */
 function SubHead({
   title,
@@ -361,6 +365,7 @@ function CoreTab({
   related,
   personalOff,
   onTab,
+  onClose,
   past = false,
 }: {
   insight: BriefingInsight;
@@ -368,6 +373,7 @@ function CoreTab({
   related: FeedItem[];
   personalOff: boolean;
   onTab: (t: IssueTab) => void;
+  onClose: () => void;
   /** 지난 브리핑(보관함)이면 '오늘의 이슈' 대신 '그날의 이슈' */
   past?: boolean;
 }) {
@@ -505,6 +511,8 @@ function CoreTab({
           </p>
         </CheckRow>
       ) : null}
+      {insight.detail === "pending" && <Pending />}
+      <Related flow={flow} related={related} onClose={onClose} />
     </>
   );
 }
@@ -618,7 +626,7 @@ function NumbersTab({ flow }: { flow: Flow }) {
       <MoneyCheck markets={markets} />
       {empty && (
         <p className="py-6 text-center text-[14px] font-medium text-sub">
-          이 이슈엔 견줄 숫자가 없어요. 핵심과 관련 소식에서 이어서 보세요.
+          이 이슈엔 견줄 숫자가 없어요. 핵심에서 이어서 보세요.
         </p>
       )}
     </>
@@ -836,12 +844,13 @@ function NextTab({
   );
 }
 
-// ── 관련 소식 ──────────────────────────────────────────
+// ── 핵심 아래: 관련 기사·이야기 흐름·숫자 확인 ─────────────────────
 
 const dayText = (date: string) =>
   `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 
-function StoryTab({
+/** 핵심 끝에 붙는다(예전 넷째 탭 '관련 소식', 2026-12-12 탭을 없애고 핵심으로): 관련 기사 → 이야기 흐름 → 숫자 확인 → 안내 */
+function Related({
   flow,
   related,
   onClose,
@@ -871,56 +880,9 @@ function StoryTab({
   ];
   return (
     <>
-      {story.length > 0 && (
-        <section>
-          <SubHead title="이야기 흐름" note="최근 7일" />
-          <ol className="mt-3">
-            {rows.map((r, k) => (
-              <li
-                key={r.key}
-                className="grid grid-cols-[56px_12px_minmax(0,1fr)] gap-x-2"
-              >
-                <span
-                  className={`pt-[2px] text-[12.5px] font-bold tabular-nums ${r.today ? "text-mango-deep" : "text-sub"}`}
-                >
-                  {r.label}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="relative flex justify-center"
-                >
-                  <span
-                    className={`relative z-[1] mt-[7px] size-[9px] rounded-full ${r.today ? "bg-mango" : "bg-line-dark"}`}
-                  />
-                  {k < rows.length - 1 && (
-                    <span className="absolute -bottom-[6px] top-[16px] w-px bg-line" />
-                  )}
-                </span>
-                <span className={k < rows.length - 1 ? "pb-3" : ""}>
-                  {r.href ? (
-                    <Link
-                      href={r.href}
-                      onClick={onClose}
-                      className="line-clamp-2 break-keep text-[14.5px] font-semibold leading-[1.45] text-ink no-underline hover:underline"
-                    >
-                      {r.title}
-                    </Link>
-                  ) : (
-                    <span
-                      className={`block break-keep text-[14.5px] leading-[1.45] text-ink ${r.today ? "font-extrabold" : "font-semibold"}`}
-                    >
-                      {keepNumbers(r.title)}
-                    </span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
       {related.length > 0 && (
-        <section className={story.length ? "mt-5" : ""}>
-          <SubHead title={`근거가 된 소식 ${related.length}개`} />
+        <section className="mt-6">
+          <SubHead title={`관련 기사 ${related.length}개`} />
           <ul className="mt-1 border-b border-line">
             {related.map((i) => {
               const section =
@@ -976,6 +938,53 @@ function StoryTab({
           </ul>
         </section>
       )}
+      {story.length > 0 && (
+        <section className="mt-6">
+          <SubHead title="이야기 흐름" note="최근 7일" />
+          <ol className="mt-3">
+            {rows.map((r, k) => (
+              <li
+                key={r.key}
+                className="grid grid-cols-[56px_12px_minmax(0,1fr)] gap-x-2"
+              >
+                <span
+                  className={`pt-[2px] text-[12.5px] font-bold tabular-nums ${r.today ? "text-mango-deep" : "text-sub"}`}
+                >
+                  {r.label}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="relative flex justify-center"
+                >
+                  <span
+                    className={`relative z-[1] mt-[7px] size-[9px] rounded-full ${r.today ? "bg-mango" : "bg-line-dark"}`}
+                  />
+                  {k < rows.length - 1 && (
+                    <span className="absolute -bottom-[6px] top-[16px] w-px bg-line" />
+                  )}
+                </span>
+                <span className={k < rows.length - 1 ? "pb-3" : ""}>
+                  {r.href ? (
+                    <Link
+                      href={r.href}
+                      onClick={onClose}
+                      className="line-clamp-2 break-keep text-[14.5px] font-semibold leading-[1.45] text-ink no-underline hover:underline"
+                    >
+                      {r.title}
+                    </Link>
+                  ) : (
+                    <span
+                      className={`block break-keep text-[14.5px] leading-[1.45] text-ink ${r.today ? "font-extrabold" : "font-semibold"}`}
+                    >
+                      {keepNumbers(r.title)}
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       {flow.numberNote && (
         <CheckRow label="숫자 확인" className="mt-4">
           <p className="break-keep text-[14px] font-semibold leading-[1.5] text-ink/85">
@@ -991,7 +1000,7 @@ function StoryTab({
 }
 
 /**
- * 탭 시트 좌우 밀기(2026-12-04 사용자 '좌우 스와이프가 안 된다, 기사 보는 사용자 관점으로 편하게'): 탭 내용 네 장이 옆으로 붙은 가로 스크롤(scroll-snap)이라
+ * 탭 시트 좌우 밀기(2026-12-04 사용자 '좌우 스와이프가 안 된다, 기사 보는 사용자 관점으로 편하게'): 탭 내용 세 장이 옆으로 붙은 가로 스크롤(scroll-snap)이라
  * 손가락으로 밀면 그 자리에서 다음 장으로 딱 멈춘다. 스크롤 자리로 지금 탭을 맞추고, 탭 밑줄은 미는 만큼 옆 탭 쪽으로 따라간다(다시 그리지 않고 스타일만).
  * 탭을 누르거나 '계산 보기'·'다음 탭' 같은 버튼은 go로 미끄러져 간다. 밖에서 탭이 바뀌면(혜택 보기가 '다음에 볼 것'을 연다) 그 장으로 옮긴다.
  * 처음 열 때(또는 물어보기에서 돌아올 때)는 움직임 없이 그 탭 자리에서 시작한다
@@ -1057,7 +1066,7 @@ function useTabSwipe(
   return { onScroll, go };
 }
 
-/** 탭 밑줄을 스크롤 자리(0~3 사이 소수)에 맞춘다: 두 탭 사이면 두 탭의 자리·너비 사이로 */
+/** 탭 밑줄을 스크롤 자리(0~2 사이 소수)에 맞춘다: 두 탭 사이면 두 탭의 자리·너비 사이로 */
 function paintBar(b: HTMLSpanElement | null, tabs: (HTMLButtonElement | null)[], pos: number) {
   const i = Math.max(0, Math.min(TABS.length - 1, Math.floor(pos)));
   const j = Math.min(TABS.length - 1, i + 1);
