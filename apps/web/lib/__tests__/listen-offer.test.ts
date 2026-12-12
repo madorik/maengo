@@ -27,6 +27,12 @@ test('브리핑마다 이 기기에서 한 번: 같은 브리핑은 다시 안 �
   assert.equal(listenOfferKind({ ...base, lastAsked: '2026-12-14:am', briefing: '2026-12-14:pm' }), 'new');
 });
 
+test('떠 있는 동안은 3초 뒤 남긴 물음으로 거두지 않는다(답하기 전에 사라지지 않게)', () => {
+  assert.equal(listenOfferKind({ ...base, lastAsked: '2026-12-14:am', shown: true }), 'new');
+  // 떠 있어도 듣기 시작하면 거둔다
+  assert.equal(listenOfferKind({ ...base, lastAsked: '2026-12-14:am', shown: true, anchor: 'playing' }), null);
+});
+
 test('서버 답을 받기 전이거나 이미 들었으면 안 묻는다', () => {
   assert.equal(listenOfferKind({ ...base, heard: null }), null);
   assert.equal(listenOfferKind({ ...base, heard: true }), null);

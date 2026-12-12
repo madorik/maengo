@@ -99,6 +99,7 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
     onToday: pathname === "/today",
     docked,
     lastAsked: stored === undefined ? briefing : stored,
+    shown: shown === briefing,
     briefing,
     fromPush,
     tourAhead,
@@ -111,6 +112,13 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
     freeUsedElsewhere: a.preview && !a.todayFree,
   };
   const kind = closed === briefing ? null : listenOfferKind(input);
+  const sounding = a.status === "playing" || a.status === "loading" || p.status === "playing";
+  // 떠 있다가 답 없이 거둬졌으면(오늘 화면을 떠남·다른 데서 듣기 시작) 닫은 것으로: 돌아와도 다시 뜨지 않게.
+  // 듣기 시작해서 거둬졌으면 들을게요와 같게(핫부스터는 다 들은 뒤로)
+  if (shown === briefing && closed !== briefing && !kind) {
+    setClosed(briefing);
+    setAccepted(sounding);
+  }
   // 서버에 '들음'을 물을지: 들음만 모르는 채로 나머지가 모두 맞을 때 한 번
   const needHeard = closed !== briefing && input.heard === null && listenOfferKind({ ...input, heard: false }) === "new";
 
@@ -145,7 +153,6 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
   useEffect(() => {
     setOfferOpen(visible);
   }, [visible]);
-  const sounding = a.status === "playing" || a.status === "loading" || p.status === "playing";
   const now: ListenOfferPhase = closed === briefing ? (accepted ? (sounding ? "listening" : "accepted") : "declined") : kind || needHeard ? "waiting" : "none";
   useEffect(() => {
     phase = now;

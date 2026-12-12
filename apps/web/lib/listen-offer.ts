@@ -21,6 +21,11 @@ export interface ListenOfferInput {
   docked: boolean;
   /** 이 기기에서 마지막으로 물은 브리핑(briefingKey) */
   lastAsked: string | null;
+  /**
+   * 이 브리핑 권유가 지금 화면에 떠 있는지. 떠 있는 동안은 3초 뒤 남긴 '물음'(lastAsked)으로 거두지 않는다
+   * (거두면 다음에 다시 그릴 때 답하기 전에 사라진다: 카드를 누르는 순간 touch로 다시 그려져 '네, 들을게요'가 안 눌렸다)
+   */
+  shown?: boolean;
   /** 지금 브리핑(briefingKey: 날짜:때) */
   briefing: string;
   /** 알림을 눌러 들어왔는지(앵커 쪽이 이미 펼쳐진다) */
@@ -47,7 +52,7 @@ export type ListenOfferKind = 'new' | 'resume';
 
 export function listenOfferKind(i: ListenOfferInput): ListenOfferKind | null {
   if (!i.onToday || !i.docked || i.fromPush || i.tourAhead) return null;
-  if (i.lastAsked === i.briefing) return null;
+  if (i.lastAsked === i.briefing && !i.shown) return null;
   if (i.todayPlaying || i.anchor === 'playing' || i.anchor === 'loading' || i.anchor === 'done') return null;
   if (i.pickedToday || i.listenedItem || i.freeUsedElsewhere) return null;
   // 듣다 멈춘 앵커(이번에 연 동안)는 서버가 '들음'으로 셌어도 이어 듣기를 묻는다
