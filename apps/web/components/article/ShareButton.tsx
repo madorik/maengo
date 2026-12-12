@@ -15,7 +15,12 @@ import type { FeedItem } from "@/lib/types";
  *   토큰은 소식 번호를 암호화한 것이라 시트를 열 때 서버에서 받아 온다(actions.ts shareLinkFor, 받은 소식만). 받아 오는 동안 버튼을 잠근다
  * - 다른 앱으로 보내기: 기기 공유 창(카카오톡·문자 등 설치된 앱). 제목·요약·맹고 소식 주소를 같이 보낸다. 공유 창이 없는 브라우저면 버튼을 숨긴다
  * icon: 머리말 오른쪽 아이콘. tile: 본문 출처 아래 '공유하기' 버튼(2026-10-31, 2026-11-07부터 '북마크' 옆, 위 여백은 둘을 감싼 줄이 둔다)
+ * 보내는 주소엔 출처(utm_source=share, 복사·다른 앱)를 붙인다(2026-12-12 그로스 점검): 공유로 온 방문·앱 받기가 '출처 모름'에 섞이지 않고
+ * 채널별 숫자(guest_visits.source·app_link_clicks, lib/channels.ts)와 GA4에 따로 잡힌다. 시트에 보이는 주소는 깔끔하게 둔다
  */
+/** 보내는 주소에 공유 출처를 붙인다. medium: 링크 복사(copy)·다른 앱으로 보내기(apps) */
+const withShareSource = (url: string, medium: "copy" | "apps") => `${url}?utm_source=share&utm_medium=${medium}`;
+
 export function ShareButton({
   item,
   variant = "icon",
@@ -53,7 +58,7 @@ export function ShareButton({
   const copy = async () => {
     if (!url) return;
     setError(null);
-    if (await copyText(url)) {
+    if (await copyText(withShareSource(url, "copy"))) {
       setCopied(true);
       track("share", { category: item.category, action: "copy_link", where: place });
     } else setError("링크를 복사하지 못했어요");
@@ -61,7 +66,7 @@ export function ShareButton({
   const toApps = async () => {
     if (!url) return;
     setError(null);
-    const text = `${item.title}\n\n${item.short}\n\n${url}`;
+    const text = `${item.title}\n\n${item.short}\n\n${withShareSource(url, "apps")}`;
     const r = await shareToApps({ title: item.title, text });
     if (r === "shared") {
       track("share", { category: item.category, action: "shared", where: place });
