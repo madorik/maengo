@@ -51,8 +51,6 @@ export function TodayList({
   const { data, game, consumed, listenAccess } = useToday();
   const player = usePlayer();
   const { expect, settle } = useMoreArrival(data.items.map((i) => i.clusterId));
-  const received = Math.min(data.items.length, data.dailyLimit);
-  const remaining = data.dailyLimit - received;
   // 처음 온 회원의 기능 안내는 이슈 분석 판이 그려진 뒤에 시작한다(issue/IssueBoard.tsx). 가입 축하 팝업은 안내를 본 뒤에
   const tourSeen = useTourSeen();
   const items = data.items;
@@ -88,8 +86,6 @@ export function TodayList({
       {data.signupGift?.offer && tourSeen && (kstDate(new Date(data.signupGift.at)) < kstDate() || player.status === "done") && <SignupGift gift={data.signupGift} />}
       {overlays}
 
-      {!carried && game.total > 0 && remaining > 0 && <FillToday remaining={remaining} onExpect={expect} onSettle={settle} />}
-
       {game.total > 0 ? (
         <>
           {flows}
@@ -99,8 +95,10 @@ export function TodayList({
         <div className="mt-4">{empty ?? <EmptyToday data={null} />}</div>
       )}
 
-      {/* 브리핑을 다 받은 뒤 '더 보기'(10개씩, 2026-11-12 사용자). 2026-12-02부터 상한 없이 그날 나온 소식을 다 볼 때까지(lib/more.ts) */}
-      {!carried && game.total > 0 && remaining === 0 && (
+      {/* '더 보기'(10개씩, 2026-11-12 사용자). 2026-12-02부터 상한 없이 그날 나온 소식을 다 볼 때까지(lib/more.ts).
+          머리 아래 '남은 소식 n개 받기'(브리핑이 하루 소식보다 적을 때)는 없앴다(2026-12-12 사용자 '남은소식 1개 받기 이런 버튼은 제거해':
+          남색 머리 바로 아래 남색 버튼이 붙었다). 그런 날에도 아래 '더 보기'로 더 받는다(서버는 받은 개수에서 10개 더, api/feed/today/fill) */}
+      {!carried && game.total > 0 && (
         <FillToday
           mode="more"
           remaining={0}
