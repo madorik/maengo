@@ -330,7 +330,8 @@ export function AheadDays({
 }
 
 /**
- * 일정 하나의 탭(핵심·결과에 따라·수치로 보면·관련 소식, 2026-12-10 사용자 '일자별로 이거 나오는건 냅둬야지'). 내용은 서버가 그린 것, 여기서는 보이는 탭만 바꾼다.
+ * 일정 하나의 탭(핵심·결과에 따라·수치로 보면, 2026-12-10 사용자 '일자별로 이거 나오는건 냅둬야지'). 내용은 서버가 그린 것, 여기서는 보이는 탭만 바꾼다.
+ * 넷째 탭 '관련 소식'은 2026-12-12 없애고 핵심 아래 '관련 기사'로 옮겼다(AheadReport).
  * 내용이 없는 탭은 서버가 빼서 넘긴다. Premium 혜택 보기 1단계(가려졌던 일정이 풀리는 장면)엔 풀리는 칸(tourTab)부터
  */
 export function EventTabs({ name, tabs, tourTab }: { name: string; tabs: { key: string; label: string; content: ReactNode }[]; tourTab?: string }) {

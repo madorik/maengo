@@ -24,7 +24,7 @@ import type { WeekNav } from "../WeekStep";
 /**
  * 이번 주 리포트 한 편, 날짜별(2026-12-10 캔버스 '맹고 이번 주 리포트 구성 시안' 4차, 사용자 '이걸로 앱에 구현해줘'):
  * 이번 주 한 줄과 한 주 줄기(AheadDays) → 일정 있는 날짜 칸 → 그날 페이지(좌우로 넘긴다).
- * 그날 페이지: 일정마다 머리(이름·관점·결과 알림 종) + 탭(핵심·결과에 따라·수치로 보면·관련 소식) → 이날 마감(ECOS) → 관심사별로 보면(그날 일정에 닿는 것)
+ * 그날 페이지: 일정마다 머리(이름·관점·결과 알림 종) + 탭(핵심·결과에 따라·수치로 보면, 관련 기사는 핵심 아래) → 이날 마감(ECOS) → 관심사별로 보면(그날 일정에 닿는 것)
  * → 마지막 날엔 다음 주 일정. 페이지 아래 늘 지난주 일정 결과.
  * 예전 탭 넷의 내용은 이렇게 옮겼다: 이번 주 일정 줄 → 줄기·날짜 칸, 일정 분석 → 그날 페이지, 일정마다 볼 수치 → 일정의 수치로 보면,
  * 다음 주에 나올 수치 → 마지막 날, 결과 기록의 월요일에 본 갈래 → 결과에 따라의 맞은 갈래 체크. 코스피 그래프·지난주 마감부터 칸은 뺐다(줄기·이날 마감으로).
@@ -100,6 +100,8 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
     const seen = result?.scenario != null ? (deep?.scenarios ?? full.paths)?.[result.scenario] : undefined;
     const figures = shownFigures(deep?.figures?.length ? deep.figures : e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : [], e.date, expect);
     const watch = e.watch?.value && !figures.some((f) => f.value === e.watch!.value) ? e.watch : undefined;
+    // 관련 기사: 예전 넷째 탭 '관련 소식'을 핵심 아래로(2026-12-12 브리핑 이슈 시트와 같이, 사용자 '관련 소식 탭을 없애고, 핵심으로' → 리포트도 '응')
+    const news = full.ids.filter((id) => outlook.items[id]);
     const teaser = (
       // 혜택 보기 때는 Free처럼 두 줄에서 전부로 펼쳐진다(globals.css .pu-teaser)
       <p className={`pu-teaser break-keep text-[16px] font-medium leading-[1.72] text-ink/85 text-pretty ${result ? "mt-5 border-t border-line pt-5" : ""}`}>
@@ -126,6 +128,12 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
               </>
             )}
             {c.quizzes[e.k] && <QuizPick start={c.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-4" />}
+            {news.length > 0 && (
+              <section className="mt-6">
+                <p className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">관련 기사 {news.length}개</p>
+                <NewsLinks ids={news} items={outlook.items} className="mt-1.5" />
+              </section>
+            )}
           </>
         ),
       },
@@ -143,7 +151,6 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
           </>
         ),
       });
-    if (full.ids.some((id) => outlook.items[id])) tabs.push({ key: "news", label: "관련 소식", content: <NewsLinks ids={full.ids} items={outlook.items} /> });
     return (
       <EventBlock
         key={e.k}
@@ -324,12 +331,12 @@ function WatchRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** 근거 소식 링크 줄 */
-function NewsLinks({ ids, items }: { ids: number[]; items: Outlook["items"] }) {
+/** 관련 기사 링크 줄(일정 핵심 탭 아래) */
+function NewsLinks({ ids, items, className = "" }: { ids: number[]; items: Outlook["items"]; className?: string }) {
   const shown = ids.filter((id) => items[id]);
   if (!shown.length) return null;
   return (
-    <ul className="border-b border-line">
+    <ul className={`border-b border-line ${className}`}>
       {shown.map((id) => (
         <li key={id} className="border-t border-line">
           {/* 기사 제목은 두 줄까지(한 줄에서 잘리면 무슨 기사인지 몰랐다, 2026-12-07 시안) */}

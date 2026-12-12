@@ -184,7 +184,7 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
         <>
           <ReportSeen period={period} start={report.start} />
           <div className={report.kind === "ahead" ? "" : "mt-[18px]"}>
-            {/* 이번 주 리포트: 이번 주 한 줄과 한 주 줄기 + 날짜별 페이지(좌우로 넘김, 일정마다 핵심·결과에 따라·수치로 보면·관련 소식, 2026-12-10). Free는 서버가 추린 것만(aheadPreview) */}
+            {/* 이번 주 리포트: 이번 주 한 줄과 한 주 줄기 + 날짜별 페이지(좌우로 넘김, 일정마다 핵심(아래 관련 기사)·결과에 따라·수치로 보면, 2026-12-10). Free는 서버가 추린 것만(aheadPreview) */}
             {report.kind === "ahead" ? (
               premium ? (
                 <AheadReportPremium nav={nav} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} markets={markets} releases={releases} />
