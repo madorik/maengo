@@ -1,11 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import anchorFemale from "@/app/login/anchor-female.webp";
-import anchorMale from "@/app/login/anchor-male.webp";
 import { IconPlay } from "@/components/icons";
+import { AnchorFace } from "@/components/listen/AnchorFace";
 import { useAnchor } from "@/components/providers/AnchorProvider";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
@@ -203,19 +201,12 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
   };
 }
 
-// 듣기 버튼 동그라미 속 얼굴(소개 첫 화면·로그인 화면과 같은 값: 두 얼굴 높이·크기를 남자에 맞춤)
-const FACES = {
-  f: { src: anchorFemale, alt: "여자 앵커", at: "58% 32%", zoom: 2.5 },
-  m: { src: anchorMale, alt: "남자 앵커", at: "52% 30%", zoom: 2.1 },
-} as const;
-
 /** 막대 자리에서 커지는 권유. 고른 목소리의 앵커 얼굴(망고 테두리), 두 줄 질문, 괜찮아요 / 네, 들을게요 */
 export function ListenOfferCard({ offer }: { offer: ListenOffer }) {
   const { data } = useToday();
   const p = usePlayer();
   const a = useAnchor();
   if (!offer.kind) return null;
-  const face = FACES[p.voice === "m" ? "m" : "f"];
   const name = `${slotName(data.slot ?? "am", data.date)} 브리핑`;
   const resume = offer.kind === "resume";
   const pct = resume && a.durMs ? Math.min(100, Math.round((a.posMs / a.durMs) * 100)) : 0;
@@ -228,9 +219,7 @@ export function ListenOfferCard({ offer }: { offer: ListenOffer }) {
       className="rise tile pointer-events-auto flex w-[min(366px,calc(100vw-24px))] flex-col gap-3.5 rounded-[28px] px-4 pb-3.5 pt-4 shadow-[0_14px_36px_rgb(31_35_64/0.2)]"
     >
       <div className="flex items-center gap-3">
-        <span className="relative size-[52px] shrink-0 overflow-hidden rounded-full bg-[#151833] shadow-[0_0_0_2.5px_var(--color-paper),0_0_0_4.5px_var(--color-mango)]">
-          <Image src={face.src} alt="" fill sizes="120px" className="object-cover" style={{ objectPosition: face.at, transformOrigin: face.at, scale: face.zoom }} />
-        </span>
+        <AnchorFace voice={p.voice} className="size-[52px] shadow-[0_0_0_2.5px_var(--color-paper),0_0_0_4.5px_var(--color-mango)]" />
         {/* 질문은 뜻 덩어리 사이에서 두 줄로(사용자 '오늘 / 밤'처럼 갈리지 않게). 시간은 적지 않는다 */}
         <p className="min-w-0 break-keep text-[17px] font-extrabold leading-[1.38] tracking-[-0.03em]">
           {name},
