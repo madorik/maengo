@@ -430,7 +430,7 @@
               {
                 "type": "TEMPLATE",
                 "key": "arg1",
-                "value": "^(identify|login_start|sign_up|login|today_build|today_fill|today_more|item_open|source_open|listen_start|listen_complete|player_tab|script_tab_open|feedback|topic_edit|link_edit|notify_toggle|breaking_toggle|push_time|push_open|widget_open|review_ask|voice_change|share|bookmark|ask|issue_open|stamp|booster|upsell_click|purchase_start|purchase_complete|premium_welcome|premium_tour|tour_step|tour_end|report_open|report_make|app_install_click|listen_offer)$"
+                "value": "^(identify|login_start|sign_up|login|today_build|today_fill|today_more|item_open|source_open|listen_start|listen_complete|player_tab|script_tab_open|feedback|topic_edit|link_edit|notify_toggle|breaking_toggle|push_time|push_open|widget_open|review_ask|voice_change|share|bookmark|ask|issue_open|stamp|booster|upsell_click|purchase_start|purchase_complete|premium_welcome|premium_tour|tour_step|tour_end|report_open|report_make|app_install_click|listen_offer|news_view)$"
               }
             ]
           }

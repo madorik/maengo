@@ -49,6 +49,9 @@ export const ANALYTICS_EVENTS = [
   "app_install_click",
   // 앱을 열 때 플레이어 줄의 듣기 권유(components/listen/ListenOffer.tsx, 2026-12-12): action show·accept·dismiss·idle, kind new·resume, slot
   "listen_offer",
+  // 오늘 화면 '오늘 소식' 목록이 화면에 들어왔을 때(components/today/TodayList.tsx, 2026-12-12 듣기·읽기 점검: 목록이 두 화면쯤 아래라 본 사람 중 몇이 여는지 몰랐다).
+  // 그 브리핑에 한 번(화면을 열 때마다), count 그 목록 소식 수, slot
+  "news_view",
 ] as const;
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
 

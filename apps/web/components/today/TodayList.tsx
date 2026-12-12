@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { announceUnread } from "@/components/app/NotificationBell";
+import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { IconPause, IconPlay, IconPlus } from "@/components/icons";
 import { usePlayer, type PlayerApi } from "@/components/providers/PlayerProvider";
@@ -211,6 +212,28 @@ function NewsSection({
   const [more, setMore] = useState(false);
   const all = more || items.length <= NEWS_FIRST || (ride?.index ?? -1) >= NEWS_FIRST;
   const shown = all ? items : items.slice(0, NEWS_FIRST);
+  const { data } = useToday();
+  const listRef = useRef<HTMLUListElement>(null);
+  // 목록 첫 줄이 반 넘게 보이면 한 번 센다(GA4 news_view → item_open, 2026-12-12 듣기·읽기 점검 '모두 진행해' 6번:
+  // 목록이 첫 화면에서 두 화면쯤 아래라 목록을 본 사람 중 몇이 글을 여는지 몰랐다). 그 브리핑에 한 번
+  const viewKey = `${data.date}:${data.slot ?? "am"}`;
+  const count = items.length;
+  useEffect(() => {
+    const first = listRef.current?.firstElementChild;
+    if (!first || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        track("news_view", { slot: viewKey.split(":")[1], count });
+      },
+      { threshold: 0.5 },
+    );
+    io.observe(first);
+    return () => io.disconnect();
+    // 브리핑이 바뀔 때만 다시 센다(소식 수가 늘어도 같은 브리핑이면 한 번)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey]);
   return (
     <section aria-labelledby="news-title" className="mt-6">
       <div className="flex min-h-11 items-center justify-between gap-2 px-1.5">
@@ -234,7 +257,7 @@ function NewsSection({
           )}
         </span>
       </div>
-      <ul id="today-news" aria-label="소식" className="mt-0.5 px-1.5">
+      <ul ref={listRef} id="today-news" aria-label="소식" className="mt-0.5 px-1.5">
         {shown.map((item, i) => {
           const listening = ride?.index === i;
           return (
