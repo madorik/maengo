@@ -73,7 +73,7 @@ export function InsightHead({
           </p>
           {item?.photo?.source && <p className="pointer-events-none absolute right-3 top-4 max-w-[45%] truncate text-[12px] font-semibold text-white/90 [text-shadow:0_1px_3px_rgb(0_0_0/0.55)]">사진: {item.photo.source}</p>}
           <div className="pointer-events-none absolute inset-x-5 bottom-[18px] flex items-end gap-2">
-            <h1 id="briefing-title" className="min-w-0 flex-1 break-keep text-[24px] font-extrabold leading-[1.42] tracking-[-0.045em] text-balance [text-shadow:0_1px_8px_rgba(12,13,16,0.35)]">
+            <h1 id="briefing-title" className="min-w-0 flex-1 break-keep text-[26px] font-extrabold leading-[1.38] tracking-[-0.045em] text-balance [text-shadow:0_1px_8px_rgba(12,13,16,0.35)]">
               <span className="photo-mark">
                 <Phrases text={title} />
               </span>
@@ -90,7 +90,8 @@ export function InsightHead({
         </p>
         {/* 주황 형광펜을 글자 아래쪽에 줄마다 긋는다(globals.css insight-mark). 줄은 뜻 덩어리 사이에서만, 그 가운데 두 줄 길이가 고른 곳에서 바꾼다
             (Phrases, 2026-12-10 사용자 '연준 .. 인상, 오늘 밤 / 미국 물가가 남은 관문 이런식으로 해야해': 낱말마다 고르게 맞추면 '오늘 / 밤'처럼 갈라졌다) */}
-        <h1 id="briefing-title" className="mt-1.5 break-keep text-[22px] font-extrabold leading-[1.4] tracking-[-0.045em] text-balance">
+        {/* 크기 26px(2026-12-12 사용자 '브리핑에 메인 텍스트 크기가 너무 작아': 22px → 26px, 사진 머리도 24px → 26px. 12-08~12-11 제목 60개 중 59개가 두 줄 안) */}
+        <h1 id="briefing-title" className="mt-1.5 break-keep text-[26px] font-extrabold leading-[1.36] tracking-[-0.045em] text-balance">
           <span className="insight-mark">
             <Phrases text={title} />
           </span>
