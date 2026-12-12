@@ -4,6 +4,7 @@ import { kstDate } from "@maengo/core/kst";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useContextToastOpen } from "@/components/context/ContextAsk";
+import { useListenOfferOpen } from "@/components/listen/ListenOffer";
 import { IconChevronRight, IconClose, IconTrendUp } from "@/components/icons";
 
 // '지난주 리포트가 나왔어요'(2026-11-11 사용자: 오늘 화면 맨 위 카드가 자리를 먹어 다른 카드가 밀린다 → 아래쪽 알림으로).
@@ -36,7 +37,10 @@ export function ReportToast({ start, title, headline }: { start: string; title: 
     () => (decided.current ??= ![`${start}|${kstDate()}`, `${start}|closed`].includes(readKey() ?? "")),
     () => false,
   );
-  const waiting = useContextToastOpen();
+  // 맞춤 정보 질문 알림·앱을 열 때 듣기 권유(같은 아래쪽, components/listen/ListenOffer.tsx)가 떠 있으면 닫힐 때까지 기다린다
+  const contextOpen = useContextToastOpen();
+  const offerOpen = useListenOfferOpen();
+  const waiting = contextOpen || offerOpen;
   const [open, setOpen] = useState(true);
   const [touched, setTouched] = useState(false);
   const show = can && open && !waiting;
@@ -53,6 +57,7 @@ export function ReportToast({ start, title, headline }: { start: string; title: 
   return (
     <div
       role="region"
+      data-bottom-toast=""
       aria-label="이번 주 리포트 알림"
       onPointerDown={() => setTouched(true)}
       className="rise keep-light fixed inset-x-3 bottom-[calc(max(var(--tabbar-h),env(safe-area-inset-bottom)+4px)+92px)] z-40 mx-auto flex max-w-[420px] items-center gap-1 rounded-[20px] bg-[#17181C] py-2 pl-2 pr-1 text-white shadow-[0_12px_32px_rgb(23_24_28/0.3)] lg:bottom-28"

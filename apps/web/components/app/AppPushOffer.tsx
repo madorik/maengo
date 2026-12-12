@@ -47,7 +47,8 @@ const markAsked = () => {
  * 위에 뜬 창(기능 안내·가입 축하·결제 안내 등 <dialog>)이 있는지. 있으면 띠가 그 밑에 깔려 누를 수 없다.
  * 같은 자리(위)에 뜨는 1분 긴급 브리핑 알림(components/app/UrgentToast.tsx)이 떠 있어도 닫힐 때까지 기다린다(2026-12-09)
  */
-const dialogOpen = () => document.querySelector("dialog[open], [data-urgent-toast]") !== null;
+// 앱을 열 때 듣기 권유(components/listen/ListenOffer.tsx)가 떠 있어도 기다린다: 한 순간에 하나만 묻는다(2026-12-12)
+const dialogOpen = () => document.querySelector("dialog[open], [data-urgent-toast], [data-listen-offer]") !== null;
 /** 가려지지 않고 이만큼 보였으면 물은 것으로 남긴다 */
 const SEEN_MS = 3000;
 /** 들은 직후 묻기를 이 기기에서 이미 했는지 */

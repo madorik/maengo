@@ -14,7 +14,7 @@ export function AnchorButton() {
   return (
     <button
       type="button"
-      onClick={anchor.start}
+      onClick={() => anchor.start("issue_button")}
       data-tour="anchor"
       aria-label={on ? "앵커 브리핑 듣는 중, 플레이어 펼치기" : "앵커 브리핑 듣기"}
       className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-full bg-mango py-1.5 pl-3 pr-3.5 text-[14px] font-extrabold tracking-[-0.03em] text-[#1F2340] active:scale-[0.97]"

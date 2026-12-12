@@ -28,7 +28,7 @@
   - 이벤트 매개변수: `user_id`와 위 이벤트 값 모두 ← 같은 이름의 변수
   - 사용자 속성: `plan` ← `{{dlv - plan}}`, `platform` ← `{{dlv - platform}}`
   - 트리거 '맹고 이벤트': 맞춤 이벤트, 이벤트 이름 정규식 일치
-    `^(identify|login_start|sign_up|login|today_build|today_fill|today_more|item_open|source_open|listen_start|listen_complete|player_tab|script_tab_open|feedback|topic_edit|link_edit|notify_toggle|breaking_toggle|push_time|push_open|widget_open|review_ask|voice_change|share|bookmark|ask|issue_open|stamp|booster|upsell_click|purchase_start|purchase_complete|premium_welcome|premium_tour|tour_step|tour_end|report_open|report_make|app_install_click)$`
+    `^(identify|login_start|sign_up|login|today_build|today_fill|today_more|item_open|source_open|listen_start|listen_complete|player_tab|script_tab_open|feedback|topic_edit|link_edit|notify_toggle|breaking_toggle|push_time|push_open|widget_open|review_ask|voice_change|share|bookmark|ask|issue_open|stamp|booster|upsell_click|purchase_start|purchase_complete|premium_welcome|premium_tour|tour_step|tour_end|report_open|report_make|app_install_click|listen_offer)$`
 - **이벤트·값을 새로 넣으면**: `lib/analytics.ts`의 `ANALYTICS_EVENTS`·`EVENT_PARAMS`, 이 문서, `gtm-import.json`(정규식·변수·태그 매개변수)을 같이 고치고(`pnpm test`의 analytics 테스트가 코드와 `gtm-import.json`이 같은지 본다) GTM에 병합 가져오기 → 게시, 새 값은 GA4 맞춤 정의에도 넣는다. `EVENT_PARAMS`에 없는 값 이름은 타입 오류가 난다(GA4로 안 가는 값을 못 보내게)
 - `track()`은 이벤트마다 이벤트 값을 모두 비우고(`undefined`) 이번 값만 넣는다. GTM 데이터 영역 변수가 앞 값을 기억해서다. `user_id`·`plan`·`platform`은 비우지 않아 뒤 이벤트에도 실린다
 
@@ -44,7 +44,7 @@
 | `today_fill` · `today_more` | '남은 소식 n개 받기'·'소식 더 보기' | `count`(남은 소식 수) |
 | `item_open` | 글 상세를 열 때 | `category`, `kind`(article·video), `today`(오늘 피드인지) |
 | `source_open` | 원문 링크 | `category`, `kind` |
-| `listen_start` | 듣기 시작(쉬다가 다시 누른 것은 빼고, 처음이나 다 들은 뒤만) | `mode`: `anchor`(앵커 브리핑, Premium)·`anchor_preview`(Free 앵커 앞부분)·`today`(오늘 소식)·`today_from`(고른 소식부터)·`today_one`·`playlist`(`count` 소식 수)·`item`(글 화면 듣기)·`deep`(리포트 딥리서치)·`urgent`(1분 긴급 브리핑, Premium)·`urgent_preview`(Free 앞부분, 2026-12-09)·`sample`(로그인 화면 앵커 샘플, `where` login·`voice` f·m, 2026-12-12), 앵커는 `slot`(am·pm) |
+| `listen_start` | 듣기 시작(쉬다가 다시 누른 것은 빼고, 처음이나 다 들은 뒤만) | `mode`: `anchor`(앵커 브리핑, Premium)·`anchor_preview`(Free 앵커 앞부분)·`today`(오늘 소식)·`today_from`(고른 소식부터)·`today_one`·`playlist`(`count` 소식 수)·`item`(글 화면 듣기)·`deep`(리포트 딥리서치)·`urgent`(1분 긴급 브리핑, Premium)·`urgent_preview`(Free 앞부분, 2026-12-09)·`sample`(로그인 화면 앵커 샘플, `where` login·`voice` f·m, 2026-12-12), 앵커는 `slot`(am·pm)·`where`(어디서 눌렀나: `open_offer` 앱을 열 때 듣기 권유·`issue_button` 이슈 분석 옆 🎧, 2026-12-12) |
 | `listen_complete` | 끝까지 들음 | `mode`(anchor·anchor_preview·today·playlist·item·deep·urgent·urgent_preview), 앵커는 `slot` |
 | `player_tab` | 플레이어 창 맨 위 탭을 바꿈(누르거나 밀어서, 2026-12-08) | `kind`(anchor·today) |
 | `script_tab_open` | 듣기 창 '대본' 탭, 1분 긴급 브리핑 원고 시트(2026-12-11, 토스트 글자 누름) | `mode`(today·playlist·urgent·urgent_preview) |
@@ -73,6 +73,7 @@
 | `tour_end` | 기능 안내가 끝남 | `step`, `action`(done·skip·push_on·push_later·push_fail) |
 | `report_open` | 리포트를 열 때(리포트마다 한 번) | `kind`(week·month) |
 | `report_make` | 리포트 '지금 만들기' | `kind` |
+| `listen_offer` | 앱을 열 때 오늘 화면 플레이어 줄이 "…앵커가 읽어 드릴까요?"를 묻는 것(`components/listen/ListenOffer.tsx`, 2026-12-12). 그 브리핑에 한 번, 3초 넘게 보였을 때 show | `action`(show·accept '네, 들을게요'·dismiss '괜찮아요'·idle 15초 손대지 않아 닫힘), `kind`(new 처음 듣기·resume 이어 듣기), `slot`(am·pm) |
 | `app_install_click` | 웹에서 앱 받기·앱으로 보기를 누를 때(`lib/app-install.ts`). PC QR·소개 첫 화면 스토어 버튼·커뮤니티 글에 바로 건 앱 받기는 GA4를 거치지 않아 운영 DB `app_link_clicks`(2026-12-09, 출처·자리·기기, iPhone 포함)와 Play 획득 보고서로 센다 | `where`(banner_*·push_settings·listen_stopped·return_next_day·after_listen·report_end 등), `kind`(휴대폰에서: app 앱을 엶·store 스토어로) |
 
 없어진 이벤트(예전 데이터에만): `onboarding_complete`(2026-11-29 온보딩 없앰), `more_receive`(11-12 맹고 재화 없앰), 둘러보기 `try_start`·`try_complete`·`try_trial_click`·`try_ask`·`try_signup_prompt`(11-29 없앰).

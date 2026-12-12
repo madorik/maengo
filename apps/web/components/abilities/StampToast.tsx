@@ -75,6 +75,7 @@ export function StampToast({ stamp, onDone }: { stamp: Stamp; onDone: () => void
     <button
       ref={ref}
       type="button"
+      data-bottom-toast=""
       onClick={() => {
         close();
         router.push("/abilities");

@@ -65,8 +65,11 @@ export interface AnchorApi {
   seekTo: (ms: number) => void;
   skipBy: (deltaMs: number) => void;
   goPara: (i: number) => void;
-  /** 이슈 분석 제목 옆 버튼: 앵커 쪽으로 바꾸고 플레이어를 펼쳐 재생. 탭 안에서 부른다 */
-  start: () => void;
+  /**
+   * 이슈 분석 제목 옆 버튼·앱을 열 때 듣기 권유: 앵커 쪽으로 바꾸고 플레이어를 펼쳐 재생. 탭 안에서 부른다.
+   * from: 어디서 눌렀는지(GA4 listen_start의 where, 2026-12-12)
+   */
+  start: (from?: string) => void;
   /** 오늘 소식으로 넘어가 튼다(Free '오늘 소식 듣기', Premium 끝난 뒤). 탭 안에서 부르면 iOS 웹도 바로 소리가 난다 */
   continueToday: () => void;
 }
@@ -118,6 +121,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const heardRef = useRef("");
   /** 이어 들을 오늘 소식 첫 소식 음성을 미리 만들라고 한 브리핑(같은 브리핑은 한 번만) */
   const warmedRef = useRef("");
+  /** 다음 재생을 어디서 눌렀는지(start의 from). 처음 틀 때 listen_start에 where로 붙이고 비운다 */
+  const fromRef = useRef<string | undefined>(undefined);
   /** 다 듣고 오늘 소식으로 넘기는 중(잠금 화면·알림 자리를 내리지 않고 오늘 플레이어가 가져가게) */
   const handoffRef = useRef(false);
   /** 넘어가는 말('다음은 오늘 소식입니다.')을 트는 중. 그동안 앵커의 위치·길이·상태를 건드리지 않는다 */
@@ -184,7 +189,9 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     }
     if (status === "done") a.currentTime = 0;
     // 처음(또는 다 들은 뒤 다시) 틀 때만 센다. 멈췄다 다시 누른 것은 빼고(오늘 플레이어와 같게), Free 앞부분은 anchor_preview
-    if (status === "idle" || status === "done") track("listen_start", { mode: preview ? "anchor_preview" : "anchor", slot });
+    const where = fromRef.current;
+    fromRef.current = undefined;
+    if (status === "idle" || status === "done") track("listen_start", { mode: preview ? "anchor_preview" : "anchor", slot, ...(where ? { where } : {}) });
     if (player.status === "playing") player.pause();
     setStatus("loading");
     // 아직 열리지 않은 음성(서버가 만드는 중일 수 있다)이면 기다림 안내를 걸어 둔다(탭 안에서)
@@ -244,7 +251,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     playerRef.current.playToday();
   }, []);
 
-  const start = useCallback(() => {
+  const start = useCallback((from?: string) => {
+    fromRef.current = typeof from === "string" ? from : undefined;
     setProgram("anchor");
     requestPlayerExpand();
     if (status !== "playing" && status !== "loading") play();

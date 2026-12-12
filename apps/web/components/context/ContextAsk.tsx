@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { answerContextAction } from "@/app/(app)/context-actions";
 import { IconClose } from "@/components/icons";
+import { useListenOfferOpen } from "@/components/listen/ListenOffer";
 import { useCallName } from "@/components/providers/ProfileProvider";
 import { SKIP, followUpOf, type PickedQuestion } from "@/lib/context";
 
@@ -163,11 +164,14 @@ export function ContextToastHost() {
     return () => window.clearTimeout(t);
   }, [pending, touched]);
 
+  // 앱을 열 때 듣기 권유(같은 아래쪽, components/listen/ListenOffer.tsx)가 떠 있으면 닫힐 때까지 기다린다
+  const offerOpen = useListenOfferOpen();
   // 기사 화면에서는 띄우지 않는다(기사 아래 줄이 그 몫이다)
-  if (!pending || pathname.startsWith("/article")) return null;
+  if (!pending || pathname.startsWith("/article") || offerOpen) return null;
   return (
     <div
       role="dialog"
+      data-bottom-toast=""
       aria-label="맞춤 정보 질문"
       onPointerDown={() => setTouched(true)}
       className="rise fixed inset-x-3 bottom-[calc(max(var(--tabbar-h),env(safe-area-inset-bottom)+4px)+92px)] z-40 mx-auto max-w-[420px] rounded-[20px] bg-[#1F2340] px-4 pb-3 pt-3 text-white shadow-[0_12px_32px_rgb(31_35_64/0.3)] lg:bottom-28"

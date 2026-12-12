@@ -22,6 +22,7 @@ import { slotName } from "@maengo/core/sections";
 import { AnchorPanel, BarsMark } from "./AnchorPanel";
 import { Queue, Switch } from "./controls";
 import { ListenLimit } from "./ListenLimit";
+import { ListenOfferCard, useListenOffer } from "./ListenOffer";
 import { Script } from "./Script";
 import { WaitProgress, WaitRing, WaitShort } from "./WaitProgress";
 import { SeekBar, SKIP_MS, SkipButton } from "./SeekBar";
@@ -130,6 +131,13 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
     requestPlayerOpen();
   }, [hidden, tourAhead]);
 
+  // 앱을 열었을 때 막대가 '출근길 브리핑, 앵커가 읽어 드릴까요?'로 묻는다(2026-12-12 시안 C안, ./ListenOffer.tsx).
+  // 알림을 눌러 들어온 브리핑(막대를 펼치라는 신호가 온 브리핑)은 묻지 않는다(앵커 쪽이 이미 펼쳐진다)
+  const [pushedFor, setPushedFor] = useState<string | null>(null);
+  if (floating.expand && pushedFor !== briefing) setPushedFor(briefing);
+  const offer = useListenOffer({ docked: !hidden, tourAhead, fromPush: pushedFor === briefing, pickedToday: program === "today" });
+  const offerCard = offer.kind ? <ListenOfferCard offer={offer} /> : null;
+
   // 출퇴근 알림을 눌러 들어오면 접어 둔 플레이어를 막대로 펼친다(2026-11-26 사용자: 플레이어 모양을 펼쳐 주고 사용자가 재생시키게, lib/float-dock.ts).
   // 창은 열지 않고 재생도 하지 않는다. 접어 둔 설정(쿠키)은 그대로라 알림 없이 다시 열면 전처럼 접혀 있다
   if (floating.expand && collapsed) setCollapsed(false);
@@ -216,6 +224,8 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
   };
 
   if (collapsed) {
+    // 묻는 동안은 접어 둔 망고 자리에서 커진다(답하면 다시 망고로, 들으면 막대로 펼쳐진다)
+    if (offerCard) return <div className={`pointer-events-none fixed right-3 z-40 lg:right-6 ${dock}`}>{offerCard}</div>;
     return (
       <div className={`pointer-events-none fixed right-3 z-40 lg:right-6 ${dock}`}>
         <button
@@ -553,7 +563,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
             )}
           </div>
         </Sheet>
-        <div className={`pointer-events-none fixed right-3 z-40 flex flex-col items-end gap-3 lg:right-6 ${dock}`}>{launcher}</div>
+        <div className={`pointer-events-none fixed right-3 z-40 flex flex-col items-end gap-3 lg:right-6 ${dock}`}>{offerCard ?? launcher}</div>
       </>
     );
   }
@@ -597,7 +607,7 @@ export function ListenWidget({ initialCollapsed, inApp = false }: { initialColla
           </div>
         </div>
       )}
-      {launcher}
+      {offerCard ?? launcher}
     </div>
   );
 }

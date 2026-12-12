@@ -47,6 +47,8 @@ export const ANALYTICS_EVENTS = [
   "report_open",
   "report_make",
   "app_install_click",
+  // 앱을 열 때 플레이어 줄의 듣기 권유(components/listen/ListenOffer.tsx, 2026-12-12): action show·accept·dismiss·idle, kind new·resume, slot
+  "listen_offer",
 ] as const;
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
 

@@ -9,6 +9,24 @@ import { currentProfile } from "@/lib/server/session";
 
 const KEEP_DAYS = 14;
 
+/**
+ * GET ?d=YYYY-MM-DD&slot=am|pm → { heard } 그 브리핑 앵커를 들었는지(다른 기기 포함).
+ * 앱을 열었을 때 듣기 권유(components/listen/ListenOffer.tsx, 2026-12-12)가 이미 들은 사람에게 묻지 않게
+ */
+export async function GET(request: NextRequest) {
+  const profile = await currentProfile();
+  if (!profile) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const date = request.nextUrl.searchParams.get("d");
+  const slot = request.nextUrl.searchParams.get("slot");
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || (slot !== "am" && slot !== "pm")) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const { data, error } = await db.from("anchor_listens").select("user_id").eq("user_id", profile.id).eq("date", date).eq("slot", slot).limit(1);
+  if (error) {
+    console.error("[anchor] 들음 읽기 실패", error.message);
+    return NextResponse.json({ error: "failed" }, { status: 500 });
+  }
+  return NextResponse.json({ heard: (data?.length ?? 0) > 0 }, { headers: { "cache-control": "private, no-store" } });
+}
+
 /** POST { date: 'YYYY-MM-DD', slot: 'am'|'pm' } → { ok } (같은 날 같은 때는 처음 들은 시각 그대로) */
 export async function POST(request: NextRequest) {
   const profile = await currentProfile();
