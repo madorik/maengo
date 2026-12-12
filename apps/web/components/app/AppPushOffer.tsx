@@ -98,7 +98,9 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     } catch {}
   };
 
-  // 들은 직후: 이번에 연 뒤 오늘 소식을 둘 끝까지 들었거나, 오늘 소식을 다 들었거나(듣는 중 → 끝), 앵커 브리핑을 끝까지 들었을 때(Free 앞부분 말고)
+  // 들은 직후: 이번에 연 뒤 오늘 소식을 둘 끝까지 들었거나, 오늘 소식을 다 들었거나(듣는 중 → 끝), 앵커 브리핑을 끝까지 들었을 때.
+  // 2026-12-12 듣기·읽기 점검(사용자 '모두 진행해' 1번): Free 앵커 미리 듣기(첫머리 20~30초)를 다 들은 순간도 센다. Free 플레이어는 기본이 앵커라
+  // Free가 가장 자주 겪는 '다 들은 순간'인데 빠져 있었다(알림을 끈 37/62명, 알림을 누르고 온 날은 15번 중 13번 듣거나 읽음)
   const listenedAtMount = useRef(listened.size);
   const prevPlayer = useRef(playerStatus);
   const [listenMoment, setListenMoment] = useState(false);
@@ -107,9 +109,9 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     prevPlayer.current = playerStatus;
     if (listenMoment) return;
     const finishedToday = was === "playing" && playerStatus === "done";
-    const finishedAnchor = anchor.status === "done" && !anchor.preview;
+    const finishedAnchor = anchor.status === "done";
     if (finishedToday || finishedAnchor || listened.size - listenedAtMount.current >= LISTEN_MOMENT_ITEMS) setListenMoment(true);
-  }, [playerStatus, anchor.status, anchor.preview, listened, listenMoment]);
+  }, [playerStatus, anchor.status, listened, listenMoment]);
 
   useEffect(() => {
     const onVisible = () => {

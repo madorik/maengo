@@ -7,7 +7,7 @@ import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { requestPlayerExpand, requestPlayerOpen } from "@/lib/float-dock";
 import { anchorArtwork, hideMedia, showMedia } from "@/lib/native/media";
-import { paraAt, paraStarts } from "@/lib/player/anchor-time";
+import { listenStep, paraAt, paraStarts } from "@/lib/player/anchor-time";
 import { briefingKey, setProgram } from "@/lib/player/program";
 import { useWaitVoice } from "@/lib/player/use-wait-voice";
 import { usePlayer } from "./PlayerProvider";
@@ -83,6 +83,16 @@ const RETRY_MS = [2000, 5000];
 /** 다 듣고 오늘 소식으로 넘길 때, 오늘 소식이 이 안에 잠금 화면 자리를 가져가지 못했으면(재생이 막힘 등) 앵커 자리를 내린다 */
 const HANDOFF_MS = 10_000;
 
+/** '앵커 들음'과 어디까지 들었는지 남긴다(app/api/anchor/heard). 화면을 닫아도 가게 keepalive. 서버 오류는 다시 보내지 않는다(전처럼 연결이 끊겼을 때만) */
+function postHeard(w: { date: string; slot: string }, pct: number, preview: boolean): Promise<unknown> {
+  return fetch(withBase("/api/anchor/heard"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ date: w.date, slot: w.slot, pct, preview }),
+    keepalive: true,
+  });
+}
+
 export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const player = usePlayer();
@@ -119,6 +129,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   /** 지금 브리핑(날짜·때)과, '들음'을 이미 남긴 브리핑(같은 브리핑은 한 번만) */
   const whereRef = useRef({ date, slot, key });
   const heardRef = useRef("");
+  /** 그 브리핑에서 어디까지 들었다고 남겼는지(25·50·75·100, 2026-12-12 듣기·읽기 점검) */
+  const pctRef = useRef({ key: "", pct: 0 });
   /** 이어 들을 오늘 소식 첫 소식 음성을 미리 만들라고 한 브리핑(같은 브리핑은 한 번만) */
   const warmedRef = useRef("");
   /** 다음 재생을 어디서 눌렀는지(start의 from). 처음 틀 때 listen_start에 where로 붙이고 비운다 */
@@ -320,15 +332,21 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       on("timeupdate", () => {
         if (bridgingRef.current) return;
         setPosMs(a.currentTime * 1000);
-        // 소리가 실제로 HEARD_SEC 넘게 나면 '앵커 들음'을 남긴다(관리자 '가입 다음 날 다시 들은 사람'에 같이 센다, app/api/anchor/heard)
+        // 소리가 실제로 HEARD_SEC 넘게 나면 '앵커 들음'을 남긴다(관리자 '가입 다음 날 다시 들은 사람'에 같이 센다, app/api/anchor/heard).
+        // 그 뒤로는 25·50·75%를 넘을 때마다 어디까지 들었는지 다시 남긴다(끝까지는 ended, 2026-12-12 듣기·읽기 점검 '모두 진행해' 2번)
         const w = whereRef.current;
+        const step = listenStep(a.currentTime, a.duration);
         if (a.currentTime >= HEARD_SEC && heardRef.current !== w.key) {
           heardRef.current = w.key;
-          fetch(withBase("/api/anchor/heard"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: w.date, slot: w.slot }), keepalive: true }).catch(() => {
+          pctRef.current = { key: w.key, pct: step };
+          postHeard(w, step, a.src.includes("anchor-preview")).catch(() => {
             heardRef.current = "";
           });
           // 별점 부탁 기준(서로 다른 날 2번 이상 듣거나 읽은 사람)에 오늘을 센다(lib/native/review.ts, 2026-12-12)
           void import("@/lib/native/review").then((m) => m.countReviewDay());
+        } else if (heardRef.current === w.key && pctRef.current.key === w.key && step > pctRef.current.pct) {
+          pctRef.current = { key: w.key, pct: step };
+          postHeard(w, step, a.src.includes("anchor-preview")).catch(() => {});
         }
         // 다 들으면 오늘 소식으로 넘어갈 거면 그 첫 소식 음성을 지금 미리 만들어 둔다. 넘어가는 순간 음성을 만드느라 소리가 끊기면
         // 화면을 끈 채로는 앱이 잠들어 오늘 소식이 안 나온다(오늘 플레이어가 다음 소식을 미리 만드는 것과 같은 까닭). 잘못 눌러 바로 끈 것은 빼려고 HEARD_SEC 뒤에
@@ -354,6 +372,12 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         // 넘어가는 말이 끝났다: 오늘 소식으로
         if (bridgingRef.current) return toToday();
         track("listen_complete", { mode: a.src.includes("anchor-preview") ? "anchor_preview" : "anchor", slot: whereRef.current.slot });
+        // 끝까지 들었다(들음을 남긴 브리핑만)
+        const w = whereRef.current;
+        if (heardRef.current === w.key && pctRef.current.key === w.key && pctRef.current.pct < 100) {
+          pctRef.current = { key: w.key, pct: 100 };
+          postHeard(w, 100, a.src.includes("anchor-preview")).catch(() => {});
+        }
         setStatus("done");
         setPosMs(0);
         a.currentTime = 0;

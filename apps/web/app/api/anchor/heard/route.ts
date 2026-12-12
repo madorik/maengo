@@ -28,14 +28,21 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ heard: (data?.length ?? 0) > 0 }, { headers: { "cache-control": "private, no-store" } });
 }
 
-/** POST { date: 'YYYY-MM-DD', slot: 'am'|'pm' } → { ok } (같은 날 같은 때는 처음 들은 시각 그대로) */
+/** 어디까지 들었는지 남기는 자리(이 값을 넘을 때마다 AnchorProvider가 다시 부른다) */
+const PCT_STEPS = [0, 25, 50, 75, 100] as const;
+
+/**
+ * POST { date: 'YYYY-MM-DD', slot: 'am'|'pm', pct?: 0|25|50|75|100, preview?: boolean } → { ok } (같은 날 같은 때는 처음 들은 시각 그대로).
+ * pct는 그 브리핑에서 가장 멀리 간 자리만 남긴다(2026-12-12 듣기·읽기 점검: 3분 원고 중 어디서 끊기는지 몰랐다, 사용자 '모두 진행해' 2번)
+ */
 export async function POST(request: NextRequest) {
   const profile = await currentProfile();
   if (!profile) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const body = (await request.json().catch(() => null)) as { date?: unknown; slot?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { date?: unknown; slot?: unknown; pct?: unknown; preview?: unknown } | null;
   const date = typeof body?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : null;
   const slot = body?.slot === "am" || body?.slot === "pm" ? body.slot : null;
   if (!date || !slot) return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  const pct = PCT_STEPS.find((n) => n === body?.pct);
   const { error } = await db
     .from("anchor_listens")
     .upsert({ user_id: profile.id, date, slot }, { onConflict: "user_id,date,slot", ignoreDuplicates: true });
@@ -43,6 +50,21 @@ export async function POST(request: NextRequest) {
     console.error("[anchor] 들음 남기기 실패", error.message);
     return NextResponse.json({ error: "failed" }, { status: 500 });
   }
+  // 어디까지 들었는지는 따로 고친다(칸이 아직 없는 DB여도 '들음'은 남게, supabase/migrations/20261212150000_anchor_listen_pct.sql)
+  if (pct !== undefined) {
+    const patch: { pct: number; preview?: boolean } = { pct };
+    if (typeof body?.preview === "boolean") patch.preview = body.preview;
+    const { error: pctError } = await db
+      .from("anchor_listens")
+      .update(patch)
+      .eq("user_id", profile.id)
+      .eq("date", date)
+      .eq("slot", slot)
+      .or(`pct.is.null,pct.lt.${pct}`);
+    if (pctError) console.warn("[anchor] 들은 자리 남기기 실패", pctError.message);
+  }
+  // 처음 남길 때만 아래(지난 줄 지우기·핫부스터)
+  if (pct !== undefined && pct > 0) return NextResponse.json({ ok: true });
   const { error: pruneError } = await db.from("anchor_listens").delete().lt("heard_at", new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString());
   if (pruneError) console.warn("[anchor] 지난 들음 지우기 실패", pruneError.message);
   // 핫부스터 '브리핑 여러 번 들음'에 앵커 브리핑도 센다(lib/server/booster.ts, 2026-12-12). 팝업은 이어 듣는 오늘 소식을 끝까지 들었을 때·화면을 옮길 때 묻는다

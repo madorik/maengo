@@ -23,3 +23,12 @@ export function paraAt(starts: readonly number[], posMs: number): number {
   for (let k = 1; k < starts.length; k++) if (starts[k]! <= posMs && starts[k]! > starts[k - 1]!) i = k;
   return i;
 }
+
+/**
+ * 지금 자리를 25% 단위로 내림(0·25·50·75). 끝(100)은 다 들었을 때(ended) 따로 남긴다. 길이를 모르면 0.
+ * 앵커 브리핑을 어디까지 들었는지 남길 때(app/api/anchor/heard, 2026-12-12 듣기·읽기 점검)
+ */
+export function listenStep(sec: number, durSec: number): 0 | 25 | 50 | 75 {
+  if (!Number.isFinite(durSec) || durSec <= 0 || !(sec > 0)) return 0;
+  return (Math.min(3, Math.floor((sec / durSec) * 4)) * 25) as 0 | 25 | 50 | 75;
+}
