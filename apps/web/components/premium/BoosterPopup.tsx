@@ -62,7 +62,8 @@ export function BoosterPopup() {
   const { data: today } = useToday();
   const inApp = useInApp();
   // 가입 선물(가입 7일 안에만 있다)의 받은 시각. 오늘 데이터가 새로 와도 효과가 다시 돌지 않게 값으로만 본다
-  const giftAt = today.signupGift?.at ?? null;
+  // 가입 축하 팝업이 뜨는 사람만 그 팝업을 본 뒤로 미룬다(안 뜨는 사람은 기다릴 게 없다, 2026-12-12)
+  const giftAt = today.signupGift?.offer ? today.signupGift.at : null;
   const [booster, setBooster] = useState<Booster | null>(null);
   const [open, setOpen] = useState(false);
   const left = useCountdown(booster?.expiresAt);

@@ -85,7 +85,7 @@ export function TodayList({
         {game.total > 0 ? head : <InsightHead headline={null} />}
       </section>
       {/* 가입 축하(7일 무료 체험) 팝업: 기능 안내를 본 뒤, 가입한 날이 아니거나(다음 날부터) 첫 브리핑을 다 들었을 때(2026-12-06 안내 6단계와 같이 정함) */}
-      {data.signupGift && tourSeen && (kstDate(new Date(data.signupGift.at)) < kstDate() || player.status === "done") && <SignupGift gift={data.signupGift} />}
+      {data.signupGift?.offer && tourSeen && (kstDate(new Date(data.signupGift.at)) < kstDate() || player.status === "done") && <SignupGift gift={data.signupGift} />}
       {overlays}
 
       {!carried && game.total > 0 && remaining > 0 && <FillToday remaining={remaining} onExpect={expect} onSettle={settle} />}

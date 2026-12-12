@@ -62,8 +62,8 @@ export interface TodayData {
   notifyLabel: string;
   /** 하루 맹고(플랜의 하루 소식 수, plans 표) */
   dailyLimit: number;
-  /** 최근 가입 선물(가입 이벤트 팝업, 이 기기에서 한 번). 가입한 지 오래됐으면 null */
-  signupGift: { amount: number; at: string } | null;
+  /** 최근 가입 선물: 가입 7일 안 회원이면 가입 시각(at), 오래됐으면 null. offer: 가입 축하 '7일 무료 체험' 팝업을 띄울지(이 기기에서 한 번, 구독한 적 없는 Free만, 2026-12-12) */
+  signupGift: { amount: number; at: string; offer: boolean } | null;
   /**
    * 오늘 소식이 비었을 때 왜 비었는지. first = 가입하고 아직 한 번도 안 받았다(눌러야 받는다), waiting = 오늘 배치가 아직 안 돌았다,
    * exhausted = 토픽에서 안 본 소식을 다 썼다, scheduled = 알림 시각 전인데 대신 보여 줄 지난 브리핑도 없다(지금 받기는 2026-12-04 없앴다), arriving = 알림 시각이 돼 배송이 만드는 중,

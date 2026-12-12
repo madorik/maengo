@@ -608,13 +608,14 @@ function headlineFirst(items: FeedItem[]): FeedItem[] {
 }
 
 /**
- * 가입 선물(7일 무료 체험 권유)은 구독한 적 없는 Free만(2026-12-12 결제 점검: 가입 7일 안이면 이미 Premium이거나 체험을 쓴 사람에게도 '7일 무료로 써 보세요'가 떴다.
- * 체험은 첫 구독만이라 다시 구독하면 바로 결제다, lib/server/billing.ts hadSubscription)
+ * 가입 7일 안 회원(signupGift). 기능 안내·알림 권유 순서는 이것으로 '새 회원'을 가리고(IssueBoard·AppPushOffer·ListenWidget),
+ * 가입 축하 '7일 무료 체험' 팝업은 offer일 때만 띄운다: 구독한 적 없는 Free만(2026-12-12 결제 점검: 이미 Premium이거나 체험을 쓴 사람에게도
+ * '7일 무료로 써 보세요'가 떴다. 체험은 첫 구독만이라 다시 구독하면 바로 결제다, lib/server/billing.ts hadSubscription)
  */
-async function signupGiftFor(profile: Profile): Promise<Awaited<ReturnType<typeof recentSignupGift>>> {
-  if (profile.plan !== 'free') return null;
+async function signupGiftFor(profile: Profile): Promise<TodayData['signupGift']> {
   const gift = await recentSignupGift(profile.id, profile.createdAt);
-  return gift && !(await hadSubscription(profile.id)) ? gift : null;
+  if (!gift) return null;
+  return { ...gift, offer: profile.plan === 'free' && !(await hadSubscription(profile.id)) };
 }
 
 export async function getTodayData(profile: Profile): Promise<TodayData> {
