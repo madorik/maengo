@@ -25,6 +25,7 @@ import { registerThisBrowser } from "@/lib/web-push";
 //   - 가려지지 않고 3초 보였거나 답했을 때만 물은 것으로 남긴다(그 전에 앱을 닫으면 다음에 다시 뜬다)
 //   - 사용자 '앱을 종료했다가 다시 들어왔을 때도 가끔씩 알림 켜서 출퇴근 시간에 브리핑 받으시겠어요? 라고 물어보자':
 //     마지막으로 물은 지 3일이 지났으면 앱을 다시 열거나 다시 앞으로 올 때 그 문구로 다시 묻는다(✕를 눌렀어도, 모두 다섯 번까지. lib/push-offer.ts)
+//     가입 3일 안이면 다음 날 바로 다시 묻는다(2026-12-12 사용자 '응 다음 날 다시 묻게 바꾸고 커밋푸시해')
 // 2026-12-07 들은 직후에도 한 번(사용자 '위에 고칠것 전부 다 고쳐' — 서비스 핵심 점검 2번): 11-26~12-06 가입 31명 중 알림 켠 11명은 6명이 다음 날 다시 들었고
 // 끈 20명은 0명이었다. 11-29 온보딩을 없애며 '시작하기를 누를 때 알림 묻기'가 빠진 뒤 켜는 비율이 8명 중 6명 → 23명 중 5명으로 줄었다.
 // 그래서 듣고 난 순간(오늘 소식 둘을 끝까지 들었거나·오늘 소식을 다 들었거나·앵커 브리핑을 끝까지 들었을 때) '내일 출근길에도 알려 드릴까요?'를 이 기기에서 한 번 묻는다(화면 상관없이)
@@ -74,6 +75,8 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
   const tourSeen = useTourSeen();
   // 가입 7일 안 회원은 기능 안내가 끝난 뒤에(이어서 뜨는 가입 축하 팝업은 아래에서 창이 닫히길 기다린다)
   const waitTour = !!data.signupGift && !tourSeen;
+  // 가입 시각(가입 7일 안만 안다): 가입 3일 안이면 다음 날 다시 묻는다(lib/push-offer.ts EARLY_MS)
+  const signedUpAt = data.signupGift ? Date.parse(data.signupGift.at) : null;
   // 'listen': 들은 직후 묻기(2026-12-07)
   const [kind, setKind] = useState<OfferKind | "listen" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -155,7 +158,7 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     if (kind || pathname !== "/today" || waitTour) return;
     const rec = readRecord();
     if (rec === undefined) return;
-    const next = offerKind(rec, Date.now());
+    const next = offerKind(rec, Date.now(), signedUpAt);
     if (!next) return;
     let alive = true;
     let t = 0;
@@ -181,7 +184,7 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
       alive = false;
       window.clearTimeout(t);
     };
-  }, [kind, pathname, waitTour, wake, pushOn]);
+  }, [kind, pathname, waitTour, wake, pushOn, signedUpAt]);
 
   // 가려지지 않고(앱이 앞에 있고 위에 뜬 창 없음) 3초 보였으면 물은 것으로 남긴다
   useEffect(() => {

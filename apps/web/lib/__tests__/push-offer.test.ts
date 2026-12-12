@@ -32,3 +32,20 @@ test('기록 읽기: 없음·새 기록·예전 기록 1(바로 다시 묻는다
   assert.deepEqual(parseOfferRecord('{"n":"x"}'), { n: 1, at: 0 });
   assert.deepEqual(parseOfferRecord('not json'), { n: 1, at: 0 });
 });
+
+test('가입 3일 안이면 날이 바뀌면 다시 묻는다(2026-12-12), 그 뒤엔 3일 간격', () => {
+  // 한국 시각 12-02 21:00에 가입하고 바로 물었다
+  const signup = Date.parse('2026-12-02T12:00:00Z');
+  const rec = nextOfferRecord(null, signup);
+  // 같은 날(한국 23:59)에는 다시 묻지 않는다
+  assert.equal(offerKind(rec, Date.parse('2026-12-02T14:59:00Z'), signup), null);
+  // 다음 날(한국 12-03 07:30)에는 다시 묻는다
+  assert.equal(offerKind(rec, Date.parse('2026-12-02T22:30:00Z'), signup), 'again');
+  // 가입 시각을 모르면 예전처럼 3일 뒤
+  assert.equal(offerKind(rec, Date.parse('2026-12-02T22:30:00Z')), null);
+  // 가입 3일이 지나면 예전처럼 3일 간격
+  const later = nextOfferRecord(rec, signup + 3 * 24 * 3600_000 + 60_000);
+  assert.equal(offerKind(later, signup + 4 * 24 * 3600_000 + 60_000, signup), null);
+  // 다섯 번 물었으면 가입 3일 안이어도 그만
+  assert.equal(offerKind({ n: OFFER_MAX, at: signup }, Date.parse('2026-12-03T22:30:00Z'), signup), null);
+});

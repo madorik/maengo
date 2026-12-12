@@ -1,12 +1,18 @@
 // 앱 알림 권유 띠(components/app/AppPushOffer.tsx)를 언제 띄울지. 이 기기 기록(localStorage)만 보는 계산(테스트: __tests__/push-offer.test.ts).
 // 처음 한 번 묻고, 2026-12-02 사용자 '앱을 종료했다가 다시 들어왔을 때도 가끔씩 알림 켜서 출퇴근 시간에 브리핑 받으시겠어요? 라고 물어보자'로
 // 마지막으로 물은 지 OFFER_AGAIN_MS가 지났으면 다시 묻는다(✕를 눌렀어도). 모두 OFFER_MAX번 물었으면 그만(설정 > 알림에서는 언제든 켠다).
+// 2026-12-12 가입 EARLY_MS 안에는 다음 날(한국 날짜가 바뀌면) 다시 묻는다(사용자 '응 다음 날 다시 묻게 바꾸고 커밋푸시해'): 가입 다음 날 다시 들은 사람이
+// 24시간 안에 알림을 켠 11명 중 6명, 안 켠 28명 중 1명이었는데, 첫날 권유를 넘기면 다음 권유가 3일 뒤라 다음 날 돌아오는 구간을 놓쳤다(그로스 점검 2차).
+
+import { kstDate } from '@maengo/core/kst';
 
 export const OFFER_KEY = 'maengo_app_push_offer';
 /** 다시 묻는 간격 */
 export const OFFER_AGAIN_MS = 3 * 24 * 60 * 60 * 1000;
 /** 처음을 포함해 이만큼 물었으면 더 묻지 않는다 */
 export const OFFER_MAX = 5;
+/** 가입하고 이 기간 안이면 날이 바뀔 때마다 다시 묻는다 */
+export const EARLY_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** 물은 횟수와 마지막으로 물은 때(ms). 물었다 = 가려지지 않고 보였거나 답했다 */
 export interface OfferRecord {
@@ -30,11 +36,13 @@ export function parseOfferRecord(raw: string | null): OfferRecord | null {
   return { n: 1, at: 0 };
 }
 
-/** 지금 띄울지. null이면 띄우지 않는다 */
-export function offerKind(rec: OfferRecord | null, now: number): OfferKind | null {
+/** 지금 띄울지. null이면 띄우지 않는다. signedUpAt: 가입 시각(ms, 가입 7일 안일 때만 안다) */
+export function offerKind(rec: OfferRecord | null, now: number, signedUpAt: number | null = null): OfferKind | null {
   if (!rec) return 'first';
   if (rec.n >= OFFER_MAX) return null;
-  return now - rec.at >= OFFER_AGAIN_MS ? 'again' : null;
+  if (now - rec.at >= OFFER_AGAIN_MS) return 'again';
+  const early = signedUpAt !== null && now - signedUpAt < EARLY_MS;
+  return early && kstDate(new Date(now)) > kstDate(new Date(rec.at)) ? 'again' : null;
 }
 
 /** 한 번 물은 뒤의 기록 */
