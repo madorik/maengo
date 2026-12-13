@@ -4,7 +4,7 @@ import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
 import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
-import { addDays, isWeekendDate, kstDate } from '@maengo/core/kst';
+import { addDays, isMarketClosedDate, kstDate } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
 import { SLOT_LABEL, slotName } from '@maengo/core/sections';
 import { isLinkTopicId } from '@maengo/core/topics';
@@ -185,7 +185,7 @@ export async function anchorInput(profile: Profile, date: string, slot: 'am' | '
   return {
     dateLabel: dateLabel(date),
     slotLabel: slotName(slot, date),
-    ...(isWeekendDate(date) ? { marketClosed: true } : {}),
+    ...(isMarketClosedDate(date) ? { marketClosed: true } : {}),
     headline: data.headline ?? '',
     issues: data.flows.map((f) => ({
       title: f.title,
@@ -290,7 +290,7 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
       input: {
         dateLabel: dateLabel(date),
         slotLabel: slotName(slot, date),
-        ...(isWeekendDate(date) ? { marketClosed: true } : {}),
+        ...(isMarketClosedDate(date) ? { marketClosed: true } : {}),
         headline: '',
         issues: chosen.map((f) => ({
           title: f.title,

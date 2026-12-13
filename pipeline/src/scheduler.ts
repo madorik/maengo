@@ -4,7 +4,7 @@ import { cluster } from './jobs/cluster';
 import { collect } from './jobs/collect';
 import { dedupe } from './jobs/dedupe';
 import { embed } from './jobs/embed';
-import { summarize } from './jobs/summarize';
+import { refreshAfterClose, summarize } from './jobs/summarize';
 import { tag } from './jobs/tag';
 import type { Ctx } from './lib/ctx';
 import { check, db, selectAll } from './lib/db';
@@ -187,6 +187,8 @@ async function runTask(task: Task, now: Date, deadline: number, hooks: Scheduler
       await tag(ctx);
       // 수집 끝의 분야 몫 요약(온보딩 고르기용, 2026-11-11)은 2026-12-04에 뺐다: 온보딩이 11-29에 없어졌고,
       // 경제·부동산은 배송이 날마다 요약해 매번 0개를 고르면서 후보만 한 번 더 읽었다
+      // 오후 수집은 장중에 만든 국내 증시 요약을 마감 뒤 글로 다시 만든다(퇴근길이 장중 숫자를 쓰지 않게, 2026-12-13). 실패해도 수집은 끝낸다
+      if (task.name === 'ingest_pm') await refreshAfterClose(ctx).catch((e: unknown) => ctx.log(`마감 뒤 다시 요약 실패: ${String((e as Error)?.message ?? e).slice(0, 200)}`));
       // 배송이 그사이 만든 요약으로 같은 소식 묶음을 합친다(요약 임베딩이 드는 몇 건만)
       await dedupe(ctx);
     } else if (task.name === 'summarize') {

@@ -4,6 +4,8 @@ import { GeminiOutputError, GeminiQuotaError, PROMPT_VERSION } from '@maengo/cor
 import { openaiSummarize } from '@maengo/core/openai';
 import { isCustomTopicId, isLinkTopicId, isNewsSection, NEWS_SECTIONS, TOPIC_BY_ID, whyLead, withParents } from '@maengo/core/topics';
 import { FOCUS_SECTIONS, focusFactor } from '@maengo/core/sections';
+import { isMarketClosedDate, kstDate } from '@maengo/core/kst';
+import { KRX_STORY, closeFirst } from '../lib/close-first';
 import type { SummarizeSource } from '@maengo/core/ai';
 import type { Tier } from '@maengo/core/types';
 import { db, check } from '../lib/db';
@@ -77,6 +79,8 @@ export async function summarizeCluster(
   const quality = (m: MemberRow) =>
     itemQuality({ sourceWeight: m.sources?.weight ?? 1, views: m.views, hnPoints: m.hn_points, publishedAt: m.published_at }, ctx.now);
   members.sort((a, b) => (a.id === cluster?.rep_item_id ? -1 : b.id === cluster?.rep_item_id ? 1 : quality(b) - quality(a)));
+  // 국내 증시 묶음은 장 마감 뒤 글을 사실의 기준으로(장중 숫자 대신 마감 숫자, 2026-12-13)
+  members.splice(0, members.length, ...closeFirst(members));
   // 영상 요약 예산이 없으면(서버 스케줄러는 videoLimit 0) 같은 소식의 글을 기준으로 요약한다. 영상만 있는 묶음은 미룬다
   if (members[0]!.kind === 'video' && budget.videos <= 0) {
     const i = members.findIndex((m) => m.kind === 'article');
@@ -240,6 +244,45 @@ function showcasePicks(candidates: Awaited<ReturnType<typeof loadCandidates>>, d
     if (best && !out.includes(best.clusterId)) out.push(best.clusterId);
   }
   return out;
+}
+
+/** 오후 수집 한 번에 다시 요약하는 묶음 수 상한(평일 하루 0~3개쯤) */
+const REFRESH_MAX = 4;
+
+/**
+ * 장 마감 뒤 다시 요약(오후 수집 ingest_pm 16:20, 퇴근길 브리핑 앞, 2026-12-13): 오늘 장중(06:00~15:30)에 요약한 국내 증시 묶음에
+ * 마감 뒤 글이 들어왔으면 그 글을 기준으로(closeFirst) 다시 요약하고, 요약 벡터를 비워 중복 합치기(dedupe)가 새 요약으로 마감 기사 묶음과 합치게 한다.
+ * 장이 쉬는 날은 하지 않는다. 한 묶음이 실패해도 나머지는 이어 간다. 다시 요약한 수를 돌려준다
+ */
+export async function refreshAfterClose(ctx: Ctx): Promise<number> {
+  const date = kstDate(ctx.now);
+  if (isMarketClosedDate(date)) return 0;
+  const from = new Date(`${date}T06:00:00+09:00`).toISOString();
+  const close = new Date(`${date}T15:30:00+09:00`).toISOString();
+  const sums = check(
+    await db.from('summaries').select('cluster_id,title').eq('tier', 'basic').gte('created_at', from).lt('created_at', close),
+    'refresh summaries',
+  ) as { cluster_id: number; title: string }[];
+  const krx = sums.filter((x) => KRX_STORY.test(x.title)).map((x) => x.cluster_id);
+  if (!krx.length) return 0;
+  const late = check(
+    await db.from('items').select('cluster_id,title,kind,published_at').in('cluster_id', krx).gte('published_at', close),
+    'refresh items',
+  ) as { cluster_id: number; title: string; kind: string; published_at: string | null }[];
+  const ids = [...new Set(late.filter((i) => i.kind === 'article' && KRX_STORY.test(i.title)).map((i) => i.cluster_id))].slice(0, REFRESH_MAX);
+  let done = 0;
+  for (const id of ids) {
+    try {
+      if ((await summarizeCluster(ctx, id, 'basic', { videos: 0 })) !== 'ok') continue;
+      check(await db.from('clusters').update({ summary_vec: null }).eq('id', id), 'refresh summary_vec');
+      done++;
+    } catch (e) {
+      ctx.log(`  마감 뒤 다시 요약 실패 #${id}: ${String((e as Error).message ?? e).slice(0, 160)}`);
+    }
+  }
+  ctx.log(`마감 뒤 다시 요약: 증시 묶음 ${krx.length}개 중 마감 뒤 글이 들어온 ${ids.length}개 → ${done}개`);
+  ctx.stats.refreshAfterClose = { candidates: krx.length, queued: ids.length, done };
+  return done;
 }
 
 export async function summarize(ctx: Ctx) {

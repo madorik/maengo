@@ -54,7 +54,7 @@ const TONE = {
 /** 주말 원고 규칙(2026-12-13 사용자 '주말엔 주식 시장도 안하고 뉴스기사도 재료가 달라'). 이슈 분석의 주말 규칙(apps/web briefing-insight weekendRules)과 같은 뜻 */
 const WEEKEND_SCRIPT_RULE = `
 
-[주말] 오늘은 토·일이라 국내·미국 증시가 쉰다. 지난 거래일(금요일)의 지수·주가·환율 움직임은 '금요일'·'이번 주'를 붙여 지난 일로 말하고, 지금 벌어지는 일처럼(공포가 번지고 있다·흔들리고 있다) 말하지 않는다. 시장 이야기는 한 주를 돌아보는 꼴로 짧게, 주말에 새로 나온 정책·생활 경제·다음 주 일정을 앞세운다.`;
+[장 쉬는 날] 오늘은 국내 증시가 쉬는 날(토·일 또는 휴장일)이다. 지난 거래일의 지수·주가·환율 움직임은 그 요일('금요일')이나 '이번 주'를 붙여 지난 일로 말하고, 지금 벌어지는 일처럼(공포가 번지고 있다·흔들리고 있다) 말하지 않는다. 시장 이야기는 돌아보는 꼴로 짧게, 새로 나온 정책·생활 경제·다가오는 일정을 앞세운다.`;
 
 export function briefingScriptSystem(opts: { marketClosed?: boolean } = {}): string {
   return `${scriptSystem()}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}`;
