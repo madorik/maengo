@@ -8,6 +8,8 @@
 // - 분야만 아는 회원에게 문화·정치 소식을 돈에 억지로 이었다(미술관 관람객 → 소비, 감찰 → 종부세) → 분야만 근거면 돈 쪽 소식만
 // - 정치 소식을 증시 심리로 이었다('정국 혼란이 투자 심리를 위축') → 요약에 증시 얘기가 없는 정치 소식은 증시로 잇지 않는다
 import type { ContextFact } from "@maengo/core/context";
+import { isUsMarketShock } from "@maengo/core/feed";
+import { MARKET_HOLIDAYS, addDays } from "@maengo/core/kst";
 import { tidyEllipsis } from "@maengo/core/title";
 
 export type BasisKind = "recent" | "fact" | "section" | "keyword";
@@ -541,4 +543,33 @@ export function mergeIssueCard<F extends CardFlow>(f: F, card: IssueCard<F>, sou
   if (!c.claim || unknownNumber(cardText(c), source)) return f;
   const cleared = Object.fromEntries(ISSUE_CARD_KEYS.map((k) => [k, undefined]));
   return { ...f, ...cleared, ...card, text: c.claim } as F;
+}
+
+// ── 밤사이 미국 증시 급변(2026-12-17 사용자 '코스피, 코스닥, 나스닥, s&p500까지도 급등락 브리핑 해주면 어때?' → 검토 뒤 '이대로 진행해') ──
+// 미국 장은 한국 시간 밤 11시 30분~새벽 6시라 따로 알림을 보내면 새벽 알림이 되고, 1시간 뒤 7:10 출근길·9시 국내 급변 알림과 같은 이야기가 겹친다.
+// 그래서 알림을 늘리지 않고 출근길 브리핑의 큰 제목·알림 제목·첫 흐름(앵커 첫 꼭지)을 그 급변으로 쓰게 한다.
+// 12-11(금) 새벽 미국이 3% 안팎 급락하고 끝났는데 그날 출근길 큰 제목은 '연준 2027년 추가 인상 시사, 금리 부담 장기화'였다.
+
+/** 오늘 출근길 앞에 미국 장이 있었는지: 한국 날짜 하루 전이 미국 평일이고 미국 휴장일이 아니면(화~토 아침) */
+export function usSessionOvernight(date: string): boolean {
+  const us = addDays(date, -1);
+  const day = new Date(`${us}T00:00:00Z`).getUTCDay();
+  return day >= 1 && day <= 5 && !MARKET_HOLIDAYS[us]?.usClosed;
+}
+
+/**
+ * 출근길 브리핑 소식 가운데 밤사이 미국 증시 급변(core/feed isUsMarketShock, 제목이나 한 줄 요약)이 있으면 지시에 붙일 규칙. 없거나 퇴근길이면 빈 문자열.
+ * 소식 id만 넘긴다(제목은 소식 목록에 있다)
+ */
+export function usShockRules(items: readonly { clusterId: number; title: string; short?: string | null }[], date: string, pm: boolean): string {
+  if (pm || !usSessionOvernight(date)) return "";
+  const ids = items.filter((i) => isUsMarketShock(i.title) || (!!i.short && isUsMarketShock(i.short))).map((i) => i.clusterId);
+  if (!ids.length) return "";
+  return [
+    `[밤사이 미국 증시 급변] 서버가 오늘 소식에서 밤사이 끝난 미국 장의 3% 넘는 급락·급등을 확인했다(소식 id ${ids.join(", ")}). 아래는 위 규칙보다 먼저 지킨다.`,
+    "- headline·push·첫 흐름은 이 급변으로 쓴다. 어느 지수가 얼마나 움직였는지(소식 요약에 있는 지수 이름과 등락률 하나)를 넣고, 파장은 오늘 국내 장이나 이 회원 사정(F·K·R)에 오는 것으로 쓴다. 회원 사정에 닿으면 headlineBasis에 그 번호를 쓰고, 닿지 않으면 빈 문자열로 둔다.",
+    "- 연준 발언·기업 실적처럼 급변의 원인이 된 소식은 headline으로 따로 고르지 않는다. 원인은 headlineFact와 첫 흐름의 reasons에서 다룬다.",
+    "- 이 급변은 밤사이 새로 끝난 미국 장이라 오늘 일이다. 쉬는 날 규칙의 '지난 거래일'(국내 마지막 거래일)과 다르니 그 규칙으로 미루지 않는다.",
+    "- 그 급변을 '지난 브리핑 큰 제목'에서 이미 다뤘으면 이 규칙을 따르지 않는다.",
+  ].join("\n");
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { contextFactItems } from '@maengo/core/context';
-import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle } from '../insight-rules';
+import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight } from '../insight-rules';
 
 // 2026-11-13 맞춤 인사이트 품질 검토에서 운영에 실제로 나간 문장들로 시험한다
 
@@ -307,4 +307,22 @@ test('오늘의 이슈 줄 제목: 헤드라인 꼴은 그대로, 소식에 없�
   assert.equal(cleanRowTitle('테슬라 합병 결렬… 쇼크', source, back, false), '테슬라 합병 결렬, 쇼크');
   assert.equal(cleanRowTitle('비트코인 5만1000달러 탈환… 코인 숨통', source, back), '비트코인 5만1000달러 탈환, 코인 숨통');
   assert.equal(cleanRowTitle('', source, ['', '비트코인 회복…ETF 유입']), '비트코인 회복, ETF 유입');
+});
+
+test("밤사이 미국 급변(2026-12-17): 화~토 출근길 소식에 있으면 규칙, 퇴근길·일요일·월요일·미국 휴장 뒤·없으면 빈 문자열", () => {
+  const items = [
+    { clusterId: 1, title: "연준 2027년 추가 인상 시사", short: "파월 의장이 내년에도 인상 가능성을 열어 뒀어요" },
+    { clusterId: 2, title: "뉴욕증시, 추가 긴축·AI 투자 불안에 일제히 급락…다우 3.1%↓", short: "" },
+  ];
+  const rule = usShockRules(items, "2026-12-11", false);
+  assert.match(rule, /소식 id 2\)/);
+  assert.match(rule, /headline·push·첫 흐름은 이 급변으로/);
+  assert.equal(usShockRules(items, "2026-12-11", true), "");
+  assert.equal(usShockRules(items, "2026-12-13", false), "", "일요일 아침: 토요일엔 미국 장이 없다");
+  assert.equal(usShockRules(items, "2026-12-14", false), "", "월요일 아침");
+  assert.equal(usShockRules(items, "2026-12-26", false), "", "12-25 미국 휴장 다음 날");
+  assert.notEqual(usShockRules(items, "2026-12-12", false), "", "토요일 아침: 금요일 미국 장");
+  assert.equal(usShockRules([items[0]!, { clusterId: 3, title: "뉴욕증시, 엔비디아 부진에 하락…나스닥 2.4%↓" }], "2026-12-11", false), "");
+  assert.notEqual(usShockRules([{ clusterId: 4, title: "미국 주식 휘청", short: "나스닥 3.2% 급락했어요" }], "2026-12-16", false), "", "한 줄 요약으로도");
+  assert.ok(usSessionOvernight("2026-12-15") && !usSessionOvernight("2026-12-14"));
 });

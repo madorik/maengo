@@ -21,13 +21,14 @@ import { extractArticle } from './lib/extract';
 import { parseFeed } from './lib/feed';
 import { fetchText } from './lib/http';
 import { mapLimit } from './lib/limit';
-import { backgroundFits, breakingTitle, marketOpen, nextOpen } from './lib/breaking-time';
+import { afterClose, backgroundFits, breakingTitle, marketOpen, nextOpen, notUrgentTitle } from './lib/breaking-time';
 import { pushToUser, rememberNotification } from './lib/push';
 import { recordOpenAiUsage } from './lib/usage';
 
 // 장중 급변 알림(처음엔 Premium, 켠 사람만. 2026-12-04 사용자 '장중 속보알림은 따로 설정에 두자. 켜는 사람만 받을 수 있게' → '프리미엄 기능으로 하자').
 // 브리핑 알림은 하루 두 번 고정이라 12-04 코스피 -4.8%·매도 사이드카(14:15)가 17:10에야, 그것도 피드에 든 일부에게만 갔다.
 // 평일 장중(09:00~15:40 KST) 10분마다 통신사 최신 RSS 제목에서 국내 장중 급변(core/feed isKoreaMarketShock)을 찾아 하루 한 번까지 보낸다.
+// 2026-12-17부터 제목 뒤쪽 코스닥('…코스닥 3%대↑')도 잡고, 시세 줄·마감 기사·15:30 뒤 기사는 보내지 않는다(lib/breaking-time notUrgentTitle·afterClose).
 // AI를 부르지 않고 통신사 제목 그대로(숫자를 지어낼 일이 없다). 장이 아닌 때는 다음 평일 09:00까지 돌지 않는다(크론은 할 일 있을 때만 부른다).
 // 표: breaking_alerts(하루 한 줄), 작업 줄 scheduler_tasks 'breaking'(마이그레이션 20261204220000). profiles.breaking_push는 2026-12-12부터 쓰지 않는다(아래)
 // 2026-12-09 1분 긴급 브리핑(사용자 '1번 1분 긴급 브리핑, 2번 종 알림에만 추가(옆엔 프리미엄 아이콘), 3번 띄워', core/urgent.ts):
@@ -80,7 +81,7 @@ async function findShock(now: Date): Promise<(Found & { related: Found[] }) | nu
   });
   const hits = lists
     .flat()
-    .filter(({ e }) => e.publishedAt && now.getTime() - e.publishedAt.getTime() <= FRESH_MS && isKoreaMarketShock(e.title))
+    .filter(({ e }) => e.publishedAt && now.getTime() - e.publishedAt.getTime() <= FRESH_MS && isKoreaMarketShock(e.title) && !notUrgentTitle(e.title) && !afterClose(e.publishedAt))
     .sort((a, b) => a.e.publishedAt!.getTime() - b.e.publishedAt!.getTime());
   const first = hits[0];
   if (!first) return null;
