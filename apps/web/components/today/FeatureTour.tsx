@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { setPushEnabled } from "@/app/actions";
+import { useAnchor } from "@/components/providers/AnchorProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
@@ -35,6 +36,9 @@ import { registerThisBrowser } from "@/lib/web-push";
  *   - 첫 카드 전에는 화면을 덮지 않고, 다음 단계를 기다리는 동안은 앞 카드를 그 자리에 두고 '다음'에 도는 고리를 단다
  *   - 짚을 곳이 다른 창(듣던 플레이어 등)에 가렸으면 첫 카드는 그 창이 닫힐 때까지 기다린다
  *   - 다음에 확인할 것이 있는 이슈가 없으면 이슈 시트 단계를 뺀다. 리포트가 없으면 '지금 만들 수 있어요' 칸을 짚는다
+ * 2026-12-17 개선 점검(사용자 '전부 다 해줘' 6번): 첫 카드에 '지금 들어 보기'. 누르면 안내를 잠시 접고 앵커 브리핑을 틀고, 다 듣거나(Free는 앞부분)
+ * 멈추면 2단계(알림 묻기)부터 잇는다. 설명보다 들어 본 경험이 먼저다: 가입 24시간 안 알림 켬이 다음 날 다시 옴을 가르는데(켬 12/15 대 끔 5/29),
+ * 알림은 들어 본 뒤에 물어야 '네'가 나온다. 안내 6단계 차례는 그대로다
  */
 
 /** 기능 안내 이슈 시트 단계(12-10부터 3단계): 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열어 달라는 창 이벤트(issue/IssueBoard.tsx가 연다) */
@@ -44,7 +48,7 @@ const TOUR_KEY = "maengo_feature_tour_seen";
 const STATE_KEY = "maengo_feature_tour_state";
 
 type Page = "today" | "report" | "abilities";
-type Step = { page: Page; target: string | null; title: string; body: string; open?: "watch"; ask?: true };
+type Step = { page: Page; target: string | null; title: string; body: string; open?: "watch"; ask?: true; listen?: true };
 
 /** 알림 묻기 자리: 첫 카드(앵커 브리핑 버튼) 바로 다음(2026-12-10, 맨 끝이던 것을 당겼다) */
 const ASK_AT = 1;
@@ -54,6 +58,7 @@ function steps(audio: boolean, ask: boolean, watch: boolean): Step[] {
     {
       page: "today",
       target: '[data-tour="anchor"]',
+      listen: true,
       title: "오늘 핵심을 앵커가 들려줘요",
       body: audio ? "누르면 플레이어가 펼쳐지고, 앵커가 오늘 이슈를 이어서 전해요." : "누르면 플레이어가 펼쳐지고, 앵커가 오늘 이슈를 이어서 전해요. 앞부분은 무료로 들어 볼 수 있어요.",
     },
@@ -82,8 +87,8 @@ function steps(audio: boolean, ask: boolean, watch: boolean): Step[] {
 
 // ---------- 진행 상태(화면을 옮겨도 이어지게 모듈에 두고, 새로 고침에 대비해 sessionStorage에도) ----------
 
-/** watch: 다음에 확인할 것이 있는 이슈가 있는지(없으면 이슈 시트 단계를 뺀다) */
-type TourState = { step: number; watch: boolean } | null;
+/** watch: 다음에 확인할 것이 있는 이슈가 있는지(없으면 이슈 시트 단계를 뺀다). listening: 첫 카드에서 '지금 들어 보기'를 눌러 듣는 동안(안내를 접어 둔다) */
+type TourState = { step: number; watch: boolean; listening?: boolean } | null;
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => {
   listeners.add(l);
@@ -94,6 +99,7 @@ const subscribe = (l: () => void) => {
 function load(): TourState {
   if (typeof window === "undefined") return null;
   try {
+    // 듣던 중 새로 고침하면 소리가 끊기니 듣기 대기는 잇지 않는다(다음 단계부터)
     const v = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? "null") as { step?: unknown; watch?: unknown } | null;
     return v && typeof v.step === "number" ? { step: v.step, watch: v.watch !== false } : null;
   } catch {
@@ -202,6 +208,7 @@ function cardPosOf(rect: Rect | null, target: string | null): React.CSSPropertie
 /** (app) 레이아웃에 하나. 진행 중인 기능 안내를 어느 화면에서든 그린다 */
 export function TourHost({ pushOn }: { pushOn: boolean }) {
   const { audio } = useProfile();
+  const anchor = useAnchor();
   const tour = useSyncExternalStore(
     subscribe,
     () => state,
@@ -253,9 +260,23 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   /** 안내 중에 알림을 켰으면 끝날 때 화면을 새로 읽는다(중간에 읽으면 열어 둔 이슈 시트가 다시 그려진다) */
   const refreshOnEnd = useRef(false);
 
+  // '지금 들어 보기'로 듣는 동안: 다 듣거나(Free는 앞부분까지) 멈추거나 못 틀면 다음 단계(알림 묻기)부터 잇는다.
+  // 멈춤은 잠깐 손을 뗀 것일 수 있어 2초, 불러오기가 길어지면(첫 브리핑 음성을 만드는 중) 20초 뒤에 잇는다
+  const listening = !!tour?.listening;
+  const anchorStatus = anchor.status;
+  useEffect(() => {
+    if (!listening) return;
+    const resume = () => state?.listening && setTour({ ...state, listening: false });
+    if (anchorStatus === "done" || anchorStatus === "error") return void resume();
+    const wait = anchorStatus === "paused" ? 2000 : anchorStatus === "playing" ? null : 20000;
+    if (wait === null) return;
+    const t = setTimeout(resume, wait);
+    return () => clearTimeout(t);
+  }, [listening, anchorStatus]);
+
   // 단계마다: 그 화면으로 옮기고(이슈 시트 단계는 시트를 열고), 짚을 곳이 그려질 때까지 기다렸다가 위쪽으로 스크롤하고 자리를 따라간다
   useEffect(() => {
-    if (!tour || !s || !want || !key) return;
+    if (!tour || tour.listening || !s || !want || !key) return;
     if (!here) {
       // 첫 카드를 보이기 전에 다른 화면으로 옮겼으면 이번엔 접는다(끌고 오지 않게). 오늘 화면 이슈 분석이 다시 그려지면 처음부터
       if (step === 0 && !started.current) return setTour(null);
@@ -367,10 +388,21 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     setTour({ step: to, watch });
   };
   const next = () => (step >= list.length - 1 ? finish("done") : go(step + 1));
+  /** '지금 들어 보기': 안내를 접고 앵커 브리핑을 튼다. 다 들으면 위 효과가 다음 단계부터 잇는다 */
+  const listenNow = () => {
+    track("tour_step", { step: step + 1, action: "listen" });
+    setHeld(null);
+    setReadyFor(null);
+    setTour({ step: step + 1, watch, listening: true });
+    anchor.start("feature_tour");
+  };
   /** '바로 써 보기': 남은 안내 없이 바로 닫는다(2026-12-10 사용자 '온보딩 패스하게'). 알림은 오늘 화면 위 띠가 묻는다 */
   const skip = () => finish("skip");
   /** 알림 묻기에 답한 것(GA4 tour_step에 action으로, 끝은 아니라 tour_end로 남기지 않는다) */
-  const answered = (action: "push_on" | "push_later" | "push_fail") => track("tour_step", { step: step + 1, action });
+  // push_fail은 까닭(reason)을 같이: denied 휴대폰이 거절·failed·update·unsupported·save(서버 저장 실패). 2026-12-17 개선 점검: 거절과 오류가 한 값이었다
+  const failReason = useRef<string | undefined>(undefined);
+  const answered = (action: "push_on" | "push_later" | "push_fail") =>
+    track("tour_step", { step: step + 1, action, ...(action === "push_fail" && failReason.current ? { reason: failReason.current } : {}) });
   const later = () => {
     markPushAsked();
     answered("push_later");
@@ -387,6 +419,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     setError(null);
     const r = await registerThisBrowser().catch(() => ({ ok: false as const, reason: "failed" as const }));
     if (!r.ok) {
+      failReason.current = r.reason;
       setBusy(false);
       markPushAsked();
       setError(r.reason === "denied" ? "휴대폰 설정에서 맹고 알림을 허용해 주세요." : "알림을 켜지 못했어요. 설정 > 알림에서 다시 켜 주세요.");
@@ -396,6 +429,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     setBusy(false);
     track("notify_toggle", { on: res.enabled, where: "feature_tour", ...(r.settings ? { via: "settings" } : {}) });
     if (!res.enabled) {
+      failReason.current = "save";
       setError("알림을 켜지 못했어요. 설정 > 알림에서 다시 켜 주세요.");
       return;
     }
@@ -405,7 +439,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     next();
   };
 
-  if (!tour || !s || !layer) return null;
+  if (!tour || tour.listening || !s || !layer) return null;
   const ready = readyFor === key && here;
   // 다음 단계를 기다리는 중이면 앞 카드를, 첫 카드 전이면 아무것도 그리지 않는다(어두운 빈 화면이 아니게)
   const wait = !ready && held && held.step !== step ? held : null;
@@ -458,24 +492,31 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
               </div>
             </>
           ) : (
-            <div className="mt-5 flex items-center justify-between gap-3">
-              <span className="text-[13px] font-extrabold tabular-nums text-faint">{`${shown.at + 1} / ${list.length}`}</span>
-              <div className="flex items-center gap-1">
-                <button type="button" onClick={skip} disabled={!ready} className="min-h-11 px-3 text-[15px] font-extrabold text-sub hover:underline">
-                  바로 써 보기
+            <>
+              {c.listen && (
+                <button ref={ready ? nextRef : undefined} type="button" onClick={listenNow} disabled={!ready} className="btn mt-5 min-h-12 w-full text-[16px]">
+                  지금 들어 보기
                 </button>
-                <button ref={ready ? nextRef : undefined} type="button" onClick={next} disabled={!ready} className="btn btn-ink min-h-11 px-5 text-[15px]">
-                  {ready ? (
-                    last ? "시작하기" : "다음"
-                  ) : (
-                    <>
-                      <Spinner className="size-4" />
-                      <span className="sr-only">다음 화면을 불러오고 있어요</span>
-                    </>
-                  )}
-                </button>
+              )}
+              <div className={`${c.listen ? "mt-2" : "mt-5"} flex items-center justify-between gap-3`}>
+                <span className="text-[13px] font-extrabold tabular-nums text-faint">{`${shown.at + 1} / ${list.length}`}</span>
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={skip} disabled={!ready} className="min-h-11 px-3 text-[15px] font-extrabold text-sub hover:underline">
+                    바로 써 보기
+                  </button>
+                  <button ref={ready && !c.listen ? nextRef : undefined} type="button" onClick={next} disabled={!ready} className={c.listen ? "min-h-11 px-3 text-[15px] font-extrabold text-ink hover:underline" : "btn btn-ink min-h-11 px-5 text-[15px]"}>
+                    {ready ? (
+                      last ? "시작하기" : "다음"
+                    ) : (
+                      <>
+                        <Spinner className="size-4" />
+                        <span className="sr-only">다음 화면을 불러오고 있어요</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
-            </div>
+            </>
           )}
         </div>
       </div>

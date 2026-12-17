@@ -14,6 +14,11 @@ import { supabaseAuth } from '../supabase/server';
  * 오늘 피드로 보낸다. 둘러보기에서 'Premium 무료 체험하기'를 누르고 왔으면 오늘 대신 요금제로
  */
 export async function afterSignIn(userId: string, provider: string): Promise<NextResponse> {
+  return redirectInApp(await finishSignIn(userId, provider));
+}
+
+/** afterSignIn에서 넘겨주기만 뺀 것: 쿠키·처음 시작을 마치고 갈 앱 경로(basePath 없이)를 돌려준다. 앱 안 애플 로그인(app/api/auth/apple)이 JSON으로 넘긴다 */
+export async function finishSignIn(userId: string, provider: string): Promise<string> {
   const jar = await cookies();
   jar.delete(SESSION_COOKIE);
   jar.set(SIGNED_IN_HINT, '1', { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
@@ -22,7 +27,7 @@ export async function afterSignIn(userId: string, provider: string): Promise<Nex
   if (first) await startWithFocus(userId);
   // 가입·로그인 완료를 GA4로(2026-12-08). 다음에 여는 화면이 읽고 지운다(components/SignInEvent.tsx). 화면이 못 읽으면 10분 뒤 사라진다
   jar.set(AUTH_EVENT_COOKIE, `${first ? 'sign_up' : 'login'}:${provider === 'apple' ? 'apple' : 'google'}`, { path: '/', sameSite: 'lax', maxAge: 600 });
-  return redirectInApp(await landingPath(first));
+  return landingPath(first);
 }
 
 /**

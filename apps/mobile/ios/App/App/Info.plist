@@ -4,8 +4,13 @@
 <dict>
 	<key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
+	<!-- 한국어 앱(2026-12-17 개선 점검: en이라 App Store 언어가 '영어'로만 보였다). ko.lproj/InfoPlist.strings가 같이 있다 -->
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>ko</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>ko</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>맹고</string>
 	<key>NSMicrophoneUsageDescription</key>
@@ -18,8 +23,9 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<!-- 로그인 확인 창(ASWebAuthenticationSession)이 이 이름을 쓴다. 타깃 이름 'App'이 그대로 나가 "'App'이(가) 'google.com'을(를) 사용하여 로그인하려고 합니다"로 떴다(2026-12-17 시뮬레이터 확인) -->
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>맹고</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<!-- 홈 화면 위젯이 여는 화면 kr.maengo.app://open/… (apps/web/lib/native/shell.ts). 로그인 콜백(…://auth)은 ASWebAuthenticationSession이 받는다 -->

@@ -1,0 +1,3 @@
+/* 한국어 앱 이름(2026-12-17). 홈 화면·알림 창은 CFBundleDisplayName, 로그인 확인 창은 CFBundleName을 쓴다 */
+"CFBundleDisplayName" = "맹고";
+"CFBundleName" = "맹고";

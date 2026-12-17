@@ -53,6 +53,9 @@ export const ANALYTICS_EVENTS = [
   // 오늘 화면 '오늘 소식' 목록이 화면에 들어왔을 때(components/today/TodayList.tsx, 2026-12-12 듣기·읽기 점검: 목록이 두 화면쯤 아래라 본 사람 중 몇이 여는지 몰랐다).
   // 그 브리핑에 한 번(화면을 열 때마다), count 그 목록 소식 수, slot
   "news_view",
+  // 앱 알림 권유 띠(components/app/AppPushOffer.tsx, 2026-12-17 개선 점검: 켰을 때만 notify_toggle이 남아 iPhone 알림 켬 1/14가 '못 봄·넘김·휴대폰 거절' 중 어디서 새는지 몰랐다).
+  // action show(가려지지 않고 3초 보임)·dismiss(✕)·accept('네, 받을게요')·on(켜짐)·denied(휴대폰이 거절)·fail(그 밖, reason), kind first·again·listen(들은 직후)·device(이 휴대폰만 빠짐)
+  "push_offer",
 ] as const;
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
 

@@ -14,6 +14,7 @@ class MainViewController: CAPBridgeViewController {
 
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(AuthSessionPlugin())
+        bridge?.registerPluginInstance(AppleSignInPlugin())
         bridge?.registerPluginInstance(MaengoWidgetPlugin())
         bridge?.registerPluginInstance(MaengoReviewPlugin())
         bridge?.registerPluginInstance(MaengoSettingsPlugin())
@@ -92,6 +93,73 @@ public class AuthSessionPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
     }
 
     public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        bridge?.viewController?.view.window ?? ASPresentationAnchor()
+    }
+}
+
+// 애플 로그인을 기기 안 애플 로그인 창으로(2026-12-17 개선 점검). 웹 로그인(ASWebAuthenticationSession)으로 열면
+// "'App'이(가) 'supabase.co'을(를) 사용하여 로그인하려고 합니다" 확인 창이 먼저 떴다. iPhone 가입 15명 중 10명이 애플이다.
+// 웹(apps/web/lib/native/auth.ts)이 nonce의 sha256을 넘기면 애플 ID 토큰을 돌려주고, 웹이 그 토큰과 원래 nonce를 /api/auth/apple로 보낸다.
+// 이 플러그인이 없는 옛 앱은 웹 로그인 그대로다. 능력(App.entitlements)에 com.apple.developer.applesignin이 있어야 한다
+@objc(AppleSignInPlugin)
+public class AppleSignInPlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    public let identifier = "AppleSignInPlugin"
+    public let jsName = "AppleSignIn"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise)
+    ]
+    /** 진행 중인 요청(끝날 때까지 붙잡아 둔다) */
+    private var pending: CAPPluginCall?
+    private var controller: ASAuthorizationController?
+
+    /** start({ nonce: sha256 hex }) → { idToken }. 사용자가 닫으면 'canceled'로 거절한다 */
+    @objc func start(_ call: CAPPluginCall) {
+        guard let nonce = call.getString("nonce"), !nonce.isEmpty else {
+            call.reject("bad_request")
+            return
+        }
+        DispatchQueue.main.async {
+            if let previous = self.pending {
+                previous.reject("canceled", "canceled")
+            }
+            let request = ASAuthorizationAppleIDProvider().createRequest()
+            // 이름은 받지 않는다(맹고는 이름을 쓰지 않는다). 메일은 계정을 잇는 데 쓴다
+            request.requestedScopes = [.email]
+            request.nonce = nonce
+            let controller = ASAuthorizationController(authorizationRequests: [request])
+            controller.delegate = self
+            controller.presentationContextProvider = self
+            self.pending = call
+            self.controller = controller
+            controller.performRequests()
+        }
+    }
+
+    public func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        guard let call = pending else { return }
+        pending = nil
+        self.controller = nil
+        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let data = credential.identityToken,
+              let token = String(data: data, encoding: .utf8) else {
+            call.reject("failed", "failed")
+            return
+        }
+        call.resolve(["idToken": token])
+    }
+
+    public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        guard let call = pending else { return }
+        pending = nil
+        self.controller = nil
+        if let error = error as? ASAuthorizationError, error.code == .canceled {
+            call.reject("canceled", "canceled")
+        } else {
+            call.reject(error.localizedDescription, "failed")
+        }
+    }
+
+    public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
         bridge?.viewController?.view.window ?? ASPresentationAnchor()
     }
 }

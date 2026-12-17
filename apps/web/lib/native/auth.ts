@@ -13,11 +13,22 @@ interface AuthSessionPlugin {
   start(options: { url: string; scheme: string }): Promise<{ url: string }>;
 }
 const AuthSession = registerPlugin<AuthSessionPlugin>("AuthSession");
+
+// iOS 애플 로그인은 기기 안 애플 로그인 창으로(앱 1.4.5부터, NativeAuth.swift AppleSignInPlugin, 2026-12-17 개선 점검).
+// 웹 로그인으로 열면 "'App'이(가) 'supabase.co'을(를) 사용하여 로그인하려고 합니다" 확인 창이 먼저 떴다. 앱이 옛 버전이거나 실패하면 웹 로그인으로 넘어간다
+interface AppleSignInPlugin {
+  start(options: { nonce: string }): Promise<{ idToken: string }>;
+}
+const AppleSignIn = registerPlugin<AppleSignInPlugin>("AppleSignIn");
 const SCHEME = APP_AUTH_CALLBACK.slice(0, APP_AUTH_CALLBACK.indexOf(":"));
 
 export type AppSignInResult = "ok" | "cancel" | "error";
 
 export async function appSignIn(provider: "google" | "apple"): Promise<AppSignInResult> {
+  if (provider === "apple" && Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("AppleSignIn")) {
+    const native = await appleInApp();
+    if (native !== "fallback") return native;
+  }
   let url: string;
   try {
     const res = await fetch(withBase("/api/auth/app"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider }) });
@@ -35,6 +46,38 @@ export async function appSignIn(provider: "google" | "apple"): Promise<AppSignIn
   // 서버가 쿠키를 쓰고 넘겨주는 라우트라 화면 전체를 넘긴다(클라이언트 라우팅이 아니라)
   window.location.assign(new URL(withBase(`/auth/callback?${param}=${encodeURIComponent(q.get(param)!)}`), window.location.origin).href);
   return "ok";
+}
+
+/** iOS 기기 안 애플 로그인. 앱이 만든 nonce의 sha256을 애플에 주고, 받은 ID 토큰과 원래 nonce를 서버(/api/auth/apple)가 Supabase에 넘긴다 */
+async function appleInApp(): Promise<AppSignInResult | "fallback"> {
+  let raw: string;
+  let hashed: string;
+  try {
+    raw = hex(crypto.getRandomValues(new Uint8Array(32)));
+    hashed = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw))));
+  } catch {
+    return "fallback";
+  }
+  let idToken: string;
+  try {
+    idToken = (await AppleSignIn.start({ nonce: hashed })).idToken;
+  } catch (e) {
+    return (e as { code?: string }).code === "canceled" ? "cancel" : "fallback";
+  }
+  try {
+    const res = await fetch(withBase("/api/auth/apple"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ idToken, nonce: raw }) });
+    // 서버가 토큰을 못 받으면(Supabase 설정 등) 웹 로그인으로 한 번 더 해 본다
+    if (!res.ok) return "fallback";
+    const { next } = (await res.json()) as { next: string };
+    window.location.assign(new URL(next, window.location.origin).href);
+    return "ok";
+  } catch {
+    return "error";
+  }
+}
+
+function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** iOS: 사용자가 닫으면 null */

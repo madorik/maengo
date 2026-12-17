@@ -86,11 +86,15 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
   const [wake, setWake] = useState(0);
   /** 이번에 띄운 띠를 이미 '물었음'으로 남겼는지 */
   const counted = useRef(false);
+  /** GA4 push_offer의 kind(2026-12-17 개선 점검): 처음·다시·들은 직후·이 휴대폰만 빠짐 */
+  const offerTag = kind === "listen" ? "listen" : pushOn ? "device" : (kind ?? "first");
   const countOnce = () => {
     if (counted.current) return;
     counted.current = true;
     markAsked();
     if (kind === "listen") markListenAsked();
+    // 3초가 차기 전에 답해도 본 것이다
+    track("push_offer", { action: "show", kind: offerTag });
   };
   const markListenAsked = () => {
     try {
@@ -198,17 +202,15 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
       seen += 500;
       if (seen < SEEN_MS) return;
       window.clearInterval(id);
-      if (!counted.current) {
-        counted.current = true;
-        markAsked();
-        if (kind === "listen") markListenAsked();
-      }
+      countOnce();
     }, 500);
     return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 띠가 바뀔 때만
   }, [kind]);
 
   const close = () => {
     countOnce();
+    track("push_offer", { action: "dismiss", kind: offerTag });
     setKind(null);
     setError(null);
   };
@@ -216,9 +218,11 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
   const turnOn = () =>
     start(async () => {
       countOnce();
+      track("push_offer", { action: "accept", kind: offerTag });
       setError(null);
       const r = await registerThisBrowser();
       if (!r.ok) {
+        track("push_offer", r.reason === "denied" ? { action: "denied", kind: offerTag } : { action: "fail", kind: offerTag, reason: r.reason });
         setError(r.reason === "denied" ? "휴대폰 설정 > 앱 > 맹고 > 알림에서 허용해 주세요." : "알림을 켜지 못했어요. 설정 > 알림에서 다시 켜 주세요.");
         return;
       }
@@ -229,6 +233,7 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
         where: kind === "listen" ? "after_listen" : pushOn ? "today_offer_device" : kind === "again" ? "today_offer_again" : "today_offer",
         ...(r.settings ? { via: "settings" } : {}),
       });
+      track("push_offer", res.enabled ? { action: "on", kind: offerTag, ...(r.settings ? { via: "settings" } : {}) } : { action: "fail", kind: offerTag, reason: "save" });
       if (res.enabled) {
         setKind(null);
         router.refresh();
