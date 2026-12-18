@@ -61,6 +61,8 @@ export const PRICE_UP = {
   at: '2027-01-01T00:00:00+09:00',
   /** 새 월 가격 */
   krw: 4900,
+  /** 새 정가(취소선, 2026-12-19 사용자 '정가도 올리자' → 7,900원 고름: 4,900원은 37%, 핫부스터 첫 달 1,900원은 75% 할인으로 보인다. 받은 적 없는 정가의 취소선은 표시광고법상 할인 과장 위험이 있다고 알림) */
+  listKrw: 7900,
   /** 가격표 안내 줄을 이때까지 보인다(1월 한 달) */
   noteUntil: '2027-02-01T00:00:00+09:00',
 } as const;
@@ -73,17 +75,17 @@ export function priceUpNote(now: number = Date.now()): string | null {
   return null;
 }
 
-/** 지금 Premium 월 가격: PRICE_UP.at부터는 DB 값이 그보다 낮아도 새 가격 */
-function premiumPrice(id: Plan, krw: number, now: number): number {
-  return id === 'plus' && now >= Date.parse(PRICE_UP.at) && krw < PRICE_UP.krw ? PRICE_UP.krw : krw;
+/** 지금 Premium 월 가격·정가: PRICE_UP.at부터는 DB 값이 그보다 낮아도 새 값 */
+function premiumPrice(id: Plan, krw: number, now: number, want: number): number {
+  return id === 'plus' && now >= Date.parse(PRICE_UP.at) && krw < want ? want : krw;
 }
 
 export function planFromRow(r: PlanRow, now: number = Date.now()): PlanLimits {
   return {
     id: r.id,
     name: r.name,
-    priceKrw: premiumPrice(r.id, r.price_krw, now),
-    listPriceKrw: r.list_price_krw,
+    priceKrw: premiumPrice(r.id, r.price_krw, now, PRICE_UP.krw),
+    listPriceKrw: r.list_price_krw == null ? null : premiumPrice(r.id, r.list_price_krw, now, PRICE_UP.listKrw),
     dailyItems: r.daily_items,
     audio: r.audio,
     dailyListens: r.daily_listens,

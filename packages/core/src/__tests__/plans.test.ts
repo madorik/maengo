@@ -86,7 +86,11 @@ test('가격 인상: 2027-01-01 0시(한국)부터 Premium 월 4,900원, Free·�
   const row = { id: 'plus' as const, name: 'Premium', price_krw: 3800, list_price_krw: 5900, daily_items: 10, audio: true, daily_listens: 0, topic_limit: 10, custom_limit: 3, link_limit: 3, can_buy_maengo: true, archive_days: 90 };
   const at = Date.parse(PRICE_UP.at);
   assert.equal(planFromRow(row, at - 1).priceKrw, 3800);
+  assert.equal(planFromRow(row, at - 1).listPriceKrw, 5900);
   assert.equal(planFromRow(row, at).priceKrw, 4900);
+  assert.equal(planFromRow(row, at).listPriceKrw, 7900);
+  assert.equal(discountPct(planFromRow(row, at)), 37);
+  assert.equal(discountPct({ priceKrw: 1900, listPriceKrw: 7900 }), 75);
   assert.equal(planFromRow({ ...row, price_krw: 5900 }, at).priceKrw, 5900);
   assert.equal(planFromRow({ ...row, id: 'free', price_krw: 0 }, at).priceKrw, 0);
   assert.equal(new Date(at).toISOString(), '2026-12-31T15:00:00.000Z');
