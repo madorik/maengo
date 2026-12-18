@@ -37,7 +37,7 @@ test('전세 칸: 3억 원 기준 한 달 이자, 처음 달보다', () => {
   assert.equal(c?.label, '전세라면');
   assert.equal(c?.value, '+16.5');
   assert.equal(c?.unit, '만 원');
-  assert.equal(c?.note, '한 달 이자, 3억 원 기준. 금리가 4월보다 0.66%p 올랐어요');
+  assert.equal(c?.note, '3억 원 기준 한 달 이자 변화예요. 금리가 4월보다 0.66%p 올랐어요');
   assert.ok(!/대출/.test(`${c?.label}${c?.note}`));
 });
 

@@ -103,7 +103,7 @@ async function TodayHead() {
 async function TodayFlows() {
   const profile = await requireProfile();
   // 장중 급변 알림 권유 줄(BreakingOffer)은 2026-12-12 설정과 함께 없앴다(1분 긴급 브리핑은 앱 알림을 켠 모두에게)
-  const [{ insight, personalOff, date, slot }, week] = await Promise.all([
+  const [{ insight, items, personalOff, date, slot }, week] = await Promise.all([
     loadInsight(),
     weekRailEvents(profile).catch((e: unknown) => {
       console.error("[today] 이번 주 일정 읽기 실패", String((e as Error)?.message ?? e).slice(0, 200));
@@ -124,7 +124,10 @@ async function TodayFlows() {
       console.warn("[today] 앵커 미리 만들기 실패", String((e as Error)?.message ?? e).slice(0, 160));
     }
   });
-  return <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} />;
+  // 머리가 짚은 이슈는 이슈 목록에서 뺀다(2026-12-19 점검 B2: 큰 제목·근거 줄·이슈 첫 줄이 같은 사실이라 첫 화면에 새 이슈가 둘뿐이었다).
+  // 그 이슈는 머리(근거 줄)를 누르면 열린다. 근거 줄이 없는 머리면 열 곳이 없어 빼지 않는다. TodayHead와 같은 pickHead로 고른다(제목 글에 맞춰 다시 고른 흐름)
+  const headFlow = insight.lead?.fact ? pickHead(insight.headline, insight.lead, insight.flows, items, (i) => !!(i.photo?.url ?? i.thumbnail)).flow : undefined;
+  return <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} headFlow={headFlow} />;
 }
 
 /**

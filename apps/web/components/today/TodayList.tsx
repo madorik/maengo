@@ -178,6 +178,9 @@ function useFollowListening(ride: Ride | null) {
 /** 자동으로 올릴 때 위쪽 막대(모바일 머리말)에 가리지 않게 남기는 자리 */
 const FOLLOW_MARGIN = "scroll-mt-[calc(68px+env(safe-area-inset-top))] lg:scroll-mt-6";
 
+/** 소식 줄에 달지 않는 분야 꼬리표: 거의 모든 소식이 경제라 꼬리표가 가르지 못한다(2026-12-19 점검 B5) */
+const PLAIN_LABELS = new Set([SECTION_LABEL.economy, CATEGORY_LABEL.finance]);
+
 function sectionLabel(item: FeedItem): string {
   return item.section && isSection(item.section) ? SECTION_LABEL[item.section] : CATEGORY_LABEL[item.category];
 }
@@ -310,12 +313,15 @@ function NewsRow({
       className={`group relative flex items-start gap-3.5 border-b py-[18px] ${FOLLOW_MARGIN} ${listening ? "-mx-3 rounded-2xl border-transparent bg-snow px-3" : "border-line"}`}
     >
       <div className={`flex min-w-0 flex-1 flex-col ${photo ? "min-h-[92px]" : ""}`}>
-        <p className={`text-[12.5px] font-extrabold ${done ? "text-sub" : "text-mango-deep"}`}>
-          <span className="sr-only">분야 </span>
-          {sectionLabel(item)}
-        </p>
+        {/* 분야 꼬리표는 '경제'가 아닐 때만(2026-12-19 점검 B5: 11-29부터 경제·부동산만 받아 다섯 중 넷이 '경제'라 가를 게 없다) */}
+        {!PLAIN_LABELS.has(sectionLabel(item)) && (
+          <p className={`mb-1 text-[12.5px] font-extrabold ${done ? "text-sub" : "text-mango-deep"}`}>
+            <span className="sr-only">분야 </span>
+            {sectionLabel(item)}
+          </p>
+        )}
         {/* 제목은 두 줄까지, 넘치면 …(2026-11-10 사용자). 17px(2026-12-12 4안 가독성) */}
-        <h3 className={`mt-1 line-clamp-2 text-[17px] font-bold leading-[1.45] tracking-[-0.025em] ${done ? "text-sub" : "text-ink"}`}>
+        <h3 className={`line-clamp-2 text-[17px] font-bold leading-[1.45] tracking-[-0.025em] ${done ? "text-sub" : "text-ink"}`}>
           <Link href={`/article/${item.token}`} aria-current={listening ? "true" : undefined} className="no-underline after:absolute after:inset-0">
             {item.title}
           </Link>
@@ -328,7 +334,8 @@ function NewsRow({
               type="button"
               onClick={onToggle}
               aria-label={playing ? `${item.title} 일시정지` : `${item.title} 듣기`}
-              className={`relative z-10 -my-2 flex size-8 shrink-0 items-center justify-center rounded-full text-ink active:scale-95 motion-reduce:active:scale-100 ${listening ? "bg-paper" : "bg-snow"}`}
+              // 보이는 동그라미는 32px 그대로, 누르는 자리는 44px(2026-12-19 점검: 손가락 기준 44px보다 작았다)
+              className={`relative z-10 -my-2 flex size-8 shrink-0 items-center justify-center rounded-full text-ink before:absolute before:-inset-1.5 before:content-[''] active:scale-95 motion-reduce:active:scale-100 ${listening ? "bg-paper" : "bg-snow"}`}
             >
               {playing ? <IconPause className="size-3.5" /> : <IconPlay className="ml-px size-3.5" />}
             </button>

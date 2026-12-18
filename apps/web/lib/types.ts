@@ -21,6 +21,8 @@ export interface FeedItem {
   author: string;
   /** '오늘 오전 9시' 같은 작성 시각. 서버에서 KST로 만든다 */
   publishedLabel: string;
+  /** 작성 시각(ISO). 브리핑 큰 제목이 하루 지난 소식을 고르지 않게 AI에 넘긴다(2026-12-19). 모르면 없음 */
+  publishedAt?: string | null;
   coverage?: string;
   url: string;
   /** 유튜브 썸네일. 영상 ID를 알 수 없으면 null */

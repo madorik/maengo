@@ -125,6 +125,12 @@ export const BOOST_HOURS = 2;
 export type BoostReason = 'listen' | 'premium_visit' | 'report' | 'trial_ended' | 'revisit' | 'urgent';
 /** 쓰는 동안 생기는 까닭(듣기·결제 페이지·리포트). 'trial_ended'·'revisit'은 앱에 다시 오기만 하면 된다 */
 export type BoostSignal = Exclude<BoostReason, 'trial_ended' | 'revisit'>;
+/**
+ * 지금은 띄우지 않는 까닭(2026-12-19 브리핑·리포트 점검 → 사용자 '지금 해도 되는 것들 진행해').
+ * 앱을 여는 순간 뜨는 권유는 결제가 없었다: 듣기 6명(다시 띄운 것까지 11번)·재방문 4명 결제 0, 리포트 7명 중 2명·결제 페이지 1명 중 1명 결제.
+ * 새로 넣지 않고, 아직 타이머를 걸지 않은(안 보인) 줄도 띄우지 않는다. 이미 2시간이 흐르는 줄은 그대로 둔다
+ */
+export const BOOST_OFF_REASONS: ReadonlySet<BoostReason> = new Set<BoostReason>(['listen', 'revisit']);
 
 /** 핫부스터를 받을 수 있는 사람: 구독한 적 없음, 또는 무료 체험만 하고 결제 없이 끝남(endedAt = 체험이 끝난 때) */
 export type BoostAudience = { kind: 'new' } | { kind: 'trial_ended'; endedAt: string };

@@ -229,15 +229,18 @@ export function InsightFlows({
   insight,
   week = [],
   personalOff = false,
+  headFlow,
 }: {
   insight: BriefingInsight;
   /** 이번 주 리포트 일정 가운데 앞으로의 것(서버가 읽는다) */
   week?: WeekEvent[];
   /** 설정에서 맞춤 인사이트를 껐다 */
   personalOff?: boolean;
+  /** 머리가 짚은 흐름 번호(이슈 목록에서 뺀다, 머리를 누르면 열린다) */
+  headFlow?: number;
 }) {
   const name = useCallName();
-  return <IssueBoard insight={withName(insight, name)} week={week} personalOff={personalOff} />;
+  return <IssueBoard insight={withName(insight, name)} week={week} personalOff={personalOff} headFlow={headFlow} />;
 }
 
 /** 맹고가 무엇을 하고 있는지(시작 초·끝 초, 마지막은 끝없이). 서버가 진행을 알려 주지 않아서 기다린 시간으로 바꾼다 */

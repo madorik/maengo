@@ -244,8 +244,9 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
     content: (
       <>
         {d.ks.map((k, j) => block(events.find((e) => e.k === k)!, j === 0))}
-        {/* 이날 마감은 코스피만 보이고 나머지 값은 흐리게(2026-12-05 '수치는 은근히 가리라고') */}
-        <DayCloseSection cells={dayClose(c.markets, d.date, c.today)} free />
+        {/* 이날 마감은 Free에게도 다 연다(2026-12-19 점검 R5 → '지금 해도 되는 것들 진행해'). 2026-12-05 '수치는 은근히 가리라고'로 원·달러·국고채를 흐렸지만
+            어디서나 무료로 보는 시세라 사고 싶게 만들지 못하고 '이것까지 막나'만 남는다. 결과 한마디·왜는 그대로 가린다 */}
+        <DayCloseSection cells={dayClose(c.markets, d.date, c.today)} />
         {i === days.length - 1 && <NextWeek start={c.start} releases={c.releases} free />}
         <FreeMore locked={preview.locked} />
       </>
@@ -360,14 +361,11 @@ function SubHead({ title, note, className = "" }: { title: string; note?: string
   );
 }
 
-/** Free 이날 마감 칸의 흐린 가짜 값(지표마다 비슷한 모양) */
-const FAKE_VALUE: Record<string, string> = { kospi: "5,000.00", usdkrw: "1,300.0원", ktb3y: "3.00%" };
-
 /**
  * 이날 마감(한국은행 ECOS 일별 값, 예전 수치로 보면 탭을 날짜별로): 코스피·원·달러·국고채 3년의 그날 값과 전 거래일 대비. 오늘 아직 값이 없으면 '장 중'(장이 끝난 뒤엔 '집계 중').
- * 일정 아래에 둔다(2026-12-10 사용자 '타이틀이 위로 가야지'). Free는 첫 칸만 보이고 나머지는 흐린 가짜 값(진짜 값을 그리지 않는다)
+ * 일정 아래에 둔다(2026-12-10 사용자 '타이틀이 위로 가야지'). Free도 같은 값을 본다(2026-12-19까지는 첫 칸만 보이고 나머지는 흐렸다)
  */
-function DayCloseSection({ cells, free = false }: { cells: DayCloseCell[]; free?: boolean }) {
+function DayCloseSection({ cells }: { cells: DayCloseCell[] }) {
   if (!cells.length) return null;
   const closed = kstMinutes() >= 15 * 60 + 30;
   return (
@@ -375,20 +373,11 @@ function DayCloseSection({ cells, free = false }: { cells: DayCloseCell[]; free?
     <section aria-label="이날 마감" className="-mx-5 mt-8 border-t-[10px] border-band px-5 pt-6">
       <SubHead title="이날 마감" note="한국은행 ECOS" />
       <dl className="mt-3 grid gap-x-3 border-t border-line pt-4" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
-        {cells.map((c, i) => (
+        {cells.map((c) => (
           <div key={c.key} className="min-w-0">
             <dt className="text-[13.5px] font-semibold text-sub">{c.name}</dt>
             {"pending" in c ? (
               <dd className="mt-1 text-[15px] font-bold text-sub">{closed ? "집계 중" : "장 중"}</dd>
-            ) : free && i > 0 ? (
-              <>
-                <dd className="mt-1 text-[20px] font-extrabold tracking-[-0.03em] tabular-nums">
-                  <Fuzz fake={FAKE_VALUE[c.key] ?? "0.00"} num />
-                </dd>
-                <dd className="mt-0.5 text-[14px] font-bold tabular-nums text-sub">
-                  <Fuzz fake="+0.00" num />
-                </dd>
-              </>
             ) : (
               <>
                 <dd className="mt-1 truncate text-[20px] font-extrabold tracking-[-0.03em] tabular-nums">{c.value}</dd>

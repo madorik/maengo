@@ -40,7 +40,7 @@ const OPEN_ISSUE_KEY = "maengo_open_issue";
 const OPEN_ISSUE_MS = 120_000;
 
 
-export function IssueBoard({ insight, week, personalOff }: { insight: BriefingInsight; week: WeekEvent[]; personalOff: boolean }) {
+export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: BriefingInsight; week: WeekEvent[]; personalOff: boolean; headFlow?: number }) {
   const { data, game } = useToday();
   const premium = useProfile().plan === "plus";
   const router = useRouter();
@@ -208,6 +208,9 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
   const results = railResults(insight.followups);
   const rail = railItems(week, flows, today, 4, results);
   const followedOf = (k: number) => (marks.follow ?? []).filter((x) => x.flow === k).map((x) => x.text);
+  // 머리가 짚은 이슈는 줄에서만 뺀다(2026-12-19 점검 B2, 같은 사실이 큰 제목·근거 줄·이슈 첫 줄로 세 번). 번호는 그대로 두어
+  // 머리·사정 줄·일정 줄·?issue= 주소·시트 '다음 이슈'는 원래 흐름을 연다. 이슈가 하나뿐이면 빼지 않는다
+  const hidden = headFlow !== undefined && flows.length > 1 ? headFlow : -1;
 
   return (
     <section aria-labelledby="flows-title" className="mt-6 px-1.5">
@@ -219,9 +222,9 @@ export function IssueBoard({ insight, week, personalOff }: { insight: BriefingIn
         <AnchorButton />
       </div>
       <ul aria-label="오늘의 이슈 분석" className="divide-y divide-line border-t border-line">
-        {flows.map((f, k) => (
-          <IssueRow key={`${k}:${f.title}`} flow={f} today={today} onOpen={() => openFlow(k)} />
-        ))}
+        {flows.map((f, k) =>
+          k === hidden ? null : <IssueRow key={`${k}:${f.title}`} flow={f} today={today} onOpen={() => openFlow(k)} />,
+        )}
       </ul>
 
       {/* 사정(전세·미국 주식으로 보면)은 상자 없이 체크 줄(2026-12-12 4안, 사용자 '확인·계산 줄은 상자 없이 체크 아이콘'·'회색·남색 상자 싫어'):

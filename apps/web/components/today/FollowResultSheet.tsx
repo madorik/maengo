@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { resultTimeLabel, type OutlookResult } from "@maengo/core/result";
 import { IconExternal, IconFlag } from "@/components/icons";
 import { Sheet } from "@/components/ui/Sheet";
@@ -11,33 +12,44 @@ import { withBase } from "@/lib/base-path";
 
 type Found = { text: string; result: Pick<OutlookResult, "at" | "headline" | "sources"> };
 
+/** useSearchParams 때문에 Suspense로 감싼다(components/NavProgress.tsx와 같은 까닭) */
 export function FollowResultSheet() {
+  return (
+    <Suspense fallback={null}>
+      <FollowResultHost />
+    </Suspense>
+  );
+}
+
+function FollowResultHost() {
   const [found, setFound] = useState<Found | null>(null);
-  // 표시는 한 번만 읽는다(효과가 다시 돌아도, 개발 모드 두 번 실행)
-  const id = useRef<number | null | undefined>(undefined);
+  // 주소가 바뀔 때마다 본다(2026-12-19 점검: 처음 한 번만 읽어서, 앱이 이미 오늘 화면에 있을 때 결과 알림을 누르면
+  // 주소만 바뀌고(lib/native/shell.ts go → router.push) 시트가 뜨지 않았다). 같은 표시는 한 번만 받는다(개발 모드 두 번 실행)
+  const follow = useSearchParams().get("follow");
+  const asked = useRef<string | null>(null);
+  const mounted = useRef(true);
   useEffect(() => {
-    if (id.current === undefined) {
-      const url = new URL(window.location.href);
-      const n = Number(url.searchParams.get("follow"));
-      id.current = Number.isSafeInteger(n) && n > 0 ? n : null;
-      if (url.searchParams.has("follow")) {
-        url.searchParams.delete("follow");
-        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-      }
-    }
-    if (!id.current) return;
-    const want = id.current;
-    let live = true;
-    void fetch(withBase(`/api/result-follow?id=${want}`))
-      .then((r) => (r.ok ? (r.json() as Promise<Found>) : null))
-      .then((f) => {
-        if (live && f) setFound(f);
-      })
-      .catch(() => {});
+    mounted.current = true;
     return () => {
-      live = false;
+      mounted.current = false;
     };
   }, []);
+  useEffect(() => {
+    if (follow === null) return;
+    // 주소에서 표시를 지운다(그러면 follow가 null이 되어 이 효과가 다시 돌지만, 받는 중인 것은 버리지 않는다)
+    const url = new URL(window.location.href);
+    url.searchParams.delete("follow");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    const n = Number(follow);
+    if (!Number.isSafeInteger(n) || n <= 0 || asked.current === follow) return;
+    asked.current = follow;
+    void fetch(withBase(`/api/result-follow?id=${n}`))
+      .then((r) => (r.ok ? (r.json() as Promise<Found>) : null))
+      .then((f) => {
+        if (mounted.current && f) setFound(f);
+      })
+      .catch(() => {});
+  }, [follow]);
   return (
     // 2026-12-02 사용자 '알림 받고 들어가면 밑에서 나오는 팝업, 가독성이 너무 안 좋아': 회색 글·회색 상자 안에 묻혀 있던 결과를 가장 크게,
     // 오늘 화면 큰 제목과 같은 망고 형광펜(insight-mark)으로. 무엇을 확인하던 건지는 그 위에 진하게, 확인한 기사는 제목 두 줄까지

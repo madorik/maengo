@@ -13,7 +13,7 @@ import { useToday } from "@/components/providers/TodayProvider";
 import { useTourSeen } from "@/components/today/FeatureTour";
 import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
-import { nextOfferRecord, OFFER_KEY, offerKind, type OfferKind, type OfferRecord, parseOfferRecord } from "@/lib/push-offer";
+import { nextOfferRecord, OFFER_KEY, OFFER_MAX, offerKind, type OfferKind, type OfferRecord, parseOfferRecord } from "@/lib/push-offer";
 import { registerThisBrowser } from "@/lib/web-push";
 
 // 앱에서 알림을 안 켠 회원에게 오늘 화면 위 띠로 묻는다(2026-11-11).
@@ -48,7 +48,9 @@ const markAsked = () => {
  * 같은 자리(위)에 뜨는 1분 긴급 브리핑 알림(components/app/UrgentToast.tsx)이 떠 있어도 닫힐 때까지 기다린다(2026-12-09)
  */
 // 앱을 열 때 듣기 권유(components/listen/ListenOffer.tsx)가 떠 있어도 기다린다: 한 순간에 하나만 묻는다(2026-12-12)
-const dialogOpen = () => document.querySelector("dialog[open], [data-urgent-toast], [data-listen-offer]") !== null;
+// 2026-12-19 브리핑·리포트 점검: 출석 도장·리포트 알림·맞춤 질문(아래쪽 알림, data-bottom-toast)과 기능 안내(data-feature-tour)도 기다린다.
+// 도장(화면을 덮는 popover)은 <dialog>가 아니라 못 알아봐서, 도장에 가려진 동안에도 '3초 보임'이 흘러 물은 것으로 셀 수 있었다
+const dialogOpen = () => document.querySelector("dialog[open], [data-urgent-toast], [data-listen-offer], [data-bottom-toast], [data-feature-tour]") !== null;
 /** 가려지지 않고 이만큼 보였으면 물은 것으로 남긴다 */
 const SEEN_MS = 3000;
 /** 들은 직후 묻기를 이 기기에서 이미 했는지 */
@@ -127,7 +129,8 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
 
   // 들은 직후 묻기: 화면 상관없이, 위에 뜬 창이 없을 때(있으면 1초마다 다시 본다). 기능 안내 전(가입 7일 안)이면 안내의 알림 묻기에 맡긴다
   useEffect(() => {
-    if (!listenMoment || kind || waitTour || listenAsked()) return;
+    // 다섯 번(OFFER_MAX)을 다 물은 기기엔 들은 직후에도 묻지 않는다(2026-12-19 점검: 이 길만 상한을 보지 않아 여섯 번째로 떴다)
+    if (!listenMoment || kind || waitTour || listenAsked() || (readRecord()?.n ?? 0) >= OFFER_MAX) return;
     let alive = true;
     let t = 0;
     const check = async () => {

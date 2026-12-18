@@ -437,6 +437,7 @@ function toItem(row: FeedRow, date: string, c: ClusterInfo, now: Date, names: Ma
     sourceLabel: c.sourceLabel,
     author: c.author ?? c.sourceLabel,
     publishedLabel: c.publishedAt ? publishedLabel(c.publishedAt, now) : '',
+    publishedAt: c.publishedAt ?? null,
     coverage: c.coverage,
     url: c.url,
     thumbnail: videoId ? youtubeThumbnail(videoId) : null,

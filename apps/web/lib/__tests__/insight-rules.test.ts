@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { contextFactItems } from '@maengo/core/context';
-import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight } from '../insight-rules';
+import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules } from '../insight-rules';
 
 // 2026-11-13 맞춤 인사이트 품질 검토에서 운영에 실제로 나간 문장들로 시험한다
 
@@ -325,4 +325,21 @@ test("밤사이 미국 급변(2026-12-17): 화~토 출근길 소식에 있으면
   assert.equal(usShockRules([items[0]!, { clusterId: 3, title: "뉴욕증시, 엔비디아 부진에 하락…나스닥 2.4%↓" }], "2026-12-11", false), "");
   assert.notEqual(usShockRules([{ clusterId: 4, title: "미국 주식 휘청", short: "나스닥 3.2% 급락했어요" }], "2026-12-16", false), "", "한 줄 요약으로도");
   assert.ok(usSessionOvernight("2026-12-15") && !usSessionOvernight("2026-12-14"));
+});
+
+test('출근길 큰 제목에 하루 지난 소식을 쓰지 않는다(2026-12-19, 12-18 출근길 실제 목록)', () => {
+  const items = [
+    { clusterId: 1, publishedAt: '2026-12-16T21:14:00Z' }, // 12-17 06:14 애플·마이크론 계약에 뉴욕증시 상승(미국 12-16 장)
+    { clusterId: 2, publishedAt: '2026-12-17T12:18:00Z' }, // 12-17 21:18 영국 금리 동결
+    { clusterId: 3, publishedAt: '2026-12-17T21:34:00Z' }, // 12-18 06:34 미국 가치주 PER
+    { clusterId: 4, publishedAt: null },
+  ];
+  const rule = staleHeadRules(items, '2026-12-18', false);
+  assert.match(rule, /소식 id 1는/);
+  assert.doesNotMatch(rule, /id 1, 2/);
+  // 퇴근길·월요일 아침(밤사이 미국 장 없음)엔 붙이지 않는다
+  assert.equal(staleHeadRules(items, '2026-12-18', true), '');
+  assert.equal(staleHeadRules(items, '2026-12-14', false), '');
+  // 새 소식이 하나도 없으면 붙이지 않는다(고를 게 없다)
+  assert.equal(staleHeadRules([items[0]!], '2026-12-18', false), '');
 });

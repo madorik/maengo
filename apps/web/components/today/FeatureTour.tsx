@@ -449,7 +449,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   const last = shown.at === list.length - 1;
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-labelledby="feature-tour-title" aria-describedby="feature-tour-body" aria-busy={!ready} className="fixed inset-0 z-[70]">
+    <div role="dialog" aria-modal="true" aria-labelledby="feature-tour-title" aria-describedby="feature-tour-body" aria-busy={!ready} data-feature-tour="" className="fixed inset-0 z-[70]">
       {/* 짚은 곳만 밝게: 둘레 그림자로 나머지를 어둡게 덮는다. 기다리는 동안의 어두운 판과 key를 달리해 테두리가 제자리에서 새로 나타나게 한다
           (같은 요소를 다시 쓰면 위치 전환 효과 때문에 테두리가 화면 맨 위에서 짚을 곳까지 미끄러져 내려왔다, 2026-12-08 단계 넘김 확인) */}
       {ready && rect && s.target ? (

@@ -8,6 +8,7 @@ import {
   type BoostAudience,
   type BoostReason,
   type BoostSignal,
+  BOOST_OFF_REASONS,
   boostAgainDue,
   boostAudience,
   halfDayKey,
@@ -92,12 +93,15 @@ async function settle(userId: string, row: Row | null, who: BoostAudience): Prom
  * 이미 줄이 있으면: 아직 안 보여 줬거나 2시간이 남았거나 산 사람은 그대로, 2시간이 끝나고 3일이 지났으면 지금 까닭으로 다시 띄운다
  */
 export async function noteBoosterSignal(profile: Profile, kind: BoostSignal): Promise<void> {
-  if (!boosterOn(profile) || profile.plan !== 'free') return;
+  // 끈 까닭(듣기)은 새로 넣지도, 끝난 권유를 다시 띄우지도 않는다(2026-12-19, core/plans BOOST_OFF_REASONS)
+  if (!boosterOn(profile) || profile.plan !== 'free' || BOOST_OFF_REASONS.has(kind)) return;
   try {
     const [row, who] = await Promise.all([readRow(profile.id), audience(profile)]);
     if (!who) return;
     const have = await settle(profile.id, row, who);
-    if (have) {
+    // 끈 까닭으로 들어 있고 아직 안 보인 줄은 없는 셈 치고 이번 까닭을 센다(그 줄에 막혀 리포트·결제 페이지 권유가 영영 안 뜨지 않게, 2026-12-19)
+    const parked = !!have && !have.expires_at && !have.purchased_at && BOOST_OFF_REASONS.has(have.reason);
+    if (have && !parked) {
       if (have.purchased_at || !boostAgainDue(have.expires_at, Date.now())) return;
       // 지난번 끝난 때(expires_at)가 그대로일 때만 바꾼다(두 화면이 동시에 불러도 한 번만)
       await db
@@ -136,7 +140,9 @@ export async function noteBoosterSignal(profile: Profile, kind: BoostSignal): Pr
       const times = [...((reads.data ?? []) as { listened_at: string }[]).map((r) => r.listened_at), ...((anchors.data ?? []) as { heard_at: string }[]).map((r) => r.heard_at)];
       due = listenTimes(times) >= BOOST_LISTEN_TIMES;
     }
-    if (due) await db.from('boosters').upsert({ user_id: profile.id, reason: kind }, { onConflict: 'user_id', ignoreDuplicates: true });
+    if (due && parked) {
+      await db.from('boosters').update({ reason: kind, created_at: new Date().toISOString() }).eq('user_id', profile.id).is('expires_at', null);
+    } else if (due) await db.from('boosters').upsert({ user_id: profile.id, reason: kind }, { onConflict: 'user_id', ignoreDuplicates: true });
   } catch (e) {
     console.error('[booster] 신호 실패', (e as Error).message);
   }
@@ -163,7 +169,9 @@ async function boosterRow(profile: Profile, opts: { revisit?: boolean } = {}): P
   const [found, who] = await Promise.all([readRow(profile.id), audience(profile)]);
   if (!who) return null;
   let row = await settle(profile.id, found, who);
-  if (!row && who.kind === 'new' && opts.revisit) row = await noteRevisit(profile.id);
+  if (!row && who.kind === 'new' && opts.revisit && !BOOST_OFF_REASONS.has('revisit')) row = await noteRevisit(profile.id);
+  // 끈 까닭(듣기·재방문)으로 들어 있지만 아직 보이지 않은(타이머 없는) 줄은 띄우지 않는다. 2시간이 흐르는 줄은 그대로(2026-12-19)
+  if (row && !row.expires_at && BOOST_OFF_REASONS.has(row.reason)) return null;
   return row && !row.purchased_at ? row : null;
 }
 

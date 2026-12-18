@@ -35,6 +35,14 @@ const REVISIT_DELAY_MS = 2500;
 /** 듣기 권유가 닫혔는지 다시 보는 간격(ms) */
 const LISTEN_OFFER_POLL_MS = 500;
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+/**
+ * 다른 창·띠가 떠 있는지(2026-12-19 브리핑·리포트 점검: 재방문 말고 다른 까닭은 아무것도 보지 않아 가입 축하 팝업·알림 묻기 띠·출석 도장 위에 겹쳤다).
+ * <dialog>(가입 축하·이슈 시트·큰 플레이어), 긴급 브리핑·알림 묻기·듣기 권유 띠, 아래쪽 알림(도장·리포트·맞춤 질문), 기능 안내
+ */
+const overlayOpen = () =>
+  document.querySelector("dialog[open], [data-urgent-toast], [data-push-offer], [data-listen-offer], [data-bottom-toast], [data-feature-tour]") !== null;
+/** 다른 창이 닫히길 이만큼까지 기다린다. 넘으면 이번엔 띄우지 않는다(타이머도 걸지 않아 다음 화면에서 다시 묻는다) */
+const OVERLAY_WAIT_MS = 20_000;
 /** 못 띄운 까닭(skip)을 이번 앱 실행에서 남겼는지 */
 let skipNoted = false;
 
@@ -129,6 +137,14 @@ export function BoosterPopup() {
         if (waited) await sleep(REVISIT_DELAY_MS);
         // 들을게요를 누른 바로 그때는 소리가 나기 전이라 기다린 뒤에 본다
         if (!live || listenOfferPhase() === "listening" || document.querySelector("dialog[open]")) return false;
+      }
+      // 어느 까닭이든 다른 창·띠가 닫힌 뒤에 띄운다: 한 순간에 하나만(2026-12-19). 닫히고 잠시 둔 뒤 다시 보고, 그사이 듣기를 시작했으면 띄우지 않는다
+      if (overlayOpen()) {
+        const until = Date.now() + OVERLAY_WAIT_MS;
+        while (live && overlayOpen() && Date.now() < until) await sleep(LISTEN_OFFER_POLL_MS);
+        if (!live || overlayOpen()) return false;
+        await sleep(REVISIT_DELAY_MS);
+        if (!live || overlayOpen() || listenOfferPhase() === "listening") return false;
       }
       // 스토어가 할인 상품을 파는지 먼저 본다(못 사는 가격을 보여 주지도, 타이머를 흘려보내지도 않게)
       const store = await loadOnce(uid).catch(() => null);

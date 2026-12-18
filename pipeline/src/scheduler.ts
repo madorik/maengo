@@ -40,9 +40,9 @@ const BUDGET_MS = 240_000;
  */
 const AI_HARD_MS = 280_000;
 /** 작업마다 최소 이만큼은 남아 있어야 시작한다(수집은 출처 79곳에 약 10초, 임베딩은 300개에 수십 초, 체험 끝 알림은 한 사람 보낼 시간) */
-const MIN_LEFT_MS: Record<string, number> = { daily: 0, breaking: 200_000, trial_reminder: TRIAL_PUSH_MS, reports: 60_000, report_push: 15_000, report_deep: 200_000, report_result: 100_000, ingest: 60_000, ingest_pm: 60_000, summarize: 60_000 };
+const MIN_LEFT_MS: Record<string, number> = { daily: 0, breaking: 200_000, trial_reminder: TRIAL_PUSH_MS, reports: 60_000, report_push: 15_000, report_deep: 200_000, report_result: 100_000, ingest: 60_000, ingest_late: 60_000, ingest_pm: 60_000, summarize: 60_000 };
 /** 가벼운 하루 정리를 먼저, 무거운 요약은 마지막에 */
-const ORDER = ['daily', 'breaking', 'trial_reminder', 'reports', 'report_push', 'report_deep', 'report_result', 'ingest', 'ingest_pm', 'summarize'];
+const ORDER = ['daily', 'breaking', 'trial_reminder', 'reports', 'report_push', 'report_deep', 'report_result', 'ingest', 'ingest_late', 'ingest_pm', 'summarize'];
 
 /** claim_scheduler_tasks가 돌려주는 줄(표 전체 칸) */
 type Task = TaskRow & { name: string; config: Record<string, number> };
@@ -179,8 +179,12 @@ async function runTask(task: Task, now: Date, deadline: number, hooks: Scheduler
   if (task.name === 'breaking') return runBreaking(now, deadline, hooks.onUrgentSaved);
   const ctx = makeCtx(now, deadline, task.config);
   try {
+    // 아침 추가 수집(ingest_late, 06:58 KST → 07:00 차례, 2026-12-19 브리핑·리포트 점검 → 사용자 '지금 해도 되는 것들 진행해'):
+    // 06:40 수집 뒤에 나온 뉴욕 마감 기사(12-18 '뉴욕증시 급등, 나스닥 4.14% 올라' 06:56)를 07:10 출근길에 넣는다. 최근 2주 화~토 아침 8번 중 5번 출근길에 미국 마감 기사가 없었다.
+    // 밤사이 미국 장이 없는 일·월 아침은 건너뛴다(한국 요일 기준. 미국 휴장일은 웹 쪽 달력이라 여기선 보지 않는다, 그날은 새 글이 적어 금방 끝난다)
+    if (task.name === 'ingest_late' && [0, 1].includes(new Date(now.getTime() + 9 * 3600_000).getUTCDay())) return { stats: { skipped: 1 } };
     // 오후 수집(ingest_pm, 15:00 KST)은 퇴근길 브리핑 몫(2026-11-10). 하는 일은 오전 수집과 같다
-    if (task.name === 'ingest' || task.name === 'ingest_pm') {
+    if (task.name === 'ingest' || task.name === 'ingest_late' || task.name === 'ingest_pm') {
       await collect(ctx);
       await embed(ctx);
       await cluster(ctx);
