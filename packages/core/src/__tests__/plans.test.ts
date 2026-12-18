@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { archiveLabel, daysBefore, discountPct, packAmount, planFromRow } from '../plans';
+import { archiveLabel, daysBefore, discountPct, packAmount, planFromRow, PRICE_UP, priceUpNote } from '../plans';
 
 test('n일 전', () => {
   assert.equal(daysBefore('2026-10-03', 6), '2026-09-27');
@@ -80,4 +80,21 @@ test('핫부스터: 받을 수 있는 사람(구독한 적 없음·체험만 하
   assert.equal(offeredAfterTrial('2026-11-30T00:00:00Z', ended), false);
   assert.equal(offeredAfterTrial('2026-12-08T05:00:00Z', ended), true);
   assert.equal(offeredAfterTrial('x', ended), false);
+});
+
+test('가격 인상: 2027-01-01 0시(한국)부터 Premium 월 4,900원, Free·이미 올린 DB 값은 그대로', () => {
+  const row = { id: 'plus' as const, name: 'Premium', price_krw: 3800, list_price_krw: 5900, daily_items: 10, audio: true, daily_listens: 0, topic_limit: 10, custom_limit: 3, link_limit: 3, can_buy_maengo: true, archive_days: 90 };
+  const at = Date.parse(PRICE_UP.at);
+  assert.equal(planFromRow(row, at - 1).priceKrw, 3800);
+  assert.equal(planFromRow(row, at).priceKrw, 4900);
+  assert.equal(planFromRow({ ...row, price_krw: 5900 }, at).priceKrw, 5900);
+  assert.equal(planFromRow({ ...row, id: 'free', price_krw: 0 }, at).priceKrw, 0);
+  assert.equal(new Date(at).toISOString(), '2026-12-31T15:00:00.000Z');
+});
+
+test('가격 인상 안내: 12월엔 미리, 1월 한 달은 왜 올랐는지, 그 뒤엔 없음', () => {
+  const at = Date.parse(PRICE_UP.at);
+  assert.equal(priceUpNote(at - 1), 'AI 음성 생성 비용이 올라 1월 1일부터 월 4,900원으로 바뀌어요. 12월 안에 시작하면 지금 가격 그대로 이어져요.');
+  assert.equal(priceUpNote(at), 'AI 음성 생성 비용이 올라 1월 1일부터 월 4,900원이 됐어요. 그 전에 시작한 분은 예전 가격 그대로예요.');
+  assert.equal(priceUpNote(Date.parse(PRICE_UP.noteUntil)), null);
 });

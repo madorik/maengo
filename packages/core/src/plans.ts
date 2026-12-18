@@ -48,11 +48,41 @@ export interface PlanRow {
 
 export const PLAN_COLUMNS = 'id,name,price_krw,list_price_krw,daily_items,audio,daily_listens,topic_limit,custom_limit,link_limit,can_buy_maengo,archive_days';
 
-export function planFromRow(r: PlanRow): PlanLimits {
+/**
+ * Premium 가격 인상(2026-12-19 사용자 '1월부터 4900원으로 인상하자', '음성 생성 비용이 올라가서 4900원 한다고 가격표에 명시해주자').
+ * 2027-01-01 0시(한국)부터 새로 결제하는 사람은 월 ₩4,900. 까닭은 Premium AI 음성(Gemini TTS) 단가가 2027-01-01부터 두 배라서다.
+ * 이미 구독 중인 사람은 지금 가격 그대로다(스토어에서 Play 예전 가격 묶음·App Store '기존 구독자 현재 가격 유지'):
+ * 기존 구독자 가격을 올리려면 전자상거래법상 올리기 전 30일 안에 명시적 동의를 받아야 하고(2025-02-14 시행), 동의하지 않으면 구독이 끝난다.
+ * 앱 결제 화면 가격은 스토어가 주므로 두 스토어 기본 가격(핫부스터 상품 기본 가격 포함)도 이날 ₩4,900으로 바꾼다. 웹·서버 화면은 아래 planFromRow가 이 시각부터 바꾼다
+ * (DB plans.price_krw를 4,900으로 고치기 전에도)
+ */
+export const PRICE_UP = {
+  /** 바뀌는 때(한국 시각 2027-01-01 0시) */
+  at: '2027-01-01T00:00:00+09:00',
+  /** 새 월 가격 */
+  krw: 4900,
+  /** 가격표 안내 줄을 이때까지 보인다(1월 한 달) */
+  noteUntil: '2027-02-01T00:00:00+09:00',
+} as const;
+
+/** 가격표 안내 한 줄: 바뀌기 전에는 미리 알리고, 바뀐 뒤 한 달은 왜 올랐는지. 그 뒤엔 null */
+export function priceUpNote(now: number = Date.now()): string | null {
+  const won = `${PRICE_UP.krw.toLocaleString('ko-KR')}원`;
+  if (now < Date.parse(PRICE_UP.at)) return `AI 음성 생성 비용이 올라 1월 1일부터 월 ${won}으로 바뀌어요. 12월 안에 시작하면 지금 가격 그대로 이어져요.`;
+  if (now < Date.parse(PRICE_UP.noteUntil)) return `AI 음성 생성 비용이 올라 1월 1일부터 월 ${won}이 됐어요. 그 전에 시작한 분은 예전 가격 그대로예요.`;
+  return null;
+}
+
+/** 지금 Premium 월 가격: PRICE_UP.at부터는 DB 값이 그보다 낮아도 새 가격 */
+function premiumPrice(id: Plan, krw: number, now: number): number {
+  return id === 'plus' && now >= Date.parse(PRICE_UP.at) && krw < PRICE_UP.krw ? PRICE_UP.krw : krw;
+}
+
+export function planFromRow(r: PlanRow, now: number = Date.now()): PlanLimits {
   return {
     id: r.id,
     name: r.name,
-    priceKrw: r.price_krw,
+    priceKrw: premiumPrice(r.id, r.price_krw, now),
     listPriceKrw: r.list_price_krw,
     dailyItems: r.daily_items,
     audio: r.audio,

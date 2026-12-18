@@ -1,10 +1,10 @@
 "use client";
 
-import { discountPct, krwLabel } from "@maengo/core/plans";
+import { discountPct, krwLabel, PRICE_UP, priceUpNote } from "@maengo/core/plans";
 import type { Plan } from "@maengo/core/types";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { IconCheck } from "@/components/icons";
+import { IconCheck, IconMic } from "@/components/icons";
 import { Sheet } from "@/components/ui/Sheet";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
@@ -62,10 +62,20 @@ export function useStorePrice(uid: string): string | null {
   return (s.inApp && s.store?.premium?.price) || null;
 }
 
+/**
+ * 체험 끝에 결제될 금액으로 보여 줄 스토어 가격. 가격 인상(core/plans PRICE_UP) 전에 시작한 체험은 예전 가격으로 결제되는데(스토어가 기존 구독자 가격을 지킨다)
+ * 스토어 상품 가격은 새 가격이라, 인상 뒤 8일 안에 끝나는 체험은 null(금액 없이 날짜만)
+ */
+export function trialChargePrice(store: string | null, periodEnd: string, now: number = Date.now()): string | null {
+  const at = Date.parse(PRICE_UP.at);
+  return now >= at && Date.parse(periodEnd) < at + 8 * 86_400_000 ? null : store;
+}
+
 /** 체험 중이면 '무료 체험 중' + 첫 결제일(해지했으면 끝나는 날). 설정 > 플랜과 /premium이 같이 쓴다. 금액은 스토어 가격을 알 때만 */
 export function TrialLine({ uid, sub, className = "", dark = false }: { uid: string; sub: SubscriptionInfo | null; className?: string; dark?: boolean }) {
-  const price = useStorePrice(uid);
+  const store = useStorePrice(uid);
   if (sub?.status !== "trial") return null;
+  const price = trialChargePrice(store, sub.periodEnd);
   const day = dayLabel(sub.periodEnd);
   return (
     <p className={`text-[14px] font-bold ${dark ? "text-white/70" : "text-sub"} ${className}`}>
@@ -86,6 +96,9 @@ export function PremiumPrice({ uid, priceKrw, listPriceKrw, boost = null }: { ui
   // 2026-12-08부터 첫 달만 할인: 스토어가 첫 달 가격(first)을 주면 그 가격을 크게, 아래에 다음 달부터 매달 가격. 웹은 첫 달 ₩1,900·다음 달부터 Premium 가격
   const boostItem = s.inApp ? s.store?.boost : undefined;
   const boostProduct = boostItem?.pkg.product;
+  // 가격 인상 안내 줄(2027-01-01 ₩4,900, core/plans PRICE_UP): 원화로 결제하는 사람에게만(다른 통화 스토어 가격과는 견줄 수 없다)
+  const premiumCurrency = (s.inApp ? s.store?.premium?.pkg.product.currencyCode : undefined) ?? "KRW";
+  const note = premiumCurrency === "KRW" ? <PriceUpNote /> : null;
   if (boost && left !== null && listPriceKrw && !(s.inApp && s.store && !s.store.boost)) {
     const first = boostProduct ? (boostItem?.first ?? null) : { price: krwLabel(boost.priceKrw), krw: boost.priceKrw };
     const bPrice = first?.price ?? boostProduct?.priceString ?? krwLabel(boost.priceKrw);
@@ -110,6 +123,7 @@ export function PremiumPrice({ uid, priceKrw, listPriceKrw, boost = null }: { ui
             남은 시간 <span className="tabular-nums">{left}</span>
           </p>
         )}
+        {note}
       </>
     );
   }
@@ -132,7 +146,23 @@ export function PremiumPrice({ uid, priceKrw, listPriceKrw, boost = null }: { ui
         )}
       </p>
       {perDay != null && <p className="mt-2 text-[14px] font-semibold text-white/72">하루 약 {perDay.toLocaleString("ko-KR")}원꼴이에요</p>}
+      {note}
     </>
+  );
+}
+
+/**
+ * 가격 인상 안내(2026-12-19 사용자 '음성 생성 비용이 올라가서 4900원 한다고 가격표에 명시해주자'): 남색 머리 가격 아래 한 줄, 상자 없이 마이크 아이콘.
+ * 12월에는 '1월 1일부터 월 4,900원', 1월 한 달은 '4,900원이 됐어요'. 그 뒤엔 그리지 않는다(core/plans priceUpNote)
+ */
+function PriceUpNote() {
+  const text = priceUpNote();
+  if (!text) return null;
+  return (
+    <p className="mt-3 flex items-start gap-1.5 break-keep text-[13.5px] font-semibold leading-[1.5] text-white/72">
+      <IconMic aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-mango" />
+      <span>{text}</span>
+    </p>
   );
 }
 
