@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { archiveLabel, daysBefore, discountPct, packAmount, planFromRow, PRICE_UP, priceUpNote } from '../plans';
+import { archiveLabel, boostPriceKrw, daysBefore, discountPct, packAmount, planFromRow, PRICE_UP, priceUpNote } from '../plans';
 
 test('n일 전', () => {
   assert.equal(daysBefore('2026-10-03', 6), '2026-09-27');
@@ -91,6 +91,9 @@ test('가격 인상: 2027-01-01 0시(한국)부터 Premium 월 4,900원, Free·�
   assert.equal(planFromRow(row, at).listPriceKrw, 7900);
   assert.equal(discountPct(planFromRow(row, at)), 37);
   assert.equal(discountPct({ priceKrw: 1900, listPriceKrw: 7900 }), 75);
+  assert.equal(boostPriceKrw(at - 1), 1900);
+  assert.equal(boostPriceKrw(at), 2900);
+  assert.equal(discountPct({ priceKrw: boostPriceKrw(at), listPriceKrw: 7900 }), 63);
   assert.equal(planFromRow({ ...row, price_krw: 5900 }, at).priceKrw, 5900);
   assert.equal(planFromRow({ ...row, id: 'free', price_krw: 0 }, at).priceKrw, 0);
   assert.equal(new Date(at).toISOString(), '2026-12-31T15:00:00.000Z');

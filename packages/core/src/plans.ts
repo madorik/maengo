@@ -63,6 +63,8 @@ export const PRICE_UP = {
   krw: 4900,
   /** 새 정가(취소선, 2026-12-19 사용자 '정가도 올리자' → 7,900원 고름: 4,900원은 37%, 핫부스터 첫 달 1,900원은 75% 할인으로 보인다. 받은 적 없는 정가의 취소선은 표시광고법상 할인 과장 위험이 있다고 알림) */
   listKrw: 7900,
+  /** 새 핫부스터 첫 달 가격(2026-12-19 사용자 '핫부스터도 가격 올려 2900원': 정가 7,900원 대비 63% 할인으로 보인다) */
+  boostKrw: 2900,
   /** 가격표 안내 줄을 이때까지 보인다(1월 한 달) */
   noteUntil: '2027-02-01T00:00:00+09:00',
 } as const;
@@ -142,6 +144,10 @@ export const PREMIUM_ENTITLEMENT = 'premium';
 export const BOOST_PRODUCT = 'maengo_premium_monthly_boost';
 /** 핫부스터 첫 달 가격 ₩1,900: 정가(plans.list_price_krw ₩5,900) 대비 67% 할인(2026-12-01 사용자 '67% 할인이고', 처음엔 ₩2,900·50%였다. 2026-12-08부터 첫 달만) */
 export const BOOST_PRICE_KRW = 1900;
+/** 지금 핫부스터 첫 달 가격: PRICE_UP.at부터 ₩2,900(그 전에 산 사람은 스토어가 산 때 가격 그대로) */
+export function boostPriceKrw(now: number = Date.now()): number {
+  return now >= Date.parse(PRICE_UP.at) ? PRICE_UP.boostKrw : BOOST_PRICE_KRW;
+}
 /**
  * 스토어에서 핫부스터를 첫 달만 할인으로 바꾼 때(2026-12-08). 이보다 먼저 산 사람(2명, 안드로이드)은 스토어가 예전 가격 ₩1,900을 해지할 때까지 그대로 받는다
  * (그 가격으로 계속이라고 보고 샀다). 해지 전 혜택 시트의 '할인 가격으로 쓰고 있어요'는 이 사람들에게만 보인다.
