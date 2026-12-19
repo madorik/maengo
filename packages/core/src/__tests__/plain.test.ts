@@ -27,3 +27,11 @@ test('평어: 여러 문장은 못 바꾸는 문장 앞까지, 끝 마침표는 
   assert.equal(plainText('코스피가 3% 내렸어요. 내일 결과를 봐요.'), '코스피가 3% 내렸다');
   assert.equal(plainText('내일 결과를 봐요.'), '');
 });
+
+test('주말 원고: 출근길·퇴근길을 그 브리핑 이름으로(2026-12-19 사용자 "주말인데 무슨 출근길이야")', async () => {
+  const { slotWords } = await import('../briefing-script');
+  const p = ['12월 19일 토요일 출근길 경제 브리핑입니다. 출퇴근길에 듣기 좋은 소식입니다.', '지금까지 출근길 경제 브리핑이었습니다.'];
+  assert.deepEqual(slotWords(p, '오전'), ['12월 19일 토요일 오전 경제 브리핑입니다. 출퇴근길에 듣기 좋은 소식입니다.', '지금까지 오전 경제 브리핑이었습니다.']);
+  assert.deepEqual(slotWords(['지금까지 퇴근길 경제 브리핑이었습니다.'], '오후'), ['지금까지 오후 경제 브리핑이었습니다.']);
+  assert.deepEqual(slotWords(p, '출근길'), p);
+});

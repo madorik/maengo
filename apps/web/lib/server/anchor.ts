@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
-import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, slotWords, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, isMarketClosedDate, kstDate } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
-import { SLOT_LABEL, slotName } from '@maengo/core/sections';
+import { slotName } from '@maengo/core/sections';
 import { isLinkTopicId } from '@maengo/core/topics';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
@@ -84,12 +84,19 @@ export interface ScriptRun {
 
 /** 원고 쓰기. 다듬기가 안 되면 초안을 다듬어 쓴다. 못 쓰면 paragraphs가 null. kinds는 비용 기록 종류(시험은 따로 센다) */
 export async function writeScriptWith(input: BriefingScriptInput, mode: AnchorEditMode, kinds = { draft: 'anchor', edit: 'anchor_edit' }): Promise<ScriptRun> {
+  const run = await writeScriptRun(input, mode, kinds);
+  // 토·일 원고는 '오전·오후' 경제 브리핑(2026-12-19 사용자 '주말인데 무슨 출근길이야')
+  if (run.paragraphs) run.paragraphs = slotWords(run.paragraphs, input.slotLabel);
+  return run;
+}
+
+async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, kinds: { draft: string; edit: string }): Promise<ScriptRun> {
   const run: ScriptRun = { paragraphs: null, draft: [], issues: [], edited: false, ms: { draft: 0, judge: 0, edit: 0 } };
   const apiKey = openAiKey();
   if (!apiKey) return run;
   const source = briefingScriptPrompt(input);
   let t = Date.now();
-  const draft = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed }), user: source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
+  const draft = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel }), user: source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
   run.ms.draft = Date.now() - t;
   run.draft = ((draft as { paragraphs?: unknown }).paragraphs as unknown[] | undefined)?.filter((p): p is string => typeof p === 'string') ?? [];
   if (!run.draft.length) return run;
@@ -240,7 +247,8 @@ async function readShared(date: string, slot: 'am' | 'pm'): Promise<SharedAnchor
     return undefined;
   }
   const a = (data as { data?: SharedAnchor } | null)?.data;
-  return a && okParagraphs(a.paragraphs) ? { ...a, topics: Array.isArray(a.topics) ? a.topics : [] } : null;
+  // 12-19 전에 쓴 주말 원고의 '토요일 출근길 경제 브리핑'도 '오전'으로(음성은 글이 바뀌면 새로 만든다)
+  return a && okParagraphs(a.paragraphs) ? { ...a, paragraphs: slotWords(a.paragraphs, slotName(slot, date)), topics: Array.isArray(a.topics) ? a.topics : [] } : null;
 }
 
 const idsOf = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n)) : []);
@@ -351,9 +359,8 @@ export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<Sha
 
 /** 그 회원 줄에 예전 방식으로 이미 써 둔 원고(공통 원고 전에 만든 것, 다시 쓰지 않고 그대로 쓴다) */
 function ownSaved(row: Row['data'], date: string, slot: 'am' | 'pm'): string[] | null {
-  // 주말 원고인데 '출근길·퇴근길'로 쓴 것(2026-12-06 오전·오후로 바꾸기 전)은 다시 쓴다
-  const stale = slotName(slot, date) !== SLOT_LABEL[slot] && /출근길|퇴근길/.test(row?.anchor?.paragraphs?.[0] ?? '');
-  return row?.anchor?.v === VERSION && row.anchor.paragraphs.length && !stale ? row.anchor.paragraphs : null;
+  // 주말 원고인데 '출근길·퇴근길'로 쓴 것(2026-12-06 오전·오후로 바꾸기 전, 12-19 예시 탓에 다시 나옴)은 그 말만 '오전·오후'로 바꿔 쓴다
+  return row?.anchor?.v === VERSION && row.anchor.paragraphs.length ? slotWords(row.anchor.paragraphs, slotName(slot, date)) : null;
 }
 
 /**

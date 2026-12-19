@@ -171,7 +171,7 @@ export function sinceCell(m: InsightMarket, start: string): SinceCell | null {
   if (!prior || !last) return null;
   const mv = moveText(m.key, prior.value, last.value);
   const edge = MARKET_SERIES[m.key].cycle === "D" && m.key !== "base" ? monthEdge(m.points.filter((p) => p.date <= last.date)) : null;
-  const note = mv.dir === "flat" ? "지난주와 같아요" : edge ? edge.replace("한 달 중 가장 높아요", "한 달 최고").replace("한 달 중 가장 낮아요", "한 달 최저") : `${formatMarket(m.key, prior.value)}에서`;
+  const note = mv.dir === "flat" ? "지난주와 같음" : edge ?? `${formatMarket(m.key, prior.value)}에서`;
   return {
     key: m.key,
     name: SHORT_NAME[m.key],

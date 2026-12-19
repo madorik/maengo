@@ -66,7 +66,7 @@ export function moveText(key: MarketKey, from: number, to: number): { text: stri
   return { text: dir === "flat" ? "보합" : `${arrow}${Math.abs((diff / from) * 100).toFixed(1)}%`, dir };
 }
 
-/** ECOS 지표로 만든 칸: '국고채 3년' / '3.77%' / '▲0.14%p 일주일 새, 한 달 중 가장 높아요' */
+/** ECOS 지표로 만든 칸: '국고채 3년' / '3.77%' / '+0.14%p 일주일 새, 한 달 최고' */
 export function marketTile(m: InsightMarket): { label: string; num: string; unit: string; move: string; dir: Dir; cap: string; spark: number[] } | null {
   const last = m.points.at(-1);
   const { p, versus } = before(m);
@@ -137,7 +137,7 @@ export function headRows(flow: Flow | undefined): HeadRow[] {
     const day = !monthly && DAY_MOVE_KEYS.includes(m.key) && Math.abs((last.value - prev.value) / prev.value) >= DAY_MOVE ? moveText(m.key, prev.value, last.value) : null;
     const mv = day ?? moveText(m.key, first.value, last.value);
     const edge = monthly || day ? null : monthEdge(m.points);
-    const right = `${formatMarket(m.key, last.value)} ${edge ? edge.replace("한 달 중 가장 높아요", "한 달 최고").replace("한 달 중 가장 낮아요", "한 달 최저") : `${mv.text} ${day ? "하루" : span}`}`;
+    const right = `${formatMarket(m.key, last.value)} ${edge ?? `${mv.text} ${day ? "하루" : span}`}`;
     rows.push({
       key: m.key,
       name: `${SHORT_NAME[m.key]}, ${span}`,

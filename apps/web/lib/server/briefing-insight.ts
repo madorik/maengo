@@ -7,6 +7,7 @@ import type { InsightMarket, MarketKey } from '@maengo/core/markets';
 import { marketKeysFor } from '@maengo/core/markets';
 import { OWN_MARKET, isIssueKind, marketFactLine, ownCells, ownKeysOf, type CheckState, type IssueKind, type OwnCell, type OwnKey } from '@maengo/core/issue';
 import { geminiChatJson } from '@maengo/core/gemini';
+import { plainEnd } from '@maengo/core/josa';
 import { sameStory } from '@maengo/core/same-story';
 import { SECTION_LABEL, isSection, slotName, type SectionId } from '@maengo/core/sections';
 import { MARKET_HOLIDAYS, isMarketClosedDate, isWeekendDate, lastTradingDay } from '@maengo/core/kst';
@@ -245,7 +246,7 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
 오늘의 핵심 이슈는 headline이 짚는 소식 하나다. push·pushNote·flows의 첫 흐름도 모두 이 핵심 이슈를 다룬다.
 브리핑은 사람들이 그 일에서 가장 궁금해할 것(왜 갑자기 이렇게 됐는지, 그래서 무엇이 달라지는지)에 소식 요약으로 답하는 글이다. 알림은 이슈만 보여 주고, 답은 앱 안에서 한다.
 '지난 브리핑에서 확인하기로 한 것'은 이 회원이 앞선 브리핑에서 본 확인거리다(W 번호, 예정일, '회원이 결과를 기다림' 표시).
-'시장 숫자'는 소식에 나온 지수·환율·금리의 한국은행 공식 값과 직전 흐름이다. 그 지표가 나온 흐름의 reasons·counter·numbers·figureNote에 날짜와 함께 쓸 수 있다(예: "12월 3일까지 일주일 새 12.3% 오른 직후예요"). 소식 요약에 원인이 없을 때 직전 흐름으로 맥락을 준다. 시장 숫자에도 소식에도 없는 값은 만들지 않는다.
+'시장 숫자'는 소식에 나온 지수·환율·금리의 한국은행 공식 값과 직전 흐름이다. 그 지표가 나온 흐름의 reasons·counter·numbers·figureNote에 날짜와 함께 쓸 수 있다(예: "12월 3일까지 일주일 새 12.3% 오른 직후"). 소식 요약에 원인이 없을 때 직전 흐름으로 맥락을 준다. 시장 숫자에도 소식에도 없는 값은 만들지 않는다.
 '지난 브리핑 큰 제목'은 이 회원이 바로 앞 브리핑들에서 본 큰 제목이다. '최근 나온 일정 결과'는 서버가 확인한 발표 결과와 발표 전 시장 예상, 예상대로였는지다. '다가오는 일정'은 장이 쉬는 날과 쉬는 날 뒤 첫 거래일에만 있다.
 기준 시각: 지수·환율의 그날 움직임은 가장 늦은 숫자로 쓴다. '시장 숫자'에 그날 마감 값(전 거래일 대비)이 있으면 소식 요약의 장중 숫자('장중 4%')보다 마감 숫자를 쓰고 '마감'을 붙인다(예: 요약 '코스피 장중 4% 급락' + 시장 숫자 '…, 전 거래일보다 5.36% 낮아요' → "코스피 5.36% 급락 마감"). 마감 값이 없을 때만 '장중'을 붙여 장중 숫자를 쓴다. headline·push·pushNote·흐름의 title·fact·points 모두 같다.
 예상과 견주기: '최근 나온 일정 결과'에 있는 발표(금리 결정·물가·고용 등)를 headline·push·흐름으로 다룰 땐 결과가 시장 예상대로였는지를 한마디로 넣는다. 예상대로였으면 '예상대로'를 넣고 쇼크·충격·공포·날벼락처럼 뜻밖의 일로 쓰지 않으며, 파장은 그 결과에서 새로 나온 것(앞으로의 금리 경로·발언·전망 숫자)이나 실제 시장 반응으로 쓴다. 예상과 달랐으면 '예상 밖'·'예상보다 높게'처럼 쓴다. 그 목록에 없는 발표는 예상대로였는지 짐작하지 않는다.
@@ -315,14 +316,14 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
     - 제목만 읽어도 무엇이 어떻게 됐는지 끝나야 한다. 무엇을 넘었는지·무엇보다 높은지가 빠진 반쪽 말은 쓰지 않는다(나쁜 예: "서울 집값 연간 상승률 넘어" → 좋은 모양: "서울 전월세, 매매보다 더 올라").
   · ids: 이 흐름에 든 소식 id(1개 이상, 입력에 있는 id만).
   · figure: 칸에 크게 보일 숫자 하나. value는 부호·단위를 붙인 숫자만(8자 안팎, 예: "-0.01%", "2.7%", "2029년", "9.3만 명", "-62억 달러", "8.5만 명"), label은 무엇의 숫자인지(12자 안팎, 예: "서울 매매 주간", "1년 전보다", "과세 시작", "11월 순유출", "고용 예상"). 이 흐름 소식의 요약에 있는 숫자만 쓰고 계산·반올림하지 않는다. figure는 claim(줄 아래 한 줄)이 말하는 바로 그 대상의 숫자로 고른다: claim이 전월세가 더 올랐다고 하면 전월세 숫자를, 매매를 말하면 매매 숫자를 쓴다. claim과 다른 대상의 숫자를 크게 보이지 않는다(2026-12-19 점검: claim '매매보다 전월세 상승률이 더 높아요'에 figure '9.16% 1~11월 매매가'). 내린 것은 value 앞에 '-'를 붙인다. value는 크기를 나타내는 숫자(지수·등락률·금액·인원·건수·연도)만 쓴다. '2년 만에'·'96주 만'·'3일째' 같은 기간 말은 value가 아니라 figureNote에 쓴다. 숫자가 없거나 의미가 약하면 둘 다 빈 문자열.
-  · figureNote: 그 숫자를 읽는 법 한 줄(22자 안팎). 견줄 값이나 대비를 넣는다. 예: "멈춤에 가까운 폭, 전세는 +0.09%", "7개월 만에 최저, 근원은 2.9%", "원래 2027년에서 2년 미뤄요", "10월은 16만 5천 명". figure가 없으면 빈 문자열.
+  · figureNote: 그 숫자를 읽는 법 한 줄(22자 안팎). 견줄 값이나 대비를 넣는다. 명사로 끝내거나 '~다'로 짧게, 해요체로 쓰지 않는다. 예: "멈춤에 가까운 폭, 전세는 +0.09%", "7개월 만에 최저, 근원은 2.9%", "원래 2027년에서 2년 연기", "10월은 16만 5천 명". figure가 없으면 빈 문자열.
   · stance: 이 이슈에 대한 판단 낱말(2~7자). 예: "숨 고르기", "하락 전환", "오름세 이어짐", "둔화", "2년 유예", "결과 대기", "자금 이탈", "피해 확인 중". 사라·팔라 같은 말은 쓰지 않는다.
   · claim: 줄 제목 아래 핵심 한 줄(35자 안팎). 기사 문장처럼 평어로 단정한다('~했다'·'~이다'나 명사로 끝낸다. '~요'·'~니다'로 끝내지 않는다). 제목을 보고 궁금해진 것에 바로 답하듯, 이 일이 얼마나 컸는지·누구에게 닿는지·무엇이 달라지는지를 요약 속 숫자나 대비로 쓴다.
     - 예: "내년 말 금리 전망까지 4.6%로, 긴축이 더 길어진다", "합병 소식에 2주 오른 몫을 상당 부분 반납했다", "상한제 단지는 490대 1, 아닌 곳은 32.9대 1", "집값은 멈췄는데, 시장금리는 한 달 중 가장 높다", "겉은 둔화, 속은 아직 3%에 가깝다".
     - 제목의 말·숫자를 되풀이하지 않는다. '~신호다'·'~부담이다'·'~차이가 크다'·'기반을 넓힌다'·'관심이 쏠린다'처럼 무엇이 얼마나 달라지는지 없이 흐리게 끝내지 않는다(나쁜 예: "내년 금리 전망도 높아져 긴축 기조가 이어질 신호다").
-  · reasons: 그 판단의 근거 2줄(각 60자 안팎, 해요체 단정). 요약에 있는 숫자·주체·날짜를 넣는다. claim이나 figureNote와 같은 말을 되풀이하지 않는다. 제도·용어 풀이('사이드카는 매매를 잠시 멈추는 장치예요')는 근거가 아니다. 원인이 요약에 없으면 규모·비교·직전 흐름 같은 다른 사실로 쓴다.
-    - kind가 market이나 indicator이고 그 지표가 '시장 숫자'에 있으면 reasons 하나는 꼭 시장 숫자로 직전 흐름을 쓴다(예: "급락 전날인 12월 3일까지 코스피는 일주일 새 12.5% 올라 한 달 중 가장 높았어요").
-  · counter: 판단과 반대 방향을 가리키는 사실 1줄(60자 안팎, 해요체). reasons·figureNote에 이미 쓴 사실, 제도·용어 풀이는 쓰지 않는다. 요약에 반대 방향 사실이 없으면 빈 문자열(지어내지 않는다).
+  · reasons: 그 판단의 근거 2줄(각 45자 안팎). 기사 문장처럼 평어로 짧게 단정한다('~했다'·'~이다'나 명사로 끝낸다. '~요'·'~니다'로 끝내지 않는다). 꾸밈말을 빼고 사실만 쓴다. 요약에 있는 숫자·주체·날짜를 넣는다. claim이나 figureNote와 같은 말을 되풀이하지 않는다. 제도·용어 풀이('사이드카는 매매를 잠시 멈추는 장치다')는 근거가 아니다. 원인이 요약에 없으면 규모·비교·직전 흐름 같은 다른 사실로 쓴다.
+    - kind가 market이나 indicator이고 그 지표가 '시장 숫자'에 있으면 reasons 하나는 꼭 시장 숫자로 직전 흐름을 쓴다(예: "급락 전날인 12월 3일까지 코스피는 일주일 새 12.5% 올라 한 달 중 최고").
+  · counter: 판단과 반대 방향을 가리키는 사실 1줄(45자 안팎, reasons와 같은 평어로 짧게). reasons·figureNote에 이미 쓴 사실, 제도·용어 풀이는 쓰지 않는다. 요약에 반대 방향 사실이 없으면 빈 문자열(지어내지 않는다).
   · numbers: '수치로 보면'에 보일 숫자 줄 0~4개 {label(무엇, 14자 안팎), value(숫자와 단위, 12자 안팎), note(언제 또는 무엇과 견줘, 18자 안팎)}. 요약에 있는 숫자만, figure의 숫자는 되풀이하지 않는다. 유형별로 고른다.
     - market: 등락 폭·고점·저점·연속 기간, indicator: 이번 값·지난 값·예상·세부 항목, policy: 바뀌기 전과 뒤(value에 '2027년 → 2029년'처럼), schedule: 시장 예상·지난번 값·예상 범위, money: 나간 돈·들어온 돈·누적, incident: 피해 규모·대상 수·건수.
   · series: 같은 지표의 날짜별 값이 요약에 둘 이상 있을 때만(예: 지난주 +0.01%와 이번 주 -0.01%, 6~11월 물가). '전월 2.8%에서 2.7%로'·'지난주보다 0.02%p 낮은 -0.01%'처럼 지난 값과 이번 값이 함께 나오면 꼭 넣는다(지난 값을 계산해 만들지는 않는다). {name(지표 이름 14자), unit('%'·'원'·'만 명' 등), points:[{label('10월'·'지난주'·'11월 3일'), value(숫자만)}]} 오래된 것부터 8개까지. 없으면 name은 빈 문자열, points는 빈 배열.
@@ -334,7 +335,7 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
     - 조건: 요약에 예상치·지난 값 같은 기준 숫자가 있으면 그 숫자로 나눈다(예: "10만 명 이상이면", "2주 연속 내리면", "보합이면"). 기준 숫자가 없으면 말로 나눈다(예: "예상보다 많으면"·"예상보다 적으면", "결정되면"·"미뤄지면", "통과되면"·"무산되면", "대책이 나오면"·"대책이 없으면").
     - then: 지수·가격이 오른다·내린다를 단정하지 않고 '~할 가능성이 커져요'·'~ 신호예요'처럼 쓴다. 요약에 없는 숫자는 쓰지 않는다. 사고팔기를 권하지 않는다.
     - watch가 없을 때만 빈 배열.
-  · checklist: kind가 incident면 피해를 입었을 수 있는 사람이 할 일·확인할 것 1~3개(state: must 꼭 할 일, wait 회사·정부가 준비하는 것), policy면 정해진 것과 아직 정해지지 않은 것 1~3개(state: done 정해짐, wait 아직). 그 밖 유형은 빈 배열. text는 30자 안팎, 요약에 있는 것만.
+  · checklist: kind가 incident면 피해를 입었을 수 있는 사람이 할 일·확인할 것 1~3개(state: must 꼭 할 일, wait 회사·정부가 준비하는 것), policy면 정해진 것과 아직 정해지지 않은 것 1~3개(state: done 정해짐, wait 아직). 그 밖 유형은 빈 배열. text는 명사로 끝나는 짧은 한 줄(20자 안팎, 예: '카드 정보 유출 여부 조회', '시행일 2027년 1월 확정', '보상 기준 발표 대기'), 요약에 있는 것만.
   · numberNote: 같은 사건인데 소식마다 숫자가 달라 하나를 고르거나 뺐으면 그 사정 한 문장(예: "몇 주 만의 하락인지 언론마다 95주·96주로 달라서, 기간 대신 하락 폭만 썼어요"). 그런 일이 없으면 빈 문자열.
   · basis: 이 흐름을 회원과 잇는 근거 번호 하나(입력에 있는 F·R·K·S 번호만). '이어지는 이야기'가 이 흐름에 있으면 그 R 번호를 쓴다. 근거가 없으면 빈 문자열.
   · topic: basis가 R일 때만 그 최근 소식이 다룬 대상 2~8자(예: 엔비디아, 코스피, 제미나이). 아니면 빈 문자열.
@@ -364,7 +365,7 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
   · [회원 정보]에 근거가 하나라도 있으면 1개 이상 만든다. 근거가 '없음'이면 빈 배열.
 - followups: 0~3개. '지난 브리핑에서 확인하기로 한 것' 가운데 오늘 소식 요약에 그 결과·발표 내용이 실제로 나온 것만. 입력에 그 목록이 없거나 결과가 없으면 빈 배열.
   · ref: W 번호(입력에 있는 것만). id: 결과가 나온 오늘 소식 id 하나.
-  · result: 무엇이 나왔는지 한 문장(60자 안팎, 해요체 단정). 요약 속 숫자·결정을 그대로 쓴다. 예: "11월 실업률은 4.4%로 시장 예상보다 높았어요.", "금융시장안정회의에서 증안펀드 10조 원 투입이 결정됐어요."
+  · result: 무엇이 나왔는지 한 문장(50자 안팎, 평어 단정). 요약 속 숫자·결정을 그대로 쓴다. 예: "11월 실업률 4.4%, 시장 예상보다 높았다", "금융시장안정회의에서 증안펀드 10조 원 투입 결정".
   · '회원이 결과를 기다림' 표시가 있는 것을 먼저 찾는다. 앞으로 나올 예정이라는 소식·전망 기사는 결과가 아니다. 결과가 요약에 없으면 지어내지 않는다.
 - 퇴근길이면 '오늘 아침에 한 말'과 어긋나는 말을 하지 않는다. 같은 이야기를 다시 다루면 아침보다 무엇이 달라졌는지를 말한다.
 
@@ -375,7 +376,7 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
 - '요약에는·입력에는·소식에 따르면'처럼 자료를 가리키는 말은 쓰지 않고 사실을 그대로 쓴다.
 - 말투는 경제 기자·애널리스트처럼 차분하고 단정하게 쓴다. 신문 제목 자리가 아닌 문장에서 확인된 사실은 '~했어요·~예요'로 단정하고, 판단은 근거를 붙여 '~요인이에요·~신호예요'처럼 짧게 말한다. '~수 있어요'를 문장마다 붙이지 않는다. 과장·감탄·'~것 같아요'·'~거예요'는 쓰지 않는다. 숫자는 요약에 있는 그대로 넣는다.
 - 사라·팔라 같은 투자 권유, 정치적 편들기, 단정적 전망은 하지 않는다. '지켜볼 것'(watch)은 말해도 된다.
-- 신문 제목 자리(headline·headlineFact·push·pushNote·흐름의 title·claim·fact)는 평어('~했다'·'~이다'나 명사)로 쓴다. 그 밖의 모든 문장은 해요체로 끝낸다(-해요, -예요, -이에요, -있어요, -보세요). '-습니다', '-합니다', '-ㅂ니다'는 절대 쓰지 않는다.
+- 존댓말이 필요 없는 정보 자리(headline·headlineFact·push·pushNote, 흐름의 title·claim·fact·figureNote·reasons·counter·checklist, followups의 result)는 평어('~했다'·'~이다'나 명사)로 짧게 쓴다. 회원에게 말하는 자리(effect·branches·personal·checks·numberNote)는 해요체로 끝낸다(-해요, -예요, -이에요, -있어요, -보세요). '-습니다', '-합니다', '-ㅂ니다'는 절대 쓰지 않는다.
   예: "반도체 기대가 꺾이며 삼성전자와 SK하이닉스가 크게 떨어졌어요. 다음 주 미국 물가 발표가 분위기를 가를 거예요."
 - 회원을 부르는 말(이름·OO님·회원님·회원·고객님·당신)은 쓰지 않는다. '~하는 회원에게'처럼 쓰지 말고 주어 없이 쓴다. 예: "국내·미국 주식을 신경 쓰고 있다면 반도체 변동성이 먼저 닿아요"
 - 기사·뉴스는 '소식'이라고 쓴다. 이모지·마크다운·따옴표 강조 없이 평문.
@@ -600,6 +601,10 @@ const detailing = new Map<string, Promise<BriefingInsight | null>>();
  * 이미 다 있으면 그대로. 못 받으면 'pending'으로 남겨 다음에 다시(시트를 열거나 화면을 다시 열 때). 다 채운 흐름은 이슈 카드로 저장해 같은 소식의 다른 회원이 쓴다
  */
 export async function insightDetails(profile: Profile, date: string, slot: 'am' | 'pm', given?: TodayData['items']): Promise<BriefingInsight | null> {
+  return plainInsight(await insightDetailsRaw(profile, date, slot, given));
+}
+
+async function insightDetailsRaw(profile: Profile, date: string, slot: 'am' | 'pm', given?: TodayData['items']): Promise<BriefingInsight | null> {
   const key = `${profile.id}:${date}:${slot}`;
   const running = detailing.get(key);
   if (running) return running;
@@ -644,6 +649,35 @@ function briefingItems(data: TodayData) {
  * 만든 게 없거나 지난번에 비어 있었을 때만 만든다
  */
 export async function briefingInsight(profile: Profile, data: TodayData, ctx: UserContext = {}): Promise<BriefingInsight | null> {
+  return plainInsight(await briefingInsightRaw(profile, data, ctx));
+}
+
+/**
+ * 존댓말이 필요 없는 정보 줄(제목 아래 한 줄·이슈 줄 아래 한 줄·사실·숫자 읽는 법·근거·반대 신호·할 일·확인 결과)을 평어로(2026-12-19 사용자
+ * '존댓말 안써도 되는 부분은 줄여서 써, 근거도 마찬가지야'). 새로 만드는 글은 지시문이 평어로 쓰고, 그 전에 저장한 해요체 글(그날 이슈 카드·보관함 14일)은
+ * 화면에 보낼 때 문장 끝만 바꾼다(core/josa plainEnd, 못 바꾸는 문장은 그대로). 회원에게 말하는 줄(의미·결과에 따라·맞춤 체크)은 해요체 그대로
+ */
+export function plainInsight<T extends BriefingInsight | null>(insight: T): T {
+  if (!insight) return insight;
+  const line = (s: string) => s.split(/(?<=[.!?])\s+/).map((x) => plainEnd(x) ?? x).join(' ').replace(/(?<=[다음임됨함])\.$/, '');
+  const opt = (s: string | undefined) => (s ? line(s) : s);
+  return {
+    ...insight,
+    ...(insight.lead ? { lead: { ...insight.lead, fact: line(insight.lead.fact) } } : {}),
+    flows: insight.flows.map((f) => ({
+      ...f,
+      claim: opt(f.claim),
+      fact: opt(f.fact),
+      figureNote: opt(f.figureNote),
+      reasons: f.reasons?.map(line),
+      counter: opt(f.counter),
+      checklist: f.checklist?.map((c) => ({ ...c, text: line(c.text) })),
+    })),
+    ...(insight.followups ? { followups: insight.followups.map((x) => ({ ...x, result: line(x.result) })) } : {}),
+  };
+}
+
+async function briefingInsightRaw(profile: Profile, data: TodayData, ctx: UserContext = {}): Promise<BriefingInsight | null> {
   const userId = profile.id;
   const items = briefingItems(data);
   if (items.length < 2) return null;
@@ -1670,7 +1704,7 @@ export async function storedBriefingInsight(userId: string, date: string, slot: 
   const { data: row, error } = await db.from('briefing_insights').select('data').eq('user_id', userId).eq('date', date).eq('slot', slot).maybeSingle();
   if (error) console.error('[insight] 지난 브리핑 읽기 실패', error.message);
   const insight = (row?.data as BriefingInsight | undefined) ?? null;
-  return insight?.flows?.length ? insightForScreen(await remapMerged(insight, items)) : null;
+  return insight?.flows?.length ? insightForScreen(plainInsight(await remapMerged(insight, items))) : null;
 }
 
 /** 화면에 보낼 때: 앞서 나온 관련 소식에 글 화면 토큰을 붙인다(토큰은 서버에서만 만든다) */

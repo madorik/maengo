@@ -26,7 +26,7 @@ test('ECOS 칸: 일주일 등락과 한 달 끝', () => {
   assert.equal(t?.num, '3.77%');
   assert.equal(t?.move, '▲0.19%p');
   assert.equal(t?.dir, 'up');
-  assert.equal(t?.cap, '일주일 새, 한 달 중 가장 높아요');
+  assert.equal(t?.cap, '일주일 새, 한 달 최고');
   const usd = marketTile({ key: 'usdkrw', points: [1343.9, 1340, 1335, 1330, 1328, 1326.1].map((value, i) => ({ date: `2026-12-0${i + 1}`, value })) });
   assert.equal(usd?.num, '1,326.1');
   assert.equal(usd?.unit, '원');

@@ -31,7 +31,7 @@ export const CHECK_STATE_LABEL: Record<CheckState, string> = { must: '꼭', done
 
 export type OwnKey = 'jeonse' | 'loan' | 'us_stock' | 'kr_stock' | 'fx';
 
-/** 사정 칸 하나: '전세라면' / '+16.5' '만 원' / '한 달 이자, 3억 원 기준. 금리가 5월보다 0.66%p 올랐어요' */
+/** 사정 칸 하나: '전세라면' / '+16.5' '만 원' / '3억 원 기준 한 달 이자 변화. 금리 5월보다 0.66%p 상승' */
 export interface OwnCell {
   key: OwnKey;
   /** 칸 위 망고 글자('전세라면') */
@@ -143,7 +143,7 @@ export function ownCells(keys: OwnKey[], markets: readonly InsightMarket[]): Own
         label: key === 'jeonse' ? '전세라면' : '변동금리라면',
         ...wonCell(delta),
         dir: diff > 0 ? 'up' : 'down',
-        note: `${amountText(MONEY_EXAMPLE.loan)} 기준 한 달 이자 변화예요. ${rate}가 ${monthOf(from.date)}보다 ${Math.abs(diff).toFixed(2)}%p ${diff > 0 ? '올랐어요' : '내렸어요'}`,
+        note: `${amountText(MONEY_EXAMPLE.loan)} 기준 한 달 이자 변화. ${rate} ${monthOf(from.date)}보다 ${Math.abs(diff).toFixed(2)}%p ${diff > 0 ? '상승' : '하락'}`,
         market: m.key,
       });
       continue;
@@ -153,16 +153,17 @@ export function ownCells(keys: OwnKey[], markets: readonly InsightMarket[]): Own
     const pct = ((last.value - before.value) / before.value) * 100;
     const won = last.value - before.value;
     if (Number(pct.toFixed(1)) === 0) continue;
-    const fxLine = `원·달러가 ${Math.abs(won).toFixed(1)}원 ${won > 0 ? '올랐어요' : '내렸어요'}`;
+    // 계산 줄은 존댓말 없이 짧게(2026-12-19 사용자 '존댓말 안써도 되는 부분은 줄여서 써')
+    const fxLine = `원·달러 ${Math.abs(won).toFixed(1)}원 ${won > 0 ? '상승' : '하락'}`;
     if (key === 'us_stock') {
-      out.push({ key, label: '미국 주식이라면', value: signed(pct), unit: '%', dir: pct > 0 ? 'up' : 'down', note: `주가가 그대로일 때 원화로 본 일주일 변화예요. ${fxLine}`, market: m.key });
+      out.push({ key, label: '미국 주식이라면', value: signed(pct), unit: '%', dir: pct > 0 ? 'up' : 'down', note: `주가 그대로일 때 원화 값 일주일 변화. ${fxLine}`, market: m.key });
     } else if (key === 'fx') {
-      out.push({ key, label: '해외 결제라면', ...wonCell((MONEY_EXAMPLE.fx * pct) / 100), dir: pct > 0 ? 'up' : 'down', note: `달러로 ${amountText(MONEY_EXAMPLE.fx)}어치 결제할 때 일주일 변화예요. ${fxLine}`, market: m.key });
+      out.push({ key, label: '해외 결제라면', ...wonCell((MONEY_EXAMPLE.fx * pct) / 100), dir: pct > 0 ? 'up' : 'down', note: `달러로 ${amountText(MONEY_EXAMPLE.fx)}어치 결제 때 일주일 변화. ${fxLine}`, market: m.key });
     } else {
       const high = Math.max(...m.points.map((p) => p.value));
       const gap = ((high - last.value) / last.value) * 100;
-      const tail = gap < 0.05 ? '한 달 중 가장 높아요' : `한 달 고점까지 ${gap.toFixed(1)}% 남았어요`;
-      out.push({ key, label: '국내 주식이라면', value: signed(pct), unit: '%', dir: pct > 0 ? 'up' : 'down', note: `${MARKET_SERIES.kospi.name} 일주일 변화예요. ${tail}`, market: m.key });
+      const tail = gap < 0.05 ? '한 달 최고' : `한 달 고점까지 ${gap.toFixed(1)}% 남음`;
+      out.push({ key, label: '국내 주식이라면', value: signed(pct), unit: '%', dir: pct > 0 ? 'up' : 'down', note: `${MARKET_SERIES.kospi.name} 일주일 변화. ${tail}`, market: m.key });
     }
   }
   return out;
@@ -181,13 +182,13 @@ export function linePath(values: readonly number[], w: number, h: number, pad = 
   return { d, end: { x: x(values.length - 1), y: y(values.at(-1)!) } };
 }
 
-/** 한 달 흐름의 판단 글('한 달 중 가장 높아요'·'한 달 중 가장 낮아요'), 아니면 null */
+/** 한 달 흐름의 판단 글('한 달 최고'·'한 달 최저', 2026-12-19 존댓말 없이 짧게), 아니면 null */
 export function monthEdge(points: readonly MarketPoint[]): string | null {
   if (points.length < 5) return null;
   const vals = points.map((p) => p.value);
   const last = vals.at(-1)!;
-  if (last >= Math.max(...vals)) return '한 달 중 가장 높아요';
-  if (last <= Math.min(...vals)) return '한 달 중 가장 낮아요';
+  if (last >= Math.max(...vals)) return '한 달 최고';
+  if (last <= Math.min(...vals)) return '한 달 최저';
   return null;
 }
 

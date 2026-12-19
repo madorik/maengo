@@ -37,7 +37,7 @@ test('전세 칸: 3억 원 기준 한 달 이자, 처음 달보다', () => {
   assert.equal(c?.label, '전세라면');
   assert.equal(c?.value, '+16.5');
   assert.equal(c?.unit, '만 원');
-  assert.equal(c?.note, '3억 원 기준 한 달 이자 변화예요. 금리가 4월보다 0.66%p 올랐어요');
+  assert.equal(c?.note, '3억 원 기준 한 달 이자 변화. 금리 4월보다 0.66%p 상승');
   assert.ok(!/대출/.test(`${c?.label}${c?.note}`));
 });
 
@@ -45,10 +45,10 @@ test('미국 주식·국내 주식·해외 결제 칸은 일주일(거래일 다
   const cells = ownCells(['us_stock', 'kr_stock'], [usd, kospi]);
   assert.equal(cells[0]?.value, '−1.2');
   assert.equal(cells[0]?.unit, '%');
-  assert.match(cells[0]!.note, /원·달러가 16\.6원 내렸어요$/);
+  assert.match(cells[0]!.note, /원·달러 16\.6원 하락$/);
   assert.equal(cells[1]?.label, '국내 주식이라면');
   assert.equal(cells[1]?.value, '+12.3');
-  assert.match(cells[1]!.note, /한 달 고점까지 3\.0% 남았어요$/);
+  assert.match(cells[1]!.note, /한 달 고점까지 3\.0% 남음$/);
   const [fx] = ownCells(['fx'], [usd]);
   assert.equal(fx?.unit, '만 원');
   assert.equal(fx?.value, '−1.2');
@@ -72,7 +72,7 @@ test('유형·그래프 도우미', () => {
   assert.equal(linePath([1], 10, 10), null);
   assert.equal(linePath([1, 2], 10, 10)?.d, 'M4.0 6.0 L6.0 4.0');
   assert.equal(monthEdge(kospi.points), null);
-  assert.equal(monthEdge(usd.points), '한 달 중 가장 낮아요');
+  assert.equal(monthEdge(usd.points), '한 달 최저');
 });
 
 test('AI에 먼저 주는 시장 숫자 한 줄', async () => {

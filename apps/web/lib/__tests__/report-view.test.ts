@@ -53,7 +53,7 @@ test('지난주 마감 → 지금', () => {
   assert.equal(c?.note, '4,915.68에서');
   assert.deepEqual(c?.spark, [4915.68, 5221.17, 5518.27]);
   const base = { key: 'base' as const, points: [{ date: '2026-11-27', value: 3.25 }, { date: '2026-12-03', value: 3.25 }] };
-  assert.equal(sinceCell(base, '2026-11-30')?.note, '지난주와 같아요');
+  assert.equal(sinceCell(base, '2026-11-30')?.note, '지난주와 같음');
   // 그 주 값이 아직 없으면 칸을 만들지 않는다
   assert.equal(sinceCell({ key: 'kospi', points: [{ date: '2026-11-27', value: 1 }] }, '2026-11-30'), null);
 });
