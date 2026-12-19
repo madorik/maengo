@@ -5,8 +5,8 @@ import { ABILITY, isAbilityId, riseOffsets } from "@maengo/core/abilities";
 import { withBase } from "@/lib/base-path";
 import { GAINS_EVENT, type GainShow } from "@/lib/gains";
 
-/** 오른 점수 한 묶음이 올라오는 자리. place: 가운데(혼자) 또는 도장 밑 */
-export function RiseItems({ gains, place = "center", delay = 0 }: { gains: GainShow["gains"]; place?: "center" | "stamp"; delay?: number }) {
+/** 오른 점수 한 묶음이 올라오는 자리. 출석 도장의 점수는 여기로 보이지 않는다(StampToast가 헤더 도장 밑에서 직접 보인다, 2026-12-19 시안 D2) */
+export function RiseItems({ gains, delay = 0 }: { gains: GainShow["gains"]; delay?: number }) {
   const shown = gains.filter((g) => isAbilityId(g.ability) && g.delta > 0);
   const xs = riseOffsets(shown.length);
   return (
@@ -14,7 +14,7 @@ export function RiseItems({ gains, place = "center", delay = 0 }: { gains: GainS
       {shown.map((g, i) => (
         <span
           key={g.ability}
-          className={`score-rise ${place === "stamp" ? "score-rise-stamp" : ""}`}
+          className="score-rise"
           style={{ "--x": `${xs[i]}px`, animationDelay: `${delay + i * 0.12}s` } as React.CSSProperties}
         >
           <span className="text-[12px] font-extrabold text-sub">{isAbilityId(g.ability) ? ABILITY[g.ability].label : ""}</span>

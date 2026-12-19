@@ -11,7 +11,9 @@ import type { QuizView } from "@/lib/server/quiz";
 
 /**
  * 결과 맞히기 O/X(2026-12-02 사용자 '질문도 O / X 형태로 간단히', 시안 캔버스 '결과 맞히기'). 이번 주 리포트 일정마다, Free·Premium 같다.
- * 일정 날 전까지 고르고 바꿀 수 있다. 결과가 나오면 맞혔는지와 예지력 점수(매긴 뒤)를 보인다
+ * 일정 날 전까지 고르고 바꿀 수 있다. 결과가 나오면 맞혔는지와 예지력 점수(매긴 뒤)를 보인다.
+ * 자리는 일정 제목 바로 아래(2026-12-19 사용자 시안 B2 '날짜 칸만': 예전엔 핵심 탭 맨 아래라 O/X가 두 번만 눌렸다). 위로 올라온 만큼 읽는 자리를 덜 먹게
+ * 고르는 단추를 84px에서 64px로 줄였다(시안엔 고르기가 끝난 날만 그려져 있어 고르는 모습은 이쪽에서 정했다)
  */
 export function QuizPick({ start, index, quiz, className = "" }: { start: string; index: number; quiz: QuizView; className?: string }) {
   const toast = useToast();
@@ -69,12 +71,12 @@ export function QuizPick({ start, index, quiz, className = "" }: { start: string
                   aria-label={p === "o" ? "O, 그렇다" : "X, 아니다"}
                   disabled={busy}
                   onClick={() => void choose(p)}
-                  className={`flex h-[84px] items-center justify-center rounded-[18px] border-[1.5px] transition-[background-color,border-color,opacity] ${
+                  className={`flex h-16 items-center justify-center rounded-2xl border-[1.5px] transition-[background-color,border-color,opacity] ${
                     on ? "border-mango-dark bg-mango" : "border-line-dark bg-paper"
                   } ${pick && !on ? "opacity-45" : ""}`}
                 >
                   {/* O는 파랑, X는 빨강(2026-12-07 사용자 'O, X는 파랑 붉은색으로') */}
-                  <svg viewBox="0 0 52 52" className={`size-11 ${p === "o" ? "text-fall" : "text-rise"}`} fill="none" aria-hidden="true">
+                  <svg viewBox="0 0 52 52" className={`size-9 ${p === "o" ? "text-fall" : "text-rise"}`} fill="none" aria-hidden="true">
                     {p === "o" ? <circle cx="26" cy="26" r="18" stroke="currentColor" strokeWidth="6.5" /> : <path d="M11 11l30 30M41 11L11 41" stroke="currentColor" strokeWidth="6.5" strokeLinecap="round" />}
                   </svg>
                 </button>
@@ -86,7 +88,7 @@ export function QuizPick({ start, index, quiz, className = "" }: { start: string
           </p>
         </>
       ) : (
-        <p className="mt-1.5 text-[14px] font-semibold leading-[1.55] text-sub">
+        <p className="mt-0.5 text-[14px] font-semibold leading-[1.5] text-sub">
           {!pick ? (resolved ? "고르지 않고 지나간 일정이에요" : "고르기가 끝났어요. 결과를 기다리는 중이에요") : null}
           {pick && !resolved && `${pick === "o" ? "O" : "X"}를 골랐어요. 결과를 기다리는 중이에요`}
           {pick && quiz.answer === "none" && `${pick === "o" ? "O" : "X"}를 골랐어요. 결과가 어느 쪽도 아니어서 점수 없이 넘어가요`}

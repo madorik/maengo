@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { IconCheck } from "@/components/icons";
 import { CheckMark } from "@/components/today/issue/parts";
 import { Phrases } from "@/components/ui/Phrases";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
@@ -10,41 +9,28 @@ import { subscribeTour, tourState } from "@/lib/premium-tour";
 
 /**
  * 이번 주 리포트, 날짜별(2026-12-10 캔버스 '맹고 이번 주 리포트 구성 시안' 4차, 사용자 '이걸로 앱에 구현해줘').
- * 위: 제목 '이번 주 리포트'와 이번 주 한 줄, 기간과 주 넘기기(< >), 한 주 줄기(요일 위에 그날 일정 이름, 오늘까지 망고 선, 결과 나온 날은 체크). 날짜를 넘겨도 그대로다.
- * 아래: 일정 있는 날짜 칸(내려도 화면 위에 붙는다) → 그날 페이지. 좌우로 밀거나 날짜 칸·줄기의 날을 누르면 옆 날짜로.
+ * 위: 제목 '이번 주 리포트'와 이번 주 한 줄, 기간과 주 넘기기(< >). 날짜를 넘겨도 그대로다.
+ * 아래: 일정 있는 날짜 칸(내려도 화면 위에 붙는다) → 그날 페이지. 좌우로 밀거나 날짜 칸을 누르면 옆 날짜로.
  * 사용자 흐름: '이번 주 전체 일정의 핵심 타이틀과 일자별 요약이 한 번 보이고, 날짜별로 상세 정보' → '상단은 이렇게(줄기), 좌우로 넘기면서 날짜별 상세'
  * → '일자별로 일정 안 탭(핵심·결과에 따라·수치로 보면·관련 소식)은 두어야지' → '월별 밑에 수치는 빼도 돼, 어떤 일정인지만' → '날짜가 중복되어 나와, 타이틀이 위로'.
  * 예전(2026-12-04~12-10) 남색 '이번 주 한 줄' + 탭 넷(이번 주·일정 분석·수치로 보면·결과 기록)을 이것으로 바꿨다.
+ * 날짜 칸만(2026-12-19 사용자 시안 B2 '날짜 칸만' 고름): 같은 일정을 한 주 줄기와 날짜 칸이 두 번 보여 줘서 줄기를 없애고 날짜 칸을 길잡이 하나로 했다.
+ * 칸은 일정 있는 날만, 두 줄('12/14' 위·'월' 아래), 결과 나온 날은 요일 옆 망고 체크, 고른 날은 밑줄. 붙는 높이는 56px(예전 줄기 78 + 날짜 칸 78이 화면의 32%를 가렸다)
  */
 
 /** 움직임 줄이기 */
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** 줄기 하루 */
-export interface DayDot {
-  date: string;
-  /** '월'~'일' */
-  name: string;
-  past: boolean;
-  today: boolean;
-  /** 요일 위에 쓰는 그날 일정의 짧은 이름(둘까지, 셋 이상이면 둘째 자리에 '외 n') */
-  labels: string[];
-  /** 그날 일정 중 결과가 나온 게 있다 */
-  done: boolean;
-  /** 그날 페이지 차례(일정 없는 날은 null) */
-  page: number | null;
-}
 
 /** 날짜 페이지 하나 */
 export interface DayPage {
   date: string;
   /** '12/9' */
   label: string;
-  /** 요일 또는 '오늘' */
-  sub: string;
+  /** '월'~'일' */
+  weekday: string;
   today: boolean;
-  /** 날짜 칸 아래 그날 일정의 짧은 이름(결과 나온 일정은 체크) */
-  shorts: { name: string; done: boolean }[];
+  /** 그날 일정 중 결과가 나온 게 있다(요일 옆 망고 체크) */
+  done: boolean;
   /** 그날 일정(서버가 그린 것) */
   content: ReactNode;
 }
@@ -52,16 +38,14 @@ export interface DayPage {
 export function AheadDays({
   headline,
   nav,
-  days,
   pages,
   initial,
   openEvent,
   after,
 }: {
   headline: string;
-  /** 주 넘기기: 기간('12/7 – 12/13')과 이전·다음 주. 한 주 줄기 위에 < >로 */
+  /** 주 넘기기: 기간('12/7 – 12/13')과 이전·다음 주. 남색 머리 아래 < >로 */
   nav?: WeekNav;
-  days: DayDot[];
   pages: DayPage[];
   /** 처음 펼칠 날짜 페이지(고른 일정의 날 → 아직 지나지 않은 첫 날) */
   initial: number;
@@ -77,20 +61,20 @@ export function AheadDays({
   const panelsRef = useRef<HTMLDivElement>(null);
   const uid = useId();
 
-  /** 날짜 칸 위(붙기 전 자리)로 올린다: always면 늘(줄기에서 누름), 아니면 이미 지나 내려가 있을 때만(새 날짜 처음부터 보이게) */
-  const toTop = (always: boolean) => {
+  /** 날짜 칸 위(붙기 전 자리)로 올린다: 이미 지나 내려가 있을 때만(새 날짜 처음부터 보이게). 줄기를 없애(2026-12-19 시안 B2) 늘 올리던 길은 없다 */
+  const toTop = () => {
     const a = anchorRef.current;
     if (!a) return;
     const stick = Number.parseFloat(getComputedStyle(a).scrollMarginTop) || 0;
-    if (always || a.getBoundingClientRect().top < stick) a.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });
+    if (a.getBoundingClientRect().top < stick) a.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });
   };
-  const go = (next: number, always = false) => {
+  const go = (next: number) => {
     if (next < 0 || next >= pages.length) return;
     if (next !== at) {
       setEnter(next > at ? "r" : "l");
       setAt(next);
     }
-    toTop(always);
+    toTop();
     document.getElementById(`${uid}-day-${next}`)?.scrollIntoView({ inline: "nearest", block: "nearest" });
   };
 
@@ -178,21 +162,19 @@ export function AheadDays({
     };
   });
 
-  const todayAt = days.findIndex((x) => x.today);
-  // 지난 리포트면 줄기 전체가 지난 선, 앞 리포트면 전체가 앞 선
-  const lit = todayAt >= 0 ? todayAt : days.every((x) => x.past) ? days.length : -1;
-  const labelLines = Math.min(2, Math.max(0, ...days.map((x) => x.labels.length)));
-  // 날짜가 넷 이상이면 칸이 넘쳐 가로로 스크롤한다(그때 날짜 칸에서 시작한 손짓은 스크롤 몫)
-  const many = pages.length > 3;
+  // 날짜가 일곱이면 좁은 화면(320px)에서 칸이 넘쳐 가로로 스크롤한다(그때 날짜 칸에서 시작한 손짓은 스크롤 몫). 그 아래는 칸이 폭을 나눠 가진다
+  const many = pages.length > 6;
 
   return (
     <>
       {/* 남색 머리(2026-12-12 10안, 사용자 '10안으로 진행해'. 브리핑 4안과 같은 말씨): 망고 작은 줄 '이번 주 리포트'(왕관은 Premium 기능 표시) → 흰 큰 제목(30px, 망고 밑줄)
-          → 기간과 주 넘기기 → 한 주 줄기까지 남색 안에. 날짜 칸부터 흰 바탕. 남색은 밝기 설정과 상관없이 같다. 리포트 화면 맨 위면 머리말에 붙는다.
+          → 기간과 주 넘기기까지 남색 안에. 날짜 칸부터 흰 바탕. 남색은 밝기 설정과 상관없이 같다. 리포트 화면 맨 위면 머리말에 붙는다.
+          한 주 줄기는 뺐다(2026-12-19 사용자 시안 B2 '날짜 칸만' 고름: 날짜 칸과 같은 일정을 두 번 보여 줘 읽는 자리를 가렸다).
+          기능 안내(data-tour)는 날짜 칸이 짚는다. 날짜 칸이 없을 때(일정이 아직 없을 때)만 이 머리가 대신한다
           맨 위 기사 사진(대문)은 넣어 봤다가 뺐다(2026-12-10 사용자 '아니다 이번주 리포트에 대문이미지는 넣지말자, 본문 보는게 너무 어렵다') */}
       <section
         aria-labelledby="report-sum"
-        data-tour="report-week"
+        data-tour={pages.length ? undefined : "report-week"}
         className="-mx-5 bg-[#1F2340] px-5 pb-[18px] pt-6 text-white [--color-focus:#FFC23D] [div:first-child>&]:-mt-3.5 lg:mx-0 lg:rounded-3xl lg:px-7 lg:[div:first-child>&]:mt-0"
       >
         <h1 className="flex items-center gap-1.5 text-[13.5px] font-extrabold text-mango">
@@ -207,7 +189,7 @@ export function AheadDays({
         </h2>
         {/* 기간과 주 넘기기(2026-12-10 사용자 '기간은 밑에 일정 표에 < > 이렇게 주 단위로 이동할 수 있게 해주자'): 예전엔 맨 위 제목 줄 오른쪽 끝 알약이었다 */}
         {nav && (
-          <div className="mt-5 flex items-center justify-between border-t border-white/16 pt-2.5">
+          <div className="mt-[18px] flex items-center justify-between border-t border-white/16 pt-1">
             <WeekStep to={nav.prev} label="지난주 리포트" dir="prev" navy />
             <p className="text-[17px] font-extrabold tabular-nums tracking-[-0.01em]">
               <span aria-hidden="true">{nav.label}</span>
@@ -216,53 +198,6 @@ export function AheadDays({
             <WeekStep to={nav.next} label="다음 주 리포트" dir="next" navy />
           </div>
         )}
-        <ol aria-label="이번 주 일정 흐름" className={`${nav ? "mt-2" : "mt-5 border-t border-white/16 pt-3"} grid grid-cols-7`}>
-          {days.map((x, i) => {
-            // 남색 위(10안): 지난 선·점은 망고, 앞 선은 흐린 흰, 일정 있는 날은 속이 남색인 흰 테 동그라미, 결과 나온 날은 망고 체크
-            const node = x.done ? (
-              <CheckMark className="relative size-[22px]" />
-            ) : x.page !== null ? (
-              <i className={`relative block size-4 rounded-full ${x.today ? "bg-mango shadow-[0_0_0_3px_rgba(255,194,61,0.35)]" : "border-[2.5px] border-[#CECFD5] bg-[#1F2340]"}`} />
-            ) : x.today ? (
-              <i className="relative block size-3 rounded-full bg-mango" />
-            ) : x.past ? (
-              <i className="relative block size-2 rounded-full bg-mango" />
-            ) : (
-              <i className="relative block size-1.5 rounded-full bg-white/30" />
-            );
-            const inner = (
-              <>
-                <span className="flex w-full flex-col items-center justify-end pb-1 text-[12.5px] font-bold leading-[1.3] text-[#DFE1EA]" style={{ height: labelLines ? labelLines * 16.25 + 4 : 4 }}>
-                  {x.labels.map((l) => (
-                    <span key={l} className="max-w-full truncate px-0.5">
-                      {l}
-                    </span>
-                  ))}
-                </span>
-                <span aria-hidden="true" className="relative flex h-[22px] w-full items-center justify-center">
-                  {i > 0 && <i className={`absolute left-0 right-1/2 top-[9.5px] h-[3px] ${i <= lit ? "bg-mango" : "bg-white/22"}`} />}
-                  {i < days.length - 1 && <i className={`absolute left-1/2 right-0 top-[9.5px] h-[3px] ${i < lit ? "bg-mango" : "bg-white/22"}`} />}
-                  {node}
-                </span>
-                <span className={`mt-1.5 text-[14px] ${x.today ? "font-extrabold text-mango" : x.page !== null && !x.past ? "font-bold text-white" : "font-semibold text-[#CECFD5]"}`}>
-                  {x.today ? "오늘" : x.name}
-                </span>
-                {x.done && <span className="sr-only">결과 나옴</span>}
-              </>
-            );
-            return (
-              <li key={x.date} aria-current={x.today ? "date" : undefined} className="flex min-w-0 flex-col items-center">
-                {x.page !== null ? (
-                  <button type="button" onClick={() => go(x.page!, true)} aria-label={`${x.today ? "오늘" : `${x.name}요일`} ${x.labels.join(", ")} 자세히 보기`} className="flex w-full flex-col items-center text-white">
-                    {inner}
-                  </button>
-                ) : (
-                  inner
-                )}
-              </li>
-            );
-          })}
-        </ol>
       </section>
 
       {/* 날짜 칸이 붙기 전 자리(날짜를 바꾸면 여기까지 올린다). 화면 위 막대(58px) 아래에 붙는다. 10안부터 남색 머리 바로 아래(넓은 화면은 둥근 판이라 띄운다) */}
@@ -271,8 +206,9 @@ export function AheadDays({
         <div
           role="tablist"
           aria-label="날짜별로 보기"
+          data-tour="report-week"
           data-x-scroll={many ? "" : undefined}
-          className="sticky top-[calc(58px+env(safe-area-inset-top))] z-10 -mx-5 flex overflow-x-auto border-b border-line bg-paper px-3 [scrollbar-width:none] lg:top-0 [&::-webkit-scrollbar]:hidden"
+          className="sticky top-[calc(58px+env(safe-area-inset-top))] z-10 -mx-5 flex h-14 overflow-x-auto border-b border-line bg-paper px-2 [scrollbar-width:none] lg:top-0 [&::-webkit-scrollbar]:hidden"
         >
           {pages.map((p, i) => {
             const on = i === at;
@@ -285,23 +221,14 @@ export function AheadDays({
                 aria-selected={on}
                 aria-controls={`${uid}-page-${i}`}
                 onClick={() => go(i)}
-                className={`flex min-w-[96px] flex-1 shrink-0 flex-col items-center gap-1 px-1 pb-3 pt-3.5 ${on ? "shadow-[inset_0_-3px_0_var(--color-ink)]" : ""}`}
+                className={`flex min-w-[42px] flex-1 flex-col items-center justify-center gap-px ${on ? "shadow-[inset_0_-3px_0_var(--color-ink)]" : ""}`}
               >
-                <span className={`text-[18px] tracking-[-0.03em] tabular-nums ${p.today ? "text-mango-deep" : on ? "text-ink" : "text-sub"} ${on ? "font-black" : "font-bold"}`}>
-                  {p.label} <span className={`text-[13.5px] ${on ? "font-extrabold" : "font-semibold"}`}>{p.sub}</span>
-                </span>
-                <span className={`flex max-w-full items-center gap-2 overflow-hidden whitespace-nowrap text-[13.5px] ${on ? "font-extrabold text-ink" : "font-semibold text-sub"}`}>
-                  {p.shorts.map((s) => (
-                    <span key={s.name} className="inline-flex min-w-0 items-center gap-[3px]">
-                      {s.done && (
-                        <>
-                          <IconCheck className="size-[13px] shrink-0 text-mango-dark [stroke-width:3.2]" />
-                          <span className="sr-only">결과 나옴</span>
-                        </>
-                      )}
-                      <span className="truncate">{s.name}</span>
-                    </span>
-                  ))}
+                {/* 위 '12/14', 아래 '월'(결과 나온 날은 망고 체크). 오늘은 위 줄만 망고 글자 */}
+                <span className={`text-[12.5px] font-bold leading-4 tabular-nums ${on ? "text-ink" : p.today ? "text-mango-deep" : "text-sub"}`}>{p.label}</span>
+                <span className={`flex items-center gap-[5px] text-[17px] leading-[22px] ${on ? "font-black text-ink" : "font-bold text-sub"}`}>
+                  {p.weekday}
+                  {p.done && <CheckMark className="size-5" />}
+                  {(p.today || p.done) && <span className="sr-only">{`${p.today ? "오늘" : ""}${p.today && p.done ? ", " : ""}${p.done ? "결과 나옴" : ""}`}</span>}
                 </span>
               </button>
             );
@@ -346,7 +273,8 @@ export function EventTabs({ name, tabs, tourTab }: { name: string; tabs: { key: 
   if (!tabs.length) return null;
   return (
     <>
-      <div role="tablist" aria-label={`${name} 나눠 보기`} className="mt-4 flex gap-[22px] overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* 탭은 칸 수대로 똑같이 나눈 줄(2026-12-19 사용자 시안 B2): 글 아래 3px 막대가 고른 칸은 남색, 나머지는 연한 선 */}
+      <div role="tablist" aria-label={`${name} 나눠 보기`} className="mt-4 grid gap-x-1" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -356,14 +284,15 @@ export function EventTabs({ name, tabs, tourTab }: { name: string; tabs: { key: 
             aria-selected={cur === t.key}
             aria-controls={`${uid}-${t.key}-panel`}
             onClick={() => setChosen(t.key)}
-            className={`h-[46px] shrink-0 text-[16px] tracking-[-0.02em] ${cur === t.key ? "font-extrabold text-ink shadow-[inset_0_-3px_0_var(--color-ink)]" : "font-semibold text-sub"}`}
+            className="block min-w-0 text-left"
           >
-            {t.label}
+            <span className={`flex h-11 items-center whitespace-nowrap text-[16px] tracking-[-0.02em] ${cur === t.key ? "font-extrabold text-ink" : "font-semibold text-sub"}`}>{t.label}</span>
+            <i className={`block h-[3px] rounded-sm ${cur === t.key ? "bg-ink" : "bg-line"}`} />
           </button>
         ))}
       </div>
       {tabs.map((t) => (
-        <div key={t.key} role="tabpanel" id={`${uid}-${t.key}-panel`} aria-labelledby={`${uid}-${t.key}`} hidden={cur !== t.key} className="pt-5">
+        <div key={t.key} role="tabpanel" id={`${uid}-${t.key}-panel`} aria-labelledby={`${uid}-${t.key}`} hidden={cur !== t.key} className="pt-4">
           {t.content}
         </div>
       ))}

@@ -1,6 +1,5 @@
 "use client";
 
-import { AnchorButton } from "@/components/today/AnchorButton";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -68,7 +67,7 @@ export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: 
   const flows = insight.flows;
   const today = kstDate();
 
-  // 처음 온 회원(가입 선물이 있는 7일)의 기능 안내(../FeatureTour.tsx)는 이 판(앵커 버튼)이 그려진 뒤에 시작한다.
+  // 처음 온 회원(가입 선물이 있는 7일)의 기능 안내(../FeatureTour.tsx)는 이 판(첫 짚을 곳인 아래 막대의 재생 버튼은 소식이 들어오면 그려진다)이 그려진 뒤에 시작한다.
   // 예전엔 오늘 화면(TodayList)에서 소식이 들어오자마자 시작해, 이슈 분석을 만드는 몇 초 동안 짚을 곳 없이 어두운 화면만 있었다(2026-12-08 갤럭시 사용자).
   // 다음에 확인할 것이 있는 이슈가 없으면 이슈 시트(종) 단계를 뺀다(12-10부터 알림 묻기 다음 3단계)
   const tourSeen = useTourSeen();
@@ -214,12 +213,11 @@ export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: 
 
   return (
     <section aria-labelledby="flows-title" className="mt-6 px-1.5">
-      {/* 제목 옆 '앵커 브리핑' 버튼: 누르면 플레이어가 앵커 브리핑으로 펼쳐져 재생(2026-12-06) */}
-      <div className="flex items-center justify-between gap-3 pb-2">
+      {/* 제목 옆 '앵커 브리핑' 버튼은 없앴다(2026-12-19 사용자 시안 A2 '막대가 유일한 입구' 고름): 듣기는 아래 고정 막대(components/listen/ListenWidget.tsx)로만 */}
+      <div className="pb-2">
         <h2 id="flows-title" className="text-[19px] font-black tracking-[-0.035em]">
           오늘의 이슈 분석
         </h2>
-        <AnchorButton />
       </div>
       <ul aria-label="오늘의 이슈 분석" className="divide-y divide-line border-t border-line">
         {flows.map((f, k) =>

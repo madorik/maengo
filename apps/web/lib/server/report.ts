@@ -9,6 +9,7 @@ import { db } from './db';
 import { markNotificationsSeen } from './notifications';
 import type { ScheduleInput } from '../today-empty';
 import type { WeekEvent } from '../issue-view';
+import { eventClock } from '../today-event';
 import { eventFollowState } from './result-follows';
 import type { Profile } from './profile';
 
@@ -165,14 +166,20 @@ export async function weekRailEvents(profile: Profile, now = new Date()): Promis
   return outlook.events
     .map((e, index) => ({ e, index }))
     .filter(({ e }) => e.date >= today)
-    .map(({ e, index }) => ({
-      start,
-      index,
-      date: e.date,
-      title: e.title,
-      ...(e.watch?.value ? { watch: { label: e.watch.label, value: e.watch.value } } : {}),
-      on: !!state[index],
-      // 결과가 나왔거나 지난 일정은 종이 없다(Premium은 상태를 읽은 일정만)
-      open: premium ? index in state : followable(e, !!outlook.results?.[String(index)], today, hour, addDays(today, -1)),
-    }));
+    .map(({ e, index }) => {
+      const clock = eventClock(e);
+      return {
+        start,
+        index,
+        date: e.date,
+        title: e.title,
+        ...(e.watch?.value ? { watch: { label: e.watch.label, value: e.watch.value } } : {}),
+        // 오늘 화면 '오늘 일정' 줄(2026-12-19 시안 C1)이 쓰는 시장 예상·발표 시각. 시각은 발표 일정 표에서 온 일정만 안다
+        ...(e.expect ? { expect: e.expect } : {}),
+        ...(clock ? { clock } : {}),
+        on: !!state[index],
+        // 결과가 나왔거나 지난 일정은 종이 없다(Premium은 상태를 읽은 일정만)
+        open: premium ? index in state : followable(e, !!outlook.results?.[String(index)], today, hour, addDays(today, -1)),
+      };
+    });
 }

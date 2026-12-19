@@ -60,7 +60,7 @@ export function WaitProgress({ since, onCancel, className = "" }: { since?: numb
  * 떠 있는 플레이어 막대의 재생 버튼을 두르는 진행 고리(막대만 보이는 오늘 화면에서도 어디까지 왔는지 보이게).
  * 부모(버튼을 감싼 relative 칸)에 꽉 차게 겹쳐 그린다. 누르는 건 막지 않는다
  */
-export function WaitRing({ since }: { since: number | null }) {
+export function WaitRing({ since, className = "size-14" }: { since: number | null; /** 고리 크기(감싼 버튼보다 8px 크게). 48px 버튼은 size-14, 막대의 56px 버튼은 size-16(2026-12-19 시안 A2) */ className?: string }) {
   const { audio: premium } = useProfile();
   const elapsed = useElapsed(since);
   if (elapsed < SHOW_AFTER_MS) return null;
@@ -68,7 +68,7 @@ export function WaitRing({ since }: { since: number | null }) {
   const len = 2 * Math.PI * r;
   const fill = waitFill(elapsed, premium);
   return (
-    <svg viewBox="0 0 56 56" className="pointer-events-none absolute -inset-1 size-14 -rotate-90" aria-hidden>
+    <svg viewBox="0 0 56 56" className={`pointer-events-none absolute -inset-1 -rotate-90 ${className}`} aria-hidden>
       <circle cx="28" cy="28" r={r} fill="none" strokeWidth="2.5" className="stroke-line" />
       <circle
         cx="28"

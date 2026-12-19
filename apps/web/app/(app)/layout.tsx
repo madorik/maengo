@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Metadata } from "next";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { after } from "next/server";
 import { AnalyticsSession } from "@/components/AnalyticsSession";
 import { AppAdAttribution } from "@/components/app/AppAdAttribution";
@@ -28,12 +28,11 @@ import { isInternalAccount } from "@/lib/server/admin";
 import { getTodayData, toProfileView } from "@/lib/server/feed";
 import { requireOnboarded } from "@/lib/server/session";
 import { recordVisit, usedApp } from "@/lib/server/visits";
-import { LISTEN_COLLAPSED_COOKIE } from "@/lib/ui-prefs";
 
 // 로그인해야 보이는 화면은 사람마다 내용이 달라서 검색에 노출하지 않는다.
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
-// 로그인한 화면 전체를 감싼다. 플레이어(<audio>)와 오른쪽 아래 플레이어 위젯이 여기 있어서 어느 화면으로 옮겨도 재생과 플레이어가 이어진다.
+// 로그인한 화면 전체를 감싼다. 플레이어(<audio>)와 아래 메뉴 위의 듣기 막대(플레이어 위젯)가 여기 있어서 어느 화면으로 옮겨도 재생과 플레이어가 이어진다.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const profile = await requireOnboarded();
   const ua = (await headers()).get("user-agent");
@@ -44,7 +43,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // 앱을 연 적 있는 회원은 웹에서 앱 받기 안내를 보지 않는다(lib/app-install.ts). 오늘 데이터와 같이 읽는다
   const [today, usesApp, tier] = await Promise.all([getTodayData(profile), inApp ? true : usedApp(profile.id), myTier(profile.id)]);
   const view = { ...toProfileView(profile), usesApp };
-  const listenCollapsed = (await cookies()).get(LISTEN_COLLAPSED_COOKIE)?.value === "1";
   // 앱(User-Agent에 MaengoApp/)은 플레이어를 열면 화면을 꽉 채운다(2026-10-19 사용자 결정, inApp). 서버에서 정해야 첫 그림이 서버 HTML과 같다
   return (
     <ProfileProvider profile={view}>
@@ -58,7 +56,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {/* 앵커 브리핑 짝 플레이어: 오늘 플레이어가 '앵커 브리핑 / 오늘 소식' 두 쪽을 듣는다(2026-12-06) */}
           <AnchorProvider>
             {children}
-            <ListenWidget initialCollapsed={listenCollapsed} inApp={inApp} />
+            <ListenWidget inApp={inApp} />
             {/* 기사에서 못 보고 넘어간 내 맞춤 정보 질문을 다음 화면 아래쪽에 한 번(2026-11-11) */}
             <ContextToastHost />
             {/* 휴대폰 웹에서 화면이 꺼져 브리핑 듣기가 멈췄을 때 앱을 한 번 권한다 */}

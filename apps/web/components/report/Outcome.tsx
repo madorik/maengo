@@ -268,13 +268,14 @@ const FAKE_MEANING = "그래서 무엇이 달라지는지, 이번 주 시장에 
 
 /**
  * 시장 예상 한 줄(2026-12-09 사용자 문구 '시장 예상은 2.8%로 동결이에요', core/expect): 값만 굵게. 결과가 나왔으면 '…이었어요'.
- * 예상치 표·확률 없이 한 줄만(사용자 '너무 전문가스럽게 갈 건 아니라서, 사람들은 핵심만'). 일정 카드(소개 글 아래)와 딥리서치(머리 아래, 결과 위)
+ * 예상치 표·확률 없이 한 줄만(사용자 '너무 전문가스럽게 갈 건 아니라서, 사람들은 핵심만'). 일정 카드(소개 글 아래)와 딥리서치(머리 아래, 결과 위).
+ * big: 이번 주 리포트 날짜 페이지의 본문 크기(17px, 2026-12-19 사용자 시안 B2)
  */
-export function ExpectLine({ value, past, className = "mt-3" }: { value: string; past: boolean; className?: string }) {
+export function ExpectLine({ value, past, big = false, className = "mt-3" }: { value: string; past: boolean; big?: boolean; className?: string }) {
   const line = expectLine(value, past);
   const at = line.indexOf(value);
   return (
-    <p className={`break-keep text-[15.5px] font-semibold leading-[1.6] text-ink/85 text-pretty ${className}`}>
+    <p className={`break-keep font-semibold text-pretty ${big ? "text-[17px] leading-[1.5] tracking-[-0.02em] text-ink" : "text-[15.5px] leading-[1.6] text-ink/85"} ${className}`}>
       {line.slice(0, at)}
       <b className="font-extrabold text-ink">{value}</b>
       {line.slice(at + value.length)}
@@ -287,7 +288,7 @@ export function ExpectLine({ value, past, className = "mt-3" }: { value: string;
  * Premium과 같은 모양('결과 · 시각' + 결과 한 줄 + 뜻)에 글만 흐리게(가짜 글, 진짜 결과 글은 서버가 보내지 않는다). 예전(12-01)엔 결과를 모두에게 보였다.
  * 2026-12-09 Free도 종으로 결과가 나온 걸 알게 되면서(pipeline report-result freeMembers) 흐린 결과를 누르면 결제 페이지로 간다. '결과 · 시각' 옆 왕관으로 Premium 자리임을 알린다
  */
-export function ResultLocked({ at, className = "" }: { at: string; className?: string }) {
+export function ResultLocked({ at, big = false, className = "" }: { at: string; big?: boolean; className?: string }) {
   return (
     <Link href="/premium?from=result_locked" aria-label="결과, Premium에서 볼 수 있어요" className={`grid grid-cols-[24px_minmax(0,1fr)] gap-x-2.5 text-ink no-underline ${className}`}>
       <CheckMark className="mt-px size-6" />
@@ -299,7 +300,7 @@ export function ResultLocked({ at, className = "" }: { at: string; className?: s
         <p className="mt-1 text-[18px] font-extrabold leading-[1.45] tracking-[-0.03em]">
           <Fuzz fake={FAKE_HEADLINE} />
         </p>
-        <p className="mt-2 text-[16px] font-medium leading-[1.68] text-ink/85">
+        <p className={`mt-2 font-medium ${big ? "text-[17px] leading-[1.75] text-ink" : "text-[16px] leading-[1.68] text-ink/85"}`}>
           <Fuzz fake={FAKE_MEANING} />
         </p>
       </div>
@@ -316,12 +317,15 @@ export function ResultNote({
   result,
   signal,
   free = false,
+  big = false,
   className = "",
 }: {
   result: Pick<OutlookResult, "at" | "headline" | "meaning" | "mark">;
   /** 맞은 시나리오의 신호(형광펜 색). 없으면 망고 */
   signal?: OutlookSignal;
   free?: boolean;
+  /** 이번 주 리포트 날짜 페이지의 본문 크기(17px·줄간격 1.75, 2026-12-19 사용자 시안 B2) */
+  big?: boolean;
   className?: string;
 }) {
   return (
@@ -331,7 +335,7 @@ export function ResultNote({
         <p className="text-[13px] font-extrabold text-mango-deep tabular-nums">{`결과 · ${resultAt(result.at)}`}</p>
         <p className="mt-1 text-[18px] font-extrabold leading-[1.45] tracking-[-0.03em] text-pretty">{result.headline}</p>
         {result.meaning && (
-          <p className="mt-2 text-[16px] font-medium leading-[1.68] text-ink/85 text-pretty">
+          <p className={`mt-2 font-medium text-pretty ${big ? "text-[17px] leading-[1.75] text-ink" : "text-[16px] leading-[1.68] text-ink/85"}`}>
             <Marked text={result.meaning} mark={result.mark} signal={signal} />
           </p>
         )}

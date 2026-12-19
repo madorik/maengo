@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-// 오른쪽 아래에 떠 있는 두 버튼(플레이어 components/listen/ListenWidget.tsx, 글 화면의 맹고 AI components/article/AskDock.tsx)이 서로 맞추는 값.
+// 아래에 있는 두 가지(듣기 막대 components/listen/ListenWidget.tsx, 글 화면의 맹고 AI 버튼 components/article/AskDock.tsx)가 서로 맞추는 값.
 // - open: 지금 펼친 창. 한쪽을 펴면 다른 쪽은 접는다(웹에서 두 창이 겹치지 않게)
 // - player: 플레이어 버튼이 떠 있는지. 글 화면에서는 맹고 AI 버튼이 그 위로 올라간다
 // - playerRequest: 밖에서 플레이어 창을 펴 달라고 한 횟수(2026-11-09 오늘 카드의 전체 듣기가 불렀다. 2026-11-11부터 오늘 듣기 막대는 창을 펴지 않아 지금 부르는 곳은 없다). 늘면 플레이어가 재생 목록으로 편다
@@ -42,6 +42,7 @@ export const setPlayerDocked = (shown: boolean) => set({ player: shown });
 
 /**
  * 출퇴근 알림을 눌러 들어오면 접어 둔 플레이어(아이콘만)를 막대로 펼쳐 달라고 한다(2026-11-26 사용자: 플레이어 모양을 펼쳐 주고 사용자가 재생시키게).
+ * 2026-12-19 막대를 접는 기능을 없애(시안 A2) 지금은 '이 브리핑은 알림·재생으로 이미 안내했다'는 신호로만 쓴다(앱을 열 때 듣기 권유를 띄우지 않는다).
  * 창은 열지 않고 재생도 하지 않는다. 플레이어가 아직 안 그려졌어도(앱이 알림으로 켜지는 중) 그려지면 본다(components/listen/ListenWidget.tsx)
  */
 export const requestPlayerExpand = () => set({ expand: true });

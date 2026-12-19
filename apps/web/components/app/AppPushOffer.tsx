@@ -48,8 +48,9 @@ const markAsked = () => {
  * 같은 자리(위)에 뜨는 1분 긴급 브리핑 알림(components/app/UrgentToast.tsx)이 떠 있어도 닫힐 때까지 기다린다(2026-12-09)
  */
 // 앱을 열 때 듣기 권유(components/listen/ListenOffer.tsx)가 떠 있어도 기다린다: 한 순간에 하나만 묻는다(2026-12-12)
-// 2026-12-19 브리핑·리포트 점검: 출석 도장·리포트 알림·맞춤 질문(아래쪽 알림, data-bottom-toast)과 기능 안내(data-feature-tour)도 기다린다.
-// 도장(화면을 덮는 popover)은 <dialog>가 아니라 못 알아봐서, 도장에 가려진 동안에도 '3초 보임'이 흘러 물은 것으로 셀 수 있었다
+// 2026-12-19 브리핑·리포트 점검: 리포트 알림·맞춤 질문(아래쪽 알림, data-bottom-toast)과 기능 안내(data-feature-tour)도 기다린다.
+// 출석 도장은 기다리지 않는다: 시안 D2(2026-12-19 사용자 '헤더 안 도장')로 위쪽 막대 안의 작은 도장이 되어 화면을 덮지 않고, 아래쪽 띠와 겹치지도 않아 data-bottom-toast를 달지 않는다
+// (전엔 화면을 덮는 popover가 <dialog>가 아니라 못 알아봐서, 도장에 가려진 동안에도 '3초 보임'이 흘러 물은 것으로 셀 수 있었다)
 const dialogOpen = () => document.querySelector("dialog[open], [data-urgent-toast], [data-listen-offer], [data-bottom-toast], [data-feature-tour]") !== null;
 /** 가려지지 않고 이만큼 보였으면 물은 것으로 남긴다 */
 const SEEN_MS = 3000;

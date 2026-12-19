@@ -77,7 +77,7 @@ export function TodayList({
     <div className="mx-auto max-w-[640px] px-4 pb-4 pt-5 lg:pt-8">
       {notice}
 
-      {/* 머리: 인사이트 한 줄이 제목(서버가 만들어 끼운다). 2026-11-26 사용자: 오른쪽 재생 원을 뺐다 — 전체 듣기는 오른쪽 아래 플레이어로.
+      {/* 머리: 인사이트 한 줄이 제목(서버가 만들어 끼운다). 2026-11-26 사용자: 오른쪽 재생 원을 뺐다 — 전체 듣기는 아래 플레이어 막대로.
           사진 머리는 이 칸이 맨 위일 때 위 여백을 지워 머리말에 붙는다(BriefingInsight [section:first-child>&]). 그래서 화면 위에 뜨는 창(가입 축하·결과 알림 시트)은
           이 칸 뒤에 둔다(2026-12-06 사용자 '상단에 이미지 사이에 빈 공간': 닫혀 있어도 그려지는 <dialog>가 앞에 있어 맨 위가 아니었다) */}
       <section aria-labelledby="briefing-title" className="px-1.5">
@@ -195,7 +195,8 @@ function metaOf(item: FeedItem): string {
 const NEWS_FIRST = 5;
 
 /**
- * 오늘 소식(2026-12-04 시안 머리 B 화면, 사용자 '오늘소식 오른쪽 옆에 +더보기 추가해줘'): 제목 '오늘 소식' + 오른쪽 '전체 듣기'·'+ 더보기' → 소식 줄 다섯 개.
+ * 오늘 소식(2026-12-04 시안 머리 B 화면, 사용자 '오늘소식 오른쪽 옆에 +더보기 추가해줘'): 제목 '오늘 소식' + 오른쪽 '+ 더보기' → 소식 줄 다섯 개.
+ * 머리의 '전체 듣기'는 없앴다(2026-12-19 사용자 시안 A2 '막대가 유일한 입구' 고름): 처음부터 듣기는 아래 고정 막대(components/listen/ListenWidget.tsx)로, 소식마다 듣기는 줄의 44px 재생 버튼으로.
  * 위에 숫자판·사정 칸·이번 주 일정이 올라와서 처음엔 다섯 줄만 보이고, '+ 더보기'로 그날 받은 소식을 다 편다(그 뒤 더 받기는 맨 아래 '더 보기').
  * 듣는 소식이 접힌 줄로 넘어가면 저절로 편다(듣는 줄을 화면 위로 올려야 해서). 예전 분야 칩(최신·경제·부동산)은 시안에 없어 뺐다(다루는 분야가 둘뿐이다).
  * 소식 줄은 보관함과 같은 모양(library/LibraryCards.tsx EntryRow)
@@ -243,22 +244,18 @@ function NewsSection({
         <h2 id="news-title" className="text-[19px] font-black tracking-[-0.035em]">
           오늘 소식
         </h2>
-        <span className="flex items-center gap-3">
-          {/* '전체 듣기'(2026-11-27 사용자: 처음부터 오늘 소식 재생) */}
-          <ListenAllButton />
-          {!all && (
-            <button
-              type="button"
-              onClick={() => setMore(true)}
-              aria-expanded={false}
-              aria-controls="today-news"
-              className="inline-flex min-h-11 items-center gap-1 pl-1 text-[14px] font-bold text-sub hover:text-ink"
-            >
-              <IconPlus className="size-4 [stroke-width:2.4]" />
-              더보기
-            </button>
-          )}
-        </span>
+        {!all && (
+          <button
+            type="button"
+            onClick={() => setMore(true)}
+            aria-expanded={false}
+            aria-controls="today-news"
+            className="inline-flex min-h-11 items-center gap-1 pl-1 text-[14px] font-bold text-sub hover:text-ink"
+          >
+            <IconPlus className="size-4 [stroke-width:2.4]" />
+            더보기
+          </button>
+        )}
       </div>
       <ul ref={listRef} id="today-news" aria-label="소식" className="mt-0.5 px-1.5">
         {shown.map((item, i) => {
@@ -310,7 +307,7 @@ function NewsRow({
       data-listen-index={index}
       data-cluster={item.clusterId}
       data-tour={first ? "card" : undefined}
-      className={`group relative flex items-start gap-3.5 border-b py-[18px] ${FOLLOW_MARGIN} ${listening ? "-mx-3 rounded-2xl border-transparent bg-snow px-3" : "border-line"}`}
+      className={`group relative flex items-start gap-3.5 border-b py-3.5 ${FOLLOW_MARGIN} ${listening ? "-mx-3 rounded-2xl border-transparent bg-snow px-3" : "border-line"}`}
     >
       <div className={`flex min-w-0 flex-1 flex-col ${photo ? "min-h-[92px]" : ""}`}>
         {/* 분야 꼬리표는 '경제'가 아닐 때만(2026-12-19 점검 B5: 11-29부터 경제·부동산만 받아 다섯 중 넷이 '경제'라 가를 게 없다) */}
@@ -327,17 +324,17 @@ function NewsRow({
           </Link>
           {done && <span className="sr-only">, 읽음</span>}
         </h3>
-        <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-[13px] font-medium text-sub">
+        <div className="mt-auto flex items-center justify-between gap-2 pt-0.5 text-[13px] font-medium text-sub">
           <span className="min-w-0 truncate">{metaOf(item)}</span>
           {onToggle && (
             <button
               type="button"
               onClick={onToggle}
               aria-label={playing ? `${item.title} 일시정지` : `${item.title} 듣기`}
-              // 보이는 동그라미는 32px 그대로, 누르는 자리는 44px(2026-12-19 점검: 손가락 기준 44px보다 작았다)
-              className={`relative z-10 -my-2 flex size-8 shrink-0 items-center justify-center rounded-full text-ink before:absolute before:-inset-1.5 before:content-[''] active:scale-95 motion-reduce:active:scale-100 ${listening ? "bg-paper" : "bg-snow"}`}
+              // 보이는 동그라미가 44px(2026-12-19 사용자 시안 A2: 손가락 기준 44px보다 작던 32px 동그라미 + 보이지 않는 44px 누름 자리를 하나로). 얇은 남색 테두리만 둔 동그라미
+              className="relative z-10 flex size-11 shrink-0 items-center justify-center rounded-full border-[1.5px] border-ink text-ink active:scale-95 motion-reduce:active:scale-100"
             >
-              {playing ? <IconPause className="size-3.5" /> : <IconPlay className="ml-px size-3.5" />}
+              {playing ? <IconPause className="size-4" /> : <IconPlay className="ml-px size-4" />}
             </button>
           )}
         </div>
@@ -349,29 +346,6 @@ function NewsRow({
         </div>
       )}
     </li>
-  );
-}
-
-/**
- * 맞춤 소식 머리 오른쪽의 '전체 듣기'(2026-11-27 사용자: 전체 보기 있던 자리에 전체 듣기로, 처음부터 오늘 소식 재생).
- * 읽거나 들은 소식도 건너뛰지 않고 첫 소식부터 다 들려준다(player.playFrom). 들은 게 있을 때만 보이던 '처음부터 다시 듣기'(2026-11-11)를 대신한다
- */
-function ListenAllButton() {
-  const p = usePlayer();
-  const { data, listenAccess } = useToday();
-  const canListen = p.enabled && data.items.some((i) => listenAccess(i.clusterId) !== null);
-  if (!canListen) return null;
-  const first = (!p.playlist && p.chapters[0]?.clusterId) || data.items[0]?.clusterId;
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        if (first !== undefined) p.playFrom(first);
-      }}
-      className="inline-flex min-h-11 items-center text-[14px] font-bold text-sub hover:text-ink"
-    >
-      전체 듣기
-    </button>
   );
 }
 

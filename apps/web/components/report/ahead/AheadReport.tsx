@@ -9,7 +9,7 @@ import { dayName } from "@maengo/core/report";
 import { IconChevronRight } from "@/components/icons";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 import { figureText, keepNumbers } from "@/lib/insight-card";
-import { dayClose, eventDays, firstDay, nextWeekNumbers, shortTitle, slashDate, splitTitle, tinyTitle, weekDays, type DayCloseCell, type EventDay } from "@/lib/report-view";
+import { dayClose, eventDays, firstDay, nextWeekNumbers, slashDate, splitTitle, type DayCloseCell, type EventDay } from "@/lib/report-view";
 import type { QuizView } from "@/lib/server/quiz";
 import { articleToken } from "@/lib/server/share-token";
 import { deepHref, ExpectLine, Fuzz, Marked, Outcome, OutcomeLocked, OutcomePeek, ResultLocked, ResultNote } from "../Outcome";
@@ -18,18 +18,20 @@ import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
 import { Signed } from "@/components/ui/Signed";
 import { Phrases } from "@/components/ui/Phrases";
-import { AheadDays, EventTabs, type DayDot, type DayPage } from "./AheadDays";
+import { AheadDays, EventTabs, type DayPage } from "./AheadDays";
 import type { WeekNav } from "../WeekStep";
 
 /**
  * 이번 주 리포트 한 편, 날짜별(2026-12-10 캔버스 '맹고 이번 주 리포트 구성 시안' 4차, 사용자 '이걸로 앱에 구현해줘'):
- * 이번 주 한 줄과 한 주 줄기(AheadDays) → 일정 있는 날짜 칸 → 그날 페이지(좌우로 넘긴다).
- * 그날 페이지: 일정마다 머리(이름·관점·결과 알림 종) + 탭(핵심·결과에 따라·수치로 보면, 관련 기사는 핵심 아래) → 이날 마감(ECOS) → 관심사별로 보면(그날 일정에 닿는 것)
+ * 이번 주 한 줄(AheadDays) → 일정 있는 날짜 칸 → 그날 페이지(좌우로 넘긴다).
+ * 그날 페이지: 일정마다 머리(이름·관점·결과 알림 종) → 결과 맞히기 O/X 질문 → 탭(핵심·결과에 따라·수치로 보면, 관련 기사는 핵심 아래) → 이날 마감(ECOS) → 관심사별로 보면(그날 일정에 닿는 것)
  * → 마지막 날엔 다음 주 일정. 페이지 아래 늘 지난주 일정 결과.
  * 예전 탭 넷의 내용은 이렇게 옮겼다: 이번 주 일정 줄 → 줄기·날짜 칸, 일정 분석 → 그날 페이지, 일정마다 볼 수치 → 일정의 수치로 보면,
  * 다음 주에 나올 수치 → 마지막 날, 결과 기록의 월요일에 본 갈래 → 결과에 따라의 맞은 갈래 체크. 코스피 그래프·지난주 마감부터 칸은 뺐다(줄기·이날 마감으로).
  * Premium은 일정마다 결과에 따라 전부·딥리서치, Free는 aheadPreview(서버가 추린 것)만.
  * 박스·회색 면은 쓰지 않는다(사용자 2026-12-04). 확인할 것·결과는 망고 체크. 날짜는 어디서나 '12/9 수'(2026-12-07)
+ * 날짜 칸만(2026-12-19 사용자 시안 B2 '날짜 칸만' 고름): 한 주 줄기를 없앴고, O/X 질문은 일정 제목 바로 아래로 올렸다(예전엔 핵심 탭 맨 아래라 두 번만 눌렸다).
+ * 본문 글은 17px·줄간격 1.75. Free는 결과 한마디를 그대로 가린다(사용자 결정). 이날 마감은 Free에게도 열려 있다
  */
 
 type Common = {
@@ -63,24 +65,14 @@ function WatchValue({ value }: { value: string }) {
   );
 }
 
-/** 줄기 하루하루(요일 위 그날 일정의 짧은 이름, 셋 이상이면 둘째 자리에 '외 n') */
-function dots(start: string, today: string, events: Ev[], days: EventDay[], hasResult: (k: number) => boolean): DayDot[] {
-  return weekDays(start, today, [], () => false).map((d) => {
-    const page = days.findIndex((x) => x.date === d.date);
-    const mine = page >= 0 ? days[page]!.ks.map((k) => events.find((e) => e.k === k)!) : [];
-    const names = mine.map((e) => tinyTitle(e.title));
-    const labels = names.length > 2 ? [names[0]!, `외 ${names.length - 1}`] : names;
-    return { date: d.date, name: d.name, past: d.past, today: d.today, labels, done: mine.length > 0 && mine.every((e) => hasResult(e.k)), page: page >= 0 ? page : null };
-  });
-}
-
 /** 날짜 칸 하나의 머리(내용은 따로) */
 const pageHead = (d: EventDay, today: string, events: Ev[], hasResult: (k: number) => boolean): Omit<DayPage, "content"> => ({
   date: d.date,
   label: slashDate(d.date),
-  sub: d.date === today ? "오늘" : dayName(d.date),
+  weekday: dayName(d.date),
   today: d.date === today,
-  shorts: d.ks.map((k) => ({ name: shortTitle(events.find((e) => e.k === k)!.title), done: hasResult(k) })),
+  // 그날 일정 중 결과가 나온 게 하나라도 있으면 날짜 칸에 체크(예전 줄기는 모두 나와야 체크였다. 둘째 일정만 나온 날도 결과를 읽으러 오게)
+  done: d.ks.some(hasResult),
 });
 
 export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { data: AheadData; outlook: Outlook; follows: Record<number, boolean> }) {
@@ -104,7 +96,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
     const news = full.ids.filter((id) => outlook.items[id]);
     const teaser = (
       // 혜택 보기 때는 Free처럼 두 줄에서 전부로 펼쳐진다(globals.css .pu-teaser)
-      <p className={`pu-teaser break-keep text-[16px] font-medium leading-[1.72] text-ink/85 text-pretty ${result ? "mt-5 border-t border-line pt-5" : ""}`}>
+      <p className={`pu-teaser break-keep text-[17px] font-medium leading-[1.75] tracking-[-0.01em] text-ink text-pretty ${result ? "mt-[18px] border-t border-line pt-4" : ""}`}>
         <Marked text={e.teaser} mark={full.mark} />
       </p>
     );
@@ -117,17 +109,16 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
             {/* 결과가 나왔으면 결과부터(사용자 2026-12-09 '사람들은 핵심만 알고싶어하잖아') */}
             {result ? (
               <>
-                <ResultNote result={result} signal={seen?.signal} />
-                {expect && <ExpectLine value={expect} past />}
+                <ResultNote result={result} signal={seen?.signal} big />
+                {expect && <ExpectLine value={expect} past big className="mt-3 pl-[34px]" />}
                 {teaser}
               </>
             ) : (
               <>
                 {teaser}
-                {expect && <ExpectLine value={expect} past={false} />}
+                {expect && <ExpectLine value={expect} past={false} big />}
               </>
             )}
-            {c.quizzes[e.k] && <QuizPick start={c.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-4" />}
             {news.length > 0 && (
               <section className="mt-6">
                 <p className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">관련 기사 {news.length}개</p>
@@ -158,6 +149,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
         title={e.title}
         first={first}
         unlock={e.k === tourAt}
+        quiz={c.quizzes[e.k] ? <QuizPick start={c.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-3" /> : null}
         bell={e.k in follows ? <ResultFollowButton start={c.start} index={e.k} initialOn={follows[e.k]} premium /> : null}
         tabs={tabs}
       />
@@ -176,7 +168,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
   }));
   return (
     <>
-      <AheadDays headline={outlook.headline} nav={c.nav} days={dots(c.start, c.today, events, days, hasResult)} pages={pages} initial={initial} openEvent={c.openEvent} after={<Recap today={c.today} recap={outlook.recap} />} />
+      <AheadDays headline={outlook.headline} nav={c.nav} pages={pages} initial={initial} openEvent={c.openEvent} after={<Recap today={c.today} recap={outlook.recap} />} />
       <div className="mt-11">
         <ReportAppHint />
       </div>
@@ -197,7 +189,7 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
     const figures = shownFigures(e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : [], e.date, expect);
     // 2~3줄은 두 줄까지만, 둘째 줄은 흐리게(서버도 앞부분만 보낸다)
     const teaser = (
-      <p className={`line-clamp-2 break-keep text-[16px] font-medium leading-[1.72] text-ink/85 text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)] ${e.result ? "mt-5 border-t border-line pt-5" : ""}`}>
+      <p className={`line-clamp-2 break-keep text-[17px] font-medium leading-[1.75] tracking-[-0.01em] text-ink text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)] ${e.result ? "mt-[18px] border-t border-line pt-4" : ""}`}>
         <Marked text={e.teaser} mark={e.mark} />
       </p>
     );
@@ -210,17 +202,16 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
             {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): '결과 · 시각'과 왕관·흐린 글만. 시장 예상은 Free도 본다(2026-12-09) */}
             {e.result ? (
               <>
-                <ResultLocked at={e.result.at} />
-                {expect && <ExpectLine value={expect} past />}
+                <ResultLocked at={e.result.at} big />
+                {expect && <ExpectLine value={expect} past big className="mt-3 pl-[34px]" />}
                 {teaser}
               </>
             ) : (
               <>
                 {teaser}
-                {expect && <ExpectLine value={expect} past={false} />}
+                {expect && <ExpectLine value={expect} past={false} big />}
               </>
             )}
-            {c.quizzes[e.k] && <QuizPick start={preview.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-4" />}
           </>
         ),
       },
@@ -234,6 +225,7 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
         k={e.k}
         title={e.title}
         first={first}
+        quiz={c.quizzes[e.k] ? <QuizPick start={preview.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-3" /> : null}
         bell={followable(e, !!e.result, c.today, hour, yesterday) ? <ResultFollowButton start={preview.start} index={-1} premium={false} /> : null}
         tabs={tabs}
       />
@@ -254,7 +246,7 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
   }));
   return (
     <>
-      <AheadDays headline={preview.headline} nav={c.nav} days={dots(c.start, c.today, events, days, hasResult)} pages={pages} initial={firstDay(days, c.today, c.openEvent)} openEvent={c.openEvent} />
+      <AheadDays headline={preview.headline} nav={c.nav} pages={pages} initial={firstDay(days, c.today, c.openEvent)} openEvent={c.openEvent} />
       <div className="mt-11">
         <ReportAppHint />
       </div>
@@ -264,15 +256,15 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
 
 /**
  * 일정 한 편: 머리(이름 크게·관점 보통 + 결과 알림 종) → 탭. 날짜는 위 날짜 칸에 있어 머리에 다시 쓰지 않는다(2026-12-10 사용자 '날짜가 중복되어 나와, 타이틀이 위로').
- * 같은 날 둘째 일정부터는 위에 연한 남색 띠(화면 폭 가득 10px)로 나눈다. 일정 이름은 망고 작은 줄, 걸린 것은 24px(2026-12-12 10안, 사용자 '10안으로 진행해')
+ * 머리 아래 결과 맞히기 O/X 질문(2026-12-19 시안 B2), 그 아래 탭. 같은 날 둘째 일정부터는 위에 연한 남색 띠(화면 폭 가득 10px)로 나눈다. 일정 이름은 망고 작은 줄, 걸린 것은 24px(2026-12-12 10안, 사용자 '10안으로 진행해')
  */
-function EventBlock({ k, title, first, unlock = false, bell, tabs }: { k: number; title: string; first: boolean; unlock?: boolean; bell: ReactNode; tabs: { key: string; label: string; content: ReactNode }[] }) {
+function EventBlock({ k, title, first, unlock = false, quiz, bell, tabs }: { k: number; title: string; first: boolean; unlock?: boolean; quiz: ReactNode; bell: ReactNode; tabs: { key: string; label: string; content: ReactNode }[] }) {
   const t = splitTitle(title);
   return (
     <article
       data-event={k}
       data-unlock-event={unlock ? "" : undefined}
-      className={`scroll-mt-[calc(58px+76px+env(safe-area-inset-top))] lg:scroll-mt-[90px] ${first ? "pt-6" : "-mx-5 mt-8 border-t-[10px] border-band px-5 pt-7"}`}
+      className={`scroll-mt-[calc(58px+56px+env(safe-area-inset-top))] lg:scroll-mt-[68px] ${first ? "pt-5" : "-mx-5 mt-8 border-t-[10px] border-band px-5 pt-7"}`}
     >
       <div className="flex items-start justify-between gap-2">
         {/* 큰 제목은 걸린 것과 파장(헤드라인), 일정 이름은 그 위에 작게(2026-12-10 사용자 '메인 타이틀들이 너무 단조로운 사실들만') */}
@@ -284,6 +276,8 @@ function EventBlock({ k, title, first, unlock = false, bell, tabs }: { k: number
         </h2>
         {bell && <div className="-mr-2.5 mt-0.5 shrink-0">{bell}</div>}
       </div>
+      {/* 결과 맞히기 O/X 질문은 제목 바로 아래(2026-12-19 사용자 시안 B2: 예전엔 핵심 탭 맨 아래라 거의 안 눌렸다) */}
+      {quiz}
       {/* 혜택 보기 1단계엔 가려졌던 '결과에 따라'가 풀리는 칸부터 */}
       <EventTabs name={t.name} tabs={tabs} tourTab={unlock ? "paths" : undefined} />
     </article>

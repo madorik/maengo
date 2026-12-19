@@ -143,7 +143,8 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
         </div>
       </section>
 
-      <main className="mx-auto max-w-[560px] px-5 pb-[calc(40px+env(safe-area-inset-bottom))] pt-10">
+      {/* 아래 여백은 아래에 붙은 듣기 막대(81px, components/listen/ListenWidget.tsx 2026-12-19)만큼 더 둔다: 이 화면엔 아래 메뉴가 없어 막대가 맨 아래에 붙는다 */}
+      <main className="mx-auto max-w-[560px] px-5 pb-[calc(128px+env(safe-area-inset-bottom))] pt-10">
         <section aria-labelledby="premium-week">
           <h2 id="premium-week" className="text-[21px] font-extrabold tracking-[-0.045em]">
             Premium이 있는 한 주

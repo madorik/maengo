@@ -16,7 +16,7 @@ import { registerThisBrowser } from "@/lib/web-push";
 
 /**
  * 처음 온 회원(가입 선물이 있는 7일)에게 실제 화면을 옮겨 다니며 한 단계씩 짚어 준다(2026-11-06 처음, 2026-12-06 사용자 '페이지 이동하면서 알려 주는 방식으로' → 시안 6단계 '진행해').
- *   1 브리핑: 이슈 분석 옆 '🎧 앵커 브리핑' 버튼
+ *   1 브리핑: 아래 고정 막대의 망고 재생 버튼(2026-12-19 시안 A2: 이슈 분석 옆 '앵커 브리핑' 버튼을 없애고 막대가 듣기의 유일한 입구가 됐다)
  *   2 브리핑: '브리핑이 오면 알려 드릴까요?' → 네, 받을게요(휴대폰 알림 허용) / 나중에, 어느 쪽이든 3으로. 알림을 이미 켰거나 물을 수 없는 기기면 이 단계 없음
  *   3 이슈 시트: 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열고 첫 결과 알림 종(Free는 왕관)
  *   4 브리핑: 플레이어 막대
@@ -28,7 +28,7 @@ import { registerThisBrowser } from "@/lib/web-push";
  * 닫으면 미뤄 둔 플레이어가 바로 펼쳐지고(ListenWidget), 알림은 오늘 화면 위 띠(AppPushOffer)가 묻는다.
  * 화면을 옮길 때는 그 화면으로 가서 짚을 곳이 그려질 때까지 기다린다.
  * 그리기는 맨 위에 열린 <dialog>(이슈 시트) 안, 없으면 body(혜택 보기 components/premium/PremiumTour.tsx와 같다): 나중에 열린 시트에 가리지 않게.
- * 시작은 오늘 화면의 이슈 분석(issue/IssueBoard.tsx startTour: 앵커 버튼이 그려진 뒤), 그리기는 (app) 레이아웃의 TourHost라 화면을 옮겨도 이어진다. 본 것은 이 기기에만 남기고, 진행 단계는 sessionStorage에 둔다.
+ * 시작은 오늘 화면의 이슈 분석(issue/IssueBoard.tsx startTour: 소식이 들어와 아래 막대가 그려진 뒤), 그리기는 (app) 레이아웃의 TourHost라 화면을 옮겨도 이어진다. 본 것은 이 기기에만 남기고, 진행 단계는 sessionStorage에 둔다.
  * 끝나면 가입 축하(7일 무료 체험) 팝업은 그날이 아니라 다음 날, 또는 첫 브리핑을 다 들은 뒤에 뜬다(components/today/TodayList.tsx).
  * 가입하고 첫 브리핑이 만들어지면 플레이어가 스스로 펴지던 것은 안내가 끝난 뒤로 미룬다(components/listen/ListenWidget.tsx).
  * 2026-12-08 갤럭시 S24+ 사용자 '1번 2번 페이지 나올 때에도, 3번→4번 넘어갈 때처럼 빈 화면만 나오다가 팝업이 뜨길래 뭐지': 안내가 이슈 분석보다 먼저 시작해
@@ -50,7 +50,7 @@ const STATE_KEY = "maengo_feature_tour_state";
 type Page = "today" | "report" | "abilities";
 type Step = { page: Page; target: string | null; title: string; body: string; open?: "watch"; ask?: true; listen?: true };
 
-/** 알림 묻기 자리: 첫 카드(앵커 브리핑 버튼) 바로 다음(2026-12-10, 맨 끝이던 것을 당겼다) */
+/** 알림 묻기 자리: 첫 카드(막대의 재생 버튼) 바로 다음(2026-12-10, 맨 끝이던 것을 당겼다) */
 const ASK_AT = 1;
 
 function steps(audio: boolean, ask: boolean, watch: boolean): Step[] {
@@ -60,7 +60,7 @@ function steps(audio: boolean, ask: boolean, watch: boolean): Step[] {
       target: '[data-tour="anchor"]',
       listen: true,
       title: "오늘 핵심을 앵커가 들려줘요",
-      body: audio ? "누르면 플레이어가 펼쳐지고, 앵커가 오늘 이슈를 이어서 전해요." : "누르면 플레이어가 펼쳐지고, 앵커가 오늘 이슈를 이어서 전해요. 앞부분은 무료로 들어 볼 수 있어요.",
+      body: audio ? "아래 막대의 재생 버튼을 누르면 앵커가 오늘 이슈를 이어서 전해요." : "아래 막대의 재생 버튼을 누르면 앵커가 오늘 이슈를 이어서 전해요. 앞부분은 무료로 들어 볼 수 있어요.",
     },
     {
       page: "today",

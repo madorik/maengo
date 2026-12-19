@@ -6,6 +6,7 @@ import { ReportBanner } from "@/components/report/ReportBanner";
 import { InsightFallback, InsightFlows, InsightHead } from "@/components/today/BriefingInsight";
 import { EmptyToday } from "@/components/today/EmptyToday";
 import { FollowResultSheet } from "@/components/today/FollowResultSheet";
+import { TodayEventRow } from "@/components/today/TodayEventRow";
 import { TodayList } from "@/components/today/TodayList";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
 import { previewSpeech } from "@maengo/core/briefing-script";
@@ -13,6 +14,7 @@ import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight
 import { weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
 import { pickHead } from "@/lib/head-match";
+import { todayEvent } from "@/lib/today-event";
 import { todayEmptyData } from "@/lib/server/today-empty";
 import { getUserContext } from "@/lib/server/user-context";
 import { personalOn } from "@/lib/context";
@@ -43,9 +45,15 @@ export default function TodayPage() {
       // 확인거리 결과 알림을 눌러 왔으면(?follow=) 그 결과 시트(2026-12-01). 머리 뒤에 둔다(닫혀 있어도 <dialog>가 있어 머리 사진이 머리말에 붙지 않았다, 2026-12-06)
       overlays={<FollowResultSheet />}
       head={
-        <Suspense fallback={<InsightHead headline={null} />}>
-          <TodayHead />
-        </Suspense>
+        <>
+          <Suspense fallback={<InsightHead headline={null} />}>
+            <TodayHead />
+          </Suspense>
+          {/* 머리 바로 아래 '오늘 일정' 한 줄(2026-12-19 사용자 시안 C1). 인사이트를 기다리지 않고 따로 읽는다. 오늘 결과가 아직인 일정이 없으면 그리지 않는다 */}
+          <Suspense fallback={null}>
+            <TodayEvent />
+          </Suspense>
+        </>
       }
       flows={
         <Suspense fallback={<InsightFallback />}>
@@ -77,6 +85,18 @@ const loadInsight = cache(async () => {
 });
 
 /**
+ * 이번 주 리포트 일정(모두에게 같은 report_outlooks + 내 결과 알림 상태). 오늘 일정 줄과 이슈 분석의 '이번 주 일정'이 같이 쓰니 한 번만 읽는다(react cache, 2026-12-19).
+ * 읽지 못하면 빈 배열(오늘 화면은 그대로)
+ */
+const loadWeek = cache(async () => {
+  const profile = await requireProfile();
+  return weekRailEvents(profile).catch((e: unknown) => {
+    console.error("[today] 이번 주 일정 읽기 실패", String((e as Error)?.message ?? e).slice(0, 200));
+    return [];
+  });
+});
+
+/**
  * 오늘 화면 머리(머리 B, 2026-12-04): 인사이트 한 줄이 제목, 그 아래 제목이 짚은 이슈의 근거 그래프(없으면 사진)와 근거 사실 한 줄.
  * 제목이 짚은 흐름과 머리 사진은 제목 글에 맞춰 다시 고른다(lib/head-match.ts, 2026-12-04 사용자 '타이틀에 안 맞는 이미지가 나온다'):
  * 저장된 흐름 번호가 첫 흐름으로 남아 다른 사건의 그래프·사진이 깔리던 것을 이미 만든 인사이트까지 바로잡는다. 흐름을 바꾸면 근거 줄도 그 흐름의 핵심 사실로.
@@ -97,19 +117,23 @@ async function TodayHead() {
 }
 
 /**
+ * 머리 아래 '오늘 일정' 한 줄(2026-12-19 사용자 시안 C1 '머리 아래 한 줄' 고름): 이번 주 리포트 일정 가운데 오늘(KST) 결과가 아직 안 나온 것, 여럿이면 앞으로 올 이른 것 하나.
+ * 줄을 누르면 리포트의 그 일정으로(/report?d=&e=). 없으면(주말 등) 아무것도 그리지 않는다. 일정은 loadWeek를 이슈 분석과 같이 써서 더 읽지 않는다
+ */
+async function TodayEvent() {
+  const [profile, week] = await Promise.all([requireProfile(), loadWeek()]);
+  const event = todayEvent(week);
+  return event && <TodayEventRow event={event} premium={profile.plan === "plus"} />;
+}
+
+/**
  * 오늘의 이슈 분석 숫자판(칸 2×2·전세·미국 주식으로 보면·이번 주 일정). 인사이트가 없으면 이 자리는 비운다.
  * 이번 주 일정은 이번 주 리포트 일정(모두에게 같다)을 같이 읽는다(못 읽으면 이슈 확인거리만). 내 맞춤 정보 질문은 여기서 대놓고 묻지 않는다(2026-11-11 사용자)
  */
 async function TodayFlows() {
   const profile = await requireProfile();
   // 장중 급변 알림 권유 줄(BreakingOffer)은 2026-12-12 설정과 함께 없앴다(1분 긴급 브리핑은 앱 알림을 켠 모두에게)
-  const [{ insight, items, personalOff, date, slot }, week] = await Promise.all([
-    loadInsight(),
-    weekRailEvents(profile).catch((e: unknown) => {
-      console.error("[today] 이번 주 일정 읽기 실패", String((e as Error)?.message ?? e).slice(0, 200));
-      return [];
-    }),
-  ]);
+  const [{ insight, items, personalOff, date, slot }, week] = await Promise.all([loadInsight(), loadWeek()]);
   if (!insight) return null;
   // 앵커 브리핑은 플레이어의 '앵커 브리핑' 탭으로 듣는다(2026-12-06, 입구는 이슈 분석 제목 옆 버튼·브리핑 알림). 화면을 보낸 뒤 원고와 음성을 미리 만들어 둔다
   // (Free는 첫머리, Premium은 전부). 같은 날 사용자 'Free 계정에서 준비하고 있어요만 나오고 음성이 안 나와': 누를 때 만들면 원고·합성에 20~30초 걸려

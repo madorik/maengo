@@ -210,6 +210,10 @@ export interface WeekEvent {
   date: string;
   title: string;
   watch?: { label: string; value: string };
+  /** 시장 예상 값('2.8%로 동결', 오늘 화면 '오늘 일정' 줄이 쓴다, 2026-12-19 사용자 시안 C1 '머리 아래 한 줄' 고름). 소식에 없으면 없다 */
+  expect?: string;
+  /** 발표 시각(한국 시각, 발표 일정 표에서 온 일정만 안다). 모르면 없다 */
+  clock?: { text: string; min: number };
   on: boolean;
   /** 결과 알림을 걸 수 있는지(결과가 아직 안 나왔다) */
   open: boolean;
