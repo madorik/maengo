@@ -662,7 +662,7 @@ export async function briefingInsight(profile: Profile, data: TodayData, ctx: Us
  */
 export function plainInsight<T extends BriefingInsight | null>(insight: T): T {
   if (!insight) return insight;
-  const line = briefText;
+  const line = (s: string) => briefText(s);
   const opt = (s: string | undefined) => (s ? line(s) : s);
   return {
     ...insight,
