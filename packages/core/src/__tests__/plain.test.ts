@@ -84,4 +84,6 @@ test('개조식 문단·형광펜(2026-12-19 사용자 "리포트 안에 내용�
   const keep = briefMarked('대출 이자 부담이 커져요.', '이자 부담이', true);
   assert.deepEqual(keep, { text: '대출 이자 부담이 커져요.', mark: '이자 부담이' });
   assert.equal(briefText('대출 이자 부담이 커질 가능성이 커져요.'), '대출 이자 부담이 커질 가능성 커짐');
+  assert.equal(briefText('환율 부담이 어디로 향할지에 시선이 모여요.'), '환율 부담이 어디로 향할지에 시선 모임');
+  assert.equal(briefText('구체적인 원인은 공개되지 않았어요.'), '구체적인 원인은 공개되지 않음');
 });

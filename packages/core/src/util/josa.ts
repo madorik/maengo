@@ -169,6 +169,12 @@ export function briefEnd(sentence: string): string | null {
     const n = now[2] ? '짐' : now[3] ? '림' : now[4] ? '감' : now[5] ? '옴' : '줌';
     return dropParticle(`${now[1]}${n}`);
   }
+  // '-이다' 움직씨(모여요 → 모임, 보여요 → 보임, 높여요 → 높임)
+  const yeo = /^(.*?(?:^|[\s])(?:[가-힣]*)(?:모|보|줄|높|늘|쌓|붙|섞|녹|낮|쏠|먹))(?:여요|입니다|인다)$/u.exec(s);
+  if (yeo) return dropParticle(`${yeo[1]}임`);
+  // '-지 않았어요' → '-지 않음'
+  const notYet = /^(.*?지) 않았(?:어요|습니다|다)$/u.exec(s);
+  if (notYet) return `${notYet[1]} 않음`;
   // 받침 있는 그림씨·있다·없다(많아요 → 많음, 있어요 → 있음). 지난 일(ㅆ)·ㄹ 받침(늘어요)은 못 바꾼다
   const adj = /^(.*[가-힣])(어요|아요|습니다)$/u.exec(s);
   if (adj) {
