@@ -1,3 +1,4 @@
+import { briefText } from '@maengo/core/josa';
 import 'server-only';
 import { cache } from 'react';
 import { isCategory, type CategoryId } from '@maengo/core/categories';
@@ -61,7 +62,7 @@ export const sharedItem = cache(async (clusterId: number): Promise<SharedItem | 
   return {
     clusterId,
     title: row.title,
-    short: row.short,
+    short: briefText(row.short, true),
     body: (row.body ?? []).filter((p) => p?.trim()),
     category: isCategory(row.category) ? row.category : 'etc',
     kind: rep.kind,

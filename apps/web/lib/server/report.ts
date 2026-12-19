@@ -1,9 +1,9 @@
 import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
-import { briefText } from '@maengo/core/josa';
+import { briefMarked, briefText } from '@maengo/core/josa';
 import { isOutlookDeep, type OutlookDeep } from '@maengo/core/deep';
 import { followable, isOutlookResult, type OutlookResult } from '@maengo/core/result';
-import { aheadStart, isAheadData, type AheadData, type Outlook, type OutlookEvent } from '@maengo/core/outlook';
+import { aheadStart, isAheadData, type AheadData, type Outlook, type OutlookEvent, type OutlookPath } from '@maengo/core/outlook';
 import type { ReportData, ReportPeriod } from '@maengo/core/report';
 import { reportPath } from '@maengo/core/sections';
 import { db } from './db';
@@ -61,18 +61,37 @@ function briefIssue(i: OutlookDeep['issues'][number]): OutlookDeep['issues'][num
   return sides.some((x) => x.says.includes(mark)) ? { ...i, sides, mark } : i;
 }
 
+/** 갈래 하나(소개 글 아래 '결과에 따라'·딥리서치 갈래): 문단 꼴로, 형광펜 구절도 같이 */
+function briefPath(p: OutlookPath): OutlookPath {
+  const { text, mark } = briefMarked(p.then, p.mark, true);
+  return { ...p, then: text, ...(mark ? { mark } : {}) };
+}
+
 /**
- * 정보 줄은 개조식으로(2026-12-19 사용자 '매매가격 상승세 유지. 뭐 이런 문체로' → '개조식으로 하면 좋을 부분들은 다 수정해'): 지난주 일정 결과·지난주 시장 줄,
- * 결과 한 줄, 딥리서치 숫자 메모·양쪽 입장·지난 기록·확인할 것의 까닭. 새 글은 지시문이 개조식으로 쓰고, 그 전에 저장한 해요체 글은 여기서 끝만 바꾼다(core/josa briefText).
- * 설명 글(소개·갈래·결과의 뜻·요약 세 줄)은 해요체 그대로
+ * 리포트 글은 개조식으로(2026-12-19 사용자 '매매가격 상승세 유지. 뭐 이런 문체로' → '개조식으로 하면 좋을 부분들은 다 수정해' → '리포트 안에 내용도 개조식이 맞는듯'·
+ * '원고랑 권유 정도만 해요체이면 되지않나'): 일정 소개·갈래, 지난주 일정 결과·지난주 시장 줄, 결과 한 줄·결과의 뜻, 딥리서치 세 줄 요약·숫자 메모·양쪽 입장·지난 기록·갈래·확인할 것의 까닭.
+ * 새 글은 지시문이 개조식으로 쓰고, 그 전에 저장한 해요체 글은 여기서 끝만 바꾼다(core/josa briefText). 딥리서치 듣기 원고(script)는 해요체 그대로
  */
 function briefOutlook(o: Outlook): Outlook {
   const b = briefText;
   return {
     ...o,
+    events: o.events.map((e) => {
+      const t = briefMarked(e.teaser, e.mark, true);
+      return { ...e, teaser: t.text, ...(t.mark ? { mark: t.mark } : {}), ...(e.paths ? { paths: e.paths.map(briefPath) } : {}) };
+    }),
     recap: o.recap.map((r) => ({ ...r, result: b(r.result) })),
     ...(o.economy ? { economy: { headline: b(o.economy.headline), notes: o.economy.notes.map((n) => ({ ...n, text: b(n.text) })) } } : {}),
-    ...(o.results ? { results: Object.fromEntries(Object.entries(o.results).map(([k, r]) => [k, { ...r, headline: b(r.headline) }])) } : {}),
+    ...(o.results
+      ? {
+          results: Object.fromEntries(
+            Object.entries(o.results).map(([k, r]) => {
+              const m = r.meaning ? briefMarked(r.meaning, r.mark, true) : { text: r.meaning };
+              return [k, { ...r, headline: b(r.headline), meaning: m.text, ...(m.mark ? { mark: m.mark } : {}) }];
+            }),
+          ),
+        }
+      : {}),
     ...(o.deep
       ? {
           deep: Object.fromEntries(
@@ -80,6 +99,8 @@ function briefOutlook(o: Outlook): Outlook {
               k,
               {
                 ...d,
+                summary: d.summary.map((x) => b(x)),
+                scenarios: d.scenarios.map(briefPath),
                 figures: d.figures.map((f) => ({ ...f, note: f.note ? b(f.note) : f.note })),
                 issues: d.issues.map(briefIssue),
                 history: d.history ? b(d.history) : d.history,
@@ -113,7 +134,13 @@ export async function reportOf(profile: Profile, period: ReportPeriod, start: st
   );
   if (isAheadData(row?.data)) {
     const outlook = await outlookOf(start);
-    return outlook ? { kind: 'ahead', period, start, data: row.data, outlook } : null;
+    // 관심사별 글도 개조식(briefOutlook과 같은 까닭)
+    const personal = row.data.personal?.map((x) => {
+      const t = briefMarked(x.text, x.mark, true);
+      return { ...x, text: t.text, ...(t.mark ? { mark: t.mark } : {}) };
+    });
+    const data: AheadData = { ...row.data, ...(personal ? { personal } : {}) };
+    return outlook ? { kind: 'ahead', period, start, data, outlook } : null;
   }
   return (row?.data as ReportData | undefined)?.v === 1 ? { kind: 'past', period, start, data: row!.data as ReportData } : null;
 }

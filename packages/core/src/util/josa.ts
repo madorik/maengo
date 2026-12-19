@@ -68,7 +68,7 @@ export function plainText(text: string): string {
 /** 하다·되다를 떼면 명사가 아닌 말(비슷하다 → '비슷') */
 const NOT_NOUN = /(?:비슷|뚜렷|넉넉|꾸준|팽팽|탄탄|든든|잠잠|조용|깨끗|느긋|빠듯|만만|못|안|잘|더|덜|많이|크게|작게|높게|낮게|적게)$/;
 /** '가'로 끝나는 이름씨(조사 '가'가 아니다): 국제유가·주가·증가… */
-const GA_NOUN = /(?:유|주|지|시|종|호|단|원|대|평|증|추|국|매|정|고|저|부|외|물)가$/;
+const GA_NOUN = /(?:유|주|종|호|단|원|평|증|추|국|매|고|저|물)가$/;
 
 /** 낱말 하나의 조사를 뗀다. topic: 마디 첫 낱말(은·는·에서는도 뗀다), nextDigit: 다음 낱말이 숫자로 시작('월세는 9.61%') */
 function bare(w: string, topic: boolean, nextDigit: boolean, beforeHead: boolean): string {
@@ -163,6 +163,12 @@ export function briefEnd(sentence: string): string | null {
   if (was && !/(?:것|수|때문)$/.test(was[1]!)) return was[1]!;
   const cop = /^(.*?[가-힣\d%])(?:이에요|예요|입니다|이다)$/u.exec(s);
   if (cop && !/(?:것|수|때문)$/.test(cop[1]!)) return cop[1]!;
+  // 지금 일 움직씨의 이름꼴: 커져요 → 커짐, 실려요 → 실림, 이어가요 → 이어감, 나와요 → 나옴, 힘을 줘요 → 힘 줌
+  const now = /^(.*[가-힣])(?:(져요|집니다|진다)|(려요|립니다|린다)|(가요|갑니다|간다)|(와요|옵니다|온다)|(줘요|줍니다|준다))$/u.exec(s);
+  if (now) {
+    const n = now[2] ? '짐' : now[3] ? '림' : now[4] ? '감' : now[5] ? '옴' : '줌';
+    return dropParticle(`${now[1]}${n}`);
+  }
   // 받침 있는 그림씨·있다·없다(많아요 → 많음, 있어요 → 있음). 지난 일(ㅆ)·ㄹ 받침(늘어요)은 못 바꾼다
   const adj = /^(.*[가-힣])(어요|아요|습니다)$/u.exec(s);
   if (adj) {
@@ -175,16 +181,28 @@ export function briefEnd(sentence: string): string | null {
 
 /**
  * 정보 줄을 개조식으로(화면에 보낼 때, 지시문을 바꾸기 전에 저장한 글): 문장마다 briefEnd, 안 되면 plainEnd('~다'), 그것도 안 되면 그대로.
- * 여러 문장은 쉼표로 잇고 끝 마침표는 뗀다
+ * 한 줄(para 아님)은 여러 문장을 쉼표로 잇고 끝 마침표를 뗀다. 문단(para: 리포트 소개·갈래·결과의 뜻 같은 두세 줄)은 줄마다 마침표로 나눈다
  */
-export function briefText(text: string): string {
+export function briefText(text: string, para = false): string {
   const parts = text.trim().split(/(?<=[.!?])\s+/).filter(Boolean);
-  return parts
+  const out = parts
     .map((x, i) => {
       const b = briefEnd(x);
-      if (b !== null) return i < parts.length - 1 ? `${b},` : b;
+      if (b !== null) return para ? `${b}.` : i < parts.length - 1 ? `${b},` : b;
       return plainEnd(x) ?? x;
     })
-    .join(' ')
-    .replace(/(?<=[가-힣])\.$/, '');
+    .join(' ');
+  return para ? out : out.replace(/(?<=[가-힣])\.$/, '');
+}
+
+/**
+ * 형광펜 구절이 있는 글을 개조식으로: 구절도 같은 꼴로 바꾸고, 바꾼 글에서 구절을 못 찾으면 글·구절을 그대로 둔다(형광펜이 사라지지 않게)
+ */
+export function briefMarked(text: string, mark: string | undefined, para = false): { text: string; mark?: string } {
+  const t = briefText(text, para);
+  if (!mark) return { text: t };
+  const m = briefText(mark);
+  if (t.includes(m)) return { text: t, mark: m };
+  if (t.includes(mark)) return { text: t, mark };
+  return { text, mark };
 }

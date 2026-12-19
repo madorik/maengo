@@ -1,5 +1,6 @@
 import { freeBriefingKey, type BriefingGroup } from '../listen-free';
 import 'server-only';
+import { briefText } from '@maengo/core/josa';
 import { isNotPhoto } from '../photo';
 import { articleToken } from './share-token';
 import { cache } from 'react';
@@ -449,7 +450,8 @@ function toItem(row: FeedRow, date: string, c: ClusterInfo, now: Date, names: Ma
     sourceCount: c.sourceCount,
     shortSeconds: readSeconds(c.short),
     fullSeconds: readSeconds([c.title, ...c.body].join(' ')),
-    short: c.short,
+    // 목록 요약은 개조식(2026-12-19 사용자 '원고랑 권유 정도만 해요체이면 되지않나'). 그 전에 저장한 해요체 요약은 끝만 바꾼다(본문은 듣기 원고라 해요체)
+    short: briefText(c.short, true),
     body: c.body,
     scenes: c.scenes,
     topicId: row.topicId,
@@ -883,7 +885,7 @@ export async function getLibrary(
       token: articleToken(e.cluster_id),
       feedDate: e.date,
       title: e.title,
-      short: e.short,
+      short: briefText(e.short, true),
       kind: e.kind,
       category: isCategory(e.category) ? e.category : 'etc',
       sourceLabel: e.source,
@@ -1081,7 +1083,7 @@ export async function getPlaylist(profile: Profile): Promise<LibraryEntry[]> {
       token: articleToken(id),
       feedDate: '',
       title: c.title,
-      short: c.short,
+      short: briefText(c.short, true),
       kind: c.kind,
       category: c.category,
       sourceLabel: c.sourceLabel,

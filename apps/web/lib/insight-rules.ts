@@ -515,7 +515,7 @@ export function pickStory(flowText: string, candidates: StoryCandidate[], limit 
 export const DEFINITION = /(?:제도|장치|조치|절차|방식|기능|용어)(?:이에요|예요|이다|다)\.?$|위한\s?(?:장치|조치|제도)(?:이에요|예요|입니다|이다|다)?\.?$/;
 
 /** 판단 낱말 끝의 막연한 말·결과 없는 끝맺음(큰 제목에 쓰지 않는다) */
-export const VAGUE_RESULT = /(?:커지고 있어요|중요해요|주목돼요|변수예요|부각됐어요|흐름이에요|눈길을 끌어요)\.?$/;
+export const VAGUE_RESULT = /(?:커지고 있어요|중요해요|주목돼요|변수예요|부각됐어요|흐름이에요|눈길을 끌어요|커지는 중|중요|주목|변수|부각|눈길)\.?$/;
 
 // ── 이슈 카드(2026-12-04 품질 점검: 같은 날 같은 소식은 모두에게 같은 분석, lib/server/briefing-insight.ts withCards) ──
 

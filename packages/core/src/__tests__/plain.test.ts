@@ -42,7 +42,7 @@ test('개조식: 끝을 떼어 명사로(2026-12-19 사용자 "매매가격 상�
   assert.equal(briefEnd('대동과 제주대동이 법원에 회생절차를 신청했어요.'), '대동과 제주대동이 법원에 회생절차 신청');
   assert.equal(briefEnd('매매가격은 상승세를 유지했다'), '매매가격 상승세 유지');
   assert.equal(briefEnd('국제유가 하락했어요'), '국제유가 하락');
-  assert.equal(briefEnd('정부가 대책을 논의하고 있어요.'), '정부가 대책 논의 중');
+  assert.equal(briefEnd('정부가 대책을 논의하고 있어요.'), '정부 대책 논의 중');
   assert.equal(briefEnd('한국은행이 금리를 발표할 예정이에요.'), '한국은행 금리 발표 예정');
   assert.equal(briefEnd('환율이 1,480원을 넘었어요.'), '환율 1,480원 돌파');
   assert.equal(briefEnd('대출 이자 부담이 커졌어요.'), '대출 이자 부담 확대');
@@ -72,4 +72,16 @@ test('개조식: 끝을 떼어 명사로(2026-12-19 사용자 "매매가격 상�
   assert.equal(briefText('위례과천선은 28.25㎞, CTX는 64.4㎞ 구간을 연결할 계획이에요.'), '위례과천선 28.25㎞, CTX 64.4㎞ 구간 연결 계획');
   // 한 글자 줄기 꾸밈꼴은 그대로
   assert.equal(briefText('물가가 예상보다 더 오를 가능성을 경계해요.'), '물가 예상보다 더 오를 가능성 경계');
+});
+
+test('개조식 문단·형광펜(2026-12-19 사용자 "리포트 안에 내용도 개조식이 맞는듯")', async () => {
+  const { briefText, briefMarked } = await import('../util/josa');
+  assert.equal(briefText('외국인 매도가 확대됐어요. 코스피는 2.1% 내렸어요.', true), '외국인 매도 확대. 코스피 2.1% 하락.');
+  const m = briefMarked('금리 인하 기대가 후퇴했어요. 대출 이자 부담이 커질 가능성이 커져요.', '금리 인하 기대가 후퇴했어요', true);
+  assert.equal(m.text.startsWith('금리 인하 기대 후퇴.'), true);
+  assert.equal(m.mark, '금리 인하 기대 후퇴');
+  // 바꾼 글에서 구절을 못 찾으면 글·구절 그대로
+  const keep = briefMarked('대출 이자 부담이 커져요.', '이자 부담이', true);
+  assert.deepEqual(keep, { text: '대출 이자 부담이 커져요.', mark: '이자 부담이' });
+  assert.equal(briefText('대출 이자 부담이 커질 가능성이 커져요.'), '대출 이자 부담이 커질 가능성 커짐');
 });
