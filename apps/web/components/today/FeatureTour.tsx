@@ -11,9 +11,11 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { track } from "@/lib/analytics";
 import { isAppUserAgent } from "@/lib/app-client";
+import { withBase } from "@/lib/base-path";
 import { endTour, setTour, subscribeTour as subscribe, tourState } from "@/lib/feature-tour-state";
 import { TOUR_CLOSE_INSIGHT_EVENT } from "@/lib/premium-tour";
 import { nextOfferRecord, OFFER_KEY, parseOfferRecord } from "@/lib/push-offer";
+import type { TourLog } from "@/lib/tour-log";
 import { registerThisBrowser } from "@/lib/web-push";
 
 /**
@@ -160,6 +162,16 @@ async function canAskPush(pushOn: boolean): Promise<boolean> {
   return !(pushOn && Notification.permission === "granted");
 }
 
+/**
+ * 안내 기록을 서버에도 남긴다(app/api/tour → tour_logs, 2026-12-19 사용자 '안내 기록 DB에 남기는 것도 진행해'). GA4와 같은 때에 보내고, 실패해도 안내는 그대로.
+ * keepalive: 끝내자마자 화면을 옮겨도 간다
+ */
+function logTour(log: TourLog) {
+  try {
+    void fetch(withBase("/api/tour"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(log), keepalive: true }).catch(() => {});
+  } catch {}
+}
+
 const PATHS: Record<Page, string> = { today: "/today", report: "/report", abilities: "/abilities" };
 
 type Rect = { top: number; left: number; width: number; height: number };
@@ -200,6 +212,8 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   const openedFor = useRef<number | null>(null);
   /** 이번 안내에서 카드를 한 번이라도 보였는지(그 전에는 화면을 덮지 않는다) */
   const started = useRef(false);
+  /** GA4·서버에 센 마지막 카드 */
+  const counted = useRef<number | null>(null);
   /** 다음 단계를 기다리는 동안 그 자리에 두는 앞 카드(빈 화면이 아니게 '다음'에 도는 고리를 단다) */
   const [held, setHeld] = useState<{ step: number; pos: React.CSSProperties } | null>(null);
 
@@ -260,7 +274,12 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     }
     // 이슈 시트 단계에 닿았는데 이슈 분석이 아직이면(가입 직후 첫 분석은 10~40초) 기다리지 않고 건너뛴다: 같은 번호에 다음 카드가 온다
     if (s.open === "watch" && tour.watch === null) return setTour({ ...tour, watch: false });
-    track("tour_step", { step: step + 1 });
+    // 카드마다 한 번(분석이 도착해 다시 그려져도 같은 카드를 두 번 세지 않게)
+    if (counted.current !== step) {
+      counted.current = step;
+      track("tour_step", { step: step + 1 });
+      logTour({ kind: "step", step: step + 1, steps: list.length });
+    }
     if (s.open === "watch" && openedFor.current !== step) {
       openedFor.current = step;
       window.dispatchEvent(new Event(ISSUE_OPEN_WATCH_EVENT));
@@ -325,6 +344,8 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     (how: "done" | "skip") => {
       if (!tourState()) return;
       track("tour_end", { step: step + 1, action: how });
+      logTour({ kind: "end", value: how, step: step + 1 });
+      counted.current = null;
       if (refreshOnEnd.current) {
         refreshOnEnd.current = false;
         router.refresh();
@@ -362,6 +383,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   /** '지금 들어 보기': 안내를 접고 앵커 브리핑을 튼다. 다 들으면 위 효과가 다음 단계부터 잇는다 */
   const listenNow = () => {
     track("tour_step", { step: step + 1, action: "listen" });
+    logTour({ kind: "listen" });
     heardFirst.current = true;
     setHeld(null);
     setReadyFor(null);
@@ -375,13 +397,15 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   // via listen: '지금 들어 보기'로 듣고 나서 물은 것(2026-12-19 온보딩 점검 5번: 듣고 묻는 길과 바로 묻는 길의 켬 비율을 갈라 본다)
   const failReason = useRef<string | undefined>(undefined);
   const heardFirst = useRef(false);
-  const answered = (action: "push_on" | "push_later" | "push_fail") =>
+  const answered = (action: "push_on" | "push_later" | "push_fail") => {
     track("tour_step", {
       step: step + 1,
       action,
       ...(heardFirst.current ? { via: "listen" } : {}),
       ...(action === "push_fail" && failReason.current ? { reason: failReason.current } : {}),
     });
+    logTour({ kind: "push", value: action === "push_on" ? "on" : action === "push_later" ? "later" : "fail" });
+  };
   const later = () => {
     markPushAsked();
     answered("push_later");

@@ -72,7 +72,7 @@
 | `purchase_complete` | 결제 끝남 | `product` |
 | `premium_welcome` | Premium 고마워요 화면이 뜸 | `kind`(trial·paid) |
 | `premium_tour` | Premium 혜택 보기 단계에 들어섬 | `step`(1 리포트·2 이슈 분석·3 브리핑 듣기·done), `where`(welcome·settings) |
-| `tour_step` | 가입 직후 기능 안내 단계를 보임(2026-12-06). 같은 이벤트에 `action`이 붙으면 그 단계에서 누른 것: 알림 묻기 `push_on`·`push_later`·`push_fail`(2026-12-10), 첫 카드 '지금 들어 보기' `listen`(2026-12-17, 다 듣거나 멈추면 다음 단계부터 잇는다) | `step`, `action`, `reason`(push_fail일 때 denied·failed·update·unsupported·save, 2026-12-17) |
+| `tour_step` | 가입 직후 기능 안내 단계를 보임(2026-12-06). 같은 이벤트에 `action`이 붙으면 그 단계에서 누른 것: 알림 묻기 `push_on`·`push_later`·`push_fail`(2026-12-10), 첫 카드 '지금 들어 보기' `listen`(2026-12-17, 다 듣거나 멈추면 다음 단계부터 잇는다) | `step`, `action`, `reason`(push_fail일 때 denied·failed·update·unsupported·save, 2026-12-17), `via`(`listen`: '지금 들어 보기'로 듣고 나서 알림 묻기에 답함, 2026-12-19). 같은 때 DB `tour_logs`에도 회원마다 한 줄(시작·기기·카드 수·가장 멀리 본 카드·들어 보기·알림 답·끝낸 방법, 처음 본 안내만, 14일 보관, app/api/tour) |
 | `tour_end` | 기능 안내가 끝남 | `step`, `action`(done·skip·push_on·push_later·push_fail) |
 | `report_open` | 리포트를 열 때(리포트마다 한 번) | `kind`(week·month) |
 | `report_make` | 리포트 '지금 만들기' | `kind` |
