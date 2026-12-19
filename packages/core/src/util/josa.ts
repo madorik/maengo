@@ -70,20 +70,44 @@ const NOT_NOUN = /(?:비슷|뚜렷|넉넉|꾸준|팽팽|탄탄|든든|잠잠|조
 /** '가'로 끝나는 이름씨(조사 '가'가 아니다): 국제유가·주가·증가… */
 const GA_NOUN = /(?:유|주|지|시|종|호|단|원|대|평|증|추|국|매|정|고|저|부|외|물)가$/;
 
-/** 머리말(하다·되다 앞 이름씨) 바로 앞 낱말의 조사 '을·를·이·가'를 뗀다: '상승세를 유지' → '상승세 유지', '매입이 제한' → '매입 제한' */
-function dropParticle(head: string): string {
-  const words = head.split(' ');
-  if (words.length < 2) return head;
-  const w = words.at(-2)!;
+/** 낱말 하나의 조사를 뗀다. topic: 마디 첫 낱말(은·는·에서는도 뗀다), nextDigit: 다음 낱말이 숫자로 시작('월세는 9.61%') */
+function bare(w: string, topic: boolean, nextDigit: boolean, beforeHead: boolean): string {
+  if (topic) {
+    const loc = /^(.{2,}?)(에서|으로|로|에)는$/.exec(w);
+    if (loc) return `${loc[1]}${loc[2]}`;
+  }
   const stem = w.slice(0, -1);
   const last = stem.at(-1) ?? '';
   const j = last ? jong(last) : -1;
-  let cut = w;
-  if (stem.length >= 1 && ((w.endsWith('을') && j > 0) || (w.endsWith('를') && (j === 0 || (j < 0 && /[\d%A-Za-z]$/.test(stem)))))) cut = stem;
-  else if (stem.length >= 2 && w.endsWith('이') && j > 0) cut = stem;
-  else if (stem.length >= 2 && w.endsWith('가') && j === 0 && !GA_NOUN.test(w)) cut = stem;
-  words[words.length - 2] = cut;
-  return words.join(' ');
+  const end = w.at(-1);
+  // 한 글자 줄기는 움직씨 꾸밈꼴일 수 있다('오를 가능성'·'집을 산 뒤')
+  if (end === '을' && stem.length >= 2 && j > 0) return stem;
+  if (end === '를' && ((stem.length >= 2 && j === 0) || (j < 0 && /[\d%A-Za-z]$/.test(stem)))) return stem;
+  // 임자 자리(이·가)는 마디 첫 낱말과 끝 명사 바로 앞만('매입이 제한' → '매입 제한'). 가운데서 떼면 '전월세 상승률 매매가격 상승률 상회'처럼 이름씨가 붙어 헷갈린다
+  if (!topic && !beforeHead) return w;
+  if (end === '이' && stem.length >= 2 && j > 0) return stem;
+  if (end === '가' && stem.length >= 2 && j === 0 && !GA_NOUN.test(w)) return stem;
+  if (topic && end === '은' && stem.length >= 2 && j > 0) return stem;
+  if (topic && end === '는' && nextDigit && ((stem.length >= 2 && j === 0) || (j < 0 && /[A-Za-z]$/.test(stem)))) return stem;
+  return w;
+}
+
+/**
+ * 개조식으로 줄일 때 조사를 뗀다: 마디 첫 낱말(맨 앞·쉼표 뒤)의 은·는·이·가, 끝 명사 앞 세 낱말의 을·를, 끝 명사 바로 앞의 이·가.
+ * '매매가격은 상승세를 유지' → '매매가격 상승세 유지', '일본은행이 기준금리를 1.5%로 인상' → '일본은행 기준금리 1.5%로 인상'
+ */
+function dropParticle(head: string): string {
+  const words = head.split(' ');
+  if (words.length < 2) return head;
+  const tail = words.length - 1;
+  return words
+    .map((w, i) => {
+      if (i === tail || /[,，]$/.test(w)) return w;
+      const topic = i === 0 || /[,，]$/.test(words[i - 1]!);
+      if (!topic && i < tail - 3) return w;
+      return bare(w, topic, /^\d/.test(words[i + 1] ?? ''), i === tail - 1);
+    })
+    .join(' ');
 }
 
 /** 흔한 오르내림 동사 → 한자어 이름씨('올랐어요' → '상승') */
