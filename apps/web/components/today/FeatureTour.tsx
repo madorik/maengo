@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { BRIEFING_TIMES, kstDate, nextPushDay, notifyTimeLabel } from "@maengo/core/kst";
 import { setPushEnabled } from "@/app/actions";
 import { useAnchor } from "@/components/providers/AnchorProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
@@ -10,6 +11,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { track } from "@/lib/analytics";
 import { isAppUserAgent } from "@/lib/app-client";
+import { endTour, setTour, subscribeTour as subscribe, tourState } from "@/lib/feature-tour-state";
 import { TOUR_CLOSE_INSIGHT_EVENT } from "@/lib/premium-tour";
 import { nextOfferRecord, OFFER_KEY, parseOfferRecord } from "@/lib/push-offer";
 import { registerThisBrowser } from "@/lib/web-push";
@@ -28,7 +30,8 @@ import { registerThisBrowser } from "@/lib/web-push";
  * 닫으면 미뤄 둔 플레이어가 바로 펼쳐지고(ListenWidget), 알림은 오늘 화면 위 띠(AppPushOffer)가 묻는다.
  * 화면을 옮길 때는 그 화면으로 가서 짚을 곳이 그려질 때까지 기다린다.
  * 그리기는 맨 위에 열린 <dialog>(이슈 시트) 안, 없으면 body(혜택 보기 components/premium/PremiumTour.tsx와 같다): 나중에 열린 시트에 가리지 않게.
- * 시작은 오늘 화면의 이슈 분석(issue/IssueBoard.tsx startTour: 소식이 들어와 아래 막대가 그려진 뒤), 그리기는 (app) 레이아웃의 TourHost라 화면을 옮겨도 이어진다. 본 것은 이 기기에만 남기고, 진행 단계는 sessionStorage에 둔다.
+ * 시작은 오늘 화면(TodayList startTour: 소식이 들어와 아래 막대가 그려진 뒤, 2026-12-19부터 이슈 분석을 기다리지 않는다), 그리기는 (app) 레이아웃의 TourHost라 화면을 옮겨도 이어진다.
+ * 진행 상태는 lib/feature-tour-state.ts(본 것은 이 기기에만, 진행 단계는 sessionStorage).
  * 끝나면 가입 축하(7일 무료 체험) 팝업은 그날이 아니라 다음 날, 또는 첫 브리핑을 다 들은 뒤에 뜬다(components/today/TodayList.tsx).
  * 가입하고 첫 브리핑이 만들어지면 플레이어가 스스로 펴지던 것은 안내가 끝난 뒤로 미룬다(components/listen/ListenWidget.tsx).
  * 2026-12-08 갤럭시 S24+ 사용자 '1번 2번 페이지 나올 때에도, 3번→4번 넘어갈 때처럼 빈 화면만 나오다가 팝업이 뜨길래 뭐지': 안내가 이슈 분석보다 먼저 시작해
@@ -39,13 +42,14 @@ import { registerThisBrowser } from "@/lib/web-push";
  * 2026-12-17 개선 점검(사용자 '전부 다 해줘' 6번): 첫 카드에 '지금 들어 보기'. 누르면 안내를 잠시 접고 앵커 브리핑을 틀고, 다 듣거나(Free는 앞부분)
  * 멈추면 2단계(알림 묻기)부터 잇는다. 설명보다 들어 본 경험이 먼저다: 가입 24시간 안 알림 켬이 다음 날 다시 옴을 가르는데(켬 12/15 대 끔 5/29),
  * 알림은 들어 본 뒤에 물어야 '네'가 나온다. 안내 6단계 차례는 그대로다
+ * 2026-12-19 온보딩 점검(사용자 '온보딩도 개선해봐'):
+ *   - 이슈 분석이 그려지기 전에도 시작한다. 이슈 시트 단계는 그 단계에 닿을 때 분석이 있으면 하고, 없으면 건너뛴다
+ *   - 알림 묻기는 '내일 출근길에 알려 드릴까요?'(토·일·금요일 저녁엔 '월요일 출근길에')와 시각으로 언제 무엇이 오는지 말한다
+ *   - 끝나면(어느 길이든) 그 브리핑의 듣기 권유는 건너뛰고(카드 1이 같은 말을 했다), 출석 도장은 끝난 뒤에 찍히고, 리포트 알림은 이번 실행엔 띄우지 않는다
  */
 
 /** 기능 안내 이슈 시트 단계(12-10부터 3단계): 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열어 달라는 창 이벤트(issue/IssueBoard.tsx가 연다) */
 export const ISSUE_OPEN_WATCH_EVENT = "maengo:open-issue-watch";
-
-const TOUR_KEY = "maengo_feature_tour_seen";
-const STATE_KEY = "maengo_feature_tour_state";
 
 type Page = "today" | "report" | "abilities";
 type Step = { page: Page; target: string | null; title: string; body: string; open?: "watch"; ask?: true; listen?: true };
@@ -53,7 +57,17 @@ type Step = { page: Page; target: string | null; title: string; body: string; op
 /** 알림 묻기 자리: 첫 카드(막대의 재생 버튼) 바로 다음(2026-12-10, 맨 끝이던 것을 당겼다) */
 const ASK_AT = 1;
 
-function steps(audio: boolean, ask: boolean, watch: boolean): Step[] {
+/**
+ * 알림 묻기 카드 글(2026-12-19 온보딩 점검 5번): '브리핑이 오면…'에는 언제 무엇이 오는지가 없었다. 앱 안 들은 직후 띠(AppPushOffer)처럼 다음 출근길을 짚는다.
+ * 토·일엔 알림이 없어(2026-12-13) 금·토는 '월요일 출근길에'(nextPushDay)
+ */
+function askCopy(): { title: string; body: string } {
+  const next = nextPushDay(kstDate());
+  return { title: `${next.label} 출근길에 알려 드릴까요?`, body: `${notifyTimeLabel(BRIEFING_TIMES.am)}에 새 브리핑이 오면 알려 드려요. 설정에서 언제든 끌 수 있어요.` };
+}
+
+/** watch: 다음에 확인할 것이 있는 이슈가 있는지. null(분석 전)이면 단계를 두고, 그 단계에 닿을 때 정한다 */
+function steps(audio: boolean, ask: boolean, watch: boolean | null): Step[] {
   const all: Step[] = [
     {
       page: "today",
@@ -80,59 +94,13 @@ function steps(audio: boolean, ask: boolean, watch: boolean): Step[] {
     { page: "report", target: '[data-tour="report-week"]', title: "이번 주 꼭 볼 일정", body: "리포트에서는 이번 주 경제 일정을 미리 보고, 결과가 나오면 바로 알려 드려요." },
     { page: "abilities", target: '[data-tour="stamps"]', title: "출석체크가 쌓여요", body: "앱을 열거나 브리핑을 들은 날마다 출석이 체크되고 능력치가 자라요." },
   ];
-  const list = all.filter((x) => watch || x.open !== "watch");
-  if (ask) list.splice(ASK_AT, 0, { page: "today", target: null, ask: true, title: "브리핑이 오면 알려 드릴까요?", body: "하루 두 번, 출근길과 퇴근길에만 보내요. 설정에서 언제든 끌 수 있어요." });
+  const list = all.filter((x) => watch !== false || x.open !== "watch");
+  if (ask) list.splice(ASK_AT, 0, { page: "today", target: null, ask: true, ...askCopy() });
   return list;
 }
 
-// ---------- 진행 상태(화면을 옮겨도 이어지게 모듈에 두고, 새로 고침에 대비해 sessionStorage에도) ----------
-
-/** watch: 다음에 확인할 것이 있는 이슈가 있는지(없으면 이슈 시트 단계를 뺀다). listening: 첫 카드에서 '지금 들어 보기'를 눌러 듣는 동안(안내를 접어 둔다) */
-type TourState = { step: number; watch: boolean; listening?: boolean } | null;
-const listeners = new Set<() => void>();
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => {
-    listeners.delete(l);
-  };
-};
-function load(): TourState {
-  if (typeof window === "undefined") return null;
-  try {
-    // 듣던 중 새로 고침하면 소리가 끊기니 듣기 대기는 잇지 않는다(다음 단계부터)
-    const v = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? "null") as { step?: unknown; watch?: unknown } | null;
-    return v && typeof v.step === "number" ? { step: v.step, watch: v.watch !== false } : null;
-  } catch {
-    return null;
-  }
-}
-let state: TourState = load();
-function setTour(next: TourState) {
-  state = next;
-  try {
-    if (next) sessionStorage.setItem(STATE_KEY, JSON.stringify(next));
-    else sessionStorage.removeItem(STATE_KEY);
-  } catch {}
-  listeners.forEach((l) => l());
-}
-const tourSeenHere = () => {
-  try {
-    return localStorage.getItem(TOUR_KEY) === "1";
-  } catch {
-    return true; // 저장소를 못 쓰면 매번 뜨지 않게 본 것으로
-  }
-};
-
-/** 오늘 화면 이슈 분석이 그려지면(처음 온 회원) 부른다. 이미 봤거나 진행 중이면 아무것도 안 한다 */
-export function startTour({ watch }: { watch: boolean }) {
-  if (state || tourSeenHere()) return;
-  setTour({ step: 0, watch });
-}
-
-/** 이 기기에서 기능 안내를 이미 봤는지(가입 축하 팝업은 그 뒤에 뜬다). 끝나는 순간 바뀐다. 서버에서는 안 본 것으로 */
-export function useTourSeen(): boolean {
-  return useSyncExternalStore(subscribe, tourSeenHere, () => false);
-}
+/** 진행 상태(lib/feature-tour-state.ts)를 이 파일에서 부르던 곳을 위해 그대로 내보낸다 */
+export { startTour, useTourSeen } from "@/lib/feature-tour-state";
 
 // ---------- 그리기 ----------
 
@@ -211,7 +179,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   const anchor = useAnchor();
   const tour = useSyncExternalStore(
     subscribe,
-    () => state,
+    tourState,
     () => null,
   );
   const router = useRouter();
@@ -220,7 +188,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   const toast = useToast();
   /** 알림을 물을 수 있는지(모르는 동안은 묻는 단계를 둔다) */
   const [askable, setAskable] = useState<boolean | null>(null);
-  const watch = tour?.watch ?? true;
+  const watch = tour ? tour.watch : null;
   const list = useMemo(() => steps(audio, askable !== false, watch), [audio, askable, watch]);
   const [rect, setRect] = useState<Rect | null>(null);
   // 짚을 곳을 찾고 자리를 잡은 단계(그 전에는 카드를 숨기고 화면만 어둡게)
@@ -250,7 +218,8 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
       .then((v) => {
         if (!alive) return;
         // 알림 묻기 단계가 빠지면 그 뒤 단계 번호가 하나씩 당겨진다. 이미 그 뒤로 넘어갔으면(답이 늦게 온 기기) 보던 단계를 그대로 잇게 번호를 맞춘다
-        if (!v && state && state.step > ASK_AT) setTour({ ...state, step: state.step - 1 });
+        const cur = tourState();
+        if (!v && cur && cur.step > ASK_AT) setTour({ ...cur, step: cur.step - 1 });
         setAskable(v);
       });
     return () => {
@@ -266,7 +235,10 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   const anchorStatus = anchor.status;
   useEffect(() => {
     if (!listening) return;
-    const resume = () => state?.listening && setTour({ ...state, listening: false });
+    const resume = () => {
+      const cur = tourState();
+      if (cur?.listening) setTour({ ...cur, listening: false });
+    };
     if (anchorStatus === "done" || anchorStatus === "error") return void resume();
     const wait = anchorStatus === "paused" ? 2000 : anchorStatus === "playing" ? null : 20000;
     if (wait === null) return;
@@ -286,6 +258,8 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
       } else setHeld(null); // 옮긴 뒤 뒤로 가기 등으로 다른 화면이면 앞 카드도 치운다(돌아오면 이어서)
       return;
     }
+    // 이슈 시트 단계에 닿았는데 이슈 분석이 아직이면(가입 직후 첫 분석은 10~40초) 기다리지 않고 건너뛴다: 같은 번호에 다음 카드가 온다
+    if (s.open === "watch" && tour.watch === null) return setTour({ ...tour, watch: false });
     track("tour_step", { step: step + 1 });
     if (s.open === "watch" && openedFor.current !== step) {
       openedFor.current = step;
@@ -349,17 +323,14 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
 
   const finish = useCallback(
     (how: "done" | "skip") => {
-      if (!state) return;
+      if (!tourState()) return;
       track("tour_end", { step: step + 1, action: how });
       if (refreshOnEnd.current) {
         refreshOnEnd.current = false;
         router.refresh();
       }
-      try {
-        localStorage.setItem(TOUR_KEY, "1");
-      } catch {}
       if (s?.open) window.dispatchEvent(new Event(TOUR_CLOSE_INSIGHT_EVENT));
-      setTour(null);
+      endTour();
       navigatedFor.current = null;
       openedFor.current = null;
       started.current = false;
@@ -385,24 +356,32 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     // 다음 카드가 준비될 때까지 지금 카드를 그 자리에 둔다
     setHeld({ step, pos: cardPosOf(rect, s?.target ?? null) });
     closeSheet();
-    setTour({ step: to, watch });
+    setTour({ step: to, watch: tourState()?.watch ?? watch });
   };
   const next = () => (step >= list.length - 1 ? finish("done") : go(step + 1));
   /** '지금 들어 보기': 안내를 접고 앵커 브리핑을 튼다. 다 들으면 위 효과가 다음 단계부터 잇는다 */
   const listenNow = () => {
     track("tour_step", { step: step + 1, action: "listen" });
+    heardFirst.current = true;
     setHeld(null);
     setReadyFor(null);
-    setTour({ step: step + 1, watch, listening: true });
+    setTour({ step: step + 1, watch: tourState()?.watch ?? watch, listening: true });
     anchor.start("feature_tour");
   };
   /** '바로 써 보기': 남은 안내 없이 바로 닫는다(2026-12-10 사용자 '온보딩 패스하게'). 알림은 오늘 화면 위 띠가 묻는다 */
   const skip = () => finish("skip");
   /** 알림 묻기에 답한 것(GA4 tour_step에 action으로, 끝은 아니라 tour_end로 남기지 않는다) */
   // push_fail은 까닭(reason)을 같이: denied 휴대폰이 거절·failed·update·unsupported·save(서버 저장 실패). 2026-12-17 개선 점검: 거절과 오류가 한 값이었다
+  // via listen: '지금 들어 보기'로 듣고 나서 물은 것(2026-12-19 온보딩 점검 5번: 듣고 묻는 길과 바로 묻는 길의 켬 비율을 갈라 본다)
   const failReason = useRef<string | undefined>(undefined);
+  const heardFirst = useRef(false);
   const answered = (action: "push_on" | "push_later" | "push_fail") =>
-    track("tour_step", { step: step + 1, action, ...(action === "push_fail" && failReason.current ? { reason: failReason.current } : {}) });
+    track("tour_step", {
+      step: step + 1,
+      action,
+      ...(heardFirst.current ? { via: "listen" } : {}),
+      ...(action === "push_fail" && failReason.current ? { reason: failReason.current } : {}),
+    });
   const later = () => {
     markPushAsked();
     answered("push_later");
@@ -499,7 +478,8 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
                 </button>
               )}
               <div className={`${c.listen ? "mt-2" : "mt-5"} flex items-center justify-between gap-3`}>
-                <span className="text-[13px] font-extrabold tabular-nums text-faint">{`${shown.at + 1} / ${list.length}`}</span>
+                {/* 대비 4.5:1 넘게 text-sub(2026-12-19 점검: text-faint는 2.36:1) */}
+                <span className="text-[13px] font-extrabold tabular-nums text-sub">{`${shown.at + 1} / ${list.length}`}</span>
                 <div className="flex items-center gap-1">
                   <button type="button" onClick={skip} disabled={!ready} className="min-h-11 px-3 text-[15px] font-extrabold text-sub hover:underline">
                     바로 써 보기

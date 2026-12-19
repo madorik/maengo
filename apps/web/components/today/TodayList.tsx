@@ -11,14 +11,14 @@ import { usePlayer, type PlayerApi } from "@/components/providers/PlayerProvider
 import { useToday } from "@/components/providers/TodayProvider";
 import { CATEGORY_LABEL } from "@maengo/core/categories";
 import { SECTION_LABEL, isSection } from "@maengo/core/sections";
-import { kstDate } from "@maengo/core/kst";
 import { useMoreArrival } from "./arrival";
 import { InsightHead } from "./BriefingInsight";
 import { EmptyToday } from "./EmptyToday";
 import { FillToday } from "./FillToday";
 import { SignupGift } from "./SignupGift";
 import { Thumb } from "./Thumb";
-import { useTourSeen } from "./FeatureTour";
+import { useAnchor } from "@/components/providers/AnchorProvider";
+import { startTour, useTourSeen } from "@/lib/feature-tour-state";
 import type { FeedItem } from "@/lib/types";
 
 /**
@@ -51,9 +51,15 @@ export function TodayList({
 }) {
   const { data, game, consumed, listenAccess } = useToday();
   const player = usePlayer();
+  const anchor = useAnchor();
   const { expect, settle } = useMoreArrival(data.items.map((i) => i.clusterId));
-  // 처음 온 회원의 기능 안내는 이슈 분석 판이 그려진 뒤에 시작한다(issue/IssueBoard.tsx). 가입 축하 팝업은 안내를 본 뒤에
+  // 처음 온 회원(가입 7일 안)의 기능 안내(FeatureTour)는 소식이 들어와 아래 막대가 그려지면 바로 시작한다(첫 짚을 곳이 막대의 재생 버튼).
+  // 2026-12-19 온보딩 점검 1번: 이슈 분석을 기다리던 때는 가입 뒤 중앙값 33초에야 첫 카드와 알림 묻기가 떴다. 가입 축하 팝업은 안내를 본 뒤에
   const tourSeen = useTourSeen();
+  const newMember = !!data.signupGift;
+  useEffect(() => {
+    if (newMember && game.total > 0 && !tourSeen) startTour();
+  }, [newMember, game.total, tourSeen]);
   const items = data.items;
   // 오늘 브리핑 전이라 지난 브리핑을 보여 주는 중이면 더 받기·더 보기를 숨긴다
   const carried = !!data.carried;
@@ -83,8 +89,9 @@ export function TodayList({
       <section aria-labelledby="briefing-title" className="px-1.5">
         {game.total > 0 ? head : <InsightHead headline={null} plain />}
       </section>
-      {/* 가입 축하(7일 무료 체험) 팝업: 기능 안내를 본 뒤, 가입한 날이 아니거나(다음 날부터) 첫 브리핑을 다 들었을 때(2026-12-06 안내 6단계와 같이 정함) */}
-      {data.signupGift?.offer && tourSeen && (kstDate(new Date(data.signupGift.at)) < kstDate() || player.status === "done") && <SignupGift gift={data.signupGift} />}
+      {/* 가입 축하(7일 무료 체험) 팝업: 기능 안내를 본 뒤, 브리핑(앵커 또는 오늘 소식)을 다 들었을 때.
+          2026-12-19 온보딩 점검 6번: 다음 날부터는 열자마자 떠서 출근길에 듣겠다고 온 사람에게 맨 앞이 결제 권유였다(체험 동의 0/57). 이제 어느 날이든 다 들은 기분 좋은 때에만 */}
+      {data.signupGift?.offer && tourSeen && (player.status === "done" || anchor.status === "done") && <SignupGift gift={data.signupGift} />}
       {overlays}
 
       {game.total > 0 ? (

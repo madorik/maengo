@@ -27,6 +27,10 @@ export function signupGiftSeenBefore(gift: { at: string }): boolean {
 }
 
 const subscribe = () => () => {};
+/** 다른 권유·창이 떠 있는지(있으면 닫힐 때까지 기다린다) */
+const busy = () => document.querySelector("dialog[open], [data-push-offer], [data-listen-offer], [data-feature-tour], [data-urgent-toast]") !== null;
+/** 다 들은 뒤 이만큼 있다가 본다(들은 직후 알림 묻기가 0.8초 뒤 먼저 자리 잡게) */
+const SHOW_DELAY_MS = 2000;
 const seenHere = () => {
   try {
     return localStorage.getItem(SEEN_KEY);
@@ -38,8 +42,10 @@ const seenHere = () => {
 /**
  * 가입 환영 팝업: 한 번 알린다(오늘 화면, 최근 7일 안에 가입한 회원. lib/server/wallet.ts recentSignupGift로 가입 시각을 본다).
  * 2026-11-12 맹고(재화)를 걷어 내서 '맹고를 지갑에 넣었다'는 말과 동전은 뺐다. 닫으면 이 기기에서는 다시 안 뜬다.
- * 버튼 '무료로 시작해보기'는 요금제(/premium?trial=1)로 보내 7일 무료 체험 안내를 띄운다. 바깥을 누르면 그냥 닫힌다.
- * 기능 안내(FeatureTour)를 본 뒤에 오늘 화면에서 뜬다(TodayList)
+ * '네, 써 볼게요'는 요금제(/premium?trial=1)로 보내 7일 무료 체험 안내를 띄운다. '다음에'나 바깥을 누르면 그냥 닫힌다.
+ * 기능 안내(FeatureTour)를 본 뒤, 브리핑을 다 들었을 때 오늘 화면에서 뜬다(TodayList).
+ * 2026-12-19 온보딩 점검 6번: 버튼이 '무료로 시작해보기' 하나뿐이라 닫는 길이 안 보였다(바깥·뒤로만). 묻고 답하는 꼴(사용자 12-02)로 '네, 써 볼게요' / '다음에'.
+ * 들은 직후 알림 묻기(AppPushOffer)·듣기 권유·기능 안내·다른 창이 떠 있으면 닫힐 때까지 기다린다: 다시 오게 하는 알림 묻기가 먼저다(한 순간에 하나만)
  */
 export function SignupGift({ gift }: { gift: { amount: number; at: string } }) {
   // 서버에서는 그리지 않는다(봤는지는 이 기기만 안다)
@@ -50,8 +56,17 @@ export function SignupGift({ gift }: { gift: { amount: number; at: string } }) {
   const show = seen !== gift.at && !closed;
 
   useEffect(() => {
-    const d = ref.current;
-    if (show && d && !d.open) d.showModal();
+    if (!show) return;
+    let t = window.setTimeout(function check() {
+      const d = ref.current;
+      if (!d || d.open) return;
+      if (busy()) {
+        t = window.setTimeout(check, 1000);
+        return;
+      }
+      d.showModal();
+    }, SHOW_DELAY_MS);
+    return () => window.clearTimeout(t);
   }, [show]);
 
   if (!show) return null;
@@ -86,7 +101,8 @@ export function SignupGift({ gift }: { gift: { amount: number; at: string } }) {
           <h2 id="signup-gift-title" className="text-[20px] font-black leading-[1.45] tracking-[-0.03em]">
             가입을 환영해요!
             <br />
-            Premium을 7일 동안 무료로 써 보세요
+            {/* '써 / 보시겠어요'처럼 갈리지 않게 뜻 덩어리로 끊는다 */}
+            Premium을 7일 동안 <span className="whitespace-nowrap">무료로 써 보시겠어요?</span>
           </h2>
           {/* Premium 유도(2026-11-06): 요금제로 가서 무료 체험 안내 팝업을 바로 띄운다(PremiumBuy autoTrial) */}
           <button
@@ -99,7 +115,10 @@ export function SignupGift({ gift }: { gift: { amount: number; at: string } }) {
             }}
             className="btn mt-6 min-h-[52px] w-full text-[17px]"
           >
-            무료로 시작해보기
+            네, 써 볼게요
+          </button>
+          <button type="button" onClick={() => ref.current?.close()} className="mt-1 min-h-12 w-full text-[15px] font-extrabold text-sub hover:underline">
+            다음에
           </button>
         </div>
       </div>

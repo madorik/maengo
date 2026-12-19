@@ -19,7 +19,8 @@ import { arrowSign, figureText, keepNumbers } from "@/lib/insight-card";
 import { DIR_TEXT, dDay, figureParts, marketTile, railDate, railItems, railResults, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
 import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
-import { ISSUE_OPEN_WATCH_EVENT, startTour as startFeatureTour, useTourSeen } from "../FeatureTour";
+import { noteTourWatch } from "@/lib/feature-tour-state";
+import { ISSUE_OPEN_WATCH_EVENT } from "../FeatureTour";
 import { CheckMark, SectionBand, WatchBell } from "./parts";
 import { IssueSheet, type IssueTab } from "./IssueSheet";
 
@@ -67,15 +68,14 @@ export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: 
   const flows = insight.flows;
   const today = kstDate();
 
-  // 처음 온 회원(가입 선물이 있는 7일)의 기능 안내(../FeatureTour.tsx)는 이 판(첫 짚을 곳인 아래 막대의 재생 버튼은 소식이 들어오면 그려진다)이 그려진 뒤에 시작한다.
-  // 예전엔 오늘 화면(TodayList)에서 소식이 들어오자마자 시작해, 이슈 분석을 만드는 몇 초 동안 짚을 곳 없이 어두운 화면만 있었다(2026-12-08 갤럭시 사용자).
-  // 다음에 확인할 것이 있는 이슈가 없으면 이슈 시트(종) 단계를 뺀다(12-10부터 알림 묻기 다음 3단계)
-  const tourSeen = useTourSeen();
+  // 처음 온 회원(가입 선물이 있는 7일)의 기능 안내(../FeatureTour.tsx)에 다음에 확인할 것이 있는 이슈가 있는지 알린다. 없으면 이슈 시트(종) 단계를 뺀다(12-10부터 알림 묻기 다음 3단계).
+  // 안내 시작은 오늘 화면(TodayList)이 한다: 2026-12-08엔 이슈 분석 안의 '앵커 브리핑' 버튼이 첫 짚을 곳이라 이 판을 기다렸는데(짚을 곳 없이 어두운 화면),
+  // 12-19부터 첫 짚을 곳이 아래 막대라 분석(새 회원은 중앙값 33초)을 기다리지 않는다
   const newMember = !!data.signupGift;
   const hasWatch = flows.some((f) => !!f.watch?.length);
   useEffect(() => {
-    if (newMember && game.total > 0 && flows.length > 0 && !tourSeen) startFeatureTour({ watch: hasWatch });
-  }, [newMember, game.total, flows.length, tourSeen, hasWatch]);
+    if (newMember && game.total > 0 && flows.length > 0) noteTourWatch(hasWatch);
+  }, [newMember, game.total, flows.length, hasWatch]);
 
   const mark = (body: { kind: "open" | "follow" | "unfollow"; flow: number; text?: string }) =>
     fetch(withBase("/api/insight/mark"), {

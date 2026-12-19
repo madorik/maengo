@@ -3,8 +3,11 @@
 import { kstDate } from "@maengo/core/kst";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { usePushOfferAhead } from "@/components/app/AppPushOffer";
 import { useContextToastOpen } from "@/components/context/ContextAsk";
-import { useListenOfferOpen } from "@/components/listen/ListenOffer";
+import { useListenOfferWaiting } from "@/components/listen/ListenOffer";
+import { useToday } from "@/components/providers/TodayProvider";
+import { useTourPhase } from "@/lib/feature-tour-state";
 import { IconChevronRight, IconClose, IconTrendUp } from "@/components/icons";
 
 // '지난주 리포트가 나왔어요'(2026-11-11 사용자: 오늘 화면 맨 위 카드가 자리를 먹어 다른 카드가 밀린다 → 아래쪽 알림으로).
@@ -12,6 +15,9 @@ import { IconChevronRight, IconClose, IconTrendUp } from "@/components/icons";
 // - 이 기기에서 하루 한 번. 10초 동안 손대지 않으면 저절로 닫힌다. ✕는 그 리포트 알림을 다시 띄우지 않는다
 // - 맞춤 정보 질문 알림(같은 자리)이 떠 있으면 그게 닫힐 때까지 기다린다
 // - 2026-11-25 리포트 화면 개편: 모양은 그대로(어두운 둥근 알림에 주황 원 아이콘)
+// - 2026-12-19 온보딩 점검 4번: 처음 온 회원(가입 7일 안)은 기능 안내 전·안내 중에는 띄우지 않고, 안내를 끝낸 이번 실행에도 띄우지 않는다
+//   (첫 화면에 도장·분석 칸과 같이 떴고, 안내 카드 5가 바로 그 리포트를 보여 준다). 다음에 앱을 열면 뜬다(오늘 보였음은 뜰 때만 남긴다)
+// - 같은 날 2번: 앱을 열 때 듣기 권유가 띄울 참이면(떠 있는 동안만이 아니라) 그 뒤에 뜬다. 듣기 권유가 띄울지 정하기 전에 잠깐 비치지 않게 0.6초 뒤부터 본다
 
 const KEY = "maengo_report_toast";
 
@@ -37,10 +43,19 @@ export function ReportToast({ start, title, headline }: { start: string; title: 
     () => (decided.current ??= ![`${start}|${kstDate()}`, `${start}|closed`].includes(readKey() ?? "")),
     () => false,
   );
-  // 맞춤 정보 질문 알림·앱을 열 때 듣기 권유(같은 아래쪽, components/listen/ListenOffer.tsx)가 떠 있으면 닫힐 때까지 기다린다
+  // 맞춤 정보 질문 알림·앱을 열 때 듣기 권유(같은 아래쪽, components/listen/ListenOffer.tsx)가 떠 있거나 띄울 참이면 닫힐 때까지 기다린다
   const contextOpen = useContextToastOpen();
-  const offerOpen = useListenOfferOpen();
-  const waiting = contextOpen || offerOpen;
+  const offerWaiting = useListenOfferWaiting();
+  const tour = useTourPhase();
+  const newMember = !!useToday().data.signupGift;
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSettled(true), 600);
+    return () => window.clearTimeout(t);
+  }, []);
+  // 앱 알림 권유 띠가 띄울 참이거나 떠 있어도 기다린다(같은 날: 다시 오게 하는 알림 묻기가 먼저)
+  const pushAhead = usePushOfferAhead();
+  const waiting = !settled || contextOpen || offerWaiting || pushAhead || (newMember && tour !== "seen");
   const [open, setOpen] = useState(true);
   const [touched, setTouched] = useState(false);
   const show = can && open && !waiting;

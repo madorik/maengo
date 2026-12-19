@@ -1,13 +1,14 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { BRIEFING_TIMES, kstDate, nextPushDay, notifyTimeLabel } from "@maengo/core/kst";
 import { slotName } from "@maengo/core/sections";
 import { setPushEnabled } from "@/app/actions";
 import { BrandMango } from "@/components/abilities/MyTier";
 import { IconClose } from "@/components/icons";
 import { useAnchor } from "@/components/providers/AnchorProvider";
+import { listenOfferPhase } from "@/components/listen/ListenOffer";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { useTourSeen } from "@/components/today/FeatureTour";
@@ -49,11 +50,37 @@ const markAsked = () => {
  */
 // 앱을 열 때 듣기 권유(components/listen/ListenOffer.tsx)가 떠 있어도 기다린다: 한 순간에 하나만 묻는다(2026-12-12)
 // 2026-12-19 브리핑·리포트 점검: 리포트 알림·맞춤 질문(아래쪽 알림, data-bottom-toast)과 기능 안내(data-feature-tour)도 기다린다.
-// 출석 도장은 기다리지 않는다: 시안 D2(2026-12-19 사용자 '헤더 안 도장')로 위쪽 막대 안의 작은 도장이 되어 화면을 덮지 않고, 아래쪽 띠와 겹치지도 않아 data-bottom-toast를 달지 않는다
-// (전엔 화면을 덮는 popover가 <dialog>가 아니라 못 알아봐서, 도장에 가려진 동안에도 '3초 보임'이 흘러 물은 것으로 셀 수 있었다)
-const dialogOpen = () => document.querySelector("dialog[open], [data-urgent-toast], [data-listen-offer], [data-bottom-toast], [data-feature-tour]") !== null;
+// 출석 도장(data-stamp-live)도 기다린다: 시안 D2(2026-12-19)로 도장이 위쪽 막대 안에 찍히는데 이 띠도 위쪽 막대를 덮어, 기능 안내를 '바로 써 보기'로 닫으면
+// 막 찍힌 도장을 띠가 1.5초 가렸다(같은 날 온보딩 점검 확인). 도장은 3초 안에 사라진다
+const dialogOpen = () => document.querySelector("dialog[open], [data-urgent-toast], [data-listen-offer], [data-bottom-toast], [data-feature-tour], [data-stamp-live]") !== null;
 /** 가려지지 않고 이만큼 보였으면 물은 것으로 남긴다 */
 const SEEN_MS = 3000;
+/**
+ * 이 띠를 띄울 참이거나 떠 있는지. 리포트 알림(components/report/ReportToast.tsx)이 그동안 기다린다(2026-12-19 온보딩 점검 2번:
+ * 둘째 날 듣기 권유를 닫으면 리포트 알림이 먼저 떠 10초 동안 이 띠를 막았다. 다시 오게 하는 건 알림이라 알림 묻기가 먼저다)
+ */
+let pending = false;
+let shown = false;
+const pendingListeners = new Set<() => void>();
+const notifyPending = () => pendingListeners.forEach((l) => l());
+const setPending = (v: boolean) => {
+  if (pending === v) return;
+  pending = v;
+  notifyPending();
+};
+const setShown = (v: boolean) => {
+  if (shown === v) return;
+  shown = v;
+  notifyPending();
+};
+const subscribePending = (l: () => void) => {
+  pendingListeners.add(l);
+  return () => {
+    pendingListeners.delete(l);
+  };
+};
+export const usePushOfferAhead = () => useSyncExternalStore(subscribePending, () => pending || shown, () => false);
+
 /** 들은 직후 묻기를 이 기기에서 이미 했는지 */
 const LISTEN_ASK_KEY = "maengo_push_after_listen";
 const listenAsked = () => {
@@ -164,7 +191,10 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 들은 순간에 한 번
   }, [listenMoment, waitTour, pushOn]);
 
-  // 띄울 때를 기다린다: 오늘 화면에서 자리 잡은 뒤(1.5초), 위에 뜬 창이 없을 때(있으면 1초마다 다시 본다)
+  // 띄울 때를 기다린다: 오늘 화면에서 자리 잡은 뒤(1.5초), 위에 뜬 창이 없을 때(있으면 1초마다 다시 본다).
+  // 앱을 열 때 듣기 권유가 띄울 참이어도 기다린다(2026-12-19 온보딩 점검 2번: 둘 다 1.5초를 기다려 이 띠가 먼저 떴고, 듣기 권유는 띠가 닫힐 때까지 막혔다.
+  // 12-12 결정 '듣기 권유 먼저'와 거꾸로였다). 듣기 권유가 닫히거나 들은 뒤에 뜬다
+  const waiting = () => dialogOpen() || listenOfferPhase() === "waiting";
   useEffect(() => {
     if (kind || pathname !== "/today" || waitTour) return;
     const rec = readRecord();
@@ -173,17 +203,19 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     if (!next) return;
     let alive = true;
     let t = 0;
+    setPending(true);
     const check = async () => {
       if (!alive) return;
-      if (dialogOpen()) {
+      if (waiting()) {
         t = window.setTimeout(check, 1000);
         return;
       }
       const ok = await import("@/lib/native/push")
         .then(async (m) => (!pushOn || !m.thisDeviceRegistered()) && (await m.canAskPush()))
         .catch(() => false);
-      if (!alive || !ok) return;
-      if (dialogOpen()) {
+      if (!alive) return;
+      if (!ok) return setPending(false);
+      if (waiting()) {
         t = window.setTimeout(check, 1000);
         return;
       }
@@ -194,8 +226,13 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     return () => {
       alive = false;
       window.clearTimeout(t);
+      setPending(false);
     };
   }, [kind, pathname, waitTour, wake, pushOn, signedUpAt]);
+  useEffect(() => {
+    setShown(kind !== null);
+    return () => setShown(false);
+  }, [kind]);
 
   // 가려지지 않고(앱이 앞에 있고 위에 뜬 창 없음) 3초 보였으면 물은 것으로 남긴다
   useEffect(() => {
@@ -264,11 +301,12 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
               <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.pm)}에 나와요</span>
             </p>
           </div>
-          <button type="button" disabled={busy} onClick={turnOn} className="btn btn-ink min-h-9 shrink-0 px-3.5 text-[14px]">
+          {/* 누르는 곳은 높이·너비 44px 넘게(2026-12-19 점검: '네, 받을게요' 95×36·✕ 32×32). ✕는 보이는 자리는 그대로 두고 누르는 곳만 띠 안쪽 여백으로 넓힌다 */}
+          <button type="button" disabled={busy} onClick={turnOn} className="btn btn-ink min-h-11 shrink-0 px-3.5 text-[14px]">
             {busy && <Spinner />}
             네, 받을게요
           </button>
-          <button type="button" aria-label="닫기" onClick={close} className="-ml-1 flex size-8 shrink-0 items-center justify-center rounded-full text-sub">
+          <button type="button" aria-label="닫기" onClick={close} className="-my-1 -ml-2.5 -mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-full text-sub">
             <IconClose className="size-4" />
           </button>
         </div>

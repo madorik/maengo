@@ -9,6 +9,7 @@ import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
+import { useTourPhase } from "@/lib/feature-tour-state";
 import { requestPlayerOpen } from "@/lib/float-dock";
 import { LISTEN_OFFER_DELAY_MS, LISTEN_OFFER_IDLE_MS, LISTEN_OFFER_KEY, LISTEN_OFFER_SEEN_MS, listenOfferKind, type ListenOfferKind } from "@/lib/listen-offer";
 import { briefingKey } from "@/lib/player/program";
@@ -21,6 +22,8 @@ import { slotName } from "@maengo/core/sections";
  * 다른 창(<dialog>)·긴급 브리핑·알림 권유 띠·아래쪽 알림(리포트·맞춤 정보 질문, data-bottom-toast)이 떠 있으면 닫힐 때까지 기다리고,
  * 떠 있는 동안은 리포트·맞춤 정보 질문 알림과 알림 권유 띠가 기다린다(useListenOfferOpen). 한 순간에 하나만 묻는다.
  * 다시 온 사람 핫부스터도 이 권유가 닫힐 때까지 기다린다(listenOfferPhase, 2026-12-12 사용자 '듣기 권유 먼저 띄우고 핫부스터는 그 뒤에')
+ * 2026-12-19 온보딩 점검 2번: 알림 권유 띠(AppPushOffer)도 이 권유가 띄울 참이면 기다린다(둘이 같은 1.5초를 기다려 띠가 먼저 떴다).
+ * 기능 안내를 막 끝낸 브리핑에는 띄우지 않는다: 안내 첫 카드가 같은 말('앵커가 들려줘요' + 지금 들어 보기)을 했고 막대가 바로 아래 있다
  */
 
 /** 다른 권유가 떠 있는지(있으면 이 권유는 기다린다) */
@@ -48,6 +51,16 @@ export const useListenOfferOpen = () => useSyncExternalStore(subscribe, () => of
 export type ListenOfferPhase = "none" | "waiting" | "listening" | "accepted" | "declined";
 let phase: ListenOfferPhase = "none";
 export const listenOfferPhase = (): ListenOfferPhase => phase;
+const setPhase = (v: ListenOfferPhase) => {
+  if (phase === v) return;
+  phase = v;
+  listeners.forEach((l) => l());
+};
+/**
+ * 듣기 권유를 띄울 참이거나 떠 있는지(리포트 알림이 그동안 기다린다, 2026-12-19 온보딩 점검 2번: 둘째 날 열면 리포트 알림이 먼저 떠
+ * 10초 동안 듣기 권유를 막았다. '듣기 권유 먼저'(12-12)가 실제로는 맨 뒤였다)
+ */
+export const useListenOfferWaiting = () => useSyncExternalStore(subscribe, () => phase === "waiting", () => false);
 
 /** 이 기기에서 마지막으로 물은 브리핑. 저장소를 못 쓰면 undefined(매번 뜨지 않게 띄우지 않는다) */
 const readAsked = (): string | null | undefined => {
@@ -58,6 +71,8 @@ const readAsked = (): string | null | undefined => {
   }
 };
 const noSubscribe = () => () => {};
+/** 이번 실행에서 '안내를 막 끝낸 브리핑'을 이미 물은 것으로 남겼는지(화면을 옮겨 막대가 다시 그려져도 한 번만) */
+let tourSkipNoted = false;
 const markAsked = (briefing: string) => {
   try {
     localStorage.setItem(LISTEN_OFFER_KEY, briefing);
@@ -92,6 +107,15 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
   /** 어떻게 닫았는지(들을게요면 핫부스터가 다 들은 뒤로 미룬다) */
   const [accepted, setAccepted] = useState(false);
   const [touched, setTouched] = useState(false);
+  // 기능 안내를 막 끝냈으면 이 브리핑은 물은 것으로 남긴다(다음 브리핑부터 다시 묻는다)
+  const tour = useTourPhase();
+  const [, setTourSkipped] = useState<string | null>(null);
+  useEffect(() => {
+    if (tour !== "ended" || tourSkipNoted) return;
+    tourSkipNoted = true;
+    markAsked(briefing);
+    setTourSkipped(briefing);
+  }, [tour, briefing]);
 
   const input = {
     onToday: pathname === "/today",
@@ -153,12 +177,12 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
   }, [visible]);
   const now: ListenOfferPhase = closed === briefing ? (accepted ? (sounding ? "listening" : "accepted") : "declined") : kind || needHeard ? "waiting" : "none";
   useEffect(() => {
-    phase = now;
+    setPhase(now);
   }, [now]);
   useEffect(
     () => () => {
       setOfferOpen(false);
-      phase = "none";
+      setPhase("none");
     },
     [],
   );

@@ -9,6 +9,7 @@ import { IconClose } from "@/components/icons";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
+import { useTourSeen } from "@/lib/feature-tour-state";
 import { isMobileWeb, LOGIN_APP_PROMPT, markNudgeClosed, markNudgeShown, nudgeAllowed, SAME_ACCOUNT } from "@/lib/app-install";
 import { AppOpenLink } from "./AppOpenLink";
 import { AppQr } from "./AppQr";
@@ -45,6 +46,9 @@ export function WebAppNudges({ pushEnabled }: { pushEnabled: boolean }) {
 
   // 휴대폰 웹에서 막 로그인했으면(lib/server/sign-in.ts landingPath가 붙인 표시) 바로 한 번 묻는다. 하루 한 번 셈과 관계없이(로그인한 그때가 가장 알맞은 때), 띄운 것은 센다
   // 표시는 한 번만 읽고 주소에서 지운다(효과가 다시 돌아도, 개발 모드 두 번 실행, 읽은 값으로 띄운다)
+  // 처음 온 회원(가입 7일 안)은 기능 안내가 끝난 뒤에(2026-12-19 온보딩 점검 9번: 안내가 이 띠 위를 덮어 띠가 어두운 판 밑에 깔린 채 남았다)
+  const tourSeen = useTourSeen();
+  const tourAhead = !!data.signupGift && !tourSeen;
   const loginPrompt = useRef<boolean | undefined>(undefined);
   useEffect(() => {
     if (loginPrompt.current === undefined) {
@@ -55,7 +59,7 @@ export function WebAppNudges({ pushEnabled }: { pushEnabled: boolean }) {
         window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
       }
     }
-    if (!loginPrompt.current || !isMobileWeb()) return;
+    if (!loginPrompt.current || !isMobileWeb() || tourAhead) return;
     // 화면이 자리 잡은 뒤에 띄운다(다음 날 안내와 같은 1.5초)
     const t = window.setTimeout(() => {
       loginPrompt.current = false;
@@ -67,8 +71,8 @@ export function WebAppNudges({ pushEnabled }: { pushEnabled: boolean }) {
       );
     }, 1500);
     return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 처음 그릴 때 한 번만 본다
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 주소 표시는 처음 그릴 때 한 번 읽고, 안내가 끝나면 그때 띄운다
+  }, [tourAhead]);
 
   // 다음 날 다시 왔을 때(오늘 화면을 열 때 한 번 본다). 처음 온 날은 기록만 남긴다.
   // 지난 방문일은 한 번만 읽고(읽으며 오늘로 바꾼다), 띄우는 타이머는 효과가 다시 돌아도(개발 모드 두 번 실행) 다시 건다

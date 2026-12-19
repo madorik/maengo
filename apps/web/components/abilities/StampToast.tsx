@@ -163,7 +163,7 @@ export function StampToast({ stamp, onDone }: { stamp: Stamp; onDone: () => void
     return (
       <>
         {createPortal(
-          <span className="stamp-life pointer-events-none absolute right-0.5 top-1/2 -translate-y-1/2" style={lifeStyle}>
+          <span data-stamp-live="" className="stamp-life pointer-events-none absolute right-0.5 top-1/2 -translate-y-1/2" style={lifeStyle}>
             <StampMark />
             {spoken}
           </span>,
@@ -192,6 +192,7 @@ export function StampToast({ stamp, onDone }: { stamp: Stamp; onDone: () => void
   return (
     <div
       ref={floatRef}
+      data-stamp-live=""
       className="pointer-events-none fixed inset-x-0 bottom-auto top-0 z-[80] m-0 h-auto max-h-none w-full max-w-none overflow-visible border-0 bg-transparent p-0"
     >
       <div className="stamp-life relative" style={lifeStyle}>
