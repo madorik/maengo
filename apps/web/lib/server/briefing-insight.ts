@@ -250,7 +250,7 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
 '지난 브리핑 큰 제목'은 이 회원이 바로 앞 브리핑들에서 본 큰 제목이다. '최근 나온 일정 결과'는 서버가 확인한 발표 결과와 발표 전 시장 예상, 예상대로였는지다. '다가오는 일정'은 장이 쉬는 날과 쉬는 날 뒤 첫 거래일에만 있다.
 기준 시각: 지수·환율의 그날 움직임은 가장 늦은 숫자로 쓴다. '시장 숫자'에 그날 마감 값(전 거래일 대비)이 있으면 소식 요약의 장중 숫자('장중 4%')보다 마감 숫자를 쓰고 '마감'을 붙인다(예: 요약 '코스피 장중 4% 급락' + 시장 숫자 '…, 전 거래일보다 5.36% 낮아요' → "코스피 5.36% 급락 마감"). 마감 값이 없을 때만 '장중'을 붙여 장중 숫자를 쓴다. headline·push·pushNote·흐름의 title·fact·points 모두 같다.
 예상과 견주기: '최근 나온 일정 결과'에 있는 발표(금리 결정·물가·고용 등)를 headline·push·흐름으로 다룰 땐 결과가 시장 예상대로였는지를 한마디로 넣는다. 예상대로였으면 '예상대로'를 넣고 쇼크·충격·공포·날벼락처럼 뜻밖의 일로 쓰지 않으며, 파장은 그 결과에서 새로 나온 것(앞으로의 금리 경로·발언·전망 숫자)이나 실제 시장 반응으로 쓴다. 예상과 달랐으면 '예상 밖'·'예상보다 높게'처럼 쓴다. 그 목록에 없는 발표는 예상대로였는지 짐작하지 않는다.
-출력: JSON {headline, headlineBasis, headlineFact, headlineTone, pushIdeas, push, pushNote, flows, checks, personal, followups}
+출력: JSON {headline, headlineIdeas, headlineBasis, headlineFact, headlineTone, pushIdeas, push, pushNote, flows, checks, personal, followups}
 - headline: 화면 맨 위 큰 제목이자 이 기능에서 가장 중요한 한 줄. 경제 신문 헤드라인처럼 세게 써서 보자마자 읽고 싶게 한다. 오늘 소식 하나와 그 일이 이 회원 사정에 몰고 오는 파장을 함께 말한다(30자 안팎, 38자를 넘기지 않는다).
   · 오늘 브리핑을 요약하거나 소식 여러 개를 늘어놓지 않는다(나쁜 예: "AI주 변동성 예고, 건설 실적 개선과 개인정보 유출").
   · 꼴: '[사건 + 크기를 보여 주는 숫자 하나], [이 회원 사정에 오는 파장]'처럼 쉼표로 이은 두 마디. 말줄임표(…)는 나쁜 일(부담이 커지는 일)에만 쓸 수 있고, 좋은 일·엇갈리는 일·그저 알리는 일엔 쓰지 않는다(좋은 소식에 붙이면 아쉬운 뜻처럼 읽힌다). 명사나 센 동사로 끝내고 해요체로 쓰지 않는다. 사정 이름(국내 주식·미국 주식·대출 이자·청약·반도체·제조 일 등)은 앞에 꼬리표로 붙이지 말고 파장 쪽에 넣어, 제목만 보고 나한테 오는 일인 줄 알게 한다.
@@ -274,6 +274,7 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
   · F·K·R 가운데 오늘 소식이 실제로 닿는 근거가 없으면(분야 S만 있거나 근거가 '없음') 억지로 잇지 않는다. headlineBasis는 빈 문자열로 두고, 제목은 오늘 가장 큰 소식 하나를 같은 꼴로 사정 이름 없이 쓴다(예: "엔비디아 악재, 반도체 전체로는 안 번졌다").
   · personal에 F·K·R 근거로 만든 것이 있으면 제목도 그 가운데 영향이 가장 큰 것과 같은 소식·같은 근거로 쓴다(제목은 일반 해석인데 아래 맞춤 체크가 회원 사정을 짚으면 어긋난다).
 - headlineBasis: 제목이 짚은 근거 번호 하나(F·K·R만, 입력에 있는 번호). 없으면 빈 문자열.
+- headlineIdeas: headline과 같은 규칙으로 쓴 다른 후보 2개(같은 사건·같은 근거, 끝말은 서로 다르게). headline이 '부담·기대·긴장·우려·주목·커져'로 끝나면 화면이 이 가운데서 고른다.
 - headlineFact: 제목 아래 한 줄. 제목을 받쳐 주는 가장 센 사실 하나를 왜 그런지와 함께 한 줄로(30~45자). 개조식으로 쓴다: 명사로 끝내는 짧은 요약체('~ 유지'·'~ 확대'·'~ 전환'·'~ 기록'·'~ 상승'·'~ 결정'). '~했다'·'~이다'·'~요'·'~니다'로 끝내지 않고 조사·꾸밈말을 줄인다.
   · 제목에 이미 있는 사건·숫자를 되풀이하지 않는다(나쁜 예: 제목 "연준 또 0.25%p 인상…대출 이자 내릴 날 멀어져" 아래 "미 연준 기준금리 0.25%p 인상"). 요약의 사실 가운데 제목에 없는 가장 크고 놀라운 것(얼마나 컸는지·어디까지 번졌는지·누가 맞는지·몇 년 만인지)을 고른다.
   · 꼴: '[원인]에 [주체] [숫자만큼] [결과]'. 예: 제목 "수도권 분양 전망 18.9p 추락, 청약 시장 꽁꽁" → "대출 금리 상승·서울 집값 꺾임에 수도권 전망지수 68.1까지 하락", 제목 "비트코인 5만 달러 탈환, 코인 투자 숨통" → "4만1000달러까지 밀린 뒤 미국 현물 ETF로 이틀 새 6억 달러 넘게 유입".
@@ -387,6 +388,7 @@ const SCHEMA = {
   type: 'object',
   properties: {
     headline: { type: 'string' },
+    headlineIdeas: { type: 'array', items: { type: 'string' } },
     headlineBasis: { type: 'string' },
     headlineFact: { type: 'string' },
     headlineTone: { type: 'string', enum: ['plus', 'minus', 'watch'] },
@@ -480,7 +482,7 @@ const SCHEMA = {
       items: { type: 'object', properties: { ref: { type: 'string' }, id: { type: 'integer' }, result: { type: 'string' } }, required: ['ref', 'id', 'result'] },
     },
   },
-  required: ['headline', 'headlineBasis', 'headlineFact', 'headlineTone', 'pushIdeas', 'push', 'pushNote', 'flows', 'checks', 'personal', 'followups'],
+  required: ['headline', 'headlineIdeas', 'headlineBasis', 'headlineFact', 'headlineTone', 'pushIdeas', 'push', 'pushNote', 'flows', 'checks', 'personal', 'followups'],
 };
 
 /**
@@ -1098,6 +1100,7 @@ async function recentResults(date: string, slot: 'am' | 'pm'): Promise<string[]>
 
 type RawInsight = {
   headline?: unknown;
+  headlineIdeas?: unknown;
   headlineBasis?: unknown;
   headlineFact?: unknown;
   headlineTone?: unknown;
@@ -1758,6 +1761,14 @@ const SENTENCE_END = /(?:요|니다)[.!]?$/;
  * 제목에 사정 이름이 없으면 앞에 꼬리표를 붙이고, 소식 글에 없는 숫자를 쓰거나 투자 권유면 첫 흐름의 의미로 바꾼다.
  * 모델이 일반 제목을 줬는데 회원 사정으로 만든 맞춤 체크(strong)가 있으면 그 맞춤 체크를 제목으로 쓴다
  */
+/** 큰 제목 끝말 '부담·기대·긴장·우려·주목·커져'(무엇이 달라지는지가 없는 말). 2026-12-19 캡처: 지시해도 '전월세 부담 더 커져'·'불안 커져'가 나왔다 */
+const WEAK_HEAD_END = /(?:부담|기대|긴장|우려|주목|커져)[.…]?$/;
+/** 모델 큰 제목: 끝말이 약하면 후보(headlineIdeas) 가운데 약하지 않은 것, 없으면 그대로 */
+function headRaw(out: RawInsight): unknown {
+  const all = [out.headline, ...(Array.isArray(out.headlineIdeas) ? out.headlineIdeas.slice(0, 2) : [])].filter((h): h is string => typeof h === 'string' && !!h.trim());
+  return all.find((h) => !WEAK_HEAD_END.test(h.trim())) ?? out.headline;
+}
+
 function leadOf(
   out: RawInsight,
   items: TodayData['items'],
@@ -1780,7 +1791,7 @@ function leadOf(
   // 제목 아래 한 줄은 기사 문장처럼 평어로(2026-12-19 사용자 '존댓말은 빼고', '큰 제목 아래 한 줄…까지 빼'). '~요'로 끝나면 첫 흐름의 핵심 사실(단정형)로
   const modelFact = raw && !unknownNumber(raw, source) && !SENTENCE_END.test(raw) ? raw : '';
   // 모델이 준 큰 제목(헤드라인 꼴). 권유 꼴·지어낸 숫자면 쓰지 않는다
-  const given = plainHeadline(fix(str(out.headline, 60)), toneOf(out.headlineTone) === 'minus');
+  const given = plainHeadline(fix(str(headRaw(out), 60)), toneOf(out.headlineTone) === 'minus');
   const modelHeadline = given && !advises(given) && !unknownNumber(given, source) ? given : '';
   /**
    * 맞춤 체크·흐름 의미(해요체 문장)로 바꾼 제목이 문장이면 헤드라인 꼴로(2026-12-13 점검: '상속세 소식, 상속·증여세 기준과 예외 범위가 달라질 수 있어요',
@@ -1809,7 +1820,7 @@ function leadOf(
     };
   }
   const about = hit ? basisLabel(hit, '') : '';
-  let headline = fix(str(out.headline, 60));
+  let headline = fix(str(headRaw(out), 60));
   if (hit) {
     headline = dropOwnership(headline, hit);
     // 이미 두 마디('사건, 파장')인 제목엔 사정 이름을 앞에 붙이지 않는다(2026-12-13 비교: 'IT·개발 일, Ledger 구형 지갑 키 노출 경고, 보안 패치 작업 부담'처럼 쉼표가 둘)

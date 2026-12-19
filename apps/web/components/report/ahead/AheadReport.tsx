@@ -470,7 +470,7 @@ function Recap({ today, recap = [], free = false }: { today: string; recap?: Out
             <DateCell date={r.date} today={today} />
             <span className="min-w-0">
               <span className="block break-keep text-[14px] font-extrabold">{r.event}</span>
-              <span className="mt-0.5 block break-keep text-[13.5px] font-medium leading-[1.55] text-ink/80">{free ? <Fuzz fake="지난주 일정의 결과를 한 줄로 정리해요" /> : keepNumbers(r.result)}</span>
+              <span className="mt-0.5 block break-keep text-[13.5px] font-medium leading-[1.55] text-ink/80">{free ? <Fuzz fake="지난주 일정 결과 한 줄 정리" /> : keepNumbers(r.result)}</span>
             </span>
           </li>
         ))}

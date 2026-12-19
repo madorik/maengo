@@ -11,6 +11,7 @@ import { AppOpenLink } from "@/components/app-install/AppOpenLink";
 // 휴대폰 웹은 '알림 받기'(스토어로), PC는 휴대폰으로 찍을 QR. 앱 안·앱을 연 적 있는 회원에겐 안 보인다. 늘 있는 자리라 하루 한 번 셈에 넣지 않는다
 // 2026-11-25 6안: 테두리 상자 대신 회색 둥근 면, 알림 받기는 검정이 아니라 주황 알약(주 행동).
 // 2026-12-04 사용자 '박스랑 회색 안좋아해': 회색 면 없이 위 선 하나로 나눈다
+// 2026-12-19 점검: 권유는 묻고 답하기로('…알려 드릴까요?' + '네, 받을게요', 12-02 사용자 결정)
 
 const noSubscribe = () => () => {};
 
@@ -22,12 +23,12 @@ export function ReportAppHint() {
     <section aria-label="다음 리포트 알림" className="flex items-center gap-3 border-t border-line pt-4">
       {where === "pc" && <AppQr spot="side" size={72} />}
       <div className="min-w-0 flex-1">
-        <p className="text-[16px] font-extrabold leading-snug tracking-[-0.03em]">다음 리포트는 월요일 아침 알림으로 받아요</p>
+        <p className="text-[16px] font-extrabold leading-snug tracking-[-0.03em]">다음 리포트, 월요일 아침에 알려 드릴까요?</p>
         <p className="mt-1 text-[13px] font-medium leading-snug text-sub">{where === "pc" ? "휴대폰 카메라로 찍으면 맹고 앱을 받아요" : SAME_ACCOUNT}</p>
       </div>
       {where === "mobile" && (
         <AppOpenLink where="report_end" className="btn min-h-11 shrink-0 px-4 text-[14px]">
-          알림 받기
+          네, 받을게요
         </AppOpenLink>
       )}
     </section>

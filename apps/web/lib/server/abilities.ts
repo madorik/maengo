@@ -327,12 +327,13 @@ export async function abilitiesView(profile: Profile): Promise<AbilitiesView> {
     foresee: foreseeLine(done, logs),
     endure: endureLine(done, logs),
   };
+  // 까닭 줄은 정보라 개조식(2026-12-19 사용자 '원고랑 권유 정도만 해요체이면 되지않나'). '결과를 맞혀 보세요' 같은 권유는 해요체
   const settledWhy: Record<AbilityId, (raw: number) => string> = {
-    listen: () => '지난주 들은 소식이 없어서 깎였어요',
-    read: () => '지난주 읽은 소식이 없어서 깎였어요',
-    analyze: () => (premium ? '지난주 분석을 한 번도 안 봐서 깎였어요' : '지난주 맹고 AI 질문 0번이라 깎였어요'),
-    insight: (raw) => (raw > 0 ? '지난주 여러 주제를 고르게 봐서 올랐어요' : '지난주 본 주제가 없어서 깎였어요'),
-    foresee: () => '지난주 결과 맞히기를 안 해서 깎였어요',
+    listen: () => '지난주 들은 소식 없어 감점',
+    read: () => '지난주 읽은 소식 없어 감점',
+    analyze: () => (premium ? '지난주 분석 0번이라 감점' : '지난주 맹고 AI 질문 0번이라 감점'),
+    insight: (raw) => (raw > 0 ? '지난주 여러 주제를 고르게 봐 상승' : '지난주 본 주제 없어 감점'),
+    foresee: () => '지난주 결과 맞히기 0번이라 감점',
     endure: () => '',
   };
   const changes = {} as Record<AbilityId, AbilityChange>;
@@ -341,7 +342,7 @@ export async function abilitiesView(profile: Profile): Promise<AbilitiesView> {
     const idle = done.every((r) => r.ability !== ab);
     const s = settled(ab);
     const k = kept(ab);
-    const line = idle && s && settledWhy[ab](s.raw) ? settledWhy[ab](s.raw) : idle && k ? '점수가 높을수록 매주 조금씩 줄어요' : why[ab];
+    const line = idle && s && settledWhy[ab](s.raw) ? settledWhy[ab](s.raw) : idle && k ? '점수가 높을수록 매주 조금씩 감소' : why[ab];
     changes[ab] = { delta: sum(ab), why: line };
   }
   return {
@@ -367,7 +368,7 @@ function weekStamps(logs: LogRow[], monday: string): AbilitiesView['week'] {
 }
 
 function insightLine(topics: number): string {
-  return topics >= 3 ? `이번 주 주제 ${topics}가지, 월요일에 ${topics >= 5 ? 6 : 2}점 올라요` : `이번 주 주제 ${topics}가지, 3가지부터 올라요`;
+  return topics >= 3 ? `이번 주 주제 ${topics}가지, 월요일에 ${topics >= 5 ? 6 : 2}점 상승` : `이번 주 주제 ${topics}가지, 3가지부터 상승`;
 }
 
 function foreseeLine(done: LogRow[], logs: LogRow[]): string {

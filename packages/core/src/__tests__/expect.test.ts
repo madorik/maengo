@@ -27,13 +27,10 @@ test('시장 예상 값: 값만 2~18자, 문장·이름·자료에 없는 숫자
   assert.equal(cleanExpect(3, any), undefined);
 });
 
-test("시장 예상 한 줄: 받침에 따라 '이에요/예요', 지난 일은 '이었어요/였어요'", () => {
-  assert.equal(expectLine('2.8%로 동결'), '시장 예상은 2.8%로 동결이에요'); // 사용자 문구
-  assert.equal(expectLine('2.8%'), '시장 예상은 2.8%예요'); // 퍼센트
-  assert.equal(expectLine('0.25%p 인하'), '시장 예상은 0.25%p 인하예요');
-  assert.equal(expectLine('5만 명'), '시장 예상은 5만 명이에요');
-  assert.equal(expectLine('2.8%', true), '시장 예상은 2.8%였어요');
-  assert.equal(expectLine('동결', true), '시장 예상은 동결이었어요');
+test("시장 예상 한 줄: 개조식(2026-12-19 사용자 '원고랑 권유 정도만 해요체이면 되지않나')", () => {
+  assert.equal(expectLine('2.8%로 동결'), '시장 예상 2.8%로 동결');
+  assert.equal(expectLine('5만 명'), '시장 예상 5만 명');
+  assert.equal(expectLine('동결', true), '시장 예상 동결');
 });
 
 test("결과 한마디: '예상대로·예상보다 높게(많이)·낮게(적게)·예상과 달리'로 시작하고, 그 말이 결과 한 줄에도 있을 때만", () => {

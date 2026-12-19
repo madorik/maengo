@@ -7,7 +7,7 @@ import { VerdictFrame } from "./parts";
 // 2026-11-29 이번 주 리포트로 바꿈(사용자: 이번 주에 어떤 이슈가 있을지 미리 알려 주는 것): 남색 '이번 주 한 줄' 상자 → 달력 아이콘(CalendarDate)을 붙인 일정 두 줄(첫 줄만 '결과에 따라'까지)
 
 const SAMPLE = {
-  headline: "금요일 미국 고용보고서가 이번 주 증시의 분기점이에요",
+  headline: "금요일 미국 고용보고서, 이번 주 증시 가를 분기점",
   events: [
     {
       date: "2026-12-04",
@@ -15,8 +15,8 @@ const SAMPLE = {
       tags: ["국내 주식", "금리·대출"],
       title: "미국 고용보고서, 코스피 반등을 가를 숫자",
       paths: [
-        { when: "예상보다 강하면", then: "금리 인하 기대가 줄어 대출 이자 부담이 다시 커질 가능성이 커져요", signal: "red" as const },
-        { when: "예상보다 약하면", then: "금리 인하 기대가 살아나지만 경기 둔화 우려가 함께 커질 수 있어요", signal: "yellow" as const },
+        { when: "예상보다 강하면", then: "금리 인하 기대 후퇴, 대출 이자 부담 다시 확대 가능성", signal: "red" as const },
+        { when: "예상보다 약하면", then: "금리 인하 기대 회복, 다만 경기 둔화 우려도 함께 확대", signal: "yellow" as const },
       ],
     },
     { date: "2026-12-10", rel: "11일 뒤", tags: ["금리·대출", "환율"], title: "FOMC 결정, 원·달러 환율의 다음 방향" },

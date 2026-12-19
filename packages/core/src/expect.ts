@@ -1,14 +1,12 @@
 // 결과에 '예상보다' 한마디(2026-12-09 사용자: Premium 혜택 검토 → '너무 전문가스럽게 갈 건 아니라서, 사람들은 핵심만 알고 싶어하잖아' → ''예상보다' 한마디로 가자').
 // 전문가들은 경제 일정을 '시장 예상 대비 결과'로 보지만, 화면·음성엔 예상치 표·확률 % 없이 한마디만 옮긴다. 고른 문구(같은 날):
-//   ① 일정 화면(Free도): '시장 예상은 2.8%로 동결이에요'(결과가 나온 뒤엔 '…였어요') — expectLine
+//   ① 일정 화면(Free도): '시장 예상 2.8%로 동결'(2026-12-19부터 개조식, 전엔 '시장 예상은 2.8%로 동결이에요') — expectLine
 //   ② 결과 한 줄(Premium): '예상대로'·'예상보다 높게(많이)'·'예상보다 낮게(적게)'·'예상과 달리' — CALL_LEAD, 알림 한마디와 방향이 맞아야 한다(cleanCall)
 //   ③ Premium 알림: 제목 '{일정}, 예상보다 높게 나왔어요', 본문은 뜻 한 줄 — core/result resultPushTitle·resultPushBody
 //   ④ Free 종: '시장 예상은 2.8%, 예상대로였는지는 Premium에서 확인' — core/result resultFreeBody
 //   ⑤ 앵커: '시장 예상보다 높게 나왔습니다' — core/briefing-script
 // 시장 예상은 이번 주 리포트(outlook)·딥리서치(deep, 일정 전날 저녁에 다시 만든다)가 기사에서 뽑고, 결과 알림 AI가 결과 기사로 한 번 더 본다.
 // 이 파일은 outlook·deep·result 모두가 쓰므로 그 셋을 들이지 않는다(서로 부르는 고리가 생기지 않게).
-
-import { hasBatchim } from './util/josa';
 
 /** 시장 예상 값의 길이('2.8%로 동결', '5만 명', '8만 8,000~9만 3,000명') */
 const EXPECT_MAX = 18;
@@ -28,9 +26,6 @@ export function cleanExpect(v: unknown, numbersFine: (s: string) => boolean): st
   return s.replace(/(\d)([조억만])(?=\d)/g, '$1$2 ');
 }
 
-/** 받침에 따라 '이에요/예요'(지난 일이면 '이었어요/였어요'). '%'는 '퍼센트', '%p'는 '포인트'로 읽어 받침이 없다 */
-const copula = (w: string, past: boolean) => (hasBatchim(w) ? (past ? '이었어요' : '이에요') : past ? '였어요' : '예요');
-
 /**
  * 결과가 나온 뒤 보여 줄 시장 예상: 결과가 견준 값(result.expected) 먼저, 없으면 일정에 적어 둔 값.
  * 일정에 값이 있으면 결과도 그 값을 그대로 쓴다(2026-12-09 사용자 'B', core/result cleanResult). 기사 값은 일정에 값이 없을 때만 들어와,
@@ -38,9 +33,12 @@ const copula = (w: string, past: boolean) => (hasBatchim(w) ? (past ? '이었어
  */
 export const shownExpect = (e: { expect?: string }, r?: { expected?: string }): string | undefined => r?.expected ?? e.expect;
 
-/** ① '시장 예상은 2.8%로 동결이에요'. 결과가 나온 뒤(past)엔 '시장 예상은 2.8%로 동결이었어요' */
-export function expectLine(expect: string, past = false): string {
-  return `시장 예상은 ${expect}${copula(expect, past)}`;
+/**
+ * ① '시장 예상 2.8%로 동결'. 화면 정보 줄이라 개조식(2026-12-19 사용자 '원고랑 권유 정도만 해요체이면 되지않나'), 결과가 나온 뒤에도 같은 줄.
+ * past는 예전 호출과 맞추려고 남겨 둔다
+ */
+export function expectLine(expect: string, _past = false): string {
+  return `시장 예상 ${expect}`;
 }
 
 /**
