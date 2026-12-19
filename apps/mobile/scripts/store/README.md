@@ -16,6 +16,9 @@
 7. 인앱 상품(App Store Connect): `node asc-products.mjs`, 심사용 스크린숏 `node asc-products.mjs --shot <구독 화면 png> <묶음 화면 png>`
 8. 인앱 상품(Play): `node play-products.mjs`(판매자 계정이 있어야 한다)
 9. 리뷰: `node reviews.mjs`(두 스토어 리뷰·답글 여부, 읽기만), 답글은 `node reviews.mjs reply <asc|play> <리뷰 ID> "<답글>"`. Play API는 최근 7일 안의 리뷰만 주고 답글은 350자까지. App Store 답글은 고칠 수 없어서 `node reviews.mjs replace asc <리뷰 ID> "<답글>"`로 옛 답글을 지우고 새로 단다(Play는 reply가 덮어쓴다)
+10. 쿠폰 할인(2026-12-03, 2026-12-19 한 달 무료 더함, BILLING.md '할인 코드·쿠폰'):
+   - Play: `node play-coupon.mjs` → `maengo_premium_monthly`/`monthly`에 개발자가 대상을 정하는 혜택 `coupon-half-1m`(첫 달 50%, 태그 `coupon50`)·`coupon-free-1m`(한 달 무료, 태그 `coupon100`), 둘 다 `rc-ignore-offer`(RevenueCat이 일반 결제에 저절로 고르지 않게)
+   - App Store: `node asc-coupon.mjs` → 정가 구독에 오퍼 코드 셋(열쇠 first_month_half ₩1,900·first_month_half_2027 ₩2,400·first_month_free, 새 고객·끝난 고객, 7일 체험 대신, 한국만) + 일회용 코드 500개씩(최대 6개월). 코드가 모자라면 `--more 500 --offer <열쇠>`, 값 꺼내기는 `--values > 저장소 밖 파일`(코드·만료일·열쇠 탭 구분, 저장소에 넣지 않는다)
 
 키는 모두 저장소 밖 `~/.maengo/`에 있다: App Store Connect API 키(`AuthKey_<키 ID>_Connect.p8`)와 키 ID·Issuer ID·앱 ID(`store-api.json`), Play 서비스 계정 JSON(`play-service-account.json`). 공개 저장소라 값은 여기 적지 않는다.
 

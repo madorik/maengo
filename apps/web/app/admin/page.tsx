@@ -7,6 +7,7 @@ import { AlertBell } from "@/components/admin/AlertBell";
 import { FeaturesTab } from "@/components/admin/FeaturesTab";
 import { InquiriesCard } from "@/components/admin/InquiriesCard";
 import { MembersTab } from "@/components/admin/MembersTab";
+import { CouponsTab } from "@/components/admin/CouponsTab";
 import { OpsTab } from "@/components/admin/OpsTab";
 import { OverviewTab } from "@/components/admin/OverviewTab";
 import { RangeBar, Tabs } from "@/components/admin/parts";
@@ -18,7 +19,7 @@ import { requireProfile } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "관리자", robots: { index: false, follow: false } };
 
-// 관리자 통계(TODO.md 1번). 탭 여섯(?tab=): 한눈에(처음), 회원(members), 기능(features), 매출(sales), 운영(ops), 문의(inquiries, 문의하기 답장).
+// 관리자 통계(TODO.md 1번). 탭 일곱(?tab=): 한눈에(처음), 회원(members), 기능(features), 매출(sales), 운영(ops), 문의(inquiries, 문의하기 답장), 쿠폰(coupons, 2026-12-03 만들고 보류·2026-12-19 살림, 기간 막대 없음).
 // 2026-12-03 개편(사용자 '통계 싹 갈아엎자'): 요약·가입·활동·매출·콘텐츠 → 한눈에·회원·기능·매출, 운영자·시험 계정은 모든 숫자에서 뺀다. 예전 주소(summary·growth·revenue)는 새 탭으로.
 // 연 탭의 숫자만 DB 함수 하나로 센다(components/admin/*Tab.tsx → admin_overview·admin_members·admin_features·admin_sales, 운영은 admin_stats_ops). 날짜는 한국 시간.
 // 기간(?from=&to=, 기본 오늘 하루)은 탭을 옮겨도 그대로. 운영 경고는 위 막대의 알림 종에 모은다(어느 탭에서나, 안 읽은 게 있으면 빨간 점).
@@ -61,13 +62,14 @@ export default async function AdminPage({ searchParams }: Props) {
       </header>
 
       <main className="mx-auto flex max-w-[1120px] flex-col gap-10 px-4 pb-[calc(40px+env(safe-area-inset-bottom))] pt-5 sm:px-6">
-        <RangeBar tab={tab} range={range} today={today} />
+        {tab !== "coupons" && <RangeBar tab={tab} range={range} today={today} />}
         {tab === "overview" && <OverviewTab range={range} today={today} />}
         {tab === "members" && <MembersTab range={range} today={today} />}
         {tab === "features" && <FeaturesTab range={range} today={today} />}
         {tab === "sales" && <SalesTab range={range} today={today} />}
         {tab === "ops" && <OpsTab range={range} />}
         {tab === "inquiries" && <InquiriesCard range={range} />}
+        {tab === "coupons" && <CouponsTab />}
       </main>
     </div>
   );

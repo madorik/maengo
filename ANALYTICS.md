@@ -80,6 +80,7 @@
 | `push_offer` | 앱 알림 권유 띠(오늘 화면 위, `components/app/AppPushOffer.tsx`, 2026-12-17 개선 점검: 켰을 때만 `notify_toggle`이 남아 iPhone 알림 켬이 어디서 새는지 몰랐다). 기능 안내의 알림 묻기는 `tour_step`(action push_on·push_later·push_fail, push_fail에 `reason`) | `action`(show 가려지지 않고 3초 보임·dismiss ✕·accept '네, 받을게요'·on 켜짐·denied 휴대폰이 거절·fail 그 밖), `kind`(first 처음·again 다시 묻기·listen 들은 직후·device 계정은 켰는데 이 휴대폰만 빠짐), `reason`(fail일 때 failed·update·unsupported, 서버 저장 실패는 save) |
 | `news_view` | 오늘 화면 '오늘 소식' 목록 첫 줄이 반 넘게 화면에 들어왔을 때(`components/today/TodayList.tsx`, 2026-12-12 듣기·읽기 점검: 목록이 첫 화면에서 두 화면쯤 아래라 본 사람 중 몇이 글을 여는지 몰랐다). 그 브리핑에 한 번(화면을 열 때마다). 목록을 본 사람 대비 `item_open` | `slot`(am·pm), `count`(그 목록 소식 수) |
 | `app_install_click` | 웹에서 앱 받기·앱으로 보기를 누를 때(`lib/app-install.ts`). PC QR·소개 첫 화면 스토어 버튼·커뮤니티 글에 바로 건 앱 받기는 GA4를 거치지 않아 운영 DB `app_link_clicks`(2026-12-09, 출처·자리·기기, iPhone 포함)와 Play 획득 보고서로 센다 | `where`(banner_*·push_settings·listen_stopped·return_next_day·after_listen·report_end 등), `kind`(휴대폰에서: app 앱을 엶·store 스토어로) |
+| `coupon_redeem` | 결제 페이지에서 할인 코드를 적용했을 때(2026-12-03 만들고 보류, 2026-12-19 살림, `components/coupon/PromoCodeForm.tsx`) | `via`(code), `kind`(first_month_half·first_month_free), `action`(first 첫 결제에 씀·extend 구독 중이라 다음 결제일을 미룸) |
 
 없어진 이벤트(예전 데이터에만): `onboarding_complete`(2026-11-29 온보딩 없앰), `more_receive`(11-12 맹고 재화 없앰), 둘러보기 `try_start`·`try_complete`·`try_trial_click`·`try_ask`·`try_signup_prompt`(11-29 없앰).
 

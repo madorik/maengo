@@ -1,7 +1,8 @@
 import 'server-only';
-import { packRefund, paymentFromEvent, paymentsFromSubscriber, readSubscriber, refundFromEvent, type BillingStore, type PaymentRow, type RcEvent, type RcSubscriber } from '../billing/revenuecat';
+import { packRefund, paymentFromEvent, paymentsFromSubscriber, readSubscriber, refundFromEvent, type BillingStore, type PaymentRow, type PremiumState, type RcEvent, type RcSubscriber } from '../billing/revenuecat';
 import { BOOST_PRODUCT } from '@maengo/core/plans';
 import { markBoosterPurchased } from './booster';
+import { markCouponsUsed, retryCouponExtends } from './coupon';
 import { db, must } from './db';
 import { chargebackMaengo, creditMaengo } from './wallet';
 
@@ -21,6 +22,47 @@ async function fetchSubscriber(userId: string): Promise<RcSubscriber> {
   });
   if (!res.ok) throw new Error(`RevenueCat ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return ((await res.json()) as { subscriber: RcSubscriber }).subscriber;
+}
+
+/** 지금 Premium 구독 상태(RevenueCat에서 바로 읽음). 산 적이 없으면 null */
+export async function premiumNow(userId: string): Promise<PremiumState | null> {
+  return readSubscriber(await fetchSubscriber(userId), new Date()).premium;
+}
+
+/**
+ * 스토어 구독의 다음 결제일을 days일 미룬다(쿠폰 '결제일 미루기', 2026-12-19, lib/server/coupon.ts). 돈은 받지 않는다.
+ * 아이폰은 RevenueCat이 App Store Server API로(앱 내 구입 키가 RevenueCat에 있어야 한다, 한 번 1~90일·한 사람 한 해 두 번까지, 체험 중·결제 재시도 중은 안 된다, 애플이 바로 메일을 보낸다),
+ * 안드로이드는 Play 구독 미루기(defer, 1~365일, 구글은 알리지 않는다). 실패하면 RevenueCat 상태 코드와 함께 예외
+ */
+export async function extendRenewal(userId: string, p: Pick<PremiumState, 'store' | 'ref' | 'productId'>, days: number): Promise<void> {
+  const key = process.env.REVENUECAT_SECRET_KEY?.trim();
+  if (!key) throw new RenewalError(0, 'REVENUECAT_SECRET_KEY가 없어요');
+  const user = encodeURIComponent(userId);
+  const [path, body] =
+    p.store === 'app_store'
+      ? [`/subscribers/${user}/subscriptions/${encodeURIComponent(p.ref ?? '')}/extend`, { extend_by_days: days, extend_reason_code: 1 }]
+      : [`/subscribers/${user}/subscriptions/${encodeURIComponent(p.productId.split(':')[0]!)}/defer`, { extend_by_days: days }];
+  if (p.store === 'app_store' && !p.ref) throw new RenewalError(0, '스토어 거래 ID가 없어요');
+  const res = await fetch(`${API}${path}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new RenewalError(res.status, (await res.text()).slice(0, 300));
+}
+
+/** 결제일 미루기 실패. status 0은 보내지도 못함, 4xx(429 빼고)는 다시 해도 같다 */
+export class RenewalError extends Error {
+  constructor(
+    readonly status: number,
+    detail: string,
+  ) {
+    super(`RevenueCat ${status}: ${detail}`);
+  }
+  get permanent(): boolean {
+    return this.status === 0 || (this.status >= 400 && this.status < 500 && this.status !== 429);
+  }
 }
 
 export interface BillingSyncResult {
@@ -83,7 +125,7 @@ export async function clawbackRefund(e: RcEvent, userId: string | null): Promise
 /**
  * reason은 플랜이 바뀌면 plan_changes에 남는 이유: app_sync(앱이 결제·복원 직후), webhook:이벤트, renewal_check(만료 직전 재확인)
  */
-export async function syncBilling(userId: string, reason: string): Promise<BillingSyncResult> {
+export async function syncBilling(userId: string, reason: string, opts: { noCoupon?: boolean } = {}): Promise<BillingSyncResult> {
   const exists = must(await db.from('profiles').select('id').eq('id', userId).maybeSingle(), 'profiles') as { id: string } | null;
   if (!exists) return { plan: 'unchanged', credited: 0 };
   const sub = await fetchSubscriber(userId);
@@ -99,6 +141,10 @@ export async function syncBilling(userId: string, reason: string): Promise<Billi
       plan = 'plus';
       // 핫부스터 상품으로 결제했으면 기록(2026-12-01, lib/server/booster.ts)
       if (p.productId.split(':')[0] === BOOST_PRODUCT) await markBoosterPurchased(userId).catch(() => {});
+      // 구독이 시작됐으면(쿠폰 한 달 무료도 체험 기간이라 체험 포함) 첫 결제용 쿠폰은 쓴 것으로(2026-12-03, 2026-12-19 lib/server/coupon.ts).
+      // 체험 중에 넣어 미루지 못한 쿠폰(결제일 미루기)은 첫 결제가 된 뒤에 미룬다(미룬 뒤 다시 읽는 syncBilling은 opts.noCoupon)
+      await markCouponsUsed(userId).catch(() => {});
+      if (!p.trial && !p.billingIssue && !opts.noCoupon && (p.store === 'app_store' || p.store === 'play')) await retryCouponExtends(userId, p).catch(() => {});
     } else {
       must(await db.rpc('set_plan', { p_user: userId, p_plan: 'free', p_until: null, p_reason: reason, p_only_if: 'plus' }), 'set_plan free');
       plan = 'free';

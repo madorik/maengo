@@ -201,6 +201,66 @@ export const BOOST_REPORT_VISITS = 2;
 /** 2시간이 지나도록 결제하지 않았으면 이만큼 지난 뒤 다시 쓸 때 한 번 더 띄운다(2026-12-03 사용자 '가끔씩', 같은 날 '7일 뒤 말고 3일 뒤로') */
 export const BOOST_AGAIN_DAYS = 3;
 
+// ---- 쿠폰(2026-12-03 사용자: '프로모션 코드 발급 기능 추가하자 … 스레드에 맹고 게시하고 50%할인 쿠폰 받기', 2026-12-19 살림) ----
+// 쿠폰 = 관리자가 만든 할인 코드를 결제 페이지에서 넣으면 붙는 혜택(표 coupons, apps/web/lib/server/coupon.ts, apps/mobile/BILLING.md '쿠폰').
+// 2026-12-19 사용자 '내가 발급한 할인율 쿠폰 적용하면 할인된 금액으로 결제되게 하고싶어', 혜택은 '한달 무료 쿠폰이라던가 50% 쿠폰,
+// 다음달 결제에 사용할수도있고 첫결제에 사용할수도있고' → 첫 결제만 할인, 이미 구독 중이면 '결제일 미루기'(한 달 무료 = 한 달, 50% = 15일).
+//   - 처음(또는 다시) 구독하는 사람: 스토어 할인으로 첫 결제(Play 혜택·App Store 오퍼 코드), 둘째 달부터 지금 가격
+//   - 지금 스토어 구독 중인 사람: 서버가 RevenueCat으로 다음 결제일을 미룬다(안드로이드는 다음 결제 금액을 깎는 기능이 없어 두 스토어 모두 같은 방식으로)
+/** 쿠폰 혜택(표 promos.benefit) */
+export type CouponBenefit = 'first_month_half' | 'first_month_free';
+export interface CouponBenefitInfo {
+  /** 관리자·결제 페이지에 보이는 이름 */
+  label: string;
+  /** 첫 달 할인율(%) */
+  pct: number;
+  /** Play: maengo_premium_monthly 기본 요금제 monthly의 혜택(개발자가 대상을 정함, 태그로 찾는다, scripts/store/play-coupon.mjs) */
+  playOfferId: string;
+  playOfferTag: string;
+  /** 구독 중인 사람에게 쓰면 다음 결제일을 미루는 만큼: 'month'는 한 달(그 달 날수), 숫자는 날 */
+  extend: 'month' | number;
+}
+export const COUPON_BENEFITS: Record<CouponBenefit, CouponBenefitInfo> = {
+  first_month_half: { label: '첫 달 50% 할인', pct: 50, playOfferId: 'coupon-half-1m', playOfferTag: 'coupon50', extend: 15 },
+  first_month_free: { label: '한 달 무료', pct: 100, playOfferId: 'coupon-free-1m', playOfferTag: 'coupon100', extend: 'month' },
+};
+export const isCouponBenefit = (v: unknown): v is CouponBenefit => typeof v === 'string' && v in COUPON_BENEFITS;
+
+/**
+ * 쿠폰으로 내는 첫 달 가격(원). Play 혜택은 지역 가격의 비율(relativeDiscount)이라 지금 가격의 정확히 반(₩3,800 → ₩1,900, 1월부터 ₩4,900 → ₩2,450).
+ * App Store는 원화 가격이 100원 단위라 오퍼 코드를 내림한 값으로 만들었다(appleCouponOffer)
+ */
+export function couponFirstPriceKrw(benefit: CouponBenefit, priceKrw: number): number {
+  return Math.round((priceKrw * (100 - COUPON_BENEFITS[benefit].pct)) / 100);
+}
+
+/**
+ * App Store 오퍼 코드 묶음(표 apple_offer_codes.benefit, scripts/store/asc-coupon.mjs가 만든다): 혜택과 그때 가격에 맞는 것.
+ * 50%는 가격 인상(PRICE_UP, 2027-01-01) 전엔 ₩1,900(₩3,800의 반), 뒤엔 ₩2,400(₩4,900의 반 ₩2,450을 애플 가격 단위 100원으로 내림). 무료는 가격과 상관없다
+ */
+export function appleCouponOffer(benefit: CouponBenefit, now = Date.now()): { key: AppleCouponKey; firstPriceKrw: number } {
+  const key: AppleCouponKey = benefit === 'first_month_free' ? 'first_month_free' : now >= Date.parse(PRICE_UP.at) ? 'first_month_half_2027' : 'first_month_half';
+  return { key, firstPriceKrw: APPLE_COUPON_KRW[key] };
+}
+/** App Store 오퍼 코드 묶음마다 첫 달 가격(한국, 원). 코드마다 애플 가격이 정해져 있어 12월에 받은 ₩1,900 코드는 1월에 써도 ₩1,900 */
+export const APPLE_COUPON_KRW = { first_month_half: 1900, first_month_half_2027: 2400, first_month_free: 0 } as const;
+export type AppleCouponKey = keyof typeof APPLE_COUPON_KRW;
+
+/** 구독 중인 사람에게 쓰면 다음 결제일을 며칠 미루는지: 한 달이면 지금 결제일(until)에서 다음 달 같은 날까지(그 달 날수), 아니면 정한 날 */
+export function couponExtendDays(benefit: CouponBenefit, until: string): number {
+  const e = COUPON_BENEFITS[benefit].extend;
+  if (e !== 'month') return e;
+  const from = new Date(until);
+  if (!Number.isFinite(from.getTime())) return 30;
+  // 한국 날짜로 한 달 뒤 같은 날(1월 31일 → 2월 28일처럼 없는 날은 그 달 끝)
+  const k = new Date(from.getTime() + 9 * 3600_000);
+  const y = k.getUTCFullYear();
+  const m = k.getUTCMonth();
+  const last = new Date(Date.UTC(y, m + 2, 0)).getUTCDate();
+  const to = Date.UTC(y, m + 1, Math.min(k.getUTCDate(), last), k.getUTCHours(), k.getUTCMinutes()) - 9 * 3600_000;
+  return Math.round((to - from.getTime()) / 86_400_000);
+}
+
 /** KST 날짜·오전/오후 묶음 열쇠('2026-12-03am'). 듣기·리포트 횟수를 셀 때 같은 출퇴근길은 한 번으로 */
 export function halfDayKey(t: number): string {
   const k = new Date(t + 9 * 3600_000);

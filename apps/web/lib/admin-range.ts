@@ -54,6 +54,8 @@ export const ADMIN_TABS = [
   { id: 'sales', label: '매출' },
   { id: 'ops', label: '운영' },
   { id: 'inquiries', label: '문의' },
+  // 쿠폰(2026-12-03): 프로모션·할인 코드·최근 붙은 쿠폰. 기간과 상관없이 최근 것을 보여 준다(components/admin/CouponsTab.tsx)
+  { id: 'coupons', label: '쿠폰' },
 ] as const;
 
 export type AdminTab = (typeof ADMIN_TABS)[number]['id'];

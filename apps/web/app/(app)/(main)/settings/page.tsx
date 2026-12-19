@@ -14,6 +14,8 @@ import { BillingBanner } from "@/components/premium/BillingBanner";
 import { ManageSubscription, TrialLine } from "@/components/premium/StoreParts";
 import { billingNoticeOf } from "@/lib/billing/notice";
 import { subscriptionView } from "@/lib/server/billing";
+import { pendingExtend } from "@/lib/server/coupon";
+import { PromoCodeForm } from "@/components/coupon/PromoCodeForm";
 import { PushToggle } from "@/components/settings/PushToggle";
 import { PersonalInsightToggle } from "@/components/settings/PersonalInsightToggle";
 import { MyContext } from "@/components/settings/MyContext";
@@ -54,6 +56,9 @@ export default async function SettingsPage() {
     SHOW_KEYWORDS_PAGE ? userTopics(profile).catch(() => []) : [],
   ]);
   const view = toProfileView(profile);
+  // 스토어 구독 중이면 할인 코드로 다음 결제일을 미룰 수 있다(2026-12-19 쿠폰 '결제일 미루기', lib/server/coupon.ts). 기다리는 쿠폰이 있으면 그 안내
+  const storeSub = view.plan !== "free" && (sub?.store === "app_store" || sub?.store === "play") && sub.status !== "canceled";
+  const waiting = storeSub ? await pendingExtend(profile.id).catch(() => null) : null;
   const ctx = await getUserContext(profile.id).catch(() => ({}));
   const notice = billingNoticeOf(sub);
   const pastDue = notice?.kind === "past_due" ? notice : null;
@@ -101,6 +106,15 @@ export default async function SettingsPage() {
           {view.plan !== "free" && <TrialLine uid={profile.id} sub={sub} />}
           {/* 갱신 결제가 실패했으면 결제 수단 확인(오늘 화면 맨 위와 같은 띠). 체험이 곧 끝나는 건 위 줄과 구독 관리가 이미 보여 준다 */}
           <BillingBanner notice={pastDue} uid={profile.id} className="mt-3" />
+          {/* 쿠폰 결제일 미루기(2026-12-19): 체험 중이라 기다리는 것·못 미룬 것 안내, 그리고 할인 코드 입력 */}
+          {waiting && (
+            <p className="mt-3 text-[14px] font-bold leading-[1.55] text-sub">
+              {waiting.reason === "trial"
+                ? `${waiting.title}: 체험이 끝나고 첫 결제가 되면 다음 결제일을 미뤄 드려요.`
+                : `${waiting.title}: 다음 결제일을 미루지 못했어요. 문의하기로 알려 주시면 바로 도와 드릴게요.`}
+            </p>
+          )}
+          {storeSub && <PromoCodeForm />}
           {/* 결제 직후의 Premium 혜택 보기를 다시(Premium만, 2026-12-03) */}
           {view.plan !== "free" && <BenefitTourRow />}
           {/* 지금까지 받은 소식(2026-12-03 사용자: 오늘 받은 소식 n/20은 빼고 한도 없이 누적으로, 혜택으로 인지하게) */}

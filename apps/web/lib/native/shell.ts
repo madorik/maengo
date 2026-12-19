@@ -40,6 +40,8 @@ export function startNativeShell(router: ShellRouter): () => void {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
     if (!(a instanceof HTMLAnchorElement)) return;
+    // data-system-open: 인앱 브라우저 말고 시스템이 열게 둔다(App Store 오퍼 코드 화면 apps.apple.com/redeem은 App Store 앱으로 가야 코드가 채워진다, 2026-12-19 쿠폰)
+    if (a.hasAttribute("data-system-open")) return;
     const url = new URL(a.href, location.href);
     if ((url.protocol !== "https:" && url.protocol !== "http:") || url.origin === location.origin) return;
     e.preventDefault();

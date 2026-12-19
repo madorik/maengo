@@ -10,7 +10,7 @@ const b64u = (b) => Buffer.from(b).toString("base64url");
 const CFG = JSON.parse(readFileSync(`${homedir()}/.maengo/store-api.json`, "utf8"));
 const ASC = { keyId: CFG.ascKeyId, issuer: CFG.ascIssuerId, key: `${homedir()}/.maengo/AuthKey_${CFG.ascKeyId}_Connect.p8` };
 export const APP_ID = CFG.ascAppId;
-function ascToken() {
+export function ascToken() {
   const now = Math.floor(Date.now() / 1000);
   const head = b64u(JSON.stringify({ alg: "ES256", kid: ASC.keyId, typ: "JWT" }));
   const body = b64u(JSON.stringify({ iss: ASC.issuer, iat: now, exp: now + 1100, aud: "appstoreconnect-v1" }));

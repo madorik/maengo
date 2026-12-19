@@ -1,8 +1,9 @@
 "use client";
 
-import { discountPct, krwLabel, PRICE_UP, priceUpNote } from "@maengo/core/plans";
+import { type CouponBenefit, discountPct, krwLabel, PRICE_UP, priceUpNote } from "@maengo/core/plans";
 import type { Plan } from "@maengo/core/types";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { IconCheck, IconMic } from "@/components/icons";
 import { Sheet } from "@/components/ui/Sheet";
@@ -11,11 +12,37 @@ import { withBase } from "@/lib/base-path";
 import { useInApp, useStore } from "./useStore";
 import { AppOnlyNotice } from "./AppOnlyNotice";
 import { announcePurchase } from "./PurchaseDone";
-import { TRIAL_AGREE_TEXT, TrialConsent, trialChargeDay, trialNotice } from "./TrialConsent";
+import { couponFreeNotice, monthChargeDay, TRIAL_AGREE_TEXT, TrialConsent, trialChargeDay, trialNotice } from "./TrialConsent";
 import { useCountdown } from "./useCountdown";
 
 /** 핫부스터(2026-12-01, lib/server/booster.ts ActiveBooster): 이 때까지 결제하면 할인 가격(2026-12-08부터 첫 달만 ₩1,900, 정가 대비 67%) */
 export type BoostOffer = { expiresAt: string; priceKrw: number } | null;
+
+/**
+ * 할인 코드로 붙은 쿠폰(2026-12-03, lib/server/coupon.ts UsableCoupon): 첫 달만 firstPriceKrw, 다음 달부터 priceKrw.
+ * 안드로이드는 Play 혜택(playOfferTag)으로 바로 결제, 아이폰은 App Store 오퍼 코드 화면(appleUrl, 서버가 코드를 붙여 준다. 남은 코드가 없으면 null)
+ */
+export type CouponOffer = { title: string; benefit: CouponBenefit; expiresAt: string; firstPriceKrw: number; priceKrw: number; playOfferTag: string; appleUrl: string | null } | null;
+
+/** 원화 표기: 앱은 스토어 가격 꼴(₩3,800), 웹은 '3,800원' */
+const won = (krw: number, store: boolean) => (store ? `₩${krw.toLocaleString("ko-KR")}` : krwLabel(krw));
+
+/** 이 기기에서 쿠폰으로 살 수 있는지: 웹은 보여 주기만(결제는 앱), 안드로이드는 스토어에 쿠폰 혜택이 있을 때, 아이폰은 오퍼 코드 주소가 있을 때 */
+function couponUsable(s: ReturnType<typeof useStore>, coupon: CouponOffer, canBuy: (tag: string) => boolean): boolean {
+  if (!coupon) return false;
+  if (s.inApp === false) return true;
+  if (!s.store?.premium) return false;
+  return coupon.appleUrl ? true : canBuy(coupon.playOfferTag);
+}
+
+/** 안드로이드 스토어 상품에 쿠폰 혜택이 있는지(스토어를 불러온 뒤) */
+function useCouponOption(s: ReturnType<typeof useStore>) {
+  const [billing, setBilling] = useState<typeof import("@/lib/native/billing") | null>(null);
+  useEffect(() => {
+    if (s.inApp) void import("@/lib/native/billing").then(setBilling);
+  }, [s.inApp]);
+  return (tag: string) => !!(billing && s.store?.premium && billing.canBuyWithCoupon(s.store.premium, tag));
+}
 
 // /premium 페이지의 앱 안 결제 조각. 웹 브라우저에서는 앱에서 살 수 있다는 것만 알린다(웹 결제는 없다).
 
@@ -89,7 +116,20 @@ export function TrialLine({ uid, sub, className = "", dark = false }: { uid: str
  * 정가 취소선·할인율·하루 값은 원화일 때만(정가는 DB plans 표의 원화 값이라 다른 통화와는 견줄 수 없다).
  * 2026-12-01 결제 페이지 개편: 할인율은 칩 말고 망고 글자로, 그 아래 '하루 약 127원꼴이에요'(사용자). 하루 값 = 월 가격 ÷ 30 반올림
  */
-export function PremiumPrice({ uid, priceKrw, listPriceKrw, boost = null }: { uid: string; priceKrw: number; listPriceKrw: number | null; boost?: BoostOffer }) {
+export function PremiumPrice({
+  uid,
+  priceKrw,
+  listPriceKrw,
+  boost = null,
+  coupon = null,
+}: {
+  uid: string;
+  priceKrw: number;
+  listPriceKrw: number | null;
+  boost?: BoostOffer;
+  /** 쿠폰이 있으면(핫부스터가 없을 때) 첫 달 가격과 다음 달 가격 */
+  coupon?: CouponOffer;
+}) {
   const s = useStore(uid);
   const left = useCountdown(boost?.expiresAt);
   // 핫부스터가 떠 있으면 할인가와 남은 시간(앱은 스토어의 핫부스터 상품 가격, 스토어에 그 상품이 없으면 평소 가격).
@@ -99,6 +139,7 @@ export function PremiumPrice({ uid, priceKrw, listPriceKrw, boost = null }: { ui
   // 가격 인상 안내 줄(2027-01-01 ₩4,900, core/plans PRICE_UP): 원화로 결제하는 사람에게만(다른 통화 스토어 가격과는 견줄 수 없다)
   const premiumCurrency = (s.inApp ? s.store?.premium?.pkg.product.currencyCode : undefined) ?? "KRW";
   const note = premiumCurrency === "KRW" ? <PriceUpNote /> : null;
+  const canCoupon = useCouponOption(s);
   if (boost && left !== null && listPriceKrw && !(s.inApp && s.store && !s.store.boost)) {
     const first = boostProduct ? (boostItem?.first ?? null) : { price: krwLabel(boost.priceKrw), krw: boost.priceKrw };
     const bPrice = first?.price ?? boostProduct?.priceString ?? krwLabel(boost.priceKrw);
@@ -123,6 +164,32 @@ export function PremiumPrice({ uid, priceKrw, listPriceKrw, boost = null }: { ui
             남은 시간 <span className="tabular-nums">{left}</span>
           </p>
         )}
+        {note}
+      </>
+    );
+  }
+  // 쿠폰(핫부스터가 떠 있지 않을 때): 첫 달 가격, 지금 가격 취소선, 다음 달부터 가격과 쿠폰 기한
+  if (coupon && couponUsable(s, coupon, canCoupon)) {
+    const store = !!s.inApp;
+    return (
+      <>
+        {/* 한 달 무료(2026-12-19)는 0원 대신 '첫 달 무료' */}
+        <p className="mt-6 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          {coupon.firstPriceKrw === 0 ? (
+            <span className="text-[34px] font-extrabold leading-none tracking-[-0.04em]">첫 달 무료</span>
+          ) : (
+            <>
+              <span className="text-[34px] font-extrabold leading-none tracking-[-0.04em]">{won(coupon.firstPriceKrw, store)}</span>
+              <span className="text-[15px] font-bold text-white/62">/ 첫 달</span>
+            </>
+          )}
+          <del className="ml-1 text-[15px] font-semibold text-white/45">{won(coupon.priceKrw, store)}</del>
+          {coupon.firstPriceKrw > 0 && (
+            <span className="text-[14px] font-extrabold text-mango">{discountPct({ priceKrw: coupon.firstPriceKrw, listPriceKrw: coupon.priceKrw })}% 할인</span>
+          )}
+        </p>
+        <p className="mt-2 text-[14px] font-semibold text-white/72">할인 코드 적용 · 다음 달부터 월 {won(coupon.priceKrw, store)}</p>
+        <p className="mt-0.5 text-[13px] font-semibold text-white/55">{dayLabel(coupon.expiresAt)}까지 결제하면 이 가격이에요</p>
         {note}
       </>
     );
@@ -185,6 +252,7 @@ export function PremiumBuy({
   sub,
   autoTrial = false,
   boost = null,
+  coupon = null,
   dark = false,
   repeat = false,
 }: {
@@ -194,6 +262,8 @@ export function PremiumBuy({
   sub: SubscriptionInfo | null;
   /** 핫부스터가 떠 있으면 할인가 결제를 먼저(체험 없이 바로, 계속 그 가격) */
   boost?: BoostOffer;
+  /** 쿠폰이 있으면(핫부스터가 없을 때) 쿠폰 결제를 먼저(첫 달만 할인, 체험 없이) */
+  coupon?: CouponOffer;
   /** 가입 선물 팝업의 '무료로 시작해보기'로 왔다(?trial=1): 스토어를 불러오면 체험 안내 팝업을 바로 띄운다(한 번만) */
   autoTrial?: boolean;
   /** 남색 바탕 위(/premium 머리) */
@@ -203,7 +273,33 @@ export function PremiumBuy({
 }) {
   const s = useStore(uid);
   const left = useCountdown(boost?.expiresAt);
+  const canCoupon = useCouponOption(s);
+  const router = useRouter();
+  /** 아이폰: App Store 쿠폰 화면으로 갔다(돌아오면 결제가 반영됐는지 본다) */
+  const [couponAway, setCouponAway] = useState(false);
+  const [couponNote, setCouponNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!couponAway) return;
+    const back = () => {
+      if (document.visibilityState !== "visible") return;
+      setCouponAway(false);
+      setCouponNote("결제를 확인하고 있어요");
+      void import("@/lib/native/billing")
+        .then((b) => b.waitCouponPurchase(uid))
+        .then((ok) => {
+          setCouponNote(ok ? null : "결제가 확인되면 Premium으로 바뀌어요. 조금 뒤 다시 열어 주세요.");
+          if (ok) {
+            track("purchase_complete", { product: "coupon_ios" });
+            announcePurchase({ kind: "premium", trialDays: null, chargeLabel: null, price: coupon ? won(coupon.firstPriceKrw, true) : "" });
+            router.refresh();
+          }
+        });
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [couponAway, uid, coupon, router]);
   const [consent, setConsent] = useState<{ lines: string[]; chargeLabel: string } | null>(null);
+  const [couponConsent, setCouponConsent] = useState<string[] | null>(null);
   const [checked, setChecked] = useState(false);
   const [autoDone, setAutoDone] = useState(!autoTrial);
   // 새로 고침·뒤로 가기로 다시 뜨지 않게 주소에서 ?trial을 지운다
@@ -234,6 +330,22 @@ export function PremiumBuy({
   const trialDays = firstSub ? premium.trialDays : null;
   // 핫부스터(2026-12-01): 떠 있고 스토어에 그 상품이 있으면 할인가 결제가 주 버튼, 체험·정가 시작은 아래 글자 버튼
   const boostItem = boost && left !== null ? (s.store.boost ?? null) : null;
+  // 쿠폰(2026-12-03): 핫부스터가 없고 이 기기에서 쿠폰으로 살 수 있을 때 주 버튼. 핫부스터(계속 할인)가 더 좋아서 둘 다면 핫부스터
+  const couponOn = !boostItem && coupon && couponUsable(s, coupon, canCoupon) ? coupon : null;
+
+  const buyCoupon = async () => {
+    if (!couponOn) return;
+    track("purchase_start", { product: "coupon_android" });
+    const ok = await s.run(
+      "coupon",
+      async (b) => {
+        await b.buyWithCoupon(uid, premium, couponOn.playOfferTag);
+        track("purchase_complete", { product: "coupon_android" });
+      },
+      "결제하지 못했어요. 다시 시도해 주세요.",
+    );
+    if (ok) announcePurchase({ kind: "premium", trialDays: null, chargeLabel: null, price: couponOn.firstPriceKrw === 0 ? "첫 달 무료" : won(couponOn.firstPriceKrw, true) });
+  };
 
   const buyBoost = async () => {
     if (!boostItem) return;
@@ -281,8 +393,72 @@ export function PremiumBuy({
     await purchase({ chargeLabel });
   };
 
+  // 한 달 무료(2026-12-19)는 체험처럼 결제 전 안내 창에 체크받는다(무료 기간 뒤 자동 결제). 아이폰은 체크한 뒤 App Store 코드 화면으로
+  const couponFree = !!couponOn && couponOn.firstPriceKrw === 0;
+  const couponLabel = couponOn ? (couponFree ? "한 달 무료로 시작" : `첫 달 ${won(couponOn.firstPriceKrw, true)}으로 시작`) : "";
+  const goApple = () => {
+    if (!couponOn?.appleUrl) return;
+    track("purchase_start", { product: "coupon_ios" });
+    setCouponNote(null);
+    setCouponAway(true);
+    // 앱 밖(App Store 앱)으로: 웹뷰가 바깥 주소로 가면 앱이 시스템에 넘긴다(lib/native/shell.ts data-system-open과 같은 길)
+    window.location.assign(couponOn.appleUrl);
+  };
+  const startCouponFree = async () => {
+    if (!couponConsent || !checked) return;
+    setCouponConsent(null);
+    if (couponOn?.appleUrl) goApple();
+    else await buyCoupon();
+  };
+  const secondary = !!boostItem || !!couponOn;
+
   return (
     <div>
+      {couponOn && (
+        <>
+          {couponOn.appleUrl && !couponFree ? (
+            <a
+              href={couponOn.appleUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-system-open
+              onClick={() => {
+                track("purchase_start", { product: "coupon_ios" });
+                setCouponNote(null);
+                setCouponAway(true);
+              }}
+              className="btn min-h-14 w-full text-[17px] no-underline"
+            >
+              {couponNote === "결제를 확인하고 있어요" ? couponNote : couponLabel}
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (!couponFree) return void buyCoupon();
+                setChecked(false);
+                setCouponConsent(couponFreeNotice(won(couponOn.priceKrw, true), monthChargeDay().label));
+              }}
+              disabled={s.busy !== null}
+              className="btn min-h-14 w-full text-[17px]"
+            >
+              {s.busy === "coupon" ? "결제 중" : couponNote === "결제를 확인하고 있어요" ? couponNote : couponLabel}
+            </button>
+          )}
+          <p className={`mt-2 text-center text-[13px] font-bold ${dark ? "text-mango" : "text-mango-deep"}`}>
+            {couponOn.appleUrl
+              ? "App Store에서 코드가 채워진 화면이 열려요"
+              : couponFree
+                ? `한 달 무료, 그 뒤 월 ${won(couponOn.priceKrw, true)}`
+                : `체험 없이 바로, 다음 달부터 월 ${won(couponOn.priceKrw, true)}`}
+          </p>
+          {couponNote && couponNote !== "결제를 확인하고 있어요" && (
+            <p role="status" className={`mt-1 text-center text-[13px] font-bold ${dark ? "text-white/72" : "text-sub"}`}>
+              {couponNote}
+            </p>
+          )}
+        </>
+      )}
       {boostItem && (
         <>
           <button type="button" onClick={buyBoost} disabled={s.busy !== null} className="btn min-h-14 w-full text-[17px]">
@@ -302,9 +478,9 @@ export function PremiumBuy({
         type="button"
         onClick={start}
         disabled={s.busy !== null}
-        className={boostItem ? `mt-2 min-h-11 w-full text-[14px] font-bold underline underline-offset-4 ${dark ? "text-white/72" : "text-sub"}` : "btn min-h-14 w-full text-[17px]"}
+        className={secondary ? `mt-2 min-h-11 w-full text-[14px] font-bold underline underline-offset-4 ${dark ? "text-white/72" : "text-sub"}` : "btn min-h-14 w-full text-[17px]"}
       >
-        {s.busy === premium.productId ? "결제 중" : trialDays ? `${trialDays}일 무료로 시작${boostItem ? `(뒤에 월 ${premium.price})` : ""}` : `Premium 시작 · 월 ${premium.price}`}
+        {s.busy === premium.productId ? "결제 중" : trialDays ? `${trialDays}일 무료로 시작${secondary ? `(뒤에 월 ${premium.price})` : ""}` : `Premium 시작 · 월 ${premium.price}`}
       </button>
       {/* 2026-12-01 자동 결제·해지·환불 안내 문장은 뺐다(사용자 '불필요한 정보'). 체험은 결제 전 안내 팝업(TrialConsent)이 같은 내용을 체크받고 보여 준다.
           약관·개인정보 링크는 앱 심사(구독 화면에 링크)를 위해 맨 아래 버튼 밑에만 남긴다 */}
@@ -320,6 +496,20 @@ export function PremiumBuy({
         </p>
       )}
       <ErrorText text={s.error} dark={dark} />
+      {couponFree && (
+        <TrialConsent
+          open={couponConsent !== null}
+          trialDays={30}
+          title="한 달 무료 안내"
+          startLabel="한 달 무료로 시작"
+          lines={couponConsent ?? []}
+          agreeText={TRIAL_AGREE_TEXT}
+          checked={checked}
+          onCheck={setChecked}
+          onStart={startCouponFree}
+          onCancel={() => setCouponConsent(null)}
+        />
+      )}
       {trialDays && (
         <TrialConsent
           open={shown !== null}

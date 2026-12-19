@@ -87,6 +87,26 @@
   - DB `plans.price_krw`는 1월 1일 뒤 4,900으로 고쳐도 되고 안 고쳐도 된다(코드가 덮는다).
 - 정가(취소선)도 같은 시각에 ₩5,900 → ₩7,900(2026-12-19 사용자 '정가도 올리자' → 7,900원 고름). 1월부터 ₩4,900은 37%, 핫부스터 첫 달 ₩1,900은 75% 할인으로 보인다. 받은 적 없는 정가의 취소선은 표시광고법상 할인 과장 위험이 있다고 알렸다.
 
+## 할인 코드·쿠폰(2026-12-03 만들고 보류, 2026-12-19 살림)
+
+2026-12-03 사용자: '프로모션 코드 발급 기능 추가하자, 할인 쿠폰도 발행하고…', '이벤트 페이지를 만드는건 아니야, 그냥 프로모션 할인코드만 입력하면 할인율 적용돼서 결제되면 되는거야'(SNS 공유 이벤트·쿠폰함은 만들다가 뺐다). 같은 날 '일단 보류'로 브랜치 feat/promo-code에만 두었다.
+2026-12-19 사용자 '내가 발급한 할인율 쿠폰 적용하면 할인된 금액으로 결제되게 하고싶어', 혜택은 '한달 무료 쿠폰이라던가 50% 쿠폰, 다음달 결제에 사용할수도있고 첫결제에 사용할수도있고' → 첫 결제는 '첫 결제만', 이미 구독 중이면 '결제일 미루기'(안드로이드는 다음 결제 금액을 깎는 기능이 없어 두 스토어 모두 같은 방식).
+
+- **혜택**(core/plans `COUPON_BENEFITS`, 표 `promos.benefit`): `first_month_half` 첫 달 50% / `first_month_free` 한 달 무료. 관리자 > 쿠폰에서 프로모션을 만들 때 고른다.
+- **처음(또는 다시) 구독하는 사람(Free)**: 결제 페이지 '할인 코드가 있어요' → `POST /api/coupons`(DB 함수 `redeem_promo_code`) → 쿠폰이 붙고(`use_for` first) 화면을 새로 그려 가격이 '첫 달 ₩1,900 / ₩3,800 취소선 50% 할인' 또는 '첫 달 무료 / ₩3,800 취소선'으로, 주 버튼이 '첫 달 ₩1,900으로 시작'·'한 달 무료로 시작'으로 바뀐다(`components/coupon/PromoCodeForm.tsx`, `components/premium/StoreParts.tsx`). 핫부스터가 떠 있으면 핫부스터가 먼저. 한 달 무료는 7일 체험처럼 결제 전 안내 팝업(무료 기간 뒤 자동 결제 날짜)에 체크받는다(`couponFreeNotice`).
+  - **안드로이드**: Play 혜택(개발자가 대상을 정함) `coupon-half-1m`(태그 `coupon50`, 모든 지역 relativeDiscount 0.5 → 1월부터 ₩2,450)·`coupon-free-1m`(태그 `coupon100`, 한 달 무료). 앱이 쿠폰 있는 사람에게만 그 태그 선택지로 `purchaseSubscriptionOption`(`lib/native/billing.ts buyWithCoupon`). 이 혜택은 모두에게 내려오므로 태그 `rc-ignore-offer`로 RevenueCat 기본 선택지에서 뺐다(체험 못 받는 예전 구독자 일반 결제에 저절로 붙지 않게. 태그 없이 켜져 있던 때 12-03 약 3분). `scripts/store/play-coupon.mjs`.
+  - **아이폰**: 애플은 처음 구독하는 사람에게 앱이 직접 할인을 붙이지 못하게 한다(promotional offer는 기존·예전 구독자만). 그래서 App Store **오퍼 코드** 셋(한국만, 새 고객·끝난 고객, 7일 체험 대신, 일회용 코드 500개씩): '쿠폰 첫 달 50%'(₩1,900, 2026년, 만료 2027-06-03)·'쿠폰 첫 달 50% 2027'(₩2,400, 1월부터 ₩4,900의 반 ₩2,450을 애플 100원 단위로 내림, 만료 2027-06-18)·'쿠폰 첫 달 무료'(만료 2027-06-18). 코드를 DB `apple_offer_codes`(benefit = 묶음 열쇠, core/plans `APPLE_COUPON_KRW`)에 넣어 두고 쿠폰 있는 아이폰 회원이 결제 페이지를 열면 그때 가격에 맞는 묶음에서 하나씩 붙여(`take_apple_offer_code`) 버튼이 코드가 채워진 App Store 화면(`https://apps.apple.com/redeem?ctx=offercodes&id={앱 ID}&code=…`)을 연다(인앱 브라우저 말고 App Store 앱으로: `data-system-open`). 돌아오면 서버 동기화를 몇 번 보고, 끝까지 안 보이면 그때만 `syncPurchases`를 한 번(`waitCouponPurchase`). `scripts/store/asc-coupon.mjs`.
+  - **쓴 것으로**: Premium 구독이 시작되면(한 달 무료도 체험 기간이라 체험 포함) 첫 결제용 쿠폰은 `used_at`(어느 가격으로 샀는지 RevenueCat이 알려 주지 않아서, `markCouponsUsed`).
+- **이미 스토어 구독 중인 사람(Premium)**: 결제 페이지·설정 > 플랜의 '할인 코드가 있어요'에 넣으면 그 자리에서 **다음 결제일을 미룬다**(`use_for` extend, `applyCoupon`): 한 달 무료 = 다음 달 같은 날까지(28~31일), 50% = 15일(core/plans `couponExtendDays`). RevenueCat v1 API(비밀 키)로 — 아이폰은 `POST /subscribers/{id}/subscriptions/{스토어 거래 ID}/extend`(App Store Server API, RevenueCat에 앱 내 구입 키가 올라가 있음 `subscription_key_configured`, 한 번 1~90일·한 사람 한 해 두 번까지, 애플이 바로 메일을 보낸다), 안드로이드는 `…/subscriptions/{구독 ID}/defer`(구글은 알리지 않아 화면에 '2월 20일로 바꿨어요'). 돈은 받지 않는다(`lib/server/billing.ts extendRenewal`).
+  - 체험 중·결제 재시도 중이면 애플이 미루지 못하게 해서 기다렸다가 첫 결제가 반영될 때(`syncBilling` → `retryCouponExtends`) 미룬다. 설정 > 플랜에 '체험이 끝나고 첫 결제가 되면 다음 결제일을 미뤄 드려요'.
+  - 다시 해도 같은 실패(한 해 두 번 넘음 등)는 `extend_error` failed:로 남기고 화면은 '문의하기로 알려 주시면', 잠깐의 실패는 retry:로 다음 결제 반영 때 다시. 관리자 > 쿠폰 최근 목록 상태: 결제일 미룸·첫 결제 뒤 미룸·못 미룸.
+  - 운영자가 준 Premium(스토어 구독 없음)이면 미룰 구독이 없어 첫 결제용으로 둔다.
+- **관리자 > 쿠폰 탭**: 프로모션 만들기(혜택·이름(회원에게도 보임)·코드를 넣은 뒤 쓸 수 있는 날·발급 마감·최대 수)·끄기, 할인 코드 만들기(같이 쓰는 코드 예: THREADS50은 한 사람 한 번 / 한 장짜리 묶음 최대 500개), 최근 붙은 쿠폰과 거두기(안 쓴 것만), 회원 번호로 직접 주기(구독 중이면 바로 결제일을 미룸), App Store 오퍼 코드 남은 수.
+- **표**: `promos`·`promo_codes`·`coupons`·`apple_offer_codes`(마이그레이션 `20261219120000_coupons.sql`, 서버만 읽고 씀).
+- **운영에 낼 때 순서**: ① 마이그레이션 `20261219120000_coupons.sql`(`db query --yes`) ② 아이폰 코드 넣기: 코드 값은 `~/.maengo/apple-offer-codes.tsv`(2026-12-19 `node asc-coupon.mjs --values`로 꺼냄, 1,500줄 '코드·만료일·열쇠', 저장소 밖) → apps/web에서 `node --conditions=react-server --env-file=<운영 키 파일> --import tsx scripts/apple-offer-codes.ts ~/.maengo/apple-offer-codes.tsv` ③ 배포 ④ GTM 트리거 정규식에 `coupon_redeem`(gtm-import.json은 고침) 게시 ⑤ 관리자 > 쿠폰에서 프로모션·코드 만들기.
+- **스토어에 만든 것(2026-12-19)**: Play `coupon-free-1m` 새로 만들고 켬(`coupon-half-1m`은 12-03부터 켜져 있음), App Store 오퍼 코드 '쿠폰 첫 달 50% 2027'·'쿠폰 첫 달 무료'와 일회용 코드 500개씩. 코드를 나눠 주기 전엔 아무에게도 보이지 않는다.
+- **확인할 것**: TestFlight·샌드박스에서 시험하려면 샌드박스 오퍼 코드 묶음이 따로 있어야 한다(지금은 운영 코드뿐). 안드로이드는 라이선스 테스터로 바로 시험할 수 있다. 결제일 미루기는 샌드박스에서 날이 분으로 센다.
+
 ## 할 일
 
 ### 1. App Store Connect

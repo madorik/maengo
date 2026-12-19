@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { archiveLabel, boostPriceKrw, daysBefore, discountPct, packAmount, planFromRow, PRICE_UP, priceUpNote } from '../plans';
+import { appleCouponOffer, archiveLabel, boostPriceKrw, couponExtendDays, couponFirstPriceKrw, daysBefore, discountPct, isCouponBenefit, packAmount, planFromRow, PRICE_UP, priceUpNote } from '../plans';
 
 test('n일 전', () => {
   assert.equal(daysBefore('2026-10-03', 6), '2026-09-27');
@@ -104,4 +104,27 @@ test('가격 인상 안내: 12월엔 미리, 1월 한 달은 왜 올랐는지, �
   assert.equal(priceUpNote(at - 1), 'AI 음성 생성 비용이 올라 1월 1일부터 월 4,900원으로 바뀌어요. 12월 안에 시작하면 지금 가격 그대로 이어져요.');
   assert.equal(priceUpNote(at), 'AI 음성 생성 비용이 올라 1월 1일부터 월 4,900원이 됐어요. 그 전에 시작한 분은 예전 가격 그대로예요.');
   assert.equal(priceUpNote(Date.parse(PRICE_UP.noteUntil)), null);
+});
+
+test('쿠폰: 첫 달 가격(Play는 지금 가격의 반·무료), 아이폰 오퍼 코드 묶음(인상 뒤 ₩2,400)', () => {
+  assert.equal(couponFirstPriceKrw('first_month_half', 3800), 1900);
+  assert.equal(couponFirstPriceKrw('first_month_half', 4900), 2450);
+  assert.equal(couponFirstPriceKrw('first_month_free', 4900), 0);
+  const at = Date.parse(PRICE_UP.at);
+  assert.deepEqual(appleCouponOffer('first_month_half', at - 1), { key: 'first_month_half', firstPriceKrw: 1900 });
+  assert.deepEqual(appleCouponOffer('first_month_half', at), { key: 'first_month_half_2027', firstPriceKrw: 2400 });
+  assert.deepEqual(appleCouponOffer('first_month_free', at), { key: 'first_month_free', firstPriceKrw: 0 });
+  assert.equal(isCouponBenefit('first_month_free'), true);
+  assert.equal(isCouponBenefit('half'), false);
+});
+
+test('쿠폰 결제일 미루기: 50%는 15일, 한 달 무료는 다음 달 같은 날까지(한국 날짜, 없는 날은 그 달 끝)', () => {
+  assert.equal(couponExtendDays('first_month_half', '2027-01-20T03:00:00Z'), 15);
+  assert.equal(couponExtendDays('first_month_free', '2027-01-20T03:00:00Z'), 31);
+  assert.equal(couponExtendDays('first_month_free', '2027-02-20T03:00:00Z'), 28);
+  // 1월 31일 → 2월 28일
+  assert.equal(couponExtendDays('first_month_free', '2027-01-31T03:00:00Z'), 28);
+  // 한국 1일 새벽(UTC로는 전날)도 한국 날짜로 센다: 12월 1일 오전 8시 → 1월 1일
+  assert.equal(couponExtendDays('first_month_free', '2026-11-30T23:00:00Z'), 31);
+  assert.equal(couponExtendDays('first_month_free', 'x'), 30);
 });
