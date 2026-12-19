@@ -79,8 +79,8 @@ test('AI에 먼저 주는 시장 숫자 한 줄', async () => {
   const { marketFactLine } = await import('../issue');
   assert.equal(
     marketFactLine(kospi),
-    '코스피(한국은행 ECOS, 그날 마감 값): 11월 27일 5,518.27, 전 거래일(11월 26일)보다 2.19% 높아요. 일주일 전(11월 22일) 4,915.68보다 12.3% 높아요.',
+    '코스피(한국은행 ECOS, 그날 마감 값): 11월 27일 5,518.27, 전 거래일(11월 26일)보다 2.19% 높음. 일주일 전(11월 22일) 4,915.68보다 12.3% 높음.',
   );
-  assert.equal(marketFactLine(jeonse), '은행 전세자금대출 금리(한국은행 ECOS, 월별): 10월 4.63%. 전달보다 0.58%p 높아요, 4월(3.97%)보다 0.66%p 높아요.');
+  assert.equal(marketFactLine(jeonse), '은행 전세자금대출 금리(한국은행 ECOS, 월별): 10월 4.63%. 전달보다 0.58%p 높음, 4월(3.97%)보다 0.66%p 높음.');
   assert.equal(marketFactLine({ key: 'kospi', points: [{ date: '2026-12-01', value: 1 }] }), null);
 });

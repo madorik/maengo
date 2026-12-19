@@ -35,3 +35,35 @@ test('주말 원고: 출근길·퇴근길을 그 브리핑 이름으로(2026-12-
   assert.deepEqual(slotWords(['지금까지 퇴근길 경제 브리핑이었습니다.'], '오후'), ['지금까지 오후 경제 브리핑이었습니다.']);
   assert.deepEqual(slotWords(p, '출근길'), p);
 });
+
+test('개조식: 끝을 떼어 명사로(2026-12-19 사용자 "매매가격 상승세 유지. 뭐 이런 문체로")', async () => {
+  const { briefEnd, briefText } = await import('../util/josa');
+  assert.equal(briefEnd('실거주 의무가 이어져 임대 목적 매입이 제한돼요.'), '실거주 의무가 이어져 임대 목적 매입 제한');
+  assert.equal(briefEnd('대동과 제주대동이 법원에 회생절차를 신청했어요.'), '대동과 제주대동이 법원에 회생절차 신청');
+  assert.equal(briefEnd('매매가격은 상승세를 유지했다'), '매매가격은 상승세 유지');
+  assert.equal(briefEnd('국제유가 하락했어요'), '국제유가 하락');
+  assert.equal(briefEnd('정부가 대책을 논의하고 있어요.'), '정부가 대책 논의 중');
+  assert.equal(briefEnd('한국은행이 금리를 발표할 예정이에요.'), '한국은행이 금리 발표 예정');
+  assert.equal(briefEnd('환율이 1,480원을 넘었어요.'), '환율이 1,480원 돌파');
+  assert.equal(briefEnd('대출 이자 부담이 커졌어요.'), '대출 이자 부담 확대');
+  assert.equal(briefEnd('올해 본예산보다 93조 원 많아요'), '올해 본예산보다 93조 원 많음');
+  assert.equal(briefEnd('두 지표가 비슷해요'), '두 지표가 비슷함');
+  assert.equal(briefEnd('3년 만에 처음이에요'), '3년 만에 처음');
+  assert.equal(briefEnd('늘어날 것이에요'), null);
+  assert.equal(briefEnd('이자가 늘어요'), null);
+  assert.equal(briefEnd('엔비디아와 AMD가 각각 11% 넘게 오르며 AI 반도체주가 상승을 이끌었어요.'), '엔비디아와 AMD가 각각 11% 넘게 오르며 AI 반도체주가 상승 주도');
+  assert.equal(briefEnd('구체적인 연구 결과는 아직 공개하지 않았어요.'), '구체적인 연구 결과는 아직 공개 안 함');
+  assert.equal(briefEnd('시가총액은 1조 6,900억달러였어요.'), '시가총액은 1조 6,900억달러');
+  assert.equal(briefEnd('가격이 끌어올랐어요'), null);
+  assert.equal(briefEnd('10월 회의에서는 1.25%를 유지했어요.'), '10월 회의에서는 1.25% 유지');
+  assert.equal(briefEnd('발표 뒤 물가 경계가 주식시장 해석에 반영되는지 봐요.'), '발표 뒤 물가 경계가 주식시장 해석에 반영되는지 확인');
+  assert.equal(briefEnd('추가 인상은 한 차례에 그칠 것으로 봐요.'), '추가 인상은 한 차례에 그칠 것으로 전망');
+  assert.equal(briefEnd('긴축 우려를 키우는지도 함께 확인해야 해요.'), '긴축 우려를 키우는지도 함께 확인 필요');
+  assert.equal(briefEnd('소비 체력을 가를 수 있어요.'), '소비 체력을 가를 수 있음');
+  assert.equal(briefEnd('최종 결정으로 확정된 것은 아니에요.'), '최종 결정으로 확정된 것은 아님');
+  assert.equal(briefEnd('전월세 상승률이 매매가격 상승률을 웃돌아'), '전월세 상승률이 매매가격 상승률 상회');
+  // 사용자가 짚은 문장
+  assert.equal(briefText('전셋값은 9.79%, 월세는 9.61% 올라 매매가격 상승률을 웃돌았어요.'), '전셋값은 9.79%, 월세는 9.61% 올라 매매가격 상승률 상회');
+  assert.equal(briefText('외국인 매도가 확대됐어요. 코스피는 2.1% 내렸어요.'), '외국인 매도 확대, 코스피는 2.1% 하락');
+  assert.equal(briefText('이자가 늘어요'), '이자가 늘어요');
+});

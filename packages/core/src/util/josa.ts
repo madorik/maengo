@@ -43,7 +43,8 @@ export function plainEnd(sentence: string): string | null {
   const last = head.at(-1) ?? '';
   const j = last ? jong(last) : -1;
   let out: string | null = null;
-  if (end === '어요' || end === '아요' || end === '습니다') out = j > 0 ? `${head}다` : null;
+  // ㄹ 받침 뒤 '-어요'는 그림씨(길어요 → 길다)와 움직씨(늘어요 → 는다)가 갈려 못 바꾼다
+  if (end === '어요' || end === '아요' || end === '습니다') out = j > 0 && !(j === 8 && end !== '습니다') ? `${head}다` : null;
   else if (end === '이에요' || end === '입니다') out = head ? `${head}이다` : null;
   else if (end === '예요') out = j === 0 ? `${head}다` : null;
   else if (end === '져요') out = `${head}진다`;
@@ -62,4 +63,104 @@ export function plainText(text: string): string {
     out.push(plain);
   }
   return out.join(' ').replace(/[.]$/, '');
+}
+
+/** 하다·되다를 떼면 명사가 아닌 말(비슷하다 → '비슷') */
+const NOT_NOUN = /(?:비슷|뚜렷|넉넉|꾸준|팽팽|탄탄|든든|잠잠|조용|깨끗|느긋|빠듯|만만|못|안|잘|더|덜|많이|크게|작게|높게|낮게|적게)$/;
+/** '가'로 끝나는 이름씨(조사 '가'가 아니다): 국제유가·주가·증가… */
+const GA_NOUN = /(?:유|주|지|시|종|호|단|원|대|평|증|추|국|매|정|고|저|부|외|물)가$/;
+
+/** 머리말(하다·되다 앞 이름씨) 바로 앞 낱말의 조사 '을·를·이·가'를 뗀다: '상승세를 유지' → '상승세 유지', '매입이 제한' → '매입 제한' */
+function dropParticle(head: string): string {
+  const words = head.split(' ');
+  if (words.length < 2) return head;
+  const w = words.at(-2)!;
+  const stem = w.slice(0, -1);
+  const last = stem.at(-1) ?? '';
+  const j = last ? jong(last) : -1;
+  let cut = w;
+  if (stem.length >= 1 && ((w.endsWith('을') && j > 0) || (w.endsWith('를') && (j === 0 || (j < 0 && /[\d%A-Za-z]$/.test(stem)))))) cut = stem;
+  else if (stem.length >= 2 && w.endsWith('이') && j > 0) cut = stem;
+  else if (stem.length >= 2 && w.endsWith('가') && j === 0 && !GA_NOUN.test(w)) cut = stem;
+  words[words.length - 2] = cut;
+  return words.join(' ');
+}
+
+/** 흔한 오르내림 동사 → 한자어 이름씨('올랐어요' → '상승') */
+const VERB_NOUN: Record<string, string> = {
+  올랐: '상승', 내렸: '하락', 떨어졌: '하락', 늘었: '증가', 늘어났: '증가', 줄었: '감소', 줄어들었: '감소', 커졌: '확대', 작아졌: '축소',
+  높아졌: '상승', 낮아졌: '하락', 넘었: '돌파', 웃돌았: '상회', 밑돌았: '하회', 이어졌: '지속', 멈췄: '중단', 뛰었: '급등', 돌아섰: '전환', 꺾였: '꺾임',
+  이끌었: '주도', 나왔: '나옴', 남았: '남음', 많았: '많음', 적었: '적음', 컸: '큼', 높았: '높음', 낮았: '낮음', 있었: '있음', 없었: '없음', 밀렸: '밀림', 꼽혔: '꼽힘',
+};
+/** 이음 꼴로 끝난 줄('…매매가격 상승률을 웃돌아') */
+const VERB_LINK: Record<string, string> = { 올라: '상승', 내려: '하락', 떨어져: '하락', 늘어: '증가', 줄어: '감소', 커져: '확대', 웃돌아: '상회', 밑돌아: '하회', 넘어: '돌파', 이어져: '지속' };
+const LINK_END = new RegExp(`^(.*?\\S)\\s(${Object.keys(VERB_LINK).join('|')})$`, 'u');
+const VERB_END = new RegExp(`^(.*?\\s)(${Object.keys(VERB_NOUN).sort((x, y) => y.length - x.length).join('|')})(?:어요|습니다|다)$`, 'u');
+
+/**
+ * 개조식으로(2026-12-19 사용자 '매매가격 상승세 유지. 뭐 이런 문체로'): 문장 끝을 떼어 명사로 끝낸다.
+ * '상승했어요' → '상승', '제한돼요' → '제한', '논의하고 있어요' → '논의 중', '발표할 예정이에요' → '발표 예정', '올랐어요' → '상승',
+ * '1위예요' → '1위', '많아요' → '많음', '비슷해요' → '비슷함'. 머리말 바로 앞 낱말의 조사도 뗀다('상승세를 유지했다' → '상승세 유지').
+ * 바꿀 수 없는 끝이면 null
+ */
+export function briefEnd(sentence: string): string | null {
+  const s = sentence.trim().replace(/[.!]$/, '');
+  const noun = (head: string, tail = ''): string | null => {
+    const word = head.split(/\s/).at(-1) ?? '';
+    return NOT_NOUN.test(word) || word.length < 2 ? null : `${dropParticle(head)}${tail}`;
+  };
+  const ing = /^(.*?[가-힣]{2,})(?:하고|되고) 있(?:어요|습니다|다)$/u.exec(s);
+  if (ing) return noun(ing[1]!, ' 중');
+  const plan = /^(.*?[가-힣]{2,})(?:할|될) (예정|전망|계획|방침)(?:이에요|입니다|이다)$/u.exec(s);
+  if (plan) return noun(plan[1]!, ` ${plan[2]}`);
+  const m = /^(.*?[가-힣]{2,})(?:했어요|했습니다|했다|해요|합니다|한다|됐어요|됐습니다|됐다|되었다|돼요|됩니다|된다)$/u.exec(s);
+  if (m) {
+    const n = noun(m[1]!);
+    if (n) return n;
+    if (/해요|합니다|하다$/.test(s) && NOT_NOUN.test(m[1]!) && /[가-힣]{2}$/.test(m[1]!)) return `${m[1]}함`;
+    return null;
+  }
+  const v = VERB_END.exec(s);
+  if (v && v[1]!.trim()) return dropParticle(`${v[1]!.trimEnd()} ${VERB_NOUN[v[2]!]}`);
+  const l = LINK_END.exec(s);
+  if (l) return dropParticle(`${l[1]} ${VERB_LINK[l[2]!]}`);
+  const must = /^(.*?[가-힣]{2,})해야 (?:해요|합니다|한다)$/u.exec(s);
+  if (must) return noun(must[1]!, ' 필요');
+  // 확인할 것의 까닭('…반영되는지 봐요') → '…반영되는지 확인', 의견('…그칠 것으로 봐요') → '…그칠 것으로 전망'
+  const see = /^(.*?지) (?:봐요|봅니다|본다|살펴요|살펴봐요|살펴봅니다|살핀다)$/u.exec(s);
+  if (see) return `${see[1]} 확인`;
+  const view = /^(.*?)(것으로|다고|라고) (?:봐요|봅니다|본다|보고 있어요|보고 있습니다|보고 있다)$/u.exec(s);
+  if (view) return view[2] === '것으로' ? `${view[1]}것으로 전망` : `${view[1]}${view[2] === '다고' ? '다는' : '라는'} 시각`;
+  const nope = /^(.*?)아니(?:에요|예요|ㅂ니다|다)$/u.exec(s.replace(/아닙니다$/, '아니ㅂ니다'));
+  if (nope) return `${nope[1]}아님`;
+  const not = /^(.*?[가-힣]{2,})하지 않았(?:어요|습니다|다)$/u.exec(s);
+  if (not) return noun(not[1]!, ' 안 함');
+  const was = /^(.*?[가-힣\d%A-Za-z])(?:이었|였)(?:어요|습니다|다)$/u.exec(s);
+  if (was && !/(?:것|수|때문)$/.test(was[1]!)) return was[1]!;
+  const cop = /^(.*?[가-힣\d%])(?:이에요|예요|입니다|이다)$/u.exec(s);
+  if (cop && !/(?:것|수|때문)$/.test(cop[1]!)) return cop[1]!;
+  // 받침 있는 그림씨·있다·없다(많아요 → 많음, 있어요 → 있음). 지난 일(ㅆ)·ㄹ 받침(늘어요)은 못 바꾼다
+  const adj = /^(.*[가-힣])(어요|아요|습니다)$/u.exec(s);
+  if (adj) {
+    if (/(?:^|[\s가-힣])있$/.test(adj[1]!) && !/었$/.test(adj[1]!)) return `${adj[1]}음`;
+    const j = jong(adj[1]!.at(-1)!);
+    if (j > 0 && j !== 20 && j !== 8) return `${adj[1]}음`;
+  }
+  return null;
+}
+
+/**
+ * 정보 줄을 개조식으로(화면에 보낼 때, 지시문을 바꾸기 전에 저장한 글): 문장마다 briefEnd, 안 되면 plainEnd('~다'), 그것도 안 되면 그대로.
+ * 여러 문장은 쉼표로 잇고 끝 마침표는 뗀다
+ */
+export function briefText(text: string): string {
+  const parts = text.trim().split(/(?<=[.!?])\s+/).filter(Boolean);
+  return parts
+    .map((x, i) => {
+      const b = briefEnd(x);
+      if (b !== null) return i < parts.length - 1 ? `${b},` : b;
+      return plainEnd(x) ?? x;
+    })
+    .join(' ')
+    .replace(/(?<=[가-힣])\.$/, '');
 }

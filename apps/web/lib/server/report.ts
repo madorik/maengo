@@ -1,5 +1,6 @@
 import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
+import { briefText } from '@maengo/core/josa';
 import { isOutlookDeep, type OutlookDeep } from '@maengo/core/deep';
 import { followable, isOutlookResult, type OutlookResult } from '@maengo/core/result';
 import { aheadStart, isAheadData, type AheadData, type Outlook, type OutlookEvent } from '@maengo/core/outlook';
@@ -49,7 +50,46 @@ export async function reportList(profile: Profile, period: ReportPeriod): Promis
 /** 그 주 일정·정리(모두에게 같다). 없으면 null */
 export async function outlookOf(start: string): Promise<Outlook | null> {
   const row = soft(await db.from('report_outlooks').select('data').eq('start_date', start).maybeSingle(), 'report_outlooks', null as { data: Outlook } | null);
-  return row?.data?.v === 1 ? row.data : null;
+  return row?.data?.v === 1 ? briefOutlook(row.data) : null;
+}
+
+/** 쟁점 한 편: 형광펜 구절도 같은 꼴로 바꾸고, 바꾼 글에서 구절을 못 찾으면 그 쟁점은 그대로 둔다(형광펜이 사라지지 않게) */
+function briefIssue(i: OutlookDeep['issues'][number]): OutlookDeep['issues'][number] {
+  const sides = i.sides.map((x) => ({ ...x, says: briefText(x.says) }));
+  if (!i.mark) return { ...i, sides };
+  const mark = briefText(i.mark);
+  return sides.some((x) => x.says.includes(mark)) ? { ...i, sides, mark } : i;
+}
+
+/**
+ * 정보 줄은 개조식으로(2026-12-19 사용자 '매매가격 상승세 유지. 뭐 이런 문체로' → '개조식으로 하면 좋을 부분들은 다 수정해'): 지난주 일정 결과·지난주 시장 줄,
+ * 결과 한 줄, 딥리서치 숫자 메모·양쪽 입장·지난 기록·확인할 것의 까닭. 새 글은 지시문이 개조식으로 쓰고, 그 전에 저장한 해요체 글은 여기서 끝만 바꾼다(core/josa briefText).
+ * 설명 글(소개·갈래·결과의 뜻·요약 세 줄)은 해요체 그대로
+ */
+function briefOutlook(o: Outlook): Outlook {
+  const b = briefText;
+  return {
+    ...o,
+    recap: o.recap.map((r) => ({ ...r, result: b(r.result) })),
+    ...(o.economy ? { economy: { headline: b(o.economy.headline), notes: o.economy.notes.map((n) => ({ ...n, text: b(n.text) })) } } : {}),
+    ...(o.results ? { results: Object.fromEntries(Object.entries(o.results).map(([k, r]) => [k, { ...r, headline: b(r.headline) }])) } : {}),
+    ...(o.deep
+      ? {
+          deep: Object.fromEntries(
+            Object.entries(o.deep).map(([k, d]) => [
+              k,
+              {
+                ...d,
+                figures: d.figures.map((f) => ({ ...f, note: f.note ? b(f.note) : f.note })),
+                issues: d.issues.map(briefIssue),
+                history: d.history ? b(d.history) : d.history,
+                checks: d.checks.map((c) => ({ ...c, why: b(c.why) })),
+              },
+            ]),
+          ),
+        }
+      : {}),
+  };
 }
 
 /**

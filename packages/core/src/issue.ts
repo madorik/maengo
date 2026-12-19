@@ -197,14 +197,15 @@ export function monthEdge(points: readonly MarketPoint[]): string | null {
 const dayLabel = (date: string) => (date.length === 7 ? `${Number(date.slice(5, 7))}월` : `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`);
 
 /**
- * 등락 글(금리 %p, 환율 원, 지수 %): '12.3% 높아요'. AI에 주는 사실이라 ▲▼ 대신 낱말로 쓴다
+ * 등락 글(금리 %p, 환율 원, 지수 %): '12.3% 높음'. AI에 주는 사실이라 ▲▼ 대신 낱말로 쓴다
  * (2026-12-04 사용자 '▲▼ 너무 촌스러워, 모두 다른 걸로': 사실 줄의 ▲를 AI가 글에 그대로 옮겨 적었다)
  */
 function moveWord(key: MarketKey, from: number, to: number, pctDigits = 1): string {
   const unit = MARKET_SERIES[key].unit;
   const diff = to - from;
   if (Math.abs(diff) < 1e-9) return '변동 없음';
-  const word = diff > 0 ? '높아요' : '낮아요';
+  // 개조식(2026-12-19 사용자 '개조식으로 하면 좋을 부분들은 다 수정해'): AI가 이 말투를 근거 줄에 그대로 옮긴다
+  const word = diff > 0 ? '높음' : '낮음';
   if (unit === '%') return `${Math.abs(diff).toFixed(2)}%p ${word}`;
   if (unit === '원') return `${Math.abs(diff).toFixed(1)}원 ${word}`;
   return `${Math.abs((diff / from) * 100).toFixed(pctDigits)}% ${word}`;
