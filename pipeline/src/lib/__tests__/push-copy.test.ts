@@ -46,16 +46,18 @@ test('알림 본문: 짝인 사실 줄이 없으면 본문 없이 제목만(핵�
   assert.deepEqual(pushCopy(insight({ hook: '같은 말', note: '같은 말' }), null), { title: '같은 말', body: '' });
 });
 
-test('알림 본문: 흐름이 없으면 첫 소식 제목과 한 줄 요약, 길면 자른다', () => {
+test('알림 본문: 흐름이 없으면 첫 소식 제목과 한 줄 요약(평어로), 길면 자른다', () => {
   assert.deepEqual(pushCopy(null, { title: '앤트로픽, 상장 4일 만에 공모가 하회', short: '상장 첫날 급등했던 주가가 공모가 아래로 내려왔어요.' }), {
     title: '앤트로픽, 상장 4일 만에 공모가 하회',
-    body: '상장 첫날 급등했던 주가가 공모가 아래로 내려왔어요.',
+    body: '상장 첫날 급등했던 주가가 공모가 아래로 내려왔다',
   });
+  // 평어로 못 바꾸는 해요체면 본문 없이(2026-12-19 사용자 '존댓말은 빼고')
+  assert.equal(pushCopy(null, { title: '제목', short: '내년부터 청약 기준을 바꿔요.' })!.body, '');
   // 길면 문장 끝까지만, 그 안에 끝나는 문장이 없으면 빈 본문(잘린 '…주거 안정과 …'를 보내지 않는다, 2026-12-04)
   assert.equal(pushCopy(null, { title: '제목', short: '다'.repeat(100) })!.body, '');
   assert.equal(
     pushCopy(null, { title: '제목', short: '정부가 공공매입임대 3만 호를 내놓았어요. 청년과 신혼부부의 주거 안정과 전세 수요 분산을 노린 대책으로 내년 상반기부터 입주자를 모집해요.' })!.body,
-    '정부가 공공매입임대 3만 호를 내놓았어요.',
+    '정부가 공공매입임대 3만 호를 내놓았다',
   );
   assert.ok(pushCopy(null, { title: '제목', short: '가'.repeat(100) })!.body.length <= BODY_MAX);
   assert.deepEqual(pushCopy(null, { title: '제목', short: null }), { title: '제목', body: '' });

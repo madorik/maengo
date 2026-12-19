@@ -100,21 +100,23 @@ test('결과 다듬기: 시장 예상은 자료의 숫자만, 한마디는 결�
   assert.equal(w.expected, undefined);
 });
 
-test("알림: 한마디가 있으면 제목에, 본문은 뜻 첫 문장(③ 나). Free 종은 '시장 예상은 …였어요'(④ 나)", () => {
-  assert.equal(resultPushTitle('미국 소비자물가', '예상보다 높게 나왔어요'), '미국 소비자물가, 예상보다 높게 나왔어요');
-  assert.equal(resultPushTitle('미국 소비자물가'), '미국 소비자물가, 결과 나왔어요');
+test("알림: 한마디가 있으면 제목에, 본문은 뜻 첫 문장(③ 나). Free 종은 '시장 예상은 …'(④ 나). 2026-12-19부터 알림은 평어", () => {
+  assert.equal(resultPushTitle('미국 소비자물가', '예상보다 높게 나왔어요'), '미국 소비자물가, 예상보다 높게 나왔다');
+  assert.equal(resultPushTitle('미국 소비자물가'), '미국 소비자물가, 결과 나왔다');
+  // 한마디를 평어로 못 바꾸면 한마디 없이
+  assert.equal(resultPushTitle('미국 소비자물가', '예상대로 해요'), '미국 소비자물가, 결과 나왔다');
   // 한마디가 붙으면 이름은 14자까지(잠금 화면 한 줄에서 한마디가 잘리지 않게)
-  assert.equal(resultPushTitle('경상수지·GDP 발표와 수출 실적 점검', '예상보다 많이 늘었어요'), '경상수지·GDP 발표와…, 예상보다 많이 늘었어요');
-  assert.equal(resultPushBody({ headline: '미국 11월 소비자물가가 2.9% 올랐어요', meaning: '금리 내리는 건 늦어질 수 있어요. 미리 본 첫 시나리오 쪽이에요.', call: '예상보다 높게 나왔어요' }), '금리 내리는 건 늦어질 수 있어요.');
+  assert.equal(resultPushTitle('경상수지·GDP 발표와 수출 실적 점검', '예상보다 많이 늘었어요'), '경상수지·GDP 발표와…, 예상보다 많이 늘었다');
+  assert.equal(resultPushBody({ headline: '미국 11월 소비자물가가 2.9% 올랐어요', meaning: '금리 내리는 건 늦어질 수 있어요. 미리 본 첫 시나리오 쪽이에요.', call: '예상보다 높게 나왔어요' }), '금리 내리는 건 늦어질 수 있다');
   // 형광펜 구절이 있으면 그 문장(달라지는 것)
   assert.equal(
     resultPushBody({ headline: '미국 11월 비농업 일자리가 6,000명 줄었어요', meaning: '신규 고용은 예상과 달리 줄었고 실업률도 낮아졌어요. 금리를 더 올릴 부담이 줄어들 가능성이 커졌어요.', mark: '금리를 더 올릴 부담이 줄어들', call: '예상과 달리 줄었어요' }),
-    '금리를 더 올릴 부담이 줄어들 가능성이 커졌어요.',
+    '금리를 더 올릴 부담이 줄어들 가능성이 커졌다',
   );
   // 한마디가 없으면 예전처럼 결과 한 줄
-  assert.equal(resultPushBody({ headline: '미국 11월 소비자물가가 2.9% 올랐어요', meaning: '금리 내리는 건 늦어질 수 있어요.' }), '미국 11월 소비자물가가 2.9% 올랐어요');
-  assert.equal(resultFreeBody('2.8%'), '시장 예상은 2.8%였어요. 실제는 Premium에서 볼 수 있어요');
-  assert.equal(resultFreeBody('2.50%로 동결'), '시장 예상은 2.50%로 동결이었어요. 실제는 Premium에서 볼 수 있어요');
+  assert.equal(resultPushBody({ headline: '미국 11월 소비자물가가 2.9% 올랐어요', meaning: '금리 내리는 건 늦어질 수 있어요.' }), '미국 11월 소비자물가가 2.9% 올랐다');
+  assert.equal(resultFreeBody('2.8%'), '시장 예상은 2.8%, 예상대로였는지는 Premium에서 확인');
+  assert.equal(resultFreeBody('2.50%로 동결'), '시장 예상은 2.50%로 동결, 예상대로였는지는 Premium에서 확인');
   assert.equal(resultFreeBody(), RESULT_FREE_BODY);
 });
 

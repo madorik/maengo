@@ -118,6 +118,8 @@ export interface Outlook {
   v: 1;
   start: string;
   headline: string;
+  /** 리포트 알림 굵은 첫 줄(이번 주 승부처 한 줄 24자 안쪽, 2026-12-19~). 없으면 '이번 주 리포트 도착'(REPORT_PUSH_TITLE) */
+  pushTitle?: string;
   /** 처음 만든 한 줄(주중에 결과·시장 숫자로 한 줄을 고쳐 쓰면 원래 것을 여기에, 2026-12-04) */
   headlineFirst?: string;
   /** 한 줄을 마지막으로 다시 본 날(KST 'YYYY-MM-DD', 하루 한 번까지) */
@@ -282,13 +284,15 @@ export function pickOutlookNews(news: readonly NewsLine[], candidates: readonly 
 // '사람들이 흥미나 관심을 보일만한 제목으로 개선해봐, 보통 뉴스 기사들도 자극적으로 쓰잖아'). 센 말 규칙은 브리핑 알림 한 줄과 같다(apps/web/lib/server/briefing-insight.ts push)
 export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 일정을 [일정 후보]에서 골라 '이번 주 리포트'에 넣을 글을 쓴다. 읽는 사람은 출퇴근길에 경제 뉴스를 챙겨 보는 직장인이다.
 
-출력은 JSON {headline, events, recap, economy}
+출력은 JSON {headline, pushTitle, events, recap, economy}
 
 - events: [일정 후보]에서 이번 주에 가장 중요한 일정 3~7개, 중요한 차례로. 주식·금리·대출·환율·집값·물가·고용처럼 경제 쪽에 닿는 일정을 고른다. 스포츠·연예·형사 재판처럼 경제와 먼 일정은 고르지 않는다.
   - ref: [일정 후보]의 번호 하나(C1 같은). 같은 일정이 여러 줄이면 하나만 고른다. 후보에 없는 일정은 만들지 않는다(날짜는 후보의 날짜를 그대로 쓴다).
-  - title: 18~32자. 경제 신문 헤드라인처럼 세게 써서 보자마자 열어 보고 싶게 한다. 꼴: '[일정 이름], [걸린 것 + 파장 한마디]'. 일정 이름을 맨 앞에 쓰고, 쉼표 뒤에 이번 주 그 일정에 걸린 숫자(지수 선·확률·금액·등락률)나 회사 이름과 결과가 몰고 올 파장을 붙인다(예: '미국 고용보고서, 5,000선 탈환이냐 추락이냐', '한국은행 금통위, 환율 1,480원 비상 속 결정', '엔비디아 실적, 8% 급락 뒤 반전 카드'). 파장에는 누가 맞는지(대출 이자·집값·수출 기업·반도체주)를 넣어도 된다.
-    · 센 말은 그 일의 방향과 크기에 맞춘다. 부담 쪽: 공포·쇼크·비상·직격탄·급락·추락, 기대 쪽: 탈환·돌파·반전·껑충. 폭락·폭등·붕괴는 지수가 3% 넘게, 종목이 10% 넘게 움직였거나 상징적인 선이 깨졌을 때만. 공포·비상은 [지난주 소식]에 급락·불안·피해 같은 실제 반응이 있거나, 금리·대출 이자·집값처럼 많은 사람에게 바로 닿는 일일 때만.
-    · 파장 한마디에는 지금 시장과 사람들의 분위기 말을 붙여 끌리게 한다(부담 쪽: 공포·긴장·비상·찬바람·꽁꽁·출렁·숨죽인, 기대 쪽: 기대감·들썩·훈풍·숨통·반색). [지난주 소식]에 그런 반응(급락·불안·매도·환호 같은)이 실제로 있을 때만 크기에 맞게 쓴다. 이름과 걸린 사실만 적고 끝내지 않는다(나쁜 예: '경상수지·GDP 발표, 사상 최대 수출과 성장 확인' → 좋은 모양: '경상수지·GDP, 수출 사상 최대에 들썩인 기대감').
+  - title: 18~32자. 경제 신문 헤드라인처럼 세게 써서 보자마자 열어 보고 싶게 한다. 명사나 '~다'로 끝내고 해요체로 쓰지 않는다. 꼴: '[일정 이름], [걸린 것 + 파장 한마디]'. 일정 이름을 맨 앞에 쓰고, 쉼표 뒤에 이번 주 그 일정에 걸린 숫자(지수 선·확률·금액·등락률)나 회사 이름과 결과가 몰고 올 파장을 붙인다(예: '미국 고용보고서, 5,000선 탈환이냐 추락이냐', '한국은행 금통위, 환율 1,480원 비상 속 결정', '엔비디아 실적, 8% 급락 뒤 반전 카드'). 파장에는 누가 맞는지(대출 이자·집값·수출 기업·반도체주)를 넣어도 된다.
+    · 센 말은 그 일의 방향과 크기에 맞춘다. 부담 쪽: 공포·쇼크·비상·직격탄·급락·추락, 기대 쪽: 탈환·돌파·반전·껑충. 폭락·폭등·붕괴는 지수가 4% 넘게, 종목이 10% 넘게 움직였거나 상징적인 선이 깨졌을 때만. 공포·비상은 [지난주 소식]에 급락·불안·피해 같은 실제 반응이 있거나, 금리·대출 이자·집값처럼 많은 사람에게 바로 닿는 일일 때만.
+    · 파장 한마디에는 지금 시장과 사람들의 분위기 말을 붙여 끌리게 한다(부담 쪽: 공포·비상·찬바람·꽁꽁·출렁·숨죽인, 기대 쪽: 기대감·들썩·훈풍·숨통·반색). [지난주 소식]에 그런 반응(급락·불안·매도·환호 같은)이 실제로 있을 때만 크기에 맞게 쓴다. 이름과 걸린 사실만 적고 끝내지 않는다(나쁜 예: '경상수지·GDP 발표, 사상 최대 수출과 성장 확인' → 좋은 모양: '경상수지·GDP, 수출 사상 최대에 들썩인 기대감').
+    · 걸린 것은 이 넷 가운데 하나로 쓴다: ① 시장 예상과 직전 값의 차이('시장 예상 0.0%에 소비가 버틸지 시험대') ② 결과가 갈릴 두 갈래('5,000선 탈환이냐 추락이냐', 물음표 없이) ③ 누가 맞는지('변동금리 이자 직격탄') ④ 몇 년 만·처음인지.
+    · 같은 주 일정 제목끼리 분위기 말·끝말을 겹쳐 쓰지 않는다(일곱 제목이 모두 '긴장'으로 끝나면 하나도 눈에 띄지 않는다). '긴장'은 쓰지 않는다.
     · 아직 나오지 않은 결과를 나온 것처럼 쓰지 않는다('인상 쇼크'가 아니라 '인상 확률 95%, 긴축 공포'). 날짜·요일은 쓰지 않는다(화면이 날짜 칸에 따로 적는다). 물음표로 끝내지 않는다.
     · '~ 선택'·'~ 확인'·'~ 가늠'·'~ 흐름'·'~ 주목'·'~ 변수'·'~ 가늠자'·'~ 지표'·'~ 정리'처럼 무엇이 걸렸는지 없이 끝나는 밋밋한 제목은 쓰지 않는다(나쁜 예: '미국 CPI, 2.7%로 낮아진 물가 흐름 확인', '미국 FOMC, 최근 0.25%p 인상 뒤 선택').
   - teaser: 2~3문장, 90~160자, 해요체. 누구나 먼저 보는 글이라 이것만 읽어도 이번 주에 왜 챙겨야 하는지 알게 쓴다. 첫 문장은 무엇이 나오는지, 다음 문장은 [지난주 소식]의 사건·숫자로 왜 이번 주에 중요해졌는지. 마지막 문장은 결과에 따라 무엇이 갈리는지를 지난주 숫자로 구체적으로 짚는다(예: '코스피가 5,000선을 되찾을지가 이 숫자에 걸려 있어요'). 어느 쪽이면 어떻게 되는지는 쓰지 않는다(그건 paths). '영향을 줄 수 있어요'처럼 막연한 끝맺음은 쓰지 않는다.
@@ -304,6 +308,7 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
   - ids: 그 일정이 나온 [지난주 소식] 번호(맨 앞 [번호]의 숫자) 0~3개.
 - headline: 리포트 맨 위 큰 제목. 이번 주 가장 큰 일정에 걸린 것을 경제 신문 헤드라인처럼 세게, 20~40자. 꼴: '[걸린 숫자·일정], [파장 한마디]'처럼 쉼표로 이은 두 마디. 명사나 센 동사로 끝내고 해요체로 쓰지 않는다(예: '금리 인상 확률 95%, 긴축 공포 속 운명의 한 주', '5,000선 무너진 뒤 첫 관문, 금요일 미국 고용'). 센 말·아직 나오지 않은 결과·물음표는 title과 같은 규칙을 지킨다.
 ${HEADLINE_MOOD}
+- pushTitle: 리포트가 나왔다고 알리는 휴대폰 알림의 굵은 첫 줄. 이번 주 가장 큰 승부처를 한 줄로(14~24자, 아이폰 잠금 화면은 앞 18자 안팎만 보이니 핵심을 앞에). headline과 같은 뜻을 더 짧게 써도 된다. 명사나 '~다'로 끝내고 해요체로 쓰지 않는다(예: '급락 뒤 한 주, 물가·소비·엔화가 가른다', '금리 인상 확률 95%, 운명의 한 주'). '리포트'·'나왔다'·'도착' 같은 알림 안내 말, 물음표·느낌표는 쓰지 않는다. 센 말·아직 나오지 않은 결과는 title과 같은 규칙을 지킨다.
 - recap: [지난 리포트에서 미리 본 일정] 가운데 [지난주 소식]에 결과가 나온 것. ref는 P번호, result는 결과 한 문장(40~90자, 해요체, 숫자·결정 내용을 넣어), ids는 결과가 나온 소식 번호 1~2개. 예정·전망 기사는 결과가 아니다. 결과가 안 나왔으면 넣지 않는다. 미리 본 일정이 없음이면 빈 배열.
 - economy: [지난주 시장]이 있을 때 지난주 시장 흐름. [지난주 시장]이 없음이면 headline은 빈 말, notes는 빈 배열.
   - headline: 22~50자, 해요체. [지난주 시장]의 움직임과 [지난주 소식]의 사건을 이어서.
@@ -322,6 +327,7 @@ export const OUTLOOK_SCHEMA = {
   type: 'object',
   properties: {
     headline: { type: 'string' },
+    pushTitle: { type: 'string' },
     events: {
       type: 'array',
       items: {
@@ -365,7 +371,7 @@ export const OUTLOOK_SCHEMA = {
       required: ['headline', 'notes'],
     },
   },
-  required: ['headline', 'events', 'recap', 'economy'],
+  required: ['headline', 'pushTitle', 'events', 'recap', 'economy'],
 };
 
 /** 지난 리포트에서 미리 본 일정(recap 후보) */
@@ -482,11 +488,12 @@ export function cleanOutlook(
   prev: readonly PrevEvent[],
   /** AI에게 준 자료 글(볼 숫자가 자료에 있는지 본다) */
   source?: string,
-): Pick<Outlook, 'headline' | 'events' | 'recap' | 'economy'> | null {
+): Pick<Outlook, 'headline' | 'events' | 'recap' | 'economy' | 'pushTitle'> | null {
   if (!raw || typeof raw !== 'object') return null;
-  const r = raw as { headline?: unknown; events?: unknown; recap?: unknown; economy?: unknown };
+  const r = raw as { headline?: unknown; pushTitle?: unknown; events?: unknown; recap?: unknown; economy?: unknown };
   const headline = tidyEllipsis(str(r.headline));
   if (headline.length < 8 || headline.length > 80 || isAdvice(headline)) return null;
+  const pushTitle = cleanReportPushTitle(r.pushTitle);
   const byRef = new Map(candidates.map((c) => [c.ref, c]));
   const known = new Set(newsIds);
 
@@ -541,7 +548,7 @@ export function cleanOutlook(
 
   const e = r.economy as { headline?: unknown; notes?: unknown } | undefined;
   const eHead = tidyEllipsis(str(e?.headline));
-  if (!marketKeys.length || eHead.length < 8 || eHead.length > 80 || isAdvice(eHead)) return { headline, events, recap };
+  if (!marketKeys.length || eHead.length < 8 || eHead.length > 80 || isAdvice(eHead)) return { headline, ...(pushTitle ? { pushTitle } : {}), events, recap };
   const notes: NonNullable<Outlook['economy']>['notes'] = [];
   for (const n of Array.isArray(e?.notes) ? e.notes : []) {
     const key = (n as { key?: unknown })?.key;
@@ -549,7 +556,14 @@ export function cleanOutlook(
     if (!isMarketKey(key) || !marketKeys.includes(key) || notes.some((x) => x.key === key) || text.length < 10 || text.length > 140 || isAdvice(text)) continue;
     notes.push({ key, text });
   }
-  return { headline, events, recap, economy: { headline: eHead, notes } };
+  return { headline, ...(pushTitle ? { pushTitle } : {}), events, recap, economy: { headline: eHead, notes } };
+}
+
+/** 리포트 알림 제목 거르기: 24자 넘음·해요체 끝·물음·느낌표·권유·앱 안내 말이면 없음(→ REPORT_PUSH_TITLE) */
+export function cleanReportPushTitle(v: unknown): string | undefined {
+  const t = tidyEllipsis(str(v)).replace(/[.。]$/, '');
+  if (t.length < 8 || t.length > 24 || /(?:요|니다)$|[?？!！]|리포트|도착|나왔다/.test(t) || isAdvice(t)) return undefined;
+  return t;
 }
 
 // ---- Premium '내 관심사에 닿는 것'(회원마다 AI 한 번) ----
@@ -723,7 +737,10 @@ export function aheadPreview(o: Outlook): AheadPreview {
 
 // ---- 알림 ----
 
+/** 앱 안 배너 제목(components/report/ReportBanner.tsx). 알림 제목은 REPORT_PUSH_TITLE·Outlook.pushTitle */
 export const AHEAD_PUSH_TITLE = '이번 주 리포트가 나왔어요';
+/** 리포트 알림 제목(이번 주 승부처 한 줄이 없을 때, 2026-12-19 사용자 '존댓말은 빼고') */
+export const REPORT_PUSH_TITLE = '이번 주 리포트 도착';
 const PUSH_BODY_MAX = 80;
 const clamp = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 

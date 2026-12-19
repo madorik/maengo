@@ -69,11 +69,11 @@ test('확인거리 결과 다듬기와 알림 본문', () => {
   // 기사에 없는 숫자는 버린다
   assert.equal(cleanWatchResult({ decided: true, headline: '국회가 900조 원 규모 예산안을 본회의에서 통과시켰어요', refs: ['N1'] }, input), null);
   // 확인거리 알림: 제목은 그 확인거리, 본문은 결과 한 줄
-  assert.equal(resultPushTitle('국회 예산안 처리 여부'), '국회 예산안 처리 여부, 결과 나왔어요');
-  assert.equal(resultPushBody(r), '국회가 818조 2천억 원 규모 예산안을 본회의에서 통과시켰어요');
+  assert.equal(resultPushTitle('국회 예산안 처리 여부'), '국회 예산안 처리 여부, 결과 나왔다');
+  assert.equal(resultPushBody(r), '국회가 818조 2천억 원 규모 예산안을 본회의에서 통과시켰다');
   // 긴 확인거리는 24자 안쪽으로 줄인다
   // (2026-12-09부터 '…' 앞 띄어쓰기는 뗀다)
-  assert.equal(resultPushTitle('아주 긴 확인거리 글이 서른 글자를 훌쩍 넘어서 이어지는 경우에는 줄여요.'), '아주 긴 확인거리 글이 서른 글자를 훌쩍…, 결과 나왔어요');
+  assert.equal(resultPushTitle('아주 긴 확인거리 글이 서른 글자를 훌쩍 넘어서 이어지는 경우에는 줄여요.'), '아주 긴 확인거리 글이 서른 글자를 훌쩍…, 결과 나왔다');
 });
 
 test('결과를 알리는 제목을 먼저, 예정·앞두고는 뒤로', () => {
@@ -128,10 +128,10 @@ test('의견 꼭지(사설·칼럼·노트)는 결과의 근거가 아니다', a
 
 test('알림 제목·본문과 시각', () => {
   // 제목에 무엇의 결과인지(일정 제목 쉼표 앞), 본문은 결과 한 줄(2026-12-02 '결과가 나왔어요'는 단조롭다)
-  assert.equal(resultPushTitle(eventPushName({ title: '예산안 처리 시한, 162조 원 기금 신설 갈등의 결론' })), '예산안 처리 시한, 결과 나왔어요');
-  assert.equal(resultPushBody({ headline: '국회가 예산안을 통과시켰어요' }), '국회가 예산안을 통과시켰어요');
+  assert.equal(resultPushTitle(eventPushName({ title: '예산안 처리 시한, 162조 원 기금 신설 갈등의 결론' })), '예산안 처리 시한, 결과 나왔다');
+  assert.equal(resultPushBody({ headline: '국회가 예산안을 통과시켰어요' }), '국회가 예산안을 통과시켰다');
   // 이름 끝의 '결과'는 겹치지 않게 뗀다
-  assert.equal(resultPushTitle('FOMC 금리 결정 결과'), 'FOMC 금리 결정, 결과 나왔어요');
+  assert.equal(resultPushTitle('FOMC 금리 결정 결과'), 'FOMC 금리 결정, 결과 나왔다');
   assert.equal(resultPushBody({ headline: '가'.repeat(100) }).length, 90);
   assert.equal(resultTimeLabel('2026-12-02T14:40:00Z'), '12월 2일 오후 11시 40분');
   assert.equal(resultTimeLabel('2026-12-02T03:00:00Z'), '12월 2일 낮 12시');
@@ -152,7 +152,9 @@ test('진행 중 기사 제목은 결과 점수가 낮다, 이번 주 한 줄 �
   const prompt = weekLinePrompt(o, ['- kospi 코스피: 4,915.68 → 5,518.27 (▲ 12.3%)'], '2026-12-04T01:00:00Z');
   assert.match(prompt, /\[처음 한 줄\] 미국 고용과/);
   assert.match(prompt, /예산안 처리 시한 → \[결과\] 2일 밤/);
-  assert.equal(cleanWeekLine({ headline: '5,000선은 넘었고, 남은 관문은 오늘 밤 미국 고용이에요' }, prompt), '5,000선은 넘었고, 남은 관문은 오늘 밤 미국 고용이에요');
+  assert.equal(cleanWeekLine({ headline: '5,000선 뚫었다, 남은 관문은 오늘 밤 미국 고용' }, prompt), '5,000선 뚫었다, 남은 관문은 오늘 밤 미국 고용');
+  // 해요체 문장은 헤드라인이 아니다(2026-12-19)
+  assert.equal(cleanWeekLine({ headline: '5,000선은 넘었고, 남은 관문은 오늘 밤 미국 고용이에요' }, prompt), null);
   // 자료에 없는 숫자·너무 짧은 글은 버린다
   assert.equal(cleanWeekLine({ headline: '코스피 6,000선을 향해 가는 한 주예요' }, prompt), null);
   assert.equal(cleanWeekLine({ headline: '짧아요' }, prompt), null);

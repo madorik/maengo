@@ -1,3 +1,4 @@
+import { plainText } from '@maengo/core/josa';
 import { mapLimit } from './limit';
 
 // 출근길·퇴근길 알림 문구(2026-11-19 사용자: 뉴스 제목이 아니라 그 사람이 관심 가질 내용으로,
@@ -29,9 +30,13 @@ export interface FirstNews {
   short?: string | null;
 }
 
-/** 알림 제목 글자 수 상한(잠금 화면 한 줄). 넘으면 줄임표로 자른다 */
+/**
+ * 알림 제목 글자 수 상한(대신 쓰는 핵심 사실·큰 제목·첫 소식 제목을 자르는 자리). 넘으면 줄임표로 자른다.
+ * 앱이 만든 알림 한 줄(hook)은 웹 쪽에서 24자 안쪽으로 거른다(apps/web/lib/insight-rules.ts PUSH_MAX, 2026-12-19 제목 점검: 아이폰 잠금 화면 굵은 줄은 18자 안팎).
+ * 대신 쓰는 줄까지 24자로 자르면 펼친 알림에서도 잘려 보여 32에 둔다(잠금 화면에서는 기기가 자른다)
+ */
 export const TITLE_MAX = 32;
-/** 알림 본문 글자 수 상한(잠금 화면 두 줄 안쪽) */
+/** 알림 본문 글자 수 상한(잠금 화면 두 줄 안쪽). 앱이 만든 본문은 웹 쪽에서 40자 안쪽(PUSH_NOTE_MAX) */
 export const BODY_MAX = 60;
 
 const clean = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
@@ -75,8 +80,9 @@ export function pushCopy(insight: PushInsight | null | undefined, first: FirstNe
   }
   const title = fallbackTitle(first?.title);
   if (!title) return null;
-  const short = clean(first?.short ?? '');
-  return { title, body: short && short !== clean(first?.title ?? '') ? firstSentences(short, BODY_MAX) : '' };
+  // 첫 소식 한 줄 요약은 해요체라 평어로 바꿔 보낸다(바꾸지 못하면 제목만, 2026-12-19 사용자 '존댓말은 빼고')
+  const short = plainText(firstSentences(clean(first?.short ?? ''), BODY_MAX + 4));
+  return { title, body: short && short !== clean(first?.title ?? '') && short.length <= BODY_MAX ? short : '' };
 }
 
 /** 흐름이 없을 때 제목으로 쓸 첫 소식 제목(공백 정리, 길면 띄어쓰기 자리에서 자르기) */

@@ -63,7 +63,7 @@ export function sameStory(a: string, b: string): boolean {
 }
 
 /**
- * 결과 알림 제목('{무엇}, 결과 나왔어요'·'{무엇}, 예상보다 높게 나왔어요', core/result resultPushTitle)에서 무엇 부분.
+ * 결과 알림 제목('{무엇}, 결과 나왔다'·'{무엇}, 예상보다 높게 나왔다', 2026-12-19 전은 '…나왔어요', core/result resultPushTitle)에서 무엇 부분.
  * 한마디('예상보다 높게 나왔어요')는 일정마다 같은 말이라 같은 결과인지 볼 때 뺀다. 길어 줄인 이름 끝의 '…'도 뗀다
  */
 export function resultTitleName(title: string): string {

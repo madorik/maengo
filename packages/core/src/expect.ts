@@ -3,7 +3,7 @@
 //   ① 일정 화면(Free도): '시장 예상은 2.8%로 동결이에요'(결과가 나온 뒤엔 '…였어요') — expectLine
 //   ② 결과 한 줄(Premium): '예상대로'·'예상보다 높게(많이)'·'예상보다 낮게(적게)'·'예상과 달리' — CALL_LEAD, 알림 한마디와 방향이 맞아야 한다(cleanCall)
 //   ③ Premium 알림: 제목 '{일정}, 예상보다 높게 나왔어요', 본문은 뜻 한 줄 — core/result resultPushTitle·resultPushBody
-//   ④ Free 종: '시장 예상은 2.8%였어요. 실제는 Premium에서 볼 수 있어요' — core/result resultFreeBody
+//   ④ Free 종: '시장 예상은 2.8%, 예상대로였는지는 Premium에서 확인' — core/result resultFreeBody
 //   ⑤ 앵커: '시장 예상보다 높게 나왔습니다' — core/briefing-script
 // 시장 예상은 이번 주 리포트(outlook)·딥리서치(deep, 일정 전날 저녁에 다시 만든다)가 기사에서 뽑고, 결과 알림 AI가 결과 기사로 한 번 더 본다.
 // 이 파일은 outlook·deep·result 모두가 쓰므로 그 셋을 들이지 않는다(서로 부르는 고리가 생기지 않게).
@@ -66,7 +66,7 @@ function leadKind(lead: string): 'same' | 'up' | 'down' | 'unlike' {
 /**
  * 결과 한마디('예상대로 동결됐어요', '예상보다 높게 나왔어요')를 다듬는다. 8~18자 해요체, CALL_LEAD로 시작하고, 결과 한 줄(②)의 한마디 말과 방향이 맞을 때만.
  * 같은 말이 아니어도 된다(2026-12-09 시험: 한마디 '예상과 달리 줄었어요', 결과 한 줄 '…줄어 예상보다 낮게 나왔어요'). 다만 '예상대로'와 '예상보다·예상과 달리'는 섞이지 않고,
- * '예상보다 높게'와 '예상보다 낮게'도 섞이지 않는다. fine은 권유·자료에 없는 숫자 검사. 아니면 undefined(알림 제목은 예전처럼 '…, 결과 나왔어요')
+ * '예상보다 높게'와 '예상보다 낮게'도 섞이지 않는다. fine은 권유·자료에 없는 숫자 검사. 아니면 undefined(알림 제목은 '…, 결과 나왔다')
  */
 export function cleanCall(v: unknown, headline: string, fine: (s: string) => boolean = () => true): string | undefined {
   const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/[.。]$/, '') : '';

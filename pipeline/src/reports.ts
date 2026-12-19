@@ -7,8 +7,8 @@ import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
 import { marketPromptLine } from '@maengo/core/markets';
 import { openaiChatJson } from '@maengo/core/openai';
 import {
-  AHEAD_PUSH_TITLE, AHEAD_SCHEMA, AHEAD_SYSTEM, aheadDue, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, interestTags, isAheadData,
-  OUTLOOK_SCHEMA, OUTLOOK_SYSTEM, outlookCandidates, outlookPrompt, pickOutlookNews, pickTeaser,
+  AHEAD_SCHEMA, AHEAD_SYSTEM, aheadDue, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, interestTags, isAheadData,
+  OUTLOOK_SCHEMA, OUTLOOK_SYSTEM, outlookCandidates, outlookPrompt, pickOutlookNews, pickTeaser, REPORT_PUSH_TITLE,
   type AheadData, type AheadPersonal, type NewsLine, type Outlook, type OutlookCandidate, type PrevEvent, type WatchMention,
 } from '@maengo/core/outlook';
 import { periodEnd, type ReportPeriod } from '@maengo/core/report';
@@ -405,11 +405,11 @@ export async function runReportPushes(now = new Date(), deadline = now.getTime()
     if (skip) {
       stats.skipped++;
       // 알림을 꺼 둔 사람도 받은 알림 목록(종)에는 남긴다(2026-12-08 사용자 '푸시 꺼둬도 종 알림 쌓게해주자. 그래야 뭐가 들어왔었는지 알수있지'). 이미 연 사람은 남기지 않는다
-      if (skip === 'muted' || skip === 'weekend') await rememberNotification(r.user_id, reportPush(start, aheadPushBody(outlook, r.data as AheadData)));
+      if (skip === 'muted' || skip === 'weekend') await rememberNotification(r.user_id, reportPush(start, aheadPushBody(outlook, r.data as AheadData), outlook.pushTitle));
       await setPushResult(r.user_id, start, skip);
       continue;
     }
-    if (await notify(r.user_id, start, aheadPushBody(outlook, r.data as AheadData))) stats.sent++;
+    if (await notify(r.user_id, start, aheadPushBody(outlook, r.data as AheadData), outlook.pushTitle)) stats.sent++;
   }
   if (stats.pending) console.log('[reports] 알림', JSON.stringify({ ...stats, unfinished }));
   return { stats, unfinished };
@@ -420,19 +420,22 @@ async function setPushResult(userId: string, start: string, result: string): Pro
   if (error) console.error('[reports] 알림 결과 기록', error.message);
 }
 
-/** 이번 주 리포트 알림(하루 안에 못 전하면 버린다: 다음 날 '이번 주 리포트' 알림이 뒤늦게 오지 않게) */
-const reportPush = (start: string, body: string) => ({ title: AHEAD_PUSH_TITLE, body, path: `${reportPath(start)}&from=push`, ttlSeconds: 24 * 3600, collapse: `report-${start}` });
+/**
+ * 이번 주 리포트 알림(하루 안에 못 전하면 버린다: 다음 날 '이번 주 리포트' 알림이 뒤늦게 오지 않게).
+ * 제목은 이번 주 승부처 한 줄(2026-12-19 제목 점검: '이번 주 리포트가 나왔어요' 고정 제목은 26번 중 0번 눌렸다), 없으면 '이번 주 리포트 도착'
+ */
+const reportPush = (start: string, body: string, title?: string) => ({ title: title || REPORT_PUSH_TITLE, body, path: `${reportPath(start)}&from=push`, ttlSeconds: 24 * 3600, collapse: `report-${start}` });
 
 /** 잠깐 실패(retry)면 이만큼 쉬었다가 다시(2026-12-04 점검: 하루 한 번 도는 작업이라 한 번 실패하면 그 주 알림이 사라졌다) */
 const PUSH_RETRY_MS = [3_000, 10_000];
 
 /** 리포트 알림 한 번(잠깐 실패면 두 번 더). 결과는 그 리포트 줄에 적는다. 보냈으면 true */
-async function notify(userId: string, start: string, body: string): Promise<boolean> {
+async function notify(userId: string, start: string, body: string, title?: string): Promise<boolean> {
   let result = '';
   for (let tries = 0; tries <= PUSH_RETRY_MS.length; tries++) {
     try {
       // 하루 안에 못 전하면 버린다(다음 날 '이번 주 리포트' 알림이 뒤늦게 오지 않게)
-      const r = await pushToUser(userId, reportPush(start, body));
+      const r = await pushToUser(userId, reportPush(start, body, title));
       result = 'note' in r ? `${r.status}: ${r.note}` : r.status;
       if (r.status !== 'retry') break;
     } catch (e) {

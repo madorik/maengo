@@ -266,3 +266,14 @@ test('형광펜 구절: 글에 글자 그대로 있고 한 줄쯤일 때만, Fre
   assert.equal(p.events[0]!.mark, undefined);
   assert.equal(p.events[0]!.peek?.mark, '불확실성이 커질 가능성이 있어요');
 });
+
+test('리포트 알림 제목: 이번 주 승부처 한 줄은 24자 안쪽 평어만(2026-12-19)', async () => {
+  const { cleanReportPushTitle } = await import('../outlook');
+  assert.equal(cleanReportPushTitle('급락 뒤 한 주, 물가·소비·엔화가 가른다'), '급락 뒤 한 주, 물가·소비·엔화가 가른다');
+  assert.equal(cleanReportPushTitle('금리 인상 확률 95%, 운명의 한 주.'), '금리 인상 확률 95%, 운명의 한 주');
+  assert.equal(cleanReportPushTitle('이번 주는 미국 물가가 가장 중요해요'), undefined);
+  assert.equal(cleanReportPushTitle('이번 주 리포트 나왔다'), undefined);
+  assert.equal(cleanReportPushTitle('금리 오를까, 운명의 한 주?'), undefined);
+  assert.equal(cleanReportPushTitle('가'.repeat(25)), undefined);
+  assert.equal(cleanReportPushTitle(''), undefined);
+});

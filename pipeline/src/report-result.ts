@@ -32,7 +32,7 @@ import { outlookOf } from './reports';
 // - 서버 스케줄러 작업 report_result(1시간마다, 밤에도. 처음 10분마다였다가 같은 날 사용자 '1시간에 한 번씩'): 이번 주 딥리서치가 있는 일정 가운데 일정 날(다음 날 18시까지) 결과가 아직 없는 것마다
 //   ① 통신사 최신 기사 RSS(바로)와 DB 기사(수집 06·15시)에서 검색어가 든 새 기사를 찾고 ② 처음 보는 기사가 있을 때만 원문을 읽어
 //   AI(gpt-6-luna)에게 결과가 사실로 나왔는지, 딥리서치 시나리오 가운데 무엇인지 묻는다 ③ 나왔으면 저장하고 Premium(알림 켠 사람)에게 바로 알린다.
-//   딥리서치 일정이면 최근 14일 안에 온 Free의 종에도 '결과 나왔어요'만 남긴다(푸시 없음, 본문에 결과 없음 — 2026-12-09 사용자 '1, 4', freeMembers)
+//   딥리서치 일정이면 최근 14일 안에 온 Free의 종에도 '결과 나왔다'만 남긴다(푸시 없음, 본문에 결과 없음 — 2026-12-09 사용자 '1, 4', freeMembers)
 //   결과가 시장 예상과 어땠는지 한마디(call)가 있으면 Premium 제목에('…, 예상보다 높게 나왔어요'), Free 종 본문은 '시장 예상은 2.8%였어요. 실제는 Premium에서'(2026-12-09, core/expect)
 // - 같은 기사로 AI를 다시 부르지 않는다(resultWatch.seen). 기사 본문은 메모리에서만 쓴다.
 // 2026-12-01 결과 알림 신청(result_follows, 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해'):
@@ -269,7 +269,7 @@ async function pushEventResult(
     if (r?.status === 'sent') sent++;
   });
   // Free는 딥리서치 일정만, 종에만(푸시 없음): 결과가 나왔다는 것과 그 일정 딥리서치로 가는 길. 결과 글은 거기서 Premium으로 가려져 있다.
-  // 제목은 한마디 없이('…, 결과 나왔어요'), 본문은 시장 예상을 알면 '시장 예상은 2.8%였어요. 실제는 Premium에서 볼 수 있어요'(2026-12-09 사용자 ④ 나)
+  // 제목은 한마디 없이('…, 결과 나왔다'), 본문은 시장 예상을 알면 '시장 예상은 2.8%, 예상대로였는지는 Premium에서 확인'(2026-12-09 사용자 ④ 나, 12-19 평어)
   const free = hasDeep ? await freeMembers(now) : [];
   const freeMsg = { title: resultPushTitle(eventPushName(e)), body: resultFreeBody(shownExpect(e, result)), path };
   await mapLimit(free, 5, (id) => rememberNotification(id, freeMsg, { once: path }));

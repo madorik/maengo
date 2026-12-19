@@ -163,8 +163,11 @@ test('큰 제목: 회원 꾸밈말(하시는·신경 쓰는·관심 있는·어�
 test('알림 한 줄: 단정형 줄은 그대로, 느낌표·따옴표는 뺀다(형식 16)', async () => {
   const { cleanPushLine } = await import('../insight-rules');
   const source = '한국은행이 기준금리를 3.00%에서 3.25%로 0.25%p 올렸어요. 엔비디아와 AMD가 8% 넘게 내렸어요.';
-  assert.equal(cleanPushLine('기준금리 0.25%p 인상, 대출 이자가 올라요', source), '기준금리 0.25%p 인상, 대출 이자가 올라요');
-  assert.equal(cleanPushLine('"엔비디아 8% 급락"!! 국내 주식도 흔들려요', source), '엔비디아 8% 급락 국내 주식도 흔들려요');
+  assert.equal(cleanPushLine('기준금리 0.25%p 인상, 이자 오른다', source), '기준금리 0.25%p 인상, 이자 오른다');
+  assert.equal(cleanPushLine('"엔비디아 8% 급락"!! 반도체 휘청', source), '엔비디아 8% 급락 반도체 휘청');
+  // 존댓말 끝은 버린다(2026-12-19 사용자 '존댓말은 빼고 기사 제목처럼')
+  assert.equal(cleanPushLine('기준금리 0.25%p 인상, 이자가 올라요', source), '');
+  assert.equal(cleanPushLine('기준금리 0.25%p 올렸습니다', source), '');
   // 말줄임표는 나쁜 소식에만(2026-12-10 '나쁜 소식에만 ... 붙여도 돼'), 좋은 소식은 쉼표로
   assert.equal(cleanPushLine('기준금리 0.25%p 인상… 대출 이자 공포', source), '기준금리 0.25%p 인상…대출 이자 공포');
   assert.equal(cleanPushLine('엔비디아 8% 급락 뒤 반등… 개미 안도', source), '엔비디아 8% 급락 뒤 반등, 개미 안도');
@@ -185,6 +188,11 @@ test('알림 한 줄: 길거나, 소식에 없는 숫자, 투자 권유, 낚시 
   assert.equal(cleanPushLine('엔비디아 급락, 지금 매수할 때예요', source), '');
   assert.equal(cleanPushLine('엔비디아 8% 급락, 지금 사야 할 때', source), '');
   assert.equal(cleanPushLine('경악 엔비디아 8% 급락', source), '');
+  // 결과를 일부러 가리는 말·부호와 같은 뜻 동사 겹침(2026-12-19 제목 점검)
+  assert.equal(cleanPushLine('엔비디아 8% 급락, 알고 보니', source), '');
+  assert.equal(cleanPushLine('엔비디아 8% 급락, 이유는', source), '');
+  assert.equal(cleanPushLine('엔비디아 -8% 떨어졌다', source), '');
+  assert.equal(cleanPushLine('엔비디아 8% 떨어졌다', source), '엔비디아 8% 떨어졌다');
   // 경제 헤드라인 말은 쓴다(2026-12-10 사용자 '자극적인 타이틀을 걸어')
   assert.equal(cleanPushLine('엔비디아 8% 급락, 반도체 쇼크', source), '엔비디아 8% 급락, 반도체 쇼크');
   assert.equal(cleanPushLine('엔비디아 8% 급락…내 돈 어쩌나', source), '');
@@ -212,7 +220,8 @@ test('알림 한 줄: 핵심 이슈만(형식 17) — 사정 이름 머리말은
 test('알림 본문: 같은 이슈의 사실 한 줄, 길거나 제목과 같거나 안내 말이면 비운다(형식 17)', async () => {
   const { cleanPushNote, PUSH_NOTE_MAX } = await import('../insight-rules');
   const source = '코스피가 장중 4.6% 급락해 매도 사이드카가 발동됐어요. 외국인은 2조 원 넘게 순매도했어요.';
-  assert.equal(cleanPushNote('장 초반 매도 사이드카까지 발동했어요!', source, '코스피 4.6% 급락'), '장 초반 매도 사이드카까지 발동했어요');
+  assert.equal(cleanPushNote('장 초반 매도 사이드카까지 발동했다!', source, '코스피 4.6% 급락'), '장 초반 매도 사이드카까지 발동했다');
+  assert.equal(cleanPushNote('장 초반 매도 사이드카까지 발동했어요', source, '코스피 4.6% 급락'), '');
   assert.equal(cleanPushNote('코스피 4.6% 급락', source, '코스피 4.6% 급락'), '');
   assert.equal(cleanPushNote('가'.repeat(PUSH_NOTE_MAX + 1), source, '제목'), '');
   assert.equal(cleanPushNote('출근길 브리핑 · 소식 10개', source, '제목'), '');
@@ -223,7 +232,7 @@ test('알림 본문: 같은 이슈의 사실 한 줄, 길거나 제목과 같거
 test('알림 본문: 저가 매수세는 사실이라 남기고, 저가 매수 권유는 버린다', async () => {
   const { cleanPushNote } = await import('../insight-rules');
   const source = '나스닥은 장중 4.6% 급락했다가 저가 매수세가 들어와 0.62% 하락으로 마감했어요.';
-  assert.equal(cleanPushNote('저가 매수세가 들어와 0.62% 하락 마감했어요', source, '나스닥 장중 4.6% 급락'), '저가 매수세가 들어와 0.62% 하락 마감했어요');
+  assert.equal(cleanPushNote('저가 매수세가 들어와 0.62% 하락 마감했다', source, '나스닥 장중 4.6% 급락'), '저가 매수세가 들어와 0.62% 하락 마감했다');
   assert.equal(cleanPushNote('지금이 저가 매수 기회예요', source, '나스닥 장중 4.6% 급락'), '');
 });
 
