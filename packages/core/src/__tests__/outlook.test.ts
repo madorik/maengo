@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, cleanPaths, cleanWatch, eventDateLabel, markIn, interestTags, outlookCandidates, outlookPrompt,
-  pickOutlookNews, pickTeaser, UNCHECKABLE_EVENT, type NewsLine, type Outlook,
+  majorEvent, pickOutlookNews, pickTeaser, UNCHECKABLE_EVENT, type NewsLine, type Outlook,
 } from '../outlook';
+import { watchFollowable } from '../calendar';
 
 const START = '2026-11-30'; // 월
 
@@ -45,7 +46,7 @@ test('일정 후보: 발표 일정 먼저, 브리핑 확인거리는 같은 일�
   assert.deepEqual(list.map((c) => c.ref), list.map((_, k) => `C${k + 1}`));
 });
 
-test('일정 후보: 결과를 다음 날 확인하기 어려운 일정(편입·지수 산정 중단·분양·사내 회의)은 뺀다', () => {
+test('일정 후보: 증시를 움직이는 주요 일정만, 결과를 다음 날 확인하기 어려운 일정(편입·지수 산정 중단·분양·사내 회의)과 개별 기업 상장은 뺀다', () => {
   const list = outlookCandidates('2026-12-21', {
     us: [],
     watches: [
@@ -60,9 +61,21 @@ test('일정 후보: 결과를 다음 날 확인하기 어려운 일정(편입·
       news(5, '22일 MSCI 선진지수 편입 여부 발표', { date: '2026-12-18' }),
     ],
   });
-  assert.deepEqual(list.map((c) => c.text).sort(), ['22일 MSCI 선진지수 편입 여부 발표', '23일 미국 3분기 GDP 발표, 집값 부담 속 소비 버틸까', '24일 코스닥 4곳 상장']);
+  assert.deepEqual(list.map((c) => c.text).sort(), ['22일 MSCI 선진지수 편입 여부 발표', '23일 미국 3분기 GDP 발표, 집값 부담 속 소비 버틸까']); // 개별 기업 상장은 빠진다
+  for (const t of ['12월 18일 일본은행 금융정책회의 금리 결정', '삼성전자 4분기 잠정 실적', '선물·옵션 동시 만기', '11월 수출입 동향', '30일 금융시장안정회의의 증안펀드 논의']) assert.ok(majorEvent(t), t);
+  for (const t of ['코스닥 4곳 상장', '정부 경제정책방향 발표', '삼성전자 DS 전략회의 실적 점검', '빗썸 피해 고객 개별 안내', 'MSCI 지수 편입 효과']) assert.ok(!majorEvent(t), t);
   for (const t of ['재건축 조합 총회', '정비사업 아파트 입주', '정부 부동산 대책 발표', '사장단 회의', '코스피200 정기 변경 편출']) assert.ok(UNCHECKABLE_EVENT.test(t), t);
   for (const t of ['미국 소비자물가 발표', '한국은행 금통위', '전세계 반도체 수출', '엔비디아 실적 발표']) assert.ok(!UNCHECKABLE_EVENT.test(t), t);
+});
+
+test('결과 알림은 날짜가 정해진 일정만: 과정·통계·결과를 못 집는 일은 뺀다(2026-12-25)', () => {
+  assert.equal(watchFollowable('10일 하원 정보위원회 젠슨 황 출석', '2026-12-10'), true);
+  assert.equal(watchFollowable('11일 엔키화이트햇 코스닥 거래 시작', '2026-12-11'), true);
+  assert.equal(watchFollowable('2027년 1월 말 개발자들의 개선안 초안', null), false); // 날짜 없음
+  assert.equal(watchFollowable('올해 남은 거래일의 업종 동반 하락 일수', '2026-12-31'), false); // 통계
+  assert.equal(watchFollowable('23일 삼성전자 DS 전략회의', '2026-12-23'), false); // 비공개 회의
+  assert.equal(watchFollowable('21일 대신동 분양', '2026-12-21'), false); // 부동산
+  assert.equal(watchFollowable('미국 고용보고서', '12월 5일'), false); // 날짜 꼴이 아님
 });
 
 test('일정 후보: FOMC는 미국 날짜 다음 날(한국 시각 새벽)로', () => {

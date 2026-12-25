@@ -1,5 +1,7 @@
 import type { CategoryId } from './categories';
-import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, dueOf, plusDays } from './calendar';
+import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, dueOf, majorEvent, plusDays } from './calendar';
+
+export { MARKET_EVENT, UNCHECKABLE_EVENT, majorEvent } from './calendar';
 import { ADVICE_TO } from './context';
 import type { OutlookDeep } from './deep';
 import { cleanExpect } from './expect';
@@ -220,13 +222,6 @@ export interface NewsLine {
 
 /** 후보 상한(프롬프트가 길어지지 않게) */
 const CANDIDATES_MAX = 32;
-/**
- * 결과를 다음 날 기사로 확인하기 어려운 일정: 브리핑 확인거리·소식에서 나온 후보는 이런 글이면 뺀다(발표 일정은 견주지 않는다).
- * 2026-12-25 운영 2주 일정 10개 가운데 결과를 못 찾은 5개가 지수 편입·지수 산정 중단·분양·사내 전략회의·정책 방향이었다(찾은 것은 물가·소매판매·일본은행·GDP·상장).
- * 편입·편출은 날짜 전에 이미 정해진 일이라 그날 나올 결과가 없고(편입 여부·결정 발표는 둔다), 회의는 결과가 공개되지 않는다.
- * 분양·청약·입주·재건축·아파트·부동산 대책은 2026-12-24부터 다루지 않는다(부동산 뺌). 집값·전세는 금리 일정 글에도 곁들여 나와 보지 않는다
- */
-export const UNCHECKABLE_EVENT = /분양|청약|입주|재건축|재개발|아파트|부동산\s?대책|주택\s?공급|전략\s?회의|사장단|간담회|워크숍|비공개|편입(?!\s?(?:여부|결정|심사|관찰))|편출|지수\s?산정|산정\s?중단|리밸런싱/;
 /** 같은 일정인지 볼 때 견주는 앞부분(날짜·띄어쓰기 뗀 글) */
 const sameKey = (date: string, text: string) => `${date}|${text.replace(/^(?:\d{1,2}\s*월\s*)?\d{1,2}\s*(?:[~∼-]\s*\d{1,2}\s*)?일\s*/, '').replace(/[\s·,()]/g, '').slice(0, 10)}`;
 
@@ -259,11 +254,11 @@ export function outlookCandidates(start: string, input: { us: readonly { id: num
   for (const d of FOMC_DECISIONS) if (inWeek(plusDays(d, 1))) put({ date: plusDays(d, 1), text: '미국 FOMC 기준금리 결정 발표(한국 시간 새벽 4시)', source: 'calendar', mentions: 0, ids: [] });
   for (const w of input.watches) {
     const due = w.due || dueOf(w.text, w.date);
-    if (inWeek(due) && !UNCHECKABLE_EVENT.test(w.text)) put({ date: due, text: w.text, source: 'briefing', mentions: 1, ids: [] });
+    if (inWeek(due) && majorEvent(w.text)) put({ date: due, text: w.text, source: 'briefing', mentions: 1, ids: [] });
   }
   for (const n of input.news) {
     const due = dueOf(`${n.title} ${n.short}`, n.date);
-    if (inWeek(due) && !UNCHECKABLE_EVENT.test(n.title)) put({ date: due, text: n.title, source: 'news', mentions: 0, ids: [n.id] });
+    if (inWeek(due) && majorEvent(n.title)) put({ date: due, text: n.title, source: 'news', mentions: 0, ids: [n.id] });
   }
   const rank = (c: Omit<OutlookCandidate, 'ref'>) => (c.source === 'calendar' ? 0 : 1);
   return list
@@ -293,8 +288,8 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
 
 출력은 JSON {headline, pushTitle, events, recap, economy}
 
-- events: [일정 후보]에서 이번 주에 가장 중요한 일정 3~7개, 중요한 차례로. 주식·금리·대출·환율·물가·고용처럼 경제 쪽에 닿는 일정을 고른다. 스포츠·연예·형사 재판처럼 경제와 먼 일정은 고르지 않는다.
-  · 결과가 그날 숫자·결정·발표로 공개돼 다음 날 기사로 확인되는 일정만 고른다: 지표 발표, 금리 결정, 실적 발표, 상장·공모, 법안·예산 표결, 정부가 날짜를 정해 수치와 함께 내놓는 발표. 이런 일정은 고르지 않는다: 결과가 공개되지 않는 회의(사내 전략회의·간담회·비공개 회의), 날짜 전에 이미 정해진 일(지수 편입·편출·지수 산정 중단·리밸런싱), 결과를 숫자나 결정 한 줄로 말하기 어려운 방향·논의, 부동산 일정(분양·청약·입주·부동산 대책, 맹고는 부동산을 다루지 않는다). 고를 일정이 3개가 안 되면 적게 고른다.
+- events: [일정 후보]에서 이번 주 증시(코스피·코스닥·뉴욕 증시)를 크게 움직일 만한 주요 일정 3~7개, 중요한 차례로. 고르는 것: 중앙은행 금리 결정(연준·한국은행·일본은행·유럽중앙은행), 미국·한국의 물가·고용·성장·소비·제조업 지표, 수출입 동향, 시가총액 상위·업종 대표 기업의 실적(엔비디아·애플·삼성전자·SK하이닉스 같은), 선물·옵션 동시 만기, 관세·세제·예산·신용등급처럼 시장 전체에 닿는 결정. 개별 중소형 기업의 상장·공모·공시·행사, 생활 정책, 산업 행사, 스포츠·연예·재판은 고르지 않는다.
+  · 결과가 그날 숫자·결정·발표로 공개돼 다음 날 기사로 확인되는 일정만 고른다: 지표 발표, 금리 결정, 실적 발표, 법안·예산 표결, 정부가 날짜를 정해 수치와 함께 내놓는 발표. 이런 일정은 고르지 않는다: 결과가 공개되지 않는 회의(사내 전략회의·간담회·비공개 회의), 날짜 전에 이미 정해진 일(지수 편입·편출·지수 산정 중단·리밸런싱), 결과를 숫자나 결정 한 줄로 말하기 어려운 방향·논의, 부동산 일정(분양·청약·입주·부동산 대책, 맹고는 부동산을 다루지 않는다). 고를 일정이 3개가 안 되면 적게 고른다.
   - ref: [일정 후보]의 번호 하나(C1 같은). 같은 일정이 여러 줄이면 하나만 고른다. 후보에 없는 일정은 만들지 않는다(날짜는 후보의 날짜를 그대로 쓴다).
   - title: 18~32자. 경제 신문 헤드라인처럼 세게 써서 보자마자 열어 보고 싶게 한다. 명사나 '~다'로 끝내고 해요체로 쓰지 않는다. 꼴: '[일정 이름], [걸린 것 + 파장 한마디]'. 일정 이름을 맨 앞에 쓰고, 쉼표 뒤에 이번 주 그 일정에 걸린 숫자(지수 선·확률·금액·등락률)나 회사 이름과 결과가 몰고 올 파장을 붙인다(예: '미국 고용보고서, 5,000선 탈환이냐 추락이냐', '한국은행 금통위, 환율 1,480원 비상 속 결정', '엔비디아 실적, 8% 급락 뒤 반전 카드'). 파장에는 누가 맞는지(대출 이자·집값·수출 기업·반도체주)를 넣어도 된다.
     · 센 말은 그 일의 방향과 크기에 맞춘다. 부담 쪽: 공포·쇼크·비상·직격탄·급락·추락, 기대 쪽: 탈환·돌파·반전·껑충. 폭락·폭등·붕괴는 지수가 4% 넘게, 종목이 10% 넘게 움직였거나 상징적인 선이 깨졌을 때만. 공포·비상은 [지난주 소식]에 급락·불안·피해 같은 실제 반응이 있거나, 금리·대출 이자·집값처럼 많은 사람에게 바로 닿는 일일 때만.
