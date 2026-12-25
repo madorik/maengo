@@ -622,14 +622,21 @@ async function batchRanToday(date: string): Promise<boolean> {
   return (count ?? 0) > 0;
 }
 
+/** 맨 위로 올릴 수 있는 소식: 그 브리핑의 가장 새 소식보다 이만큼(시간) 넘게 앞선 것은 뺀다(앞 브리핑 몫, 2026-12-25) */
+const HEADLINE_FRESH_HOURS = 16;
+
 /**
  * 받은 소식 중 가장 많은 언론이 다룬 것(2곳 이상)을 맨 위로(2026-11-10 사용자 '받은 이슈 중에 가장 헤드라인이 될 수 있는 게 가장 상위로').
+ * 앞 브리핑 전에 나온 소식은 다룬 언론이 많아도 올리지 않는다(2026-12-25 사용자 '지난 소식이 다시 나오는 문제도 수정해': 하루 지난 상장 소식이 출근길 맨 위였다).
  * 나머지 차례는 그대로. 플레이어도 이 차례로 듣는다
  */
 function headlineFirst(items: FeedItem[]): FeedItem[] {
+  const times = items.map((it) => (it.publishedAt ? Date.parse(it.publishedAt) : NaN));
+  const newest = Math.max(...times.filter((t) => Number.isFinite(t)));
+  const fresh = (i: number) => !Number.isFinite(times[i]!) || !Number.isFinite(newest) || newest - times[i]! <= HEADLINE_FRESH_HOURS * 3600_000;
   let best = -1;
   items.forEach((it, i) => {
-    if ((it.sourceCount ?? 0) >= 2 && (best === -1 || (it.sourceCount ?? 0) > (items[best]!.sourceCount ?? 0))) best = i;
+    if (fresh(i) && (it.sourceCount ?? 0) >= 2 && (best === -1 || (it.sourceCount ?? 0) > (items[best]!.sourceCount ?? 0))) best = i;
   });
   return best <= 0 ? items : [items[best]!, ...items.slice(0, best), ...items.slice(best + 1)];
 }

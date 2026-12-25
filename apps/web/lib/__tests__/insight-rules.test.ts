@@ -346,9 +346,12 @@ test('출근길 큰 제목에 하루 지난 소식을 쓰지 않는다(2026-12-1
   const rule = staleHeadRules(items, '2026-12-18', false);
   assert.match(rule, /소식 id 1는/);
   assert.doesNotMatch(rule, /id 1, 2/);
-  // 퇴근길·월요일 아침(밤사이 미국 장 없음)엔 붙이지 않는다
-  assert.equal(staleHeadRules(items, '2026-12-18', true), '');
+  // 월요일 아침(밤사이 미국 장 없음)엔 붙이지 않는다
   assert.equal(staleHeadRules(items, '2026-12-14', false), '');
+  // 퇴근길(평일)은 그날 출근길(07:10) 전 소식을 가린다(2026-12-25). 주말 오후는 붙이지 않는다
+  assert.match(staleHeadRules([...items, { clusterId: 5, publishedAt: '2026-12-18T05:00:00Z' }], '2026-12-18', true), /소식 id 1, 2, 3는 퇴근길 기준 10시간/);
+  assert.equal(staleHeadRules(items, '2026-12-18', true), '', '새 소식이 없으면 붙이지 않는다');
+  assert.equal(staleHeadRules([...items, { clusterId: 5, publishedAt: '2026-12-19T05:00:00Z' }], '2026-12-19', true), '', '토요일 오후');
   // 새 소식이 하나도 없으면 붙이지 않는다(고를 게 없다)
   assert.equal(staleHeadRules([items[0]!], '2026-12-18', false), '');
 });

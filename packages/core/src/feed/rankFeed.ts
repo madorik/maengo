@@ -87,7 +87,12 @@ export interface RankedItem {
   score: number;
 }
 
-const FRESHNESS_HOURS = 36;
+/**
+ * 새로움: 나이(묶음이 처음 보인 때부터)에 따라 점수가 줄어드는 폭. 브리핑은 하루 두 번이라 하루 지난 소식은 이미 앞 브리핑 몫이다.
+ * 2026-12-25 사용자 '지난 소식이 다시 나오는 문제도 수정해': 36시간이라 전날 09:25 큰 소식(22시간, ×0.54×3)이 방금 나온 소식보다 앞섰다 → 18시간(×0.29×3).
+ * 전날 퇴근길 뒤 저녁 큰 소식(14시간, ×0.46×3)은 여전히 아침의 보통 소식보다 앞선다
+ */
+const FRESHNESS_HOURS = 18;
 
 export function baseScore(c: RankCandidate): number {
   const freshness = Math.exp(-Math.max(0, c.ageHours) / FRESHNESS_HOURS);

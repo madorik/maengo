@@ -12,8 +12,12 @@ export const isImpact = (x: unknown): x is Impact => typeof x === 'string' && (I
 /** 무게별 점수 배수. 한국어 출처 배수(×2, quality.ts)를 넘어야 해외에서 먼저 나온 큰 소식이 앞선다 */
 export const IMPACT_BOOST: Record<Impact, number> = { major: 3, notable: 1.5, routine: 1 };
 
-/** 큰 소식을 하루 소식 맨 앞에 먼저 놓는 기간(묶음이 처음 보인 때부터). 지나면 배수만 남는다 */
-export const MAJOR_FIRST_HOURS = 48;
+/**
+ * 큰 소식을 하루 소식 맨 앞에 먼저 놓는 기간(묶음이 처음 보인 때부터). 지나면 배수만 남는다.
+ * 2026-12-25 사용자 '지난 소식이 다시 나오는 문제도 수정해': 48시간이라 12-24 09:25 '제논 코스닥 상장'이 12-25 출근길 맨 앞(49명)이었다.
+ * 앞 브리핑 뒤에 나온 소식만 맨 앞에(출근길은 전날 17:10 뒤 14시간, 퇴근길은 그날 07:10 뒤 10시간, 여유 2시간) → 16시간
+ */
+export const MAJOR_FIRST_HOURS = 16;
 
 // AI만 만드는 곳은 '모델'만 나와도 AI 모델이다. 큰 기술 회사는 휴대폰·차 모델일 수 있어 'AI 모델'처럼 AI가 붙어야 한다
 const AI_LAB = /(openai|오픈\s?ai|anthropic|앤트로픽|앤스로픽|deepmind|딥마인드|\bxai\b|mistral|미스트랄|deepseek|딥시크|moonshot|문샷|upstage|업스테이지|lg\s?ai)/i;

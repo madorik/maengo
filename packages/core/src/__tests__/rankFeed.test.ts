@@ -122,10 +122,10 @@ test('여분까지 골라도 앞에서부터 하루 소식만큼 쓰면 관심�
   assert.equal(out.length, 6);
 });
 
-test('시세·증시 마감 기사는 이틀까지만', () => {
+test('시세·증시 마감 기사는 20시간까지만(2026-12-25: 전날 출근길 시세가 다음 출근길에 나갔다)', () => {
   const quote = (id: number, ageHours: number) => c(id, 'kospi', { ageHours, title: '코스피 7.57% 급락…AI 인프라 신용 리스크' });
   const earnings = c(3, 'kospi', { ageHours: 200, title: 'TSMC 3분기 순이익 68.7% 급증' });
-  const out = rankFeed([quote(1, 47), quote(2, 49), earnings], { kospi: 1 }, new Set(), { limit: 10 });
+  const out = rankFeed([quote(1, 19), quote(2, 25), earnings], { kospi: 1 }, new Set(), { limit: 10 });
   assert.deepEqual(out.map((x) => x.clusterId).sort(), [1, 3]);
   for (const t of ['뉴욕증시, 기술주 반등에 나스닥 1.11% 상승 마감', '국제유가, 중동 긴장 속 장중 최고치 찍고 하락', '원·달러 환율 1,400원 돌파', 'Bitcoin slides below $100,000']) assert.ok(isMarketQuote(t), t);
   for (const t of ['신현송 한은 총재 취임 6개월, 물가 관리 집중', '이태원참사 유가족 협의회 기자회견', '앤트로픽, IPO 앞두고 매출 15배 급증']) assert.ok(!isMarketQuote(t), t);
@@ -180,6 +180,14 @@ test('큰 소식은 점수가 낮아도 맨 앞에 온다', () => {
   // AI가 요약하며 routine으로 매겼으면 제목이 그래 보여도 앞에 두지 않는다(시장 급변 제목은 예외라 다른 제목으로 본다)
   const demoted = rankFeed([stock, { ...model, title: 'OO카드 고객 정보 유출', impact: 'routine' }, routine], { stock: 1, ai: 1 }, new Set(), { limit: 3 });
   assert.equal(demoted[0]!.clusterId, 1);
+});
+
+test('큰 소식도 앞 브리핑 전에 나온 것(16시간 넘음)은 맨 앞에 두지 않는다(2026-12-25 출근길 맨 앞이 전날 09:25 제논 상장)', () => {
+  const weights = { stock: 1, coin: 1 };
+  const out = rankFeed([c(1, 'stock', { impact: 'major', ageHours: 22 }), c(2, 'coin', { impact: 'notable', ageHours: 2 })], weights, new Set(), { limit: 2, visible: 2 });
+  assert.equal(out[0]!.clusterId, 2);
+  const fresh = rankFeed([c(1, 'stock', { impact: 'major', ageHours: 10 }), c(2, 'coin', { impact: 'notable', ageHours: 2 })], weights, new Set(), { limit: 2, visible: 2 });
+  assert.equal(fresh[0]!.clusterId, 1);
 });
 
 test('notable은 routine보다 앞서고, major는 이틀이 지나면 맨 앞 자리 없이 배수만 남는다', () => {

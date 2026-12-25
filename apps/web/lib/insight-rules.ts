@@ -591,22 +591,29 @@ export function usShockRules(items: readonly { clusterId: number; title: string;
 
 /** 출근길 브리핑 시각 기준 이만큼(시간) 넘게 지난 소식은 큰 제목으로 쓰지 않는다. 전날 13:10 전 소식은 전날 퇴근길에 이미 나올 수 있었다 */
 export const STALE_HEAD_HOURS = 18;
+/** 퇴근길(17:10) 기준: 그날 출근길(07:10) 전에 나온 소식은 출근길에 이미 나올 수 있었다(2026-12-25) */
+export const STALE_HEAD_HOURS_PM = 10;
 
 /**
  * 출근길 큰 제목이 하루 지난 소식이 되지 않게 지시에 붙일 규칙(2026-12-19 브리핑·리포트 점검 → 사용자 '지금 해도 되는 것들 진행해').
  * 12-18(금) 출근길 큰 제목이 12-17 06:14 기사(미국 12-16 장)였고, 그날 새벽 나스닥 +4.14% 기사는 토요일 큰 제목이 됐다.
- * 미국 장이 있었던 아침(화~토)에만, 새 소식이 하나라도 있을 때만 붙인다(월요일 아침은 주말 소식이 주인공일 수 있다). 퇴근길은 빈 문자열
+ * 미국 장이 있었던 아침(화~토)에만, 새 소식이 하나라도 있을 때만 붙인다(월요일 아침은 주말 소식이 주인공일 수 있다).
+ * 퇴근길은 평일(월~금)에만, 그날 출근길 전에 나온 소식을 가린다(2026-12-25 사용자 '지난 소식이 다시 나오는 문제도 수정해'. 주말 오후는 한 주 결산·다음 주 미리 보기라 앞선 소식이 주인공일 수 있다)
  */
 export function staleHeadRules(items: readonly { clusterId: number; publishedAt?: string | null }[], date: string, pm: boolean): string {
-  if (pm || !usSessionOvernight(date)) return "";
-  const ref = Date.parse(`${date}T07:10:00+09:00`);
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  if (pm ? weekday === 0 || weekday === 6 : !usSessionOvernight(date)) return "";
+  const limit = pm ? STALE_HEAD_HOURS_PM : STALE_HEAD_HOURS;
+  const ref = Date.parse(`${date}T${pm ? "17" : "07"}:10:00+09:00`);
   const age = (i: { publishedAt?: string | null }) => (i.publishedAt ? (ref - Date.parse(i.publishedAt)) / 3600_000 : NaN);
-  const old = items.filter((i) => age(i) > STALE_HEAD_HOURS).map((i) => i.clusterId);
-  const fresh = items.filter((i) => age(i) <= STALE_HEAD_HOURS).length;
+  const old = items.filter((i) => age(i) > limit).map((i) => i.clusterId);
+  const fresh = items.filter((i) => age(i) <= limit).length;
   if (!old.length || !fresh) return "";
   return [
-    `[지난 소식] 소식 id ${old.join(", ")}는 출근길 기준 ${STALE_HEAD_HOURS}시간 넘게 지난 소식이다(어제 브리핑 때 이미 나올 수 있었던 것). 아래는 위 규칙보다 먼저 지킨다.`,
-    "- headline·push·첫 흐름은 이 소식으로 쓰지 않는다. 그보다 새 소식(밤사이·오늘 아침 소식)에서 고른다.",
+    pm
+      ? `[지난 소식] 소식 id ${old.join(", ")}는 퇴근길 기준 ${limit}시간 넘게 지난 소식이다(오늘 출근길 때 이미 나올 수 있었던 것). 아래는 위 규칙보다 먼저 지킨다.`
+      : `[지난 소식] 소식 id ${old.join(", ")}는 출근길 기준 ${limit}시간 넘게 지난 소식이다(어제 브리핑 때 이미 나올 수 있었던 것). 아래는 위 규칙보다 먼저 지킨다.`,
+    pm ? "- headline·push·첫 흐름은 이 소식으로 쓰지 않는다. 그보다 새 소식(오늘 장중·장 마감 소식)에서 고른다." : "- headline·push·첫 흐름은 이 소식으로 쓰지 않는다. 그보다 새 소식(밤사이·오늘 아침 소식)에서 고른다.",
     "- 이 소식은 다른 흐름이나 근거(reasons)로는 써도 된다.",
   ].join("\n");
 }
