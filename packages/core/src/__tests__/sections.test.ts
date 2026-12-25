@@ -50,11 +50,18 @@ test('오전이면 출근길, 오후면 퇴근길(한국 시각)', () => {
   assert.equal(briefingSlot(new Date('2026-11-11T09:00:00Z')), 'pm'); // 18:00 KST
 });
 
-test('맹고가 다루는 분야(2026-11-29 경제·부동산만): 분야·관심 분야·상세 관심사는 그 안의 것만, 내 키워드·내 관심 링크는 그대로', async () => {
+test('맹고가 다루는 분야(2026-11-29 경제·부동산 → 2026-12-24 경제만): 분야·관심 분야·상세 관심사는 그 안의 것만, 내 키워드·내 관심 링크는 그대로', async () => {
   const { FOCUS_SECTIONS, inFocus } = await import('../sections');
-  assert.deepEqual([...FOCUS_SECTIONS], ['economy', 'real-estate']);
-  for (const id of ['economy', 'real-estate', 'stock', 'kospi', 'macro', 'coin', 'bitcoin', 'tax-policy']) assert.equal(inFocus(id), true, id);
-  for (const id of ['politics', 'sports', 'it-science', 'ai', 'llm-dev', 'chip-robot', 'semiconductor', 'dev', 'cloud']) assert.equal(inFocus(id), false, id);
+  assert.deepEqual([...FOCUS_SECTIONS], ['economy']);
+  for (const id of ['economy', 'stock', 'kospi', 'macro', 'coin', 'bitcoin', 'tax-policy']) assert.equal(inFocus(id), true, id);
+  for (const id of ['real-estate', 'politics', 'sports', 'it-science', 'ai', 'llm-dev', 'chip-robot', 'semiconductor', 'dev', 'cloud']) assert.equal(inFocus(id), false, id);
   assert.equal(inFocus('c-0123456789abcdef'), true);
   assert.equal(inFocus('s-12'), true);
+});
+
+test('공통 브리핑(2026-12-24): 비중은 다루는 분야만 1, 부동산으로 요약된 소식은 고르지 않게 낮춘다', async () => {
+  const { COMMON_WEIGHTS, focusFactor } = await import('../sections');
+  assert.deepEqual({ ...COMMON_WEIGHTS }, { economy: 1 });
+  assert.ok(focusFactor('realestate') < 0.4);
+  assert.equal(focusFactor('finance'), 1);
 });

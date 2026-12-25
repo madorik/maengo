@@ -1,10 +1,11 @@
 import { bestTopic, cosine, isMarketQuote, isMarketShock, linkCap, rankDistinct, rankFeed, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
 import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
-import { briefingPushPath, slotName } from '@maengo/core/sections';
+import { briefingPushPath, COMMON_BRIEFING, COMMON_WEIGHTS, slotName } from '@maengo/core/sections';
 import { summarizeCluster } from './jobs/summarize';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
 import { clusterTopics, fillCentroids, loadAudience, loadCandidates, loadTopicCandidates, summarizable, summaryImpact, withSimilarExcluded, type Audience, type Candidate } from './lib/audience';
+import { readCommonFeed, recentCommonFeeds, saveCommonFeed, type CommonItem } from './lib/common-feed';
 import { HOUR, type Ctx } from './lib/ctx';
 import { check, db, fromVector, inChunks, selectAll } from './lib/db';
 import { env } from './lib/env';
@@ -25,6 +26,7 @@ import { flushUsage, recordUsage } from './lib/usage';
 //      알림 시각을 바꿨으면 아직 안 보낸 줄의 알림 시각도 옮긴다(이미 지난 시각이면 그날은 원래대로)
 //   2. 10분 넘게 멈춘 줄 되돌리기(reclaim_stuck_deliveries). 날짜가 지난 대기·보낼 차례 줄은 접는다(failed)
 //   3. 알림 시각이 된(지난) 줄 중 오늘 소식을 못 받은 사람만, 그 사람 관심사에 맞는 소식을 골라 요약이 없으면 지금 요약해 오늘 피드를 만든다 → ready
+//      공통 브리핑(core/sections COMMON_BRIEFING, 2026-12-24)이면 브리핑마다 한 번만 골라(briefing_common) 모두에게 같은 목록을 넣는다(commonFeed)
 //      고를 게 모자라면 기간을 넓혀(사흘 → 일주일 → 14일) 찾는다. 같은 소식은 여러 사람에게 한 번만 요약한다
 //      이미 오늘 소식을 받았으면 had(다시 알리지 않음), 14일 안에도 맞는 게 없으면 한 시간 뒤 다시(그날 세 번까지) → empty
 //      AI가 막혔으면(크레딧 소진·지출 상한) 이미 요약된 소식으로만, 그것도 없으면 30분 뒤 다시. 시간 안에 못 한 사람은 다음 실행이 잇는다
@@ -297,6 +299,25 @@ export async function buildFeedsFor(
       return p;
     };
 
+    // 공통 브리핑(2026-12-24 사용자 '전부 공통으로 바꾸고 부동산 빼줘'): 브리핑마다 한 번만 골라 모두에게 같은 목록을 넣는다.
+    // 표가 없으면(마이그레이션 전, undefined) 아래 회원마다 고르는 예전 방식으로 간다
+    if (COMMON_BRIEFING) {
+      const common = await commonFeed(ctx, slot, audience, deadline, seen, ensureSummary, () => aiBlocked);
+      if (common !== undefined) {
+        await mapLimit(audience, 4, async (a) => {
+          try {
+            result.set(a.id, Array.isArray(common) ? await saveFeed(a, ctx.date, common, a.dailyItems, triesOf(a.id), slot) : common);
+          } catch (e) {
+            const msg = String((e as Error).message ?? e).slice(0, 300);
+            ctx.log(`${a.id.slice(0, 8)} 공통 목록 넣기 실패: ${msg}`);
+            result.set(a.id, 'failed');
+            errors.set(a.id, msg);
+          }
+        });
+        return { result, errors, summarized };
+      }
+    }
+
     const buildOne = async (a: Audience): Promise<BuildResult> => {
       if (Date.now() > deadline) return 'later';
       const exclude = await withSimilarExcluded(a, base);
@@ -356,6 +377,71 @@ export async function buildFeedsFor(
   } finally {
     await flushUsage();
   }
+}
+
+/**
+ * 공통 브리핑의 그날 그 브리핑 소식 목록(core/sections COMMON_BRIEFING). 이미 적어 둔 것이 있으면 그것, 없으면 지금 골라 적는다.
+ * 고르기는 회원 한 사람 몫과 같은 규칙(관심사에 맞는 것만·같은 사건은 뒤로·요약하며 '소식 아님'이면 다음 것)인데, 관심사는 COMMON_WEIGHTS,
+ * 빼는 것은 지난 14일 공통 목록(오후면 그날 오전 것도)과 지난 사흘 받은 것과 같은 사건. 회원마다 읽은 것·알아요·맞춤 정보는 보지 않는다.
+ * 시간 안에 하루 소식만큼 못 모으면 적지 않고 'later'(다음 실행이 이어서, 이미 요약한 것은 그대로 쓴다). 표가 없으면 undefined
+ */
+async function commonFeed(
+  ctx: Ctx,
+  slot: Slot,
+  audience: Audience[],
+  deadline: number,
+  seen: Map<number, Candidate>,
+  ensureSummary: (id: number) => Promise<boolean>,
+  blocked: () => boolean,
+): Promise<RankedItem[] | 'later' | 'blocked' | 'empty' | undefined> {
+  const saved = await readCommonFeed(ctx.date, slot);
+  if (saved === undefined) return undefined;
+  const asRanked = (items: CommonItem[]): RankedItem[] => items.map((x) => ({ clusterId: x.clusterId, topicId: x.topicId, score: 0 }));
+  if (saved) return asRanked(saved);
+  if (Date.now() > deadline) return 'later';
+  const history = await recentCommonFeeds(ctx.date, 14);
+  const exclude = new Set<number>();
+  for (const h of history) if (h.date < ctx.date || (slot === 'pm' && h.slot === 'am')) for (const x of h.items) exclude.add(x.clusterId);
+  const want = Math.max(...audience.map((a) => a.dailyItems));
+  const a: Audience = { id: 'common', plan: 'plus', dailyItems: want, weights: { ...COMMON_WEIGHTS }, exclude, known: [], notifyAt: audience[0]?.notifyAt ?? '07:10' };
+  // 오늘 받은 것(오후면 오전 목록, 같은 사건 키)과 지난 사흘 받은 것(거의 같은 소식)은 회원 몫과 같은 규칙으로 거른다
+  const rows = history
+    .filter((h) => h.date >= addDays(ctx.date, -PAST_DAYS) && (h.date < ctx.date || (slot === 'pm' && h.slot === 'am')))
+    .flatMap((h) => h.items.map((x) => ({ user_id: a.id, cluster_id: x.clusterId, topic_id: x.topicId, date: h.date })));
+  const mine = (await recentFrom(rows, ctx, new Map()).catch(() => new Map<string, RecentOf>())).get(a.id) ?? { today: [], past: [] };
+  const opts = { limit: want + SPARE, visible: want, maxLinks: linkCap(want), day: ctx.date, prior: mine.today };
+  const pick = async (): Promise<RankedItem[]> => {
+    const pool = [...seen.values()].filter((c) => summarizable(c) && (c.summarized || !blocked()));
+    if (mine.past.length) {
+      await fillCentroids(pool);
+      for (const c of pool) if (sameAsPast(c, mine.past)) exclude.add(c.id);
+    }
+    return rankDistinct(pool, a.weights, exclude, opts, fillCentroids);
+  };
+  let ranked = await pick();
+  for (let w = 1; w < WINDOWS_H.length && ranked.length < want; w++) {
+    for (const c of await loadTopicCandidates(ctx, Object.keys(a.weights), { sinceHours: WINDOWS_H[w]!, untilHours: WINDOWS_H[w - 1]! })) if (!seen.has(c.id)) seen.set(c.id, c);
+    ranked = await pick();
+  }
+  const got: RankedItem[] = [];
+  let i = 0;
+  while (i < ranked.length && got.length < want) {
+    const batch = ranked.slice(i, i + (want - got.length));
+    i += batch.length;
+    const ok = await Promise.all(batch.map((r) => ensureSummary(r.clusterId)));
+    batch.forEach((r, k) => {
+      const topicId = ok[k] ? bestTopic(seen.get(r.clusterId)?.topics ?? [], a.weights) : null;
+      if (topicId) got.push({ ...r, topicId });
+    });
+    if (Date.now() > deadline) break;
+  }
+  if (!got.length) return Date.now() > deadline ? 'later' : blocked() ? 'blocked' : 'empty';
+  // 시간이 모자라 덜 모았으면 적지 않는다(모두가 덜 받은 목록으로 굳지 않게). 후보가 더 없어서 모자란 것은 그대로 적는다
+  if (got.length < want && i < ranked.length && Date.now() > deadline) return 'later';
+  const ordered = reorder(got, a, opts, seen);
+  const stored = await saveCommonFeed(ctx.date, slot, ordered.map((r) => ({ clusterId: r.clusterId, topicId: r.topicId })));
+  ctx.log(`공통 목록 ${ctx.date} ${slot} ${stored.length}개(회원 ${audience.length}명)`);
+  return asRanked(stored);
 }
 
 const jobKey = (j: JobRow) => seenKey(j.user_id, j.date, j.slot);
@@ -703,15 +789,19 @@ async function recentlyReceived(userIds: string[], ctx: Ctx): Promise<Map<string
   }
 }
 
-async function readRecent(
-  userIds: string[],
-  ctx: Ctx,
-  out: Map<string, { today: SimilarityKey[]; past: { centroid: number[]; title: string }[] }>,
-): Promise<Map<string, { today: SimilarityKey[]; past: { centroid: number[]; title: string }[] }>> {
+/** 한 사람(공통 브리핑이면 'common')이 최근 받은 소식: 오늘 것(같은 사건 키)과 지난 날 것(중심 벡터·제목) */
+type RecentOf = { today: SimilarityKey[]; past: { centroid: number[]; title: string }[] };
+
+async function readRecent(userIds: string[], ctx: Ctx, out: Map<string, RecentOf>): Promise<Map<string, RecentOf>> {
   const since = addDays(ctx.date, -PAST_DAYS);
   const rows = await selectAll<{ user_id: string; cluster_id: number; topic_id: string; date: string }>((f, t) =>
     db.from('feeds').select('user_id,cluster_id,topic_id,date').in('user_id', userIds).gte('date', since).lte('date', ctx.date).order('user_id').order('date').order('rank').range(f, t),
   );
+  return recentFrom(rows, ctx, out);
+}
+
+/** 받은 소식 줄(사람·묶음·토픽·날짜)에 중심 벡터와 제목을 붙여 사람마다 나눈다 */
+async function recentFrom(rows: { user_id: string; cluster_id: number; topic_id: string; date: string }[], ctx: Ctx, out: Map<string, RecentOf>): Promise<Map<string, RecentOf>> {
   const ids = [...new Set(rows.map((r) => r.cluster_id))];
   const vec = new Map<number, { centroid: number[] | null; ageHours: number }>();
   const titles = new Map<number, string>();

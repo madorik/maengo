@@ -9,7 +9,7 @@ import { OWN_MARKET, isIssueKind, marketFactLine, ownCells, ownKeysOf, type Chec
 import { geminiChatJson } from '@maengo/core/gemini';
 import { briefText } from '@maengo/core/josa';
 import { sameStory } from '@maengo/core/same-story';
-import { SECTION_LABEL, isSection, slotName, type SectionId } from '@maengo/core/sections';
+import { COMMON_BRIEFING, SECTION_LABEL, isSection, slotName, type SectionId } from '@maengo/core/sections';
 import { MARKET_HOLIDAYS, isMarketClosedDate, isWeekendDate, lastTradingDay } from '@maengo/core/kst';
 import { eventDateLabel, outlookCandidates, type Outlook } from '@maengo/core/outlook';
 import { TOPIC_BY_ID, isCustomTopicId, isLinkTopicId } from '@maengo/core/topics';
@@ -611,11 +611,15 @@ async function insightDetailsRaw(profile: Profile, date: string, slot: 'am' | 'p
   const running = detailing.get(key);
   if (running) return running;
   const job = (async (): Promise<BriefingInsight | null> => {
-    const read = async () => ((await db.from('briefing_insights').select('data').eq('user_id', profile.id).eq('date', date).eq('slot', slot).maybeSingle()).data?.data ?? null) as BriefingInsight | null;
-    const cur = await read();
+    const readRow = async () => (await db.from('briefing_insights').select('ids,data').eq('user_id', profile.id).eq('date', date).eq('slot', slot).maybeSingle()).data as { ids: string | null; data: BriefingInsight | null } | null;
+    const read = async () => (await readRow())?.data ?? null;
+    const row = await readRow();
+    const cur = row?.data ?? null;
     if (!cur?.flows?.length || cur.detail !== 'pending') return cur;
     const items = given?.length ? given : ((await pastBriefingItems(profile, date, slot)) ?? []);
-    const filled = await fillDetails(cur, items, date);
+    // 공통 브리핑이면 같은 목록을 받은 회원 것을 같이 쓴다(이미 채운 회원이 있으면 그대로, 없으면 한 번만 받는다)
+    const common = COMMON_BRIEFING && row?.ids?.endsWith(COMMON_MARK);
+    const filled = common ? await commonDetails(profile.id, date, slot, row!.ids!, cur, items) : await fillDetails(cur, items, date);
     if (!filled) return cur;
     const { merged, fresh } = filled;
     if (fresh.length) {
@@ -638,6 +642,61 @@ async function insightDetailsRaw(profile: Profile, date: string, slot: 'am' | 'p
   })().finally(() => detailing.delete(key));
   detailing.set(key, job);
   return job;
+}
+
+/**
+ * 공통 브리핑(core/sections COMMON_BRIEFING, 2026-12-24 사용자 '전부 공통으로 바꾸고 부동산 빼줘')의 이슈 분석 표시.
+ * briefing_insights.ids 끝에 붙여 같은 목록으로 만든 공통 분석인지 가린다(회원마다 만든 예전 줄과 섞지 않게)
+ */
+const COMMON_MARK = '|common';
+
+/** 같은 브리핑의 공통 분석 시트 안 항목을 동시에 두 번 받지 않게(같은 서버 인스턴스 안) */
+const commonDetailing = new Map<string, Promise<Awaited<ReturnType<typeof fillDetails>>>>();
+
+/**
+ * 공통 분석의 시트 안 항목: 같은 목록(ids)을 받은 다른 회원 줄에 이미 채운 것이 있으면 그것을 옮기고(AI 없음), 없으면 한 번만 받는다(fillDetails).
+ * 이미 채운 것을 옮길 때는 이슈 카드를 다시 적지 않는다(fresh 없음)
+ */
+async function commonDetails(userId: string, date: string, slot: 'am' | 'pm', ids: string, cur: BriefingInsight, items: TodayData['items']): Promise<Awaited<ReturnType<typeof fillDetails>>> {
+  const key = `${date}:${slot}:${ids}`;
+  const running = commonDetailing.get(key);
+  if (running) return running;
+  const job = (async () => {
+    const { data, error } = await db
+      .from('briefing_insights')
+      .select('data')
+      .eq('date', date)
+      .eq('slot', slot)
+      .eq('ids', ids)
+      .neq('user_id', userId)
+      .filter('data->>detail', 'is', null)
+      .limit(1);
+    if (error) console.warn('[insight] 공통 시트 항목 읽기 실패', error.message);
+    const done = ((data ?? []) as { data: BriefingInsight | null }[])[0]?.data;
+    if (done?.flows?.length && done.flows.length === cur.flows.length && done.flows.every((f, k) => f.title === cur.flows[k]?.title)) return { merged: done.flows, fresh: [] };
+    return fillDetails(cur, items, date);
+  })().finally(() => commonDetailing.delete(key));
+  commonDetailing.set(key, job);
+  return job;
+}
+
+/**
+ * 공통 분석을 그 회원 줄로 옮길 때 회원마다 다른 것(연 표시·결과 알림 marks, Premium 원고 anchor)은 빼고 옮긴다
+ */
+function commonCopy(made: BriefingInsight): BriefingInsight {
+  const copy = { ...made } as Record<string, unknown>;
+  delete copy.marks;
+  delete copy.anchor;
+  return copy as unknown as BriefingInsight;
+}
+
+/** 공통 분석을 만들 때 지난 확인거리·앞선 큰 제목을 읽을 회원: 최근 이틀 분석이 가장 많이 쌓인 회원(공통이면 모두 같은 줄이라 기록이 가장 이어진 사람) */
+async function historyUser(date: string, fallback: string): Promise<string> {
+  const { data, error } = await db.from('briefing_insights').select('user_id').gte('date', plusDays(date, -2)).lt('date', date).limit(1000);
+  if (error || !data?.length) return fallback;
+  const count = new Map<string, number>();
+  for (const r of data as { user_id: string }[]) count.set(r.user_id, (count.get(r.user_id) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? fallback;
 }
 
 /** 브리핑의 본 소식(하루 맹고 개수까지, 더 받은 소식은 빼서 하나 더 받아도 다시 만들지 않는다) */
@@ -690,11 +749,13 @@ async function briefingInsightRaw(profile: Profile, data: TodayData, ctx: UserCo
   const items = briefingItems(data);
   if (items.length < 2) return null;
   const slot = data.slot ?? 'am';
+  // 공통 브리핑(core/sections COMMON_BRIEFING)이면 회원 정보 없이 모두 같은 분석(같은 소식 목록을 받은 회원 것을 옮겨 쓴다)
+  const common = COMMON_BRIEFING;
   // 설정에서 맞춤 인사이트를 껐으면 회원 정보를 보내지 않는다(소식 요약만으로, 개인정보 처리방침 5조)
-  const allowed = personalOn(ctx);
+  const allowed = !common && personalOn(ctx);
   const facts = allowed ? contextFacts(ctx) : [];
-  // 무엇으로 만들었는지 남긴다(소식 목록·내 맞춤 정보·켜고 끄기)
-  const ids = `${items.map((i) => i.clusterId).join(',')}${facts.length ? `|${facts.join(';')}` : ''}${allowed ? '' : '|off'}`;
+  // 무엇으로 만들었는지 남긴다(소식 목록·내 맞춤 정보·켜고 끄기, 공통 분석이면 공통 표시)
+  const ids = `${items.map((i) => i.clusterId).join(',')}${common ? COMMON_MARK : `${facts.length ? `|${facts.join(';')}` : ''}${allowed ? '' : '|off'}`}`;
   const { data: row, error } = await db.from('briefing_insights').select('ids,data').eq('user_id', userId).eq('date', data.date).eq('slot', slot).maybeSingle();
   if (error) console.error('[insight] 읽기 실패', error.message);
   if ((row?.data as BriefingInsight | undefined)?.flows?.length) {
@@ -704,6 +765,8 @@ async function briefingInsightRaw(profile: Profile, data: TodayData, ctx: UserCo
   }
   // 다시 만들다 실패하면(키 없음·Gemini 오류·시간 초과) 직전에 만든 것을 그대로 보인다(2026-11-11: 맞춤 정보에 답했더니 인사이트가 사라졌다)
   const previous = (row?.data as BriefingInsight | undefined)?.flows?.length ? (row!.data as BriefingInsight) : null;
+
+  if (common) return commonInsight(profile, data, ctx, ids, previous);
 
   const key = `${userId}:${data.date}:${slot}:${ids}`;
   const running = making.get(key);
@@ -726,6 +789,47 @@ async function briefingInsightRaw(profile: Profile, data: TodayData, ctx: UserCo
 }
 
 /**
+ * 공통 브리핑의 이슈 분석(2026-12-24): 같은 날 같은 브리핑에 같은 소식 목록(ids)을 받은 회원의 분석이 있으면 그대로 옮기고(AI 없음),
+ * 없으면 한 번만 만든다(같은 서버 인스턴스 안에서 동시에 부르면 하나를 같이 기다린다). 만든 것·옮긴 것은 그 회원 줄에 저장해 연 표시·결과 알림은 회원마다 남는다
+ */
+async function commonInsight(profile: Profile, data: TodayData, ctx: UserContext, ids: string, previous: BriefingInsight | null): Promise<BriefingInsight | null> {
+  const slot = data.slot ?? 'am';
+  const items = briefingItems(data);
+  const save = async (made: BriefingInsight): Promise<BriefingInsight> => {
+    const copy = commonCopy(made);
+    const { error } = await db
+      .from('briefing_insights')
+      .upsert({ user_id: profile.id, date: data.date, slot, ids, data: copy, created_at: new Date().toISOString() }, { onConflict: 'user_id,date,slot' });
+    if (error) console.error('[insight] 공통 분석 저장 실패', error.message);
+    // 시트 안 항목은 화면을 보낸 뒤 두 번째로 받는다(다른 회원이 이미 채웠으면 그것을 옮긴다)
+    else if (copy.detail === 'pending') later(() => insightDetails(profile, data.date, slot, items));
+    return copy;
+  };
+  const { data: rows, error } = await db
+    .from('briefing_insights')
+    .select('data')
+    .eq('date', data.date)
+    .eq('slot', slot)
+    .eq('ids', ids)
+    .neq('user_id', profile.id)
+    .order('created_at', { ascending: true })
+    .limit(3);
+  if (error) console.warn('[insight] 공통 분석 읽기 실패', error.message);
+  const list = ((rows ?? []) as { data: BriefingInsight | null }[]).map((r) => r.data).filter((d): d is BriefingInsight => !!d?.flows?.length);
+  // 시트 안 항목까지 채운 것이 있으면 그것을
+  const found = list.find((d) => d.detail !== 'pending') ?? list[0];
+  if (found) return remapMerged(await save(found), items);
+  const key = `common:${data.date}:${slot}:${ids}`;
+  let job = making.get(key);
+  if (!job) {
+    job = draftBriefingInsight(profile, data, ctx, undefined, { saveCards: true, common: true }).finally(() => making.delete(key));
+    making.set(key, job);
+  }
+  const made = await job;
+  return made ? save(made) : previous;
+}
+
+/**
  * 저장하지 않고 만들기만(briefingInsight가 쓰고, 고친 지시를 운영 데이터로 견줘 볼 때도 쓴다: DB는 읽기만 한다).
  * 맞춤 인사이트를 껐으면 회원 정보 없이 소식 요약만으로
  */
@@ -740,18 +844,23 @@ export async function draftBriefingInsight(
   data: TodayData,
   ctx: UserContext = {},
   generate?: InsightGenerator,
-  /** saveCards: 새 이슈 카드를 적어 둔다(실제로 만들 때만. 견줘 보는 시험은 DB를 읽기만 한다) */
-  opts: { saveCards?: boolean } = {},
+  /**
+   * saveCards: 새 이슈 카드를 적어 둔다(실제로 만들 때만. 견줘 보는 시험은 DB를 읽기만 한다).
+   * common: 공통 브리핑(2026-12-24) — 회원 정보 없이, 지난 확인거리·앞선 큰 제목은 기록이 가장 이어진 회원 것(결과 알림을 눌렀는지는 보지 않는다)
+   */
+  opts: { saveCards?: boolean; common?: boolean } = {},
 ): Promise<BriefingInsight | null> {
   const items = briefingItems(data);
   if (items.length < 2) return null;
+  const personalAllowed = !opts.common && personalOn(ctx);
+  const historyOf = opts.common ? await historyUser(data.date, profile.id) : profile.id;
   const [personal, pending, extra] = await Promise.all([
-    personalOn(ctx) ? personalOf(profile, data, items, ctx) : NO_PERSONAL,
-    pendingChecks(profile.id, data.date, data.slot ?? 'am'),
-    briefingExtra(profile.id, data.date, data.slot ?? 'am'),
+    personalAllowed ? personalOf(profile, data, items, ctx) : NO_PERSONAL,
+    pendingChecks(historyOf, data.date, data.slot ?? 'am', !opts.common),
+    briefingExtra(historyOf, data.date, data.slot ?? 'am'),
   ]);
   // 전세·미국 주식으로 보면(21): 맞춤 인사이트를 켠 회원의 사정만(AI에는 보내지 않는다, 서버 계산)
-  const own = personalOn(ctx) ? ownKeysOf(ctx) : [];
+  const own = personalAllowed ? ownKeysOf(ctx) : [];
   return make(items, personal, pending, data.date, data.slot === 'pm', generate, own, !!opts.saveCards, extra);
 }
 
@@ -768,7 +877,7 @@ interface Pending {
  * 날짜가 지난 3일 안에 됐거나, '결과 알림'을 눌렀고 날짜가 아직 오지 않은 게 아닌 것. 앞선 인사이트가 이미 결과를 짚었으면(followups) 뺀다.
  * 누른 것 먼저, 다섯 개까지. 실패하면 없이 간다
  */
-async function pendingChecks(userId: string, date: string, slot: 'am' | 'pm'): Promise<Pending[]> {
+async function pendingChecks(userId: string, date: string, slot: 'am' | 'pm', withAsked = true): Promise<Pending[]> {
   const { data: rows, error } = await db.from('briefing_insights').select('date,slot,data').eq('user_id', userId).gte('date', plusDays(date, -7)).lte('date', date);
   if (error) {
     console.warn('[insight] 지난 확인거리 읽기 실패', error.message);
@@ -787,7 +896,8 @@ async function pendingChecks(userId: string, date: string, slot: 'am' | 'pm'): P
       (f.watch ?? []).forEach((w, j) => {
         if (done.has(w) || found.has(w)) return;
         const due = f.watchDates?.[j] || dueOf(w, r.date);
-        const asked = follow.some((x) => x.flow === k && x.text === w);
+        // 공통 분석이면 그 회원이 결과 알림을 눌렀는지는 보지 않는다(withAsked false)
+        const asked = withAsked && follow.some((x) => x.flow === k && x.text === w);
         const ripe = !!due && due <= date && due >= plusDays(date, -3);
         if (ripe || (asked && (!due || due <= date))) found.set(w, { text: w, due: due || null, asked });
       }),
@@ -954,11 +1064,11 @@ export function dayLine(date: string, pm: boolean): string {
 
 /** 장 쉬는 날 브리핑마다 headline·push·첫 흐름을 고르는 차례 */
 const CLOSED_ORDER: Readonly<Record<string, string>> = {
-  'sat-am': '① 밤사이 끝난 미국 금요일 장과 금요일 밤에 나온 미국 지표(고용·물가 등) ② 주말에 새로 나온 정책·제도·생활 경제(세금·대출·기름값·요금·청약) ③ 코인(주말에도 거래한다) ④ 한 주 결산',
-  'sat-pm': '① 한 주 결산(한 주 동안 지수·환율·집값이 어떻게 됐는지 한 줄. 금요일 하루 움직임과는 다른 이야기로 보니 앞선 큰 제목이 금요일 급락이었어도 쓸 수 있다) ② 주말에 새로 나온 정책·제도·생활 경제 ③ 부동산 주간 통계·다음 주 청약·분양 ④ 코인',
-  'sun-am': '① 주말에 새로 나온 정책·제도·생활 경제(세금·대출·기름값·요금·청약) ② 코인 ③ 부동산 ④ 국내 경제에 닿는 해외 소식',
+  'sat-am': '① 밤사이 끝난 미국 금요일 장과 금요일 밤에 나온 미국 지표(고용·물가 등) ② 주말에 새로 나온 정책·제도·생활 경제(세금·대출·기름값·요금) ③ 코인(주말에도 거래한다) ④ 한 주 결산',
+  'sat-pm': '① 한 주 결산(한 주 동안 지수·환율이 어떻게 됐는지 한 줄. 금요일 하루 움직임과는 다른 이야기로 보니 앞선 큰 제목이 금요일 급락이었어도 쓸 수 있다) ② 주말에 새로 나온 정책·제도·생활 경제 ③ 코인 ④ 국내 경제에 닿는 해외 소식',
+  'sun-am': '① 주말에 새로 나온 정책·제도·생활 경제(세금·대출·기름값·요금) ② 코인 ③ 국내 경제에 닿는 해외 소식',
   'sun-pm': "① 다음 주 미리 보기: '다가오는 일정'의 큰 일정(금리 결정·물가·고용 발표)을 다룬 오늘 소식이 있으면 그 소식으로, 일정이 무슨 요일인지 넣어 쓴다(예: \"목요일 FOMC 앞두고 대출 이자 갈림길\"). 그 일정을 다룬 소식이 없으면 headline에 일정을 끌어오지 않고 ②로 가며, 다음 주 큰 일정은 흐름의 watch에 넣는다 ② 월요일 신문에 실릴 정부 발표·정책 ③ 주말 사이 코인·해외 소식",
-  'hol-am': '① 밤사이 끝난 미국 장과 미국 지표(미국 장이 열렸으면) ② 새로 나온 정책·제도·생활 경제(세금·대출·기름값·요금·청약) ③ 코인 ④ 국내 경제에 닿는 해외 소식',
+  'hol-am': '① 밤사이 끝난 미국 장과 미국 지표(미국 장이 열렸으면) ② 새로 나온 정책·제도·생활 경제(세금·대출·기름값·요금) ③ 코인 ④ 국내 경제에 닿는 해외 소식',
   'hol-pm': "① 새로 나온 정책·제도·생활 경제 ② 코인 ③ 국내 경제에 닿는 해외 소식 ④ 다음 거래일 앞 큰 일정('다가오는 일정'의 일정을 다룬 오늘 소식이 있을 때만)",
 };
 

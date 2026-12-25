@@ -12,7 +12,7 @@ import { libraryTerms } from '../library-search';
 import { beforeNotify, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, notifyTimeLabel, notifyTimeMs, publishedLabel } from '@maengo/core/kst';
 import { daysBefore } from '@maengo/core/plans';
 import { isLinkTopicId, rankingWeights, whyLead } from '@maengo/core/topics';
-import { briefingSlot, FOCUS_SECTIONS, isSection, SECTIONS, sectionOf, sectionOfTopic, type BriefingSlot, type SectionId } from '@maengo/core/sections';
+import { briefingSlot, COMMON_BRIEFING, FOCUS_SECTIONS, isSection, SECTIONS, sectionOf, sectionOfTopic, type BriefingSlot, type SectionId } from '@maengo/core/sections';
 import { youtubeId, youtubeThumbnail } from '@maengo/core/youtube';
 import type { FeedbackKind } from '@maengo/core/types';
 import type { FeedItem, LibraryData, LibraryEntry, LibraryReadFilter, ProfileView, TodayData } from '../types';
@@ -161,7 +161,29 @@ async function priorOf(rows: FeedRow[], candidates: RankCandidate[]): Promise<Si
   return mine.map(({ c, topicId }) => ({ centroid: c.centroid, topicId, ageHours: c.ageHours }));
 }
 
+/** 공통 브리핑(core/sections COMMON_BRIEFING, 2026-12-24)의 그날 출근길 목록(pipeline/src/lib/common-feed.ts). 없거나 못 읽으면 null */
+async function commonMorning(date: string): Promise<FeedRow[] | null> {
+  const { data, error } = await db.from('briefing_common').select('items').eq('date', date).eq('slot', 'am').maybeSingle();
+  if (error || !Array.isArray((data as { items?: unknown } | null)?.items)) return null;
+  const rows = ((data as { items: { c: number; t: string }[] }).items)
+    .map((x, i) => ({ rank: i + 1, clusterId: Number(x?.c), topicId: String(x?.t ?? '') }))
+    .filter((x) => Number.isFinite(x.clusterId) && x.topicId);
+  return rows.length ? rows : null;
+}
+
 async function buildToday(profile: Profile, date: string): Promise<FeedRow[]> {
+  // 공통 브리핑이면 그날 공통 목록을 그대로(모두 같은 브리핑). 아직 없으면 아래처럼 이미 요약된 소식으로
+  const common = COMMON_BRIEFING ? await commonMorning(date) : null;
+  if (common) {
+    must(
+      await db.from('feeds').upsert(
+        common.map((r) => ({ user_id: profile.id, date, rank: r.rank, cluster_id: r.clusterId, topic_id: r.topicId })),
+        { onConflict: 'user_id,date,rank', ignoreDuplicates: true },
+      ),
+      'feeds insert common',
+    );
+    return common;
+  }
   const [candidates, weights, exclude] = await Promise.all([summarizedCandidates(), rankWeightsOf(profile), exclusions(profile.id, date)]);
   // 내 관심 링크 글은 하루 소식의 절반까지(D19). 같은 사건을 다룬 소식은 뒤로 미룬다(2026-10-28)
   const opts = { limit: MAX_DAILY, visible: entitlements(profile).dailyItems, maxLinks: linkCap(entitlements(profile).dailyItems), day: date };
@@ -228,8 +250,9 @@ const todayFeed = cache(async (profile: Profile): Promise<FeedDay> => {
   const date = kstDate();
   const limit = entitlements(profile).dailyItems;
   let day = await readDay(profile.id, date, { withInfo: true });
-  // 오늘 피드가 하루 맹고(+ 더 받은 것)보다 적으면(AI가 막혔던 때 만든 피드 등) 이미 요약된 소식으로 모자란 만큼 채운다
-  if (day && day.rows.length < limit + day.extra) day = await topUp(profile, day, limit + day.extra - day.rows.length);
+  // 오늘 피드가 하루 맹고(+ 더 받은 것)보다 적으면(AI가 막혔던 때 만든 피드 등) 이미 요약된 소식으로 모자란 만큼 채운다.
+  // 공통 브리핑(core/sections COMMON_BRIEFING)이면 채우지 않는다: 회원마다 다른 소식이 끼면 목록이 달라져 이슈 분석을 회원마다 새로 만든다
+  if (day && !COMMON_BRIEFING && day.rows.length < limit + day.extra) day = await topUp(profile, day, limit + day.extra - day.rows.length);
   if (day) {
     const visible = shownCount(day, limit);
     if (visible !== day.visible) must(await db.from('feed_days').update({ visible }).eq('user_id', profile.id).eq('date', date), 'feed_days visible');

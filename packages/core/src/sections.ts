@@ -67,10 +67,24 @@ const CATEGORY_SECTION: Readonly<Record<CategoryId, SectionId | null>> = {
 
 /**
  * 맹고가 다루는 분야(2026-11-29 사용자: '온보딩에서 관심사 고르는 거 빼자. 경제 쪽만 할 거잖아. 부동산도 하자' → 다른 분야는 '경제만 하자', 부동산은 포함).
- * 모든 회원의 분야 비중은 이 분야만 켜고 나머지는 0이다(새 회원은 lib/server/onboarding.ts, 이미 가입한 회원은 마이그레이션 20261129130000_focus_economy.sql).
+ * 2026-12-24 사용자 '전부 공통으로 바꾸고 부동산 빼줘'(전략 점검: 경제나 증시에 영향이 있는 것만): 경제만. 부동산 출처·비중은 마이그레이션 20261224120000_common_briefing.sql이 끈다.
+ * 모든 회원의 분야 비중은 이 분야만 켜고 나머지는 0이다(새 회원은 lib/server/onboarding.ts, 이미 가입한 회원은 마이그레이션 20261129130000_focus_economy.sql·20261224120000).
  * 관심사 화면·맞춤 정보로도 이 분야 밖의 관심사는 켜지지 않는다(inFocus). 분야를 바꾸면 여기와 그 마이그레이션 같은 것을 다시 한다
  */
-export const FOCUS_SECTIONS: readonly SectionId[] = ['economy', 'real-estate'];
+export const FOCUS_SECTIONS: readonly SectionId[] = ['economy'];
+
+/**
+ * 공통 브리핑(2026-12-24 사용자 '전부 공통으로 바꾸고 부동산 빼줘', '지금은 비용 세이브가 우선이야', '나중에 사용자 늘면 다시 맞춤으로 할게').
+ * 켜 두면 Free·Premium 모두 그날 그 브리핑(출근길·퇴근길)마다 같은 소식 목록·같은 이슈 분석·같은 앵커 원고를 받는다:
+ * - 소식: 배송이 브리핑마다 한 번 골라(COMMON_WEIGHTS, 회원 관심사·읽은 것·맞춤 정보 없이) briefing_common에 두고 회원마다 그대로 넣는다(pipeline/src/deliveries.ts)
+ * - 이슈 분석: 같은 소식 목록을 받은 회원의 것을 그대로 옮겨 쓴다. 처음 하나만 AI로 만든다(맞춤 정보·읽은 소식 없이, apps/web/lib/server/briefing-insight.ts)
+ * - 앵커 원고: Premium도 공통 원고(briefing_anchors) 전체를 듣는다(apps/web/lib/server/anchor.ts). Free는 그대로 첫머리 미리 듣기
+ * 맞춤 코드(회원별 고르기·맞춤 정보·회원 원고)는 지우지 않고 이 값만 false로 돌리면 예전처럼 돌아간다. 화면·스토어 문구는 그대로 둔다
+ */
+export const COMMON_BRIEFING = true;
+
+/** 공통 브리핑을 고르는 비중: 맹고가 다루는 분야만 1 */
+export const COMMON_WEIGHTS: Readonly<Record<string, number>> = Object.fromEntries(FOCUS_SECTIONS.map((id) => [id, 1]));
 
 /**
  * 요약 분야(category)가 맹고 범위(경제·부동산) 밖일 때 그 소식의 토픽 관련도에 곱할 값(2026-12-04 점검).
@@ -82,6 +96,8 @@ export function focusFactor(category: CategoryId | null | undefined): number {
   if (!category) return 1;
   if (category === 'life' || category === 'food' || category === 'travel' || category === 'beauty' || category === 'design' || category === 'entertainment' || category === 'sports') return 0.3;
   if (category === 'society') return 0.5;
+  // 부동산(2026-12-24 사용자 '부동산 빼줘'): 언론사 경제 섹션에 실려 '경제' 표가 붙은 집값·청약 소식도 고르지 않게(생활 쪽과 같게)
+  if (category === 'realestate') return 0.3;
   if (category === 'tech' || category === 'ai' || category === 'science') return 0.6;
   return 1;
 }

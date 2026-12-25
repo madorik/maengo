@@ -1,6 +1,8 @@
 import { createGeminiAi } from '@maengo/core/gemini';
 import { bestTopic, linkCap, rankDistinct, type RankedItem } from '@maengo/core/feed';
 import { kstDate } from '@maengo/core/kst';
+import { COMMON_BRIEFING } from '@maengo/core/sections';
+import { readCommonFeed } from './lib/common-feed';
 import { db, check } from './lib/db';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
 import { tryLock, unlock, waitUnlock } from './lib/lock';
@@ -62,6 +64,25 @@ export async function buildTodayFeedNow(
   if (!a) {
     onProgress({ stage: 'empty' });
     return 0;
+  }
+  // 공통 브리핑(core/sections COMMON_BRIEFING, 2026-12-24): 그 브리핑의 공통 목록이 있으면 그대로 넣는다(AI 비용 없음). 아직 없으면 아래처럼 만든다
+  if (COMMON_BRIEFING) {
+    const common = await readCommonFeed(ctx.date, slot);
+    if (common) {
+      onProgress({ stage: 'saving' });
+      const prev = (await db.from('feed_days').select('extra').eq('user_id', userId).eq('date', ctx.date).maybeSingle()).data as { extra: number } | null;
+      const extra = prev?.extra ?? 0;
+      check(await db.from('feeds').delete().eq('user_id', userId).eq('date', ctx.date), 'feeds delete');
+      check(await db.from('feed_days').delete().eq('user_id', userId).eq('date', ctx.date), 'feed_days delete');
+      check(
+        await db.from('feeds').insert(common.map((r, i) => ({ user_id: userId, date: ctx.date, rank: i + 1, cluster_id: r.clusterId, topic_id: r.topicId, slot }))),
+        'feeds insert common',
+      );
+      const visible = Math.min(common.length, a.dailyItems + extra);
+      check(await db.from('feed_days').insert({ user_id: userId, date: ctx.date, visible, extra, built_by: 'web' }), 'feed_days insert');
+      onProgress({ stage: 'done', items: visible });
+      return visible;
+    }
   }
   // 요약 안 된 영상은 여기서 요약하지 않으니(videos: 0) 후보에서 뺀다
   let candidates = (await loadCandidates(ctx, { centroids: a.known.length > 0 })).filter(summarizable);

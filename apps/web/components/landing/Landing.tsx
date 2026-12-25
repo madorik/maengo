@@ -58,7 +58,7 @@ import momentWinter from "./moment-winter.webp";
 const START = { href: "/login", label: "무료로 시작하기" };
 const OPEN = { href: "/today", label: "내 브리핑 열기" };
 
-/** 맹고가 다루는 분야 이름(2026-11-29부터 경제·부동산만, core/sections.ts FOCUS_SECTIONS) */
+/** 맹고가 다루는 분야 이름(2026-11-29부터 경제·부동산만, 2026-12-24부터 경제만, core/sections.ts FOCUS_SECTIONS) */
 const SECTION_NAMES = SECTIONS.filter((s) => FOCUS_SECTIONS.includes(s.id)).map((s) => s.label);
 
 /**
@@ -91,7 +91,7 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
   // 영문 이름·만든 회사를 같이 적어 '망고'·비슷한 이름의 다른 서비스와 헷갈리지 않게 한다(2026-11-06)
   [
     "맹고는 어떤 앱인가요?",
-    `${SITE_DEFINITION} 영문 이름은 ${SITE_NAME_EN}이고, ${COMPANY_NAME}(${COMPANY_NAME_EN})가 만들어요. 경제·부동산 소식을 골라 같은 사건 기사는 하나로 묶어 출처와 함께 요약하고, 그 소식이 나에게 어떤 영향을 줄지 짚어 드려요. 웹에서 바로 쓰고, ${
+    `${SITE_DEFINITION} 영문 이름은 ${SITE_NAME_EN}이고, ${COMPANY_NAME}(${COMPANY_NAME_EN})가 만들어요. 경제 소식을 골라 같은 사건 기사는 하나로 묶어 출처와 함께 요약하고, 그 소식이 나에게 어떤 영향을 줄지 짚어 드려요. 웹에서 바로 쓰고, ${
       PLAY_STORE_URL ? "Android·iPhone 앱은 Google Play·App Store에서 받아요." : "iPhone 앱은 App Store에서 받아요. Android 앱은 곧 Google Play에 나와요."
     }`,
   ],
@@ -112,7 +112,7 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
   // 2026-12-10: 묻는 말도 '관심사는 어떻게 정해요?'에서 고를 게 없다는 답에 맞게
   [
     "분야나 관심사를 골라야 하나요?",
-    `아니요, 따로 고르지 않아요. 맹고는 ${SECTION_NAMES.join("·")} 소식을 다뤄요. 그 안에서 주식·코인·금리·세금·부동산 가운데 무엇을 더 받을지는 읽고 듣고 북마크한 소식과 '덜 받기'를 누른 소식에 맞춰 계속 맞춰요.`,
+    `아니요, 따로 고르지 않아요. 맹고는 ${SECTION_NAMES.join("·")} 소식을 다뤄요. 그 안에서 주식·코인·금리·환율·세금 가운데 무엇을 더 받을지는 읽고 듣고 북마크한 소식과 '덜 받기'를 누른 소식에 맞춰 계속 맞춰요.`,
   ],
   ["어떤 소식을 모아요?", `${SECTION_NAMES.join("·")} 소식을 국내 언론사와 해외 매체에서 모아요. 여러 곳에서 같은 소식을 다루면 하나로 묶고, 많이 다룬 소식을 먼저 놓고, 모든 소식에 원문 출처와 사진을 붙여요.`],
   ["해외 소식도 한국어로 받을 수 있나요?", "네. 해외 매체와 공식 블로그의 영어 글도 한국어로 요약해요. 원문 링크가 함께 붙어서 필요하면 바로 원문을 확인할 수 있어요."],
@@ -190,7 +190,7 @@ const SCHEDULE = [
 const FLOW: { title: string; body: string; shot: StaticImageData; alt: string; premium: boolean }[] = [
   {
     title: "오늘 경제는 핵심만,",
-    body: "같은 사건 기사는 하나로 묶고, 그 소식이 내 대출\u2060·\u2060주식\u2060·\u2060집값에 주는 영향까지 앵커가 짚어요.",
+    body: "같은 사건 기사는 하나로 묶고, 그 소식이 내 주식\u2060·\u2060코인에 주는 영향까지 앵커가 짚어요.",
     shot: todayShot,
     alt: "맹고 출근길 브리핑 화면: 오늘의 핵심 제목과 주택담보대출 금리 그래프, 오늘의 이슈 분석",
     premium: false,

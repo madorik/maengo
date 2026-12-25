@@ -6,7 +6,7 @@ import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@mae
 import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, slotWords, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, isMarketClosedDate, kstDate } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
-import { slotName } from '@maengo/core/sections';
+import { COMMON_BRIEFING, slotName } from '@maengo/core/sections';
 import { isLinkTopicId } from '@maengo/core/topics';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
@@ -33,6 +33,8 @@ import { loadProfile, type Profile } from './profile';
 //   같은 날 사용자 '개별로 만들어놨는데 안들어올수도있잖아? 미리 만들지말고 앱 실행했을때 안만들어져있으면 만들게하자': Premium 원고·음성은 배송 직후 미리 만들지 않고
 //   앱을 열어 오늘 화면을 보낸 뒤 만든다(app/(app)/(main)/today/page.tsx). 그 전에 알림을 눌러 앵커부터 들으면 그 자리에서 만든다(원고 약 10초 + 음성, 기다림 안내가 나온다).
 //   공통 원고를 못 쓰면(표가 아직 없음·실패) Free도 예전처럼 그 회원 것으로 쓴다.
+// - 2026-12-24 공통 브리핑(사용자 '전부 공통으로 바꾸고 부동산 빼줘', core/sections COMMON_BRIEFING): 모두 같은 소식·이슈 분석을 받으니 Premium도 공통 원고 전체를 듣는다.
+//   음성은 원고·목소리 해시라 Premium 수만큼 늘지 않는다. COMMON_BRIEFING을 끄면 위처럼 Premium은 그 회원 원고로 돌아간다.
 
 const VERSION = 1;
 
@@ -366,6 +368,8 @@ function ownSaved(row: Row['data'], date: string, slot: 'am' | 'pm'): string[] |
 /**
  * 그 브리핑의 앵커 원고와 탭 제목 이슈 둘. 그 회원 줄에 이미 써 둔 원고가 있으면 그것(Premium 원고, 공통 원고 전에 만든 Free 원고).
  * Premium(체험 포함)은 그 회원 이슈 분석으로 쓴다(못 쓰면 공통 원고라도). Free는 공통 원고(못 쓰면 예전처럼 그 회원 것).
+ * 공통 브리핑(core/sections COMMON_BRIEFING, 2026-12-24 사용자 '전부 공통으로 바꾸고 부동산 빼줘')이면 Premium도 공통 원고 전체를 듣는다
+ * (원고는 브리핑마다 하나, 음성은 원고·목소리마다 하나라 Premium 수만큼 늘지 않는다). 공통 원고를 못 쓰면 Free처럼 그 회원 것.
  * 원고를 못 쓰면 paragraphs가 null. items를 주면(오늘 화면이 이미 읽은 소식) 그 회원 원고를 쓸 때 다시 읽지 않는다
  */
 export async function anchorBriefing(profile: Profile, date: string, slot: 'am' | 'pm', items?: FeedItem[]): Promise<{ paragraphs: string[] | null; topics: string[] }> {
@@ -373,13 +377,14 @@ export async function anchorBriefing(profile: Profile, date: string, slot: 'am' 
   const own = ownSaved(row, date, slot);
   if (own) return { paragraphs: own, topics: topicsOf(row?.flows) };
   const flows = row?.flows?.length ? row.flows : null;
-  if (profile.limits.audio && flows) {
+  const personal = profile.limits.audio && !COMMON_BRIEFING;
+  if (personal && flows) {
     const paragraphs = await ownScript(profile, date, slot, items);
     if (paragraphs) return { paragraphs, topics: topicsOf(flows) };
   }
   const shared = await sharedAnchor(date, slot);
   if (shared) return { paragraphs: shared.paragraphs, topics: shared.topics };
-  if (!profile.limits.audio && flows) return { paragraphs: await ownScript(profile, date, slot, items), topics: topicsOf(flows) };
+  if (!personal && flows) return { paragraphs: await ownScript(profile, date, slot, items), topics: topicsOf(flows) };
   return { paragraphs: null, topics: [] };
 }
 

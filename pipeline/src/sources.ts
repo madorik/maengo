@@ -10,6 +10,7 @@
 // 2026-12-04: 개발·AI·클라우드·보안·로봇·전기차 블로그와 해외 테크 매체 80곳을 뺐다(사용자 '개발 블로그 등 다 해', DB에서는 …20261204190000_sources_off_tech.sql이 끈다).
 //   11-30~12-04 그 출처 글이 든 소식을 한 번도 보내지 않았다(그 관심사를 고른 회원이 없다). 긱뉴스·Hacker News·OpenAI·EE Times(반도체 기술지)도 같이 뺐다.
 //   남은 것: 뉴스 분야(section) 출처, 주식·코인 출처, 디일렉(IT 분야·반도체)
+// 2026-12-24: 부동산 출처 4곳을 뺐다(사용자 '부동산 빼줘', DB에서는 …20261224120000_common_briefing.sql이 끈다)
 
 export interface SourceSeed {
   kind: 'rss' | 'youtube' | 'hn';
@@ -89,11 +90,7 @@ export const SOURCES: SourceSeed[] = [
   { kind: 'rss', url: 'https://www.newsis.com/RSS/international.xml', name: '뉴시스 국제', weight: 0.8, lang: 'ko', section: 'world' },
   // 스포츠·엔터(2026-11-10 사용자: 분야 8개). 11-10에 열어 보고 하루 글이 넉넉하고 대표 이미지가 붙는 곳만 넣었다.
   // 경향신문(스포츠 하루 3건·연예 피드 멈춤)·한국경제(하루 3~8건, 이미지 없음)는 뺐다
-  // 부동산(2026-11-11, 열어서 부동산 기사인지 확인한 곳). 매일경제는 막히는 때가 있고 실거래 자동 기사가 많아 뺐다
-  { kind: 'rss', url: 'https://www.hankyung.com/feed/realestate', name: '한국경제 부동산', weight: 0.9, lang: 'ko', section: 'real-estate' },
-  { kind: 'rss', url: 'https://www.sedaily.com/rss/realestate', name: '서울경제 부동산', weight: 0.9, lang: 'ko', section: 'real-estate' },
-  { kind: 'rss', url: 'https://www.fnnews.com/rss/r20/fn_realnews_realestate.xml', name: '파이낸셜뉴스 부동산', weight: 0.8, lang: 'ko', section: 'real-estate' },
-  { kind: 'rss', url: 'https://www.asiae.co.kr/rss/realestate.htm', name: '아시아경제 부동산', weight: 0.8, lang: 'ko', section: 'real-estate' },
+  // 부동산 출처 4곳(한국경제·서울경제·파이낸셜뉴스·아시아경제 부동산, 2026-11-11)은 2026-12-24에 뺐다(사용자 '부동산 빼줘', DB에서는 …20261224120000_common_briefing.sql이 끈다)
   // 유튜브 채널 99곳은 2026-10-23에 뺐다(사용자 결정: 영상은 요약하지 않는다). 서버가 영상을 요약하지 않아 거의 배송되지 않으면서
   // 임베딩 상한의 19%를 차지했다. DB에서는 …_youtube_off.sql이 끈다.
 ];

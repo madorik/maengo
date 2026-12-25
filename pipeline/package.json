@@ -27,6 +27,7 @@
     "./scheduler": "./src/scheduler.ts",
     "./links": "./src/links.ts",
     "./reports": "./src/reports.ts",
+    "./common-feed": "./src/lib/common-feed.ts",
     "./lock": "./src/lib/lock.ts",
     "./push": "./src/lib/push.ts"
   }

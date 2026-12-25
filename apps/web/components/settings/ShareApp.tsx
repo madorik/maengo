@@ -12,7 +12,7 @@ import { canShareToApps, copyText, shareToApps } from "@/lib/native/share";
  * 소개 글은 앱 이름 없이(받는 사람은 이름을 모른다, 2026-11-24 사용자 '그냥 뉴스 핵심 요약 앱이고 맞춤 인사이트 주는 앱이라고만'), 2026-11-29부터 '경제 핵심 요약 앱'(경제·부동산만 다루게 되어)
  */
 const SHARE_TITLE = "경제 핵심 요약 앱";
-const SHARE_LINE = "출퇴근길에 경제·부동산 뉴스 핵심만 요약해 들려주고, 그 소식이 나한테 어떤 영향인지까지 짚어 주는 앱이에요.";
+const SHARE_LINE = "출퇴근길에 경제 뉴스 핵심만 요약해 들려주고, 그 소식이 나한테 어떤 영향인지까지 짚어 주는 앱이에요.";
 
 export function ShareApp({ url }: { url: string }) {
   const [note, setNote] = useState("");

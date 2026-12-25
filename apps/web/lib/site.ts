@@ -21,7 +21,7 @@ export const SITE_DEFINITION = "맹고는 오늘의 경제 뉴스를 AI 앵커�
 export const BRIEFING_AM_LABEL = notifyTimeLabel(BRIEFING_TIMES.am);
 export const BRIEFING_PM_LABEL = notifyTimeLabel(BRIEFING_TIMES.pm);
 /** 2026-12-01 SEO 점검: 124자라 모바일 검색 결과에서 잘렸다 → 80자 안팎, 고정 시각을 넣었다. 2026-12-07 앵커 판으로(제목과 같은 말을 앞에) */
-export const SITE_DESCRIPTION = `AI 앵커 경제 뉴스 브리핑, 출퇴근길 듣기. 경제·부동산 뉴스의 핵심과 나한테 미칠 영향을 매일 ${BRIEFING_AM_LABEL}·${BRIEFING_PM_LABEL}에 앵커가 전해 드려요.`;
+export const SITE_DESCRIPTION = `AI 앵커 경제 뉴스 브리핑, 출퇴근길 듣기. 경제 뉴스의 핵심과 나한테 미칠 영향을 매일 ${BRIEFING_AM_LABEL}·${BRIEFING_PM_LABEL}에 앵커가 전해 드려요.`;
 // 2026-11-12 재테크하는 직장인: 검색어 칸이라 경제·주식·금리·환율·부동산을 써도 된다(화면엔 안 보인다).
 // 2026-12-12 검색 노출 점검: 지금 맹고와 다른 말(관심 분야·코인·맞춤 뉴스)을 빼고, 네이버 서치어드바이저에 실제로 들어온 검색어(출근길브리핑·아침 뉴스 브리핑앱·앵커 앱)를 넣었다
 export const SITE_KEYWORDS = [
@@ -36,7 +36,7 @@ export const SITE_KEYWORDS = [
   "재테크 뉴스",
   "금리 뉴스",
   "환율 뉴스",
-  "부동산 뉴스",
+  "증시 뉴스",
   "미국 주식 뉴스",
   "증시 브리핑",
   "직장인 재테크",
@@ -180,7 +180,8 @@ export const SUPPORT_EMAIL = "watalabs.help@gmail.com";
 // 2026-12-01 약관 개정(경제·부동산만, 브리핑 시각 고정, 이번 주 리포트·딥리서치·결과 알림·이자 계산기). 유료 회원이 없어 바로 시행(사용자)
 // 2026-12-02 '더 보기' 30개 상한 없앰(제6조의2). 회원에게 유리해 바로 시행
 // 2026-12-08 '지금 받기' 문장 뺌(제6조의2, 기능은 12-04에 없앰, 사용자 '약관 고쳐')
-export const LEGAL_EFFECTIVE_ON = "2026-12-08";
+// 2026-12-24 다루는 소식에서 부동산 뺌(제2조·제5조, 사용자 '부동산 빼줘' → '다른 곳에 부동산만 뺀 버전으로 연관있는곳에 문구 수정해줘')
+export const LEGAL_EFFECTIVE_ON = "2026-12-24";
 /** "2026-11-17" → "2026년 11월 17일" */
 export const koDate = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
