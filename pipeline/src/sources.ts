@@ -40,6 +40,11 @@ export const SOURCES: SourceSeed[] = [
   { kind: 'rss', url: 'https://www.yna.co.kr/rss/market.xml', name: '연합뉴스 마켓', weight: 1.0, lang: 'ko', topic: 'stock' },
   { kind: 'rss', url: 'https://www.yna.co.kr/rss/economy.xml', name: '연합뉴스 경제', weight: 0.9, lang: 'ko', section: 'economy' },
   { kind: 'rss', url: 'https://kr.investing.com/rss/news.rss', name: '인베스팅닷컴', weight: 0.8, lang: 'ko', topic: 'stock' },
+  // 2026-12-25 추가: 한국경제 피드 7곳이 12-11부터 운영 수집에서만 HTTP 403이다(같은 코드·같은 UA로 다른 곳에선 받힌다 → 운영 주소를 막은 것이라 우회하지 않고 둔다, 풀리면 다시 받는다).
+  //   국내 증시 출처가 연합뉴스 마켓·매일경제 증권·인베스팅닷컴만 남아 같은 소식을 다룬 매체 수(묶음 크기)가 줄었다. 아침 국장 브리핑에 쓰려고 증권면 두 곳을 더했다.
+  //   두 사이트는 부동산 피드를 12-24까지 운영에서 받던 곳이다. 아시아경제 증권은 robots.txt가 모든 봇을 막아 넣지 않았다
+  { kind: 'rss', url: 'https://www.sedaily.com/rss/market', name: '서울경제 증권', weight: 0.9, lang: 'ko', topic: 'stock' },
+  { kind: 'rss', url: 'https://www.fnnews.com/rss/r20/fn_realnews_stock.xml', name: '파이낸셜뉴스 증권', weight: 0.8, lang: 'ko', topic: 'stock' },
   { kind: 'rss', url: 'https://www.cnbc.com/id/15839069/device/rss/rss.html', name: 'CNBC', weight: 1.0, lang: 'en', topic: 'stock' },
   // 코인(2026-10-10 추가)
   { kind: 'rss', url: 'https://www.blockmedia.co.kr/feed', name: '블록미디어', weight: 1.0, lang: 'ko', topic: 'coin' },
