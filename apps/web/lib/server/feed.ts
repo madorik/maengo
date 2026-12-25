@@ -664,7 +664,10 @@ export async function getTodayData(profile: Profile): Promise<TodayData> {
   ]);
   // 지금 브리핑(출근길·퇴근길)의 소식만 보여 준다. 다른 브리핑 소식은 보관함에 있다
   const slot = carried?.slot ?? displaySlot(day.rows);
-  const items = headlineFirst(allItems.filter((i) => (i.slot ?? 'am') === slot));
+  // 공통 브리핑은 배송이 차례를 정한다(줄기: 출근길 뉴욕 마감 → 큰 지표 → 오늘 우리 장, 퇴근길 오늘 마감 → 환율·금리, core/feed/lineup.ts).
+  // 여기서 가장 많이 다룬 소식을 맨 위로 올리면 그 차례가 깨진다(2026-12-25 미장·국장 엮기를 메인에 합치며)
+  const slotItems = allItems.filter((i) => (i.slot ?? 'am') === slot);
+  const items = COMMON_BRIEFING ? slotItems : headlineFirst(slotItems);
   // 지난 브리핑의 소식이 다 사라졌으면(묶음이 합쳐지거나 지워짐) 대신 보여 주지 않고 오늘 화면을 비운다
   const shown = carried && items.length ? carried : null;
   const date = shown ? shown.day.date : today.date;
