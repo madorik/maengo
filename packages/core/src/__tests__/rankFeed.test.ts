@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isMarketQuote } from '../feed/market';
+import { isMarketQuote, isMinorCoinTick } from '../feed/market';
 import { bestTopic, feedbackDelta, linkCap, MIN_RELEVANCE, perTopicShare, rankDistinct, rankFeed, todaysTopics, type RankCandidate } from '../feed/rankFeed';
 import { sameStory } from '../feed/similar';
 import { TOPIC_GROUPS, TOPICS, whyLead } from '../topics/dictionary';
@@ -258,4 +258,17 @@ test('rankDistinct는 추린 후보에만 벡터를 채워 같은 사건을 뺀�
     for (const p of pool) p.centroid = vectors.get(p.id);
   });
   assert.deepEqual(two.map((x) => x.clusterId), [1, 3]);
+});
+
+test('이슈 분석에 안 올리는 작은 코인 등락(2026-12-25 사용자 \'비트코인 1시간 등락은 이슈에서 빼줘\')', () => {
+  assert.equal(isMinorCoinTick('비트코인 4만8276달러, 24시간 전보다 2.43% 상승'), true);
+  assert.equal(isMinorCoinTick('비트코인 소폭 하락, 이더리움 약세'), true);
+  // 크게 움직였거나 상징선·기록이면 이슈
+  assert.equal(isMinorCoinTick('비트코인 하루 7.2% 급락'), false);
+  assert.equal(isMinorCoinTick('비트코인 5만 달러 탈환'), false);
+  assert.equal(isMinorCoinTick('비트코인 급락에 코인 시장 패닉'), false);
+  assert.equal(isMinorCoinTick('비트코인 45%·금 16% 하락, S&P500은 6.9% 상승'), false);
+  // 코인 시세가 아닌 것
+  assert.equal(isMinorCoinTick('영국, 납세정보 미제출자 가상자산 거래 제한 가능성'), false);
+  assert.equal(isMinorCoinTick('나스닥 0.3% 상승 마감'), false);
 });

@@ -27,3 +27,22 @@ export function isMarketQuote(title: string): boolean {
 export function isStaleMarketQuote(c: { ageHours: number; title?: string | null }): boolean {
   return !!c.title && c.ageHours > MARKET_QUOTE_MAX_HOURS && isMarketQuote(c.title);
 }
+
+const COIN = /(비트코인|이더리움|리플|솔라나|도지코인|코인 시세|가상자산 시세)/;
+/** 상징선·기록: 작은 등락이어도 이슈가 되는 시세 */
+const COIN_LANDMARK = /(탈환|돌파|붕괴|사상 최고|최고치|최고가|최저치|최저가|선\s?(?:회복|이탈|하회|상회))/;
+const COIN_STRONG = /(급락|급등|폭락|폭등|패닉|쇼크|추락|폭주)/;
+/** 이슈 분석에 올리는 코인 등락의 최소 크기(%) */
+export const COIN_ISSUE_MOVE = 5;
+
+/**
+ * 이슈 분석(오늘의 이슈 줄)에 올리지 않는 코인 시세 기사: 코인 값이 조금 오르내린 것.
+ * 2026-12-25 사용자 '비트코인 1시간 등락은 이슈에서 빼줘': 공통 브리핑 미리 보기에 '비트코인 4만8276달러, 24시간 전보다 2.43% 상승'이 '비트코인 상승폭 축소'(최근 1시간 하락) 이슈로 올라왔다.
+ * 코인은 장 마감이 없어 시간마다 시세 기사가 나온다. 제목의 등락이 COIN_ISSUE_MOVE% 넘거나 상징선·최고·최저면 이슈로 둔다. 숫자 없이 급락·폭등이면 둔다.
+ * 오늘 소식 목록에서는 빼지 않는다(이슈 분석만)
+ */
+export function isMinorCoinTick(title: string): boolean {
+  if (!COIN.test(title) || !isMarketQuote(title) || COIN_LANDMARK.test(title)) return false;
+  const moves = [...title.matchAll(/(\d+(?:\.\d+)?)\s?%/g)].map((m) => Number(m[1]));
+  return moves.length ? moves.every((x) => x < COIN_ISSUE_MOVE) : !COIN_STRONG.test(title);
+}

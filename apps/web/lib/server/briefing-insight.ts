@@ -2,7 +2,7 @@ import 'server-only';
 import { after } from 'next/server';
 import { pastBriefingItems } from './feed';
 import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
-import { isMarketShock, MIN_RELEVANCE } from '@maengo/core/feed';
+import { isMarketShock, isMinorCoinTick, MIN_RELEVANCE } from '@maengo/core/feed';
 import type { InsightMarket, MarketKey } from '@maengo/core/markets';
 import { marketKeysFor } from '@maengo/core/markets';
 import { OWN_MARKET, isIssueKind, marketFactLine, ownCells, ownKeysOf, type CheckState, type IssueKind, type OwnCell, type OwnKey } from '@maengo/core/issue';
@@ -300,6 +300,7 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
   · 원인(왜)은 쓰지 않는다(앱 안에서 답한다). push의 말·숫자를 되풀이하지 않는다. push의 '하지 않는 것'을 똑같이 지킨다.
   · 더할 사실이 요약에 없으면 빈 문자열.
 - flows: 3~4개. 오늘의 이슈를 하나씩, 애널리스트가 숫자판에 올리듯 정리한다. 화면 숫자판의 칸 하나가 흐름 하나다. 같은 사건을 두 흐름으로 나누지 않고, 서로 상관없는 소식을 한 흐름에 억지로 넣지 않는다.
+  · 코인 값이 조금 오르내린 시세 기사('비트코인 24시간 2.43% 상승'·'최근 1시간 하락으로 오름폭 반납')는 흐름으로 만들지 않는다. 코인은 5% 넘게 움직였거나 상징선·최고·최저일 때만 흐름이 된다(규제·ETF 자금 같은 사건은 크기와 상관없이 된다).
   · 흐름 차례: 첫 흐름은 오늘의 핵심 이슈(제목·push와 같은 소식). 그다음은 회원 사정(F·K·R)에 닿는 흐름, 그다음 다룬 언론이 많고 경제(기업 실적·금리·환율·집값·대출)에 닿는 것, 그다음 일·생활.
   · kind: 이슈 유형 하나. 유형에 따라 화면 템플릿이 달라진다.
     - market: 지수·주가·환율·금리·집값·코인 가격이 움직인 일
@@ -1574,6 +1575,8 @@ function clean(out: RawInsight, items: TodayData['items'], p: Personal, pending:
     // 첫 확인거리가 걸러져 없으면 그 갈래(결과에 따라)도 뺀다
     .map((f) => (f.branches && !f.watch.length ? { ...f, branches: undefined } : f))
     .filter((f) => f.title && f.text && f.ids.length)
+    // 작은 코인 등락만 다룬 흐름은 이슈에서 뺀다(core/feed isMinorCoinTick, 2026-12-25 사용자 '비트코인 1시간 등락은 이슈에서 빼줘'). 첫 흐름은 큰 제목·알림과 짝이라 그대로 둔다
+    .filter((f, k) => k === 0 || !f.ids.every((id: number) => isMinorCoinTick(byItem.get(id)?.title ?? '')))
     .slice(0, 4);
   if (!flows.length) return null;
   const checks = (Array.isArray(out.checks) ? out.checks : [])
