@@ -1887,6 +1887,9 @@ async function remapMerged(insight: BriefingInsight, items: TodayData['items']):
 
 type Card = IssueCard<BriefingInsight['flows'][number]>;
 
+/** 오늘 장 출발 예상 제목('코스피 상승 출발 예상'·'보합권 흐름 예상') */
+const OPENING_CALL = /(?:출발|흐름)\s?(?:예상|전망)/;
+
 /** 그날 이 소식들의 카드(소식 번호 → 카드). 표가 없거나 실패하면 빈 것(카드 없이 회원마다 만든다) */
 async function readCards(date: string, ids: number[]): Promise<Map<number, Card>> {
   if (!ids.length) return new Map();
@@ -1918,7 +1921,9 @@ async function withCards(made: BriefingInsight, items: TodayData['items'], date:
   const flows = made.flows.map((f) => {
     const primary = f.ids[0];
     if (primary === undefined) return f;
-    const card = cards.get(primary);
+    // 오늘 장 출발 예상은 흐름이 아니라 따로 보인다(2026-12-25 오늘의 증시 예상): 그 전 규칙으로 적힌 예상 카드('…코스피 보합권 출발 예상')는 흐름에 쓰지 않는다
+    const stored = cards.get(primary);
+    const card = stored && !OPENING_CALL.test(String(stored.title ?? '')) ? stored : undefined;
     if (!card) {
       // 형식 21 이슈 부분이 다 나온 흐름만 카드로(핵심 한 줄이 걸러진 흐름으로 남들까지 비우지 않게)
       // 나눠 받기 첫 번째에서는 시트 안 항목이 없으니 저장하지 않는다(insightDetails가 채운 뒤 저장)
