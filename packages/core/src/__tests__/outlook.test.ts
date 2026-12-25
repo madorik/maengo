@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, cleanPaths, cleanWatch, eventDateLabel, markIn, interestTags, outlookCandidates, outlookPrompt,
-  pickOutlookNews, pickTeaser, type NewsLine, type Outlook,
+  pickOutlookNews, pickTeaser, UNCHECKABLE_EVENT, type NewsLine, type Outlook,
 } from '../outlook';
 
 const START = '2026-11-30'; // 월
@@ -43,6 +43,26 @@ test('일정 후보: 발표 일정 먼저, 브리핑 확인거리는 같은 일�
   assert.ok(list.some((c) => c.date === '2026-12-02' && c.ids.includes(7)));
   assert.ok(!list.some((c) => c.text.includes('업황') || c.text.includes('FOMC')));
   assert.deepEqual(list.map((c) => c.ref), list.map((_, k) => `C${k + 1}`));
+});
+
+test('일정 후보: 결과를 다음 날 확인하기 어려운 일정(편입·지수 산정 중단·분양·사내 회의)은 뺀다', () => {
+  const list = outlookCandidates('2026-12-21', {
+    us: [],
+    watches: [
+      { date: '2026-12-19', text: '23일 삼성전자 DS 부문 글로벌 전략회의' },
+      { date: '2026-12-19', text: '24일 코스닥 4곳 상장' },
+    ],
+    news: [
+      news(1, '대신동 542가구 21일 분양, 청약 경쟁', { date: '2026-12-18' }),
+      news(2, '앤트로픽 21일 러셀 지수 편입, 3조 원 매수', { date: '2026-12-18' }),
+      news(3, '18일부터 디지털자산 지수 산정 중단', { date: '2026-12-18' }),
+      news(4, '23일 미국 3분기 GDP 발표, 집값 부담 속 소비 버틸까', { date: '2026-12-18' }),
+      news(5, '22일 MSCI 선진지수 편입 여부 발표', { date: '2026-12-18' }),
+    ],
+  });
+  assert.deepEqual(list.map((c) => c.text).sort(), ['22일 MSCI 선진지수 편입 여부 발표', '23일 미국 3분기 GDP 발표, 집값 부담 속 소비 버틸까', '24일 코스닥 4곳 상장']);
+  for (const t of ['재건축 조합 총회', '정비사업 아파트 입주', '정부 부동산 대책 발표', '사장단 회의', '코스피200 정기 변경 편출']) assert.ok(UNCHECKABLE_EVENT.test(t), t);
+  for (const t of ['미국 소비자물가 발표', '한국은행 금통위', '전세계 반도체 수출', '엔비디아 실적 발표']) assert.ok(!UNCHECKABLE_EVENT.test(t), t);
 });
 
 test('일정 후보: FOMC는 미국 날짜 다음 날(한국 시각 새벽)로', () => {
