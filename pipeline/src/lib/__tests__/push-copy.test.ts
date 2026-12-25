@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BODY_MAX, TITLE_MAX, fallbackTitle, gatherInsights, insightKey, pushCopy, pushTitle, repeatsTitle, tidyPush, type PushInsight } from '../push-copy';
+import { BODY_MAX, TITLE_MAX, bodyLine, fallbackTitle, gatherInsights, insightKey, lineWidth, pushCopy, pushTitle, repeatsTitle, tidyPush, type PushInsight } from '../push-copy';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const insight = (over: Partial<PushInsight> = {}): PushInsight => ({ headline: '신경 쓰는 대출 이자, 내려갈 때가 늦어져요', about: '대출 이자', ...over });
@@ -56,11 +56,12 @@ test('알림 본문: 짝인 사실 줄이 없으면 본문 없이 제목만(핵�
   assert.deepEqual(pushCopy(insight({ hook: '같은 말', note: '같은 말' }), null), { title: '같은 말', body: '' });
 });
 
-test('알림 본문: 흐름이 없으면 첫 소식 제목과 한 줄 요약(평어로), 길면 자른다', () => {
-  assert.deepEqual(pushCopy(null, { title: '앤트로픽, 상장 4일 만에 공모가 하회', short: '상장 첫날 급등했던 주가가 공모가 아래로 내려왔어요.' }), {
+test('알림 본문: 흐름이 없으면 첫 소식 제목과 한 줄 요약(평어로), 한 줄에 안 들면 본문 없이', () => {
+  assert.deepEqual(pushCopy(null, { title: '앤트로픽, 상장 4일 만에 공모가 하회', short: '주가가 공모가 아래로 내려왔어요.' }), {
     title: '앤트로픽, 상장 4일 만에 공모가 하회',
-    body: '상장 첫날 급등했던 주가가 공모가 아래로 내려왔다',
+    body: '주가가 공모가 아래로 내려왔다',
   });
+  assert.equal(pushCopy(null, { title: '앤트로픽, 상장 4일 만에 공모가 하회', short: '상장 첫날 급등했던 주가가 공모가 아래로 내려왔어요.' })!.body, '');
   // 평어로 못 바꾸는 해요체면 본문 없이(2026-12-19 사용자 '존댓말은 빼고')
   assert.equal(pushCopy(null, { title: '제목', short: '내년부터 청약 기준을 바꿔요.' })!.body, '');
   // 길면 문장 끝까지만, 그 안에 끝나는 문장이 없으면 빈 본문(잘린 '…주거 안정과 …'를 보내지 않는다, 2026-12-04)
@@ -203,7 +204,7 @@ test('본문이 제목을 되풀이하는지(같은 숫자만 다시 말하면 �
 test('알림 본문: 짝인 사실 줄이 없거나 제목을 되풀이하면 같은 핵심 이슈의 핵심 사실(2026-12-25: 본문 없는 알림이 섞였다)', () => {
   assert.deepEqual(pushCopy(insight({ hook: 'S&P500 연간 6.9% 상승', fact: '지난해 말~12월 22일 S&P500 6.9% 상승, 비트코인 45.2% 하락' }), null), {
     title: 'S&P500 연간 6.9% 상승',
-    body: '지난해 말~12월 22일 S&P500 6.9% 상승, 비트코인 45.2% 하락',
+    body: '비트코인 45.2% 하락',
   });
   assert.deepEqual(pushCopy(insight({ hook: '근원 PCE 3.4%, 3년 만에 최고', note: '근원 PCE도 3.4%로 3년 만에 최고치', fact: '미국 PCE 3.8%로 예상 3.7% 상회' }), null), {
     title: '근원 PCE 3.4%, 3년 만에 최고',
@@ -243,4 +244,24 @@ test('흐름 모으기: leadMs면 브리핑마다 첫 사람을 혼자 먼저(�
   assert.equal(got.get(insightKey('b', 'am'))?.headline, 'b-copy');
   assert.equal(got.get(insightKey('c', 'am'))?.headline, 'c-copy');
   assert.equal(order[0], 'a');
+});
+
+test('알림 본문은 한 줄에 사실 하나(2026-12-25 사용자 \'서브텍스트도 한줄로 핵심만\', 판단 줄은 브리핑·리포트에)', () => {
+  // 운영 12/23 퇴근길·12/24 출근길: 두 사실을 쉼표로 이은 본문은 첫 마디만
+  assert.equal(pushCopy(insight({ hook: '코스피 0.97% 반등 마감', note: '외국인 13거래일 연속 순매도, 13조 6,857억 원 규모' }), null)!.body, '외국인 13거래일 연속 순매도');
+  assert.equal(pushCopy(insight({ hook: '다우 5만선 회복, 뉴욕증시 동반 상승', note: '전날 하락한 엔비디아 3% 상승, 브로드컴도 약 2% 반등' }), null)!.body, '전날 하락한 엔비디아 3% 상승');
+  // 12/25 출근길: 마디 중간은 자르지 않고, 제목을 고쳐 쓴 사실 마디도 쓰지 않는다
+  assert.equal(
+    pushCopy(insight({ hook: '앤트로픽 2.7% 상승, 상장 후 최고가', note: '나스닥100 편입 뒤 이틀간 11.1% 내렸다가 이틀 새 13.9% 반등', fact: '앤트로픽 24일 2.7% 상승, 상장 후 최고 종가' }), null)!.body,
+    '',
+  );
+  // 한 줄에 들면 쉼표가 있어도 통째로, 날짜는 뺀다
+  assert.equal(bodyLine('엔비디아 3%, 브로드컴 2% 반등', '뉴욕증시 동반 상승'), '엔비디아 3%, 브로드컴 2% 반등');
+  assert.equal(bodyLine('12월 23일 외국인 1조 원 순매도', '코스피 2% 급락'), '외국인 1조 원 순매도');
+  assert.equal(bodyLine('3일 연속 외국인 순매도', '코스피 2% 급락'), '3일 연속 외국인 순매도');
+  // 한 줄 너비: 아이폰 잠금 화면 본문 한 줄(한글 19자 안팎)
+  assert.ok(lineWidth('외국인 13거래일 연속 순매도') <= BODY_MAX);
+  assert.ok(lineWidth('하루 반등에도 6월 장중 고점보다 약 45% 낮은 수준') > BODY_MAX);
+  assert.equal(repeatsTitle('앤트로픽 2.7% 상승, 상장 후 최고가', '상장 후 최고 종가'), true);
+  assert.equal(repeatsTitle('다우 5만선 회복, 뉴욕증시 동반 상승', '반도체주 반등 주도'), false);
 });

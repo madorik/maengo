@@ -36,8 +36,19 @@ export interface FirstNews {
  * 대신 쓰는 줄까지 24자로 자르면 펼친 알림에서도 잘려 보여 32에 둔다(잠금 화면에서는 기기가 자른다)
  */
 export const TITLE_MAX = 32;
-/** 알림 본문 글자 수 상한(잠금 화면 두 줄 안쪽). 앱이 만든 본문은 웹 쪽에서 40자 안쪽(PUSH_NOTE_MAX) */
-export const BODY_MAX = 60;
+/**
+ * 알림 본문 너비 상한: 잠금 화면 한 줄(한글 19자 너비, lineWidth로 잰다).
+ * 2026-12-25 사용자 '서브텍스트도 한줄로 핵심만': 본문은 제목을 받쳐 주는 사실 하나, 애널리스트 판단은 앱 안 브리핑·리포트에.
+ * 아이폰 잠금 화면 본문 한 줄은 한글 19자 안팎에서 줄이 바뀐다(안드로이드 접힌 알림은 24자 안팎에서 잘림). 앱이 만든 본문은 웹 쪽에서 40자 안쪽까지 저장(PUSH_NOTE_MAX)
+ */
+export const BODY_MAX = 19;
+
+/** 한 줄 너비(한글 1, 띄어쓰기 0.33, 숫자·영문·기호 0.6) */
+export function lineWidth(s: string): number {
+  let w = 0;
+  for (const ch of s) w += ch === ' ' ? 0.33 : /[\u0000-\u024f·~]/.test(ch) ? 0.6 : 1;
+  return w;
+}
 
 const clean = (s: string | undefined | null) => (s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -59,10 +70,13 @@ export function tidyPush(s: string): string {
 
 /** 존댓말로 끝난 줄(알림 제목·본문은 신문 제목·개조식, 2026-12-19) */
 const POLITE_END = /(?:요|니다)[.!]?$/;
-const numbersOf = (s: string) => [...s.replace(/(\d),(?=\d{3})/g, '$1').matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0]);
+/** 날짜('12월 23일', 숫자 앞 '24일'): 알림 본문엔 군더더기라 빼고, 되풀이 판단의 숫자에서도 뺀다 */
+const DATE_WORD = /\d{1,2}월\s*\d{1,2}일\s*|(?<=\s|^)\d{1,2}일\s+(?=[\d+\-−])/g;
+const numbersOf = (s: string) => [...s.replace(DATE_WORD, ' ').replace(/(\d),(?=\d{3})/g, '$1').matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0]);
 
 /**
- * 본문이 제목을 되풀이하는지: 글이 같거나 한쪽이 다른 쪽을 품거나, 본문의 숫자가 모두 제목에 있는 숫자뿐이면('근원 PCE 3.4%, 3년 만에 최고' / '근원 PCE도 3.4%로 3년 만에 최고치', 2026-12-24 운영)
+ * 본문이 제목을 되풀이하는지: 글이 같거나 한쪽이 다른 쪽을 품거나, 본문의 숫자가 모두 제목에 있는 숫자뿐이면('근원 PCE 3.4%, 3년 만에 최고' / '근원 PCE도 3.4%로 3년 만에 최고치', 2026-12-24 운영).
+ * 숫자 없는 본문은 글자 두 개씩 60% 넘게 겹치면('앤트로픽 2.7% 상승, 상장 후 최고가' / '상장 후 최고 종가')
  */
 export function repeatsTitle(title: string, body: string): boolean {
   const t = clean(title);
@@ -70,8 +84,30 @@ export function repeatsTitle(title: string, body: string): boolean {
   if (!t || !b) return false;
   if (t === b || t.includes(b) || b.includes(t)) return true;
   const inBody = numbersOf(b);
-  const inTitle = new Set(numbersOf(t));
-  return inBody.length > 0 && inBody.every((n) => inTitle.has(n));
+  if (inBody.length) {
+    const inTitle = new Set(numbersOf(t));
+    return inBody.every((n) => inTitle.has(n));
+  }
+  const gb = grams(b);
+  if (gb.size < 3) return false;
+  const gt = grams(t);
+  return [...gb].filter((g) => gt.has(g)).length / gb.size >= 0.6;
+}
+
+const grams = (x: string) => {
+  const s = x.replace(/[\s.,…·'"“”‘’()!?-]/g, '');
+  return new Set([...Array(Math.max(0, s.length - 1))].map((_, i) => s.slice(i, i + 2)));
+};
+
+/**
+ * 본문 한 줄 고르기: 통째로 한 줄에 들면 그대로, 아니면 쉼표로 나뉜 마디 가운데 한 줄에 들고 제목을 되풀이하지 않는 첫 마디.
+ * 마디 중간은 자르지 않는다('나스닥100 편입 뒤 이틀간 11.1% 내렸다가…'를 보내지 않는다). 날짜·끝 마침표는 뺀다. 못 고르면 빈 문자열
+ */
+export function bodyLine(raw: string | null | undefined, title: string): string {
+  const s = tidyPush((raw ?? '').replace(DATE_WORD, ' ')).replace(/(?<=[가-힣\d%])\.$/, '');
+  if (!s || POLITE_END.test(s)) return '';
+  const parts = [s, ...s.split(/,\s+/).map((x) => x.trim())];
+  return parts.find((x) => x && lineWidth(x) <= BODY_MAX && !POLITE_END.test(x) && !repeatsTitle(title, x)) ?? '';
 }
 
 /**
@@ -86,16 +122,6 @@ const clampClause = (s: string, max: number) => {
   const cut = s.slice(0, max);
   const at = cut.lastIndexOf(' ');
   return (at >= max * 0.6 ? cut.slice(0, at) : cut).replace(/[,·…\s]+$/, '');
-};
-
-/**
- * 본문 자르기: 문장 끝까지만. 그 안에 끝나는 문장이 없으면 빈 본문(잘린 '…주거 안정과 …'를 보내지 않는다, 2026-12-04 점검).
- * 문장 끝은 원래 글에서 본다(자른 끝의 '3.'처럼 소수점을 문장 끝으로 보지 않게)
- */
-const firstSentences = (s: string, max: number) => {
-  if (s.length <= max) return s;
-  const ends = [...s.matchAll(/[.!?](?=\s|$)/g)].filter((m) => m.index! < max);
-  return ends.length ? s.slice(0, ends.at(-1)!.index! + 1) : '';
 };
 
 /**
@@ -116,25 +142,25 @@ export function pushTitle(insight: PushInsight | null | undefined): string | nul
 }
 
 /**
- * 알림 제목과 본문. 흐름이 있으면 제목은 pushTitle, 본문은 알림 한 줄과 짝인 사실 한 줄(note), 그것이 없거나 제목을 되풀이하면
- * 첫 흐름(같은 핵심 이슈)의 핵심 사실(2026-12-25: 본문 없는 알림이 브리핑마다 0~16건 섞였다). 둘 다 못 쓰면 빈 본문.
- * 흐름이 없으면 첫 소식 제목과 그 한 줄 요약(개조식으로). 제목을 못 정하면 null
+ * 알림 제목과 본문. 흐름이 있으면 제목은 pushTitle(뉴스 제목처럼 무슨 일), 본문은 그걸 받쳐 주는 사실 한 줄: 알림 한 줄과 짝인 사실(note) →
+ * 첫 흐름(같은 핵심 이슈)의 핵심 사실(fact) 가운데 bodyLine이 고른 첫 것. 둘 다 못 쓰면 빈 본문.
+ * (2026-12-25 사용자 '푸시 알림은 사용자가 관심있어할만한 뉴스 제목같이 넣고, 서브텍스트도 한줄로 핵심만', '애널리스트 판단은 브리핑이나 레포트에 들어가는거지':
+ *  판단 줄(effect·claim)은 알림에 쓰지 않는다. 같은 날 '제목이랑 내용이 너무 들쭉날쭉': 본문 없는 알림이 브리핑마다 0~16건 섞였다)
+ * 흐름이 없으면 첫 소식 제목과 그 한 줄 요약의 첫 문장(개조식으로). 제목을 못 정하면 null
  */
 export function pushCopy(insight: PushInsight | null | undefined, first: FirstNews | null | undefined): { title: string; body: string } | null {
   const fromInsight = pushTitle(insight);
   if (fromInsight) {
-    const note = clean(insight!.hook) ? tidyPush(insight!.note ?? '') : '';
-    const fact = tidyPush(insight!.fact ?? '');
-    const body = [note, fact].find((x) => x && x.length <= BODY_MAX && !POLITE_END.test(x) && !repeatsTitle(fromInsight, x)) ?? '';
-    return { title: fromInsight, body: body.replace(/(?<=[가-힣\d%])\.$/, '') };
+    const note = clean(insight!.hook) ? insight!.note : '';
+    const body = [note, insight!.fact].map((x) => bodyLine(x, fromInsight)).find(Boolean) ?? '';
+    return { title: fromInsight, body };
   }
   const title = fallbackTitle(first?.title);
   if (!title) return null;
   // 첫 소식 한 줄 요약은 해요체라 개조식으로 바꿔 보낸다('다우지수가 5만선을 회복했어요.' → '다우지수 5만선 회복', 2026-12-19 원고·권유 말고는 개조식).
   // 바꾸지 못해 존댓말이 남으면 제목만
-  const short = tidyPush(briefText(firstSentences(clean(first?.short ?? ''), BODY_MAX + 4)));
-  const ok = short && short.length <= BODY_MAX && !POLITE_END.test(short) && !repeatsTitle(title, short);
-  return { title, body: ok ? short : '' };
+  const short = briefText(clean(first?.short ?? '').split(/(?<=[.!?])\s+/)[0] ?? '');
+  return { title, body: bodyLine(short, title) };
 }
 
 /** 흐름이 없을 때 제목으로 쓸 첫 소식 제목(공백·화살표·숫자 표기 정리, 길면 뜻 덩어리 자리에서 자르기) */
