@@ -269,16 +269,19 @@ const FAKE_MEANING = "그래서 달라지는 것, 이번 주 시장에 주는 �
 /**
  * 시장 예상 한 줄(2026-12-09 사용자 문구 '시장 예상은 2.8%로 동결이에요' → 12-19 개조식 '시장 예상 2.8%로 동결', core/expect): 값만 굵게.
  * 예상치 표·확률 없이 한 줄만(사용자 '너무 전문가스럽게 갈 건 아니라서, 사람들은 핵심만'). 일정 카드(소개 글 아래)와 딥리서치(머리 아래, 결과 위).
- * big: 이번 주 리포트 날짜 페이지의 본문 크기(17px, 2026-12-19 사용자 시안 B2)
+ * big: 이번 주 리포트 날짜 페이지의 본문 크기(17px, 2026-12-19 사용자 시안 B2).
+ * prev: 직전 값(2026-12-24 사용자 '예상치에 기준이랑 직전 값 붙이는 것도 해줘'). 값 뒤에 ' · 직전 2.7%'를 한 단계 옅게(예상 값이 먼저 읽히게).
+ * past는 예전 호출과 맞추려고 남겨 둔다(결과 뒤에도 같은 줄)
  */
-export function ExpectLine({ value, past, big = false, className = "mt-3" }: { value: string; past: boolean; big?: boolean; className?: string }) {
-  const line = expectLine(value, past);
+export function ExpectLine({ value, prev, big = false, className = "mt-3" }: { value: string; prev?: string; past?: boolean; big?: boolean; className?: string }) {
+  const line = expectLine(value);
   const at = line.indexOf(value);
   return (
     <p className={`break-keep font-semibold text-pretty ${big ? "text-[17px] leading-[1.5] tracking-[-0.02em] text-ink" : "text-[15.5px] leading-[1.6] text-ink/85"} ${className}`}>
       {line.slice(0, at)}
       <b className="font-extrabold text-ink">{value}</b>
       {line.slice(at + value.length)}
+      {prev && <span className="font-medium text-sub">{` · 직전 ${prev}`}</span>}
     </p>
   );
 }

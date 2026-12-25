@@ -14,7 +14,7 @@ import { env } from './lib/env';
 import { extractArticle } from './lib/extract';
 import { marketsFor } from './lib/markets';
 import { recordOpenAiUsage } from './lib/usage';
-import { outlookOf } from './reports';
+import { outlookOf, withExpectPrev } from './reports';
 
 // 이번 주 리포트의 '딥리서치' 만들기(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). 규칙은 packages/core/src/deep.ts.
 // - 서버 스케줄러 작업 report_deep(30분마다)이 runReportDeep을 부른다: 이번 주 정리(report_outlooks)의 주요 일정 최대 3개에 딥리서치가 없으면 만들고,
@@ -155,8 +155,13 @@ export async function composeDeep(outlook: Outlook, k: number, now = new Date(),
     if (opts.trace) opts.trace.prompt = prompt;
     const raw = await ask({ system: DEEP_SYSTEM, user: prompt, schema: DEEP_SCHEMA, name: 'week_deep', timeoutMs: ANALYSIS_TIMEOUT_MS, effort: 'medium' }, onUsage);
     if (opts.trace) opts.trace.raw = raw;
-    const deep = cleanDeep(raw, { source: prompt, articles, model: OPENAI_MODELS.report, asOf: now.toISOString() });
-    if (!deep) throw new Error('딥리서치 모양이 맞지 않음');
+    const cleaned = cleanDeep(raw, { source: prompt, articles, model: OPENAI_MODELS.report, asOf: now.toISOString() });
+    if (!cleaned) throw new Error('딥리서치 모양이 맞지 않음');
+    // 시장 예상 옆 직전 값: 미국 지표면 FRED 값으로(2026-12-24, reports withExpectPrev)
+    const [fred] = cleaned.expect ? await withExpectPrev([{ title: e.title, date: e.date, expect: cleaned.expect, expectPrev: cleaned.expectPrev }], kstDate(now)) : [];
+    const { expect: _x, expectPrev: _p, ...bare } = cleaned;
+    // 기준 모르는 숫자 하나면 예상째 뺀다(withExpectPrev가 expect를 지웠다)
+    const deep: OutlookDeep = !fred ? cleaned : fred.expect ? { ...bare, expect: fred.expect, ...(fred.expectPrev ? { expectPrev: fred.expectPrev } : {}) } : bare;
     // 출근길 3분 음성 대본(Premium '딥리서치 듣기'). 못 만들면 듣기 없이 둔다(딥리서치는 그대로 저장)
     let script: string[] | null = null;
     try {

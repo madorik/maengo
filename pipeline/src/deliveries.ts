@@ -1,6 +1,6 @@
-import { bestTopic, cosine, isMarketQuote, isMarketShock, linkCap, rankDistinct, rankFeed, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
+import { bestTopic, COIN_CAP, cosine, isCoin, isMarketQuote, isMarketShock, isPromo, linkCap, rankDistinct, rankFeed, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
-import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
+import { addDays, isMarketClosedDate, isPushDay, kstDate } from '@maengo/core/kst';
 import { briefingPushPath, COMMON_BRIEFING, COMMON_WEIGHTS, slotName } from '@maengo/core/sections';
 import { summarizeCluster } from './jobs/summarize';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
@@ -409,38 +409,81 @@ async function commonFeed(
     .filter((h) => h.date >= addDays(ctx.date, -PAST_DAYS) && (h.date < ctx.date || (slot === 'pm' && h.slot === 'am')))
     .flatMap((h) => h.items.map((x) => ({ user_id: a.id, cluster_id: x.clusterId, topic_id: x.topicId, date: h.date })));
   const mine = (await recentFrom(rows, ctx, new Map()).catch(() => new Map<string, RecentOf>())).get(a.id) ?? { today: [], past: [] };
-  const opts = { limit: want + SPARE, visible: want, maxLinks: linkCap(want), day: ctx.date, prior: mine.today };
-  const pick = async (): Promise<RankedItem[]> => {
-    const pool = [...seen.values()].filter((c) => summarizable(c) && (c.summarized || !blocked()));
-    if (mine.past.length) {
-      await fillCentroids(pool);
-      for (const c of pool) if (sameAsPast(c, mine.past)) exclude.add(c.id);
+  const usable = () => [...seen.values()].filter((c) => summarizable(c) && (c.summarized || !blocked()));
+  // 홍보 글(기부·수상·인증·협약)은 고르지 않는다(core/feed/lineup.ts isPromo)
+  const dropPromo = () => {
+    for (const c of seen.values()) if (isPromo(c.title)) exclude.add(c.id);
+  };
+  dropPromo();
+  // 지난 사흘 받은 것과 거의 같은 소식은 뺀다(후보가 늘 때마다 다시 본다)
+  const dropPast = async (pool: Candidate[]) => {
+    if (!mine.past.length) return;
+    await fillCentroids(pool);
+    for (const c of pool) if (sameAsPast(c, mine.past)) exclude.add(c.id);
+  };
+  await dropPast(usable());
+  // 앞자리(줄기, core/feed/lineup.ts): 출근길 ① 밤사이 뉴욕 마감 ② 큰 지표 ③ 오늘 우리 장, 퇴근길(장이 열린 날) ① 오늘 코스피·코스닥 마감 ② 환율·금리.
+  // 자리마다 좋은 후보부터 요약해 되는 것 하나만. 없으면 그 자리는 비우고 점수로 채운다
+  const spine: RankedItem[] = [];
+  for (const { picks } of spineCandidates(usable(), slot, { date: ctx.date, now: ctx.now, marketOpen: !isMarketClosedDate(ctx.date), exclude })) {
+    for (const c of picks) {
+      if (Date.now() > deadline || !(await ensureSummary(c.id))) continue;
+      const topicId = bestTopic(seen.get(c.id)?.topics ?? [], a.weights);
+      if (!topicId || isCoin(seen.get(c.id) ?? c)) continue;
+      spine.push({ clusterId: c.id, topicId, score: 0 });
+      exclude.add(c.id);
+      break;
     }
+  }
+  await fillCentroids(spine.map((r) => seen.get(r.clusterId)).filter((c): c is Candidate => !!c));
+  const rest = want - spine.length;
+  // 코인을 하나만 넣으니(COIN_CAP) 빠질 몫까지 넉넉히 고른다
+  const opts = {
+    limit: rest * 2 + SPARE,
+    visible: rest,
+    maxLinks: linkCap(want),
+    day: ctx.date,
+    // 줄기와 같은 사건도 뒤로 미룬다(뉴욕 마감 기사 둘이 앞뒤로 들어가지 않게)
+    prior: [...mine.today, ...spine.map((r) => ({ centroid: seen.get(r.clusterId)?.centroid ?? null, topicId: r.topicId, ageHours: seen.get(r.clusterId)?.ageHours ?? 0 }))],
+  };
+  const pick = async (): Promise<RankedItem[]> => {
+    const pool = usable();
+    await dropPast(pool);
     return rankDistinct(pool, a.weights, exclude, opts, fillCentroids);
   };
   let ranked = await pick();
-  for (let w = 1; w < WINDOWS_H.length && ranked.length < want; w++) {
+  for (let w = 1; w < WINDOWS_H.length && ranked.length < rest; w++) {
     for (const c of await loadTopicCandidates(ctx, Object.keys(a.weights), { sinceHours: WINDOWS_H[w]!, untilHours: WINDOWS_H[w - 1]! })) if (!seen.has(c.id)) seen.set(c.id, c);
+    dropPromo();
     ranked = await pick();
   }
   const got: RankedItem[] = [];
+  let coins = 0;
   let i = 0;
-  while (i < ranked.length && got.length < want) {
-    const batch = ranked.slice(i, i + (want - got.length));
+  while (i < ranked.length && got.length < rest) {
+    const batch = ranked.slice(i, i + (rest - got.length));
     i += batch.length;
     const ok = await Promise.all(batch.map((r) => ensureSummary(r.clusterId)));
     batch.forEach((r, k) => {
-      const topicId = ok[k] ? bestTopic(seen.get(r.clusterId)?.topics ?? [], a.weights) : null;
-      if (topicId) got.push({ ...r, topicId });
+      const c = seen.get(r.clusterId);
+      const topicId = ok[k] ? bestTopic(c?.topics ?? [], a.weights) : null;
+      if (!topicId || got.length >= rest) return;
+      // 코인은 브리핑 하나에 하나까지(2026-12-24 사용자 '코인은 1개로'). 요약 뒤 분류로 다시 본다
+      if (c && isCoin(c)) {
+        if (coins >= COIN_CAP) return;
+        coins++;
+      }
+      got.push({ ...r, topicId });
     });
     if (Date.now() > deadline) break;
   }
-  if (!got.length) return Date.now() > deadline ? 'later' : blocked() ? 'blocked' : 'empty';
+  if (!got.length && !spine.length) return Date.now() > deadline ? 'later' : blocked() ? 'blocked' : 'empty';
   // 시간이 모자라 덜 모았으면 적지 않는다(모두가 덜 받은 목록으로 굳지 않게). 후보가 더 없어서 모자란 것은 그대로 적는다
-  if (got.length < want && i < ranked.length && Date.now() > deadline) return 'later';
-  const ordered = reorder(got, a, opts, seen);
+  if (got.length < rest && i < ranked.length && Date.now() > deadline) return 'later';
+  // 줄기는 앞에 그대로, 나머지만 점수·큰 소식 차례로
+  const ordered = [...spine, ...(got.length ? reorder(got, a, { ...opts, visible: rest }, seen) : [])];
   const stored = await saveCommonFeed(ctx.date, slot, ordered.map((r) => ({ clusterId: r.clusterId, topicId: r.topicId })));
-  ctx.log(`공통 목록 ${ctx.date} ${slot} ${stored.length}개(회원 ${audience.length}명)`);
+  ctx.log(`공통 목록 ${ctx.date} ${slot} ${stored.length}개(앞자리 ${spine.length}개·코인 ${coins}개, 회원 ${audience.length}명)`);
   return asRanked(stored);
 }
 

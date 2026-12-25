@@ -1,6 +1,6 @@
 import { ADVICE_TO } from './context';
 import { numbersOk, sourceNumbers, type DeepSource, type OutlookDeep } from './deep';
-import { cleanCall, cleanExpect } from './expect';
+import { cleanCall, cleanExpect, cleanPrev, EXPECT_BASIS_RULE } from './expect';
 import { eventDateLabel, markIn, PRICE_CALL, type Outlook, type OutlookEvent } from './outlook';
 import { plainEnd, plainText } from './util/josa';
 import { addDays } from './util/kst';
@@ -28,6 +28,8 @@ export interface OutlookResult {
   mark?: string;
   /** 견준 시장 예상 값('2.8%', '동결', core/expect). Free 종 '시장 예상은 2.8%였어요'에 쓴다(2026-12-09). 모르면 없다 */
   expected?: string;
+  /** expected 옆 직전 값(2026-12-24). 일정에 예상이 없어 기사에서 찾은 예상일 때만(일정의 예상이면 OutlookEvent.expectPrev). 모르면 없다 */
+  expectedPrev?: string;
   /** 결과가 예상과 어땠는지 한마디('예상대로 동결됐어요', '예상보다 높게 나왔어요'). Premium 알림 제목에 평어로 붙는다(2026-12-09, 12-19 평어). 없으면 '결과 나왔다' */
   call?: string;
   sources: DeepSource[];
@@ -134,14 +136,15 @@ export const resultScore = (title: string) => (RESULT_WORDS.test(title) ? 2 : 0)
 
 export const RESULT_SYSTEM = `'이번 주 리포트'에서 미리 본 경제 일정의 결과가 나왔는지 [새 기사]로 판단한다. 읽는 사람은 이 일정을 미리 챙겨 본 직장인이다.
 
-출력은 JSON {decided, expected, call, headline, scenario, meaning, mark, refs}
+출력은 JSON {decided, expected, expectedPrev, call, headline, scenario, meaning, mark, refs}
 
 - decided: 일정의 결과(결정, 처리 여부, 발표된 숫자)가 [새 기사]에 이미 일어난 사실로 나왔으면 true. '~할 예정', '~전망', '~앞두고', '협상 중'처럼 아직 결과가 아닌 기사뿐이면 false. 확실하지 않으면 false.
   · 일정이 아직 끝나지 않은 상황은 결과가 아니다: '합의에 이르지 못해 협상을 이어가요', '시한을 넘겨 논의 중', '막판 진통'은 false. 끝내 무산·부결·연기가 확정됐다고 나온 기사만 그 무산이 결과다.
   · 같은 일정에 앞선 상황 기사와 결정 기사가 같이 있으면 가장 늦게 나온 결정 기사를 결과로 쓴다.
   · 사설·칼럼·기고·노트처럼 의견을 쓴 글(제목 앞 [사설]·[칼럼]·[○○노트] 같은)은 결과의 근거가 아니다. 결정을 사실로 전한 보도 기사만 근거로 쓴다.
   · meaning에 핵심(규모·시점·통과 여부)이 '아직 정해지지 않았다'고 써야 할 상황이면 결과가 아니다(false).
-- expected: 결과가 나오기 전 시장이 예상한 값이나 결정. [시장 예상]이 있으면 그 값을 글자 그대로 쓰고, 기사의 예상치가 조금 달라도 [시장 예상]과 견준다(call도 이 값과 견준다. 화면과 딥리서치 글이 이 값으로 말해 왔다). [시장 예상]이 없을 때만 [새 기사]가 결과와 견준 시장 예상('시장 예상치 2.8%를 웃돌아', '예상대로 동결')을 쓴다. 값만 2~16자('2.8%', '5만 명', '동결', '2.8%로 동결'). 값은 하나만: 여러 값(전체·근원, 전월 대비·전년 대비)이 있으면 기사가 앞세운 대표 값 하나(물가는 전년 대비 상승률). 전년 대비 값이 없어 전월 대비 값을 쓰면 '전월 대비 0.2% 상승'처럼 무엇과 견줬는지 붙인다. 부호(+, −) 대신 '상승'·'하락'·'증가'·'감소'로 쓴다. 문장으로 쓰지 않고 '예상'·'전망'이라는 말을 넣지 않는다. 시장 예상을 알 수 없으면 빈 말(짐작해 쓰지 않는다).
+- expected: 결과가 나오기 전 시장이 예상한 값이나 결정. [시장 예상]이 있으면 그 값을 글자 그대로 쓰고, 기사의 예상치가 조금 달라도 [시장 예상]과 견준다(call도 이 값과 견준다. 화면과 딥리서치 글이 이 값으로 말해 왔다). [시장 예상]이 없을 때만 [새 기사]가 결과와 견준 시장 예상('시장 예상치 2.8%를 웃돌아', '예상대로 동결')을 쓴다. 값만 2~18자('전년 대비 2.8% 상승', '5만 명', '동결', '2.8%로 동결'). ${EXPECT_BASIS_RULE} 부호(+, −) 대신 '상승'·'하락'·'증가'·'감소'로 쓴다. 문장으로 쓰지 않고 '예상'·'전망'이라는 말을 넣지 않는다. 시장 예상을 알 수 없으면 빈 말(짐작해 쓰지 않는다).
+- expectedPrev: [시장 예상]이 있으면 빈 말. 없을 때만, expected와 같은 기준으로 지난번에 나온 값(금리 결정이면 결정 전 금리). [새 기사]에 '전월 2.7%'·'지난달'·'기존 연 2.50%'처럼 나와 있을 때만 값만 1~16자('2.7%', '0.3% 상승', '2.50%'). 없으면 빈 말.
 - call: 결과가 시장 예상과 어땠는지 한마디, 8~18자, 해요체. 꼭 '예상대로'·'예상보다 높게'·'예상보다 많이'·'예상보다 낮게'·'예상보다 적게'·'예상과 달리' 가운데 하나로 시작한다(예: '예상대로 동결됐어요', '예상보다 높게 나왔어요', '예상보다 적게 늘었어요', '예상과 달리 내렸어요'). 알림 제목에서 '[알림 이름], call'로 이어 읽히니 그 뒤에 붙어 자연스럽게 쓴다. 예상과 견줄 수 없으면(시장 예상이 없거나 결과가 예상과 같은 잣대가 아니면) 빈 말.
   · 결과의 방향이 예상과 반대면(늘 거라던 게 줄었거나, 내릴 거라던 게 그대로면) '예상과 달리 줄었어요'·'예상과 달리 동결됐어요'처럼 '예상과 달리'로 쓴다. '예상보다 적게 늘었어요'는 실제로 늘었을 때만 쓴다. call은 headline의 사실과 어긋나면 안 된다.
   · 읽는 사람은 전문가가 아니다. '웃돌았다'·'밑돌았다'·'컨센서스'·'서프라이즈' 같은 말 대신 위의 쉬운 말로 쓴다.
@@ -157,8 +160,8 @@ const str = { type: 'string' } as const;
 export const RESULT_SCHEMA = {
   type: 'object',
   // 시장 예상·한마디를 결과 한 줄보다 먼저 정하게(만드는 차례가 이 차례다. 2026-12-09 시험: 한마디 '예상과 달리 줄었어요'와 결과 한 줄 '예상보다 낮게'가 엇갈렸다)
-  properties: { decided: { type: 'boolean' }, expected: str, call: str, headline: str, scenario: str, meaning: str, mark: str, refs: { type: 'array', items: str } },
-  required: ['decided', 'expected', 'call', 'headline', 'scenario', 'meaning', 'mark', 'refs'],
+  properties: { decided: { type: 'boolean' }, expected: str, expectedPrev: str, call: str, headline: str, scenario: str, meaning: str, mark: str, refs: { type: 'array', items: str } },
+  required: ['decided', 'expected', 'expectedPrev', 'call', 'headline', 'scenario', 'meaning', 'mark', 'refs'],
 };
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -172,9 +175,16 @@ export function resultTimeLabel(iso: string): string {
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${hh}${m ? ` ${m}분` : ''}`;
 }
 
-export function resultPrompt(e: Pick<OutlookEvent, 'date' | 'title' | 'expect'>, deep: Pick<OutlookDeep, 'scenarios' | 'checks'>, articles: readonly ResultArticle[], nowIso: string): string {
+export function resultPrompt(
+  e: Pick<OutlookEvent, 'date' | 'title' | 'expect' | 'expectPrev'>,
+  deep: Pick<OutlookDeep, 'scenarios' | 'checks'>,
+  articles: readonly ResultArticle[],
+  nowIso: string,
+): string {
   const lines = [`[지금] ${resultTimeLabel(nowIso)}`, `[일정] ${eventDateLabel(e.date)} · ${e.title}`, `[알림 이름] ${eventPushName(e)}`];
   if (e.expect) lines.push(`[시장 예상] ${e.expect}`);
+  // 직전 값은 따로 한 줄(같은 줄에 두면 expected에 그대로 옮겨 쓴다). 결과 한 줄이 '직전 0.3%에서 0.2%로'처럼 쓸 수 있다(2026-12-24)
+  if (e.expect && e.expectPrev) lines.push(`[직전 값] ${e.expectPrev}`);
   lines.push('[미리 본 시나리오]');
   deep.scenarios.forEach((s, i) => lines.push(`S${i + 1} ${s.when} — ${oneLine(s.then)}`));
   if (deep.checks.length) lines.push('[결과 때 확인할 숫자]', ...deep.checks.map((c) => `${c.what}${c.now ? ` (지금 ${c.now})` : ''}`));
@@ -183,7 +193,7 @@ export function resultPrompt(e: Pick<OutlookEvent, 'date' | 'title' | 'expect'>,
   return lines.join('\n');
 }
 
-const LEAK = /\bN\d{1,2}\b|\[새 기사\]|\[일정\]|\[알림 이름\]|\[시장 예상\]|기사(?:에는|에서|에 따르면)/;
+const LEAK = /\bN\d{1,2}\b|\[새 기사\]|\[일정\]|\[알림 이름\]|\[시장 예상\]|\[직전 값\]|기사(?:에는|에서|에 따르면)/;
 
 /**
  * AI 답을 다듬는다. 결과가 아니라고 했거나, 모양이 안 맞거나, 자료에 없는 숫자·권유·오르내림 단정이 있으면 null(다음 실행에서 새 기사로 다시 본다)
@@ -214,6 +224,8 @@ export function cleanResult(
   // '예상보다' 한마디(2026-12-09): 값은 받은 자료의 숫자만, 한마디는 결과 한 줄의 한마디 말과 방향이 맞을 때만(core/expect cleanCall).
   // 일정에 시장 예상이 있으면 결과도 그 값(같은 날 사용자 'B': 딥리서치 글은 8만 8,000~9만 3,000명, 결과 기사는 8만 6,000명이라 한 화면에서 엇갈렸다). 없을 때만 기사 값
   const expected = input.expect ?? cleanExpect(r.expected, (s) => ok(s));
+  // 결과가 기사에서 따로 찾은 예상일 때만 그 직전 값(일정에 예상이 있으면 일정의 직전 값을 쓴다, core/expect shownPrev)
+  const expectedPrev = !input.expect && expected ? cleanPrev(r.expectedPrev, (s) => ok(s)) : undefined;
   const call = cleanCall(r.call, headline, (s) => ok(s) && !PRICE_CALL.test(s));
   return {
     v: 1,
@@ -223,6 +235,7 @@ export function cleanResult(
     meaning: meaningOk ? meaning : '',
     ...(meaningOk && markIn(r.mark, meaning) ? { mark: markIn(r.mark, meaning) } : {}),
     ...(expected ? { expected } : {}),
+    ...(expectedPrev ? { expectedPrev } : {}),
     ...(call ? { call } : {}),
     sources: cited.map((a) => ({ outlet: a.outlet, title: a.title, url: a.url, date: new Date(new Date(a.at).getTime() + 9 * 3600_000).toISOString().slice(0, 10) })),
     model: input.model,

@@ -6,6 +6,8 @@
 //   ④ Free 종: '시장 예상은 2.8%, 예상대로였는지는 Premium에서 확인' — core/result resultFreeBody
 //   ⑤ 앵커: '시장 예상보다 높게 나왔습니다' — core/briefing-script
 // 시장 예상은 이번 주 리포트(outlook)·딥리서치(deep, 일정 전날 저녁에 다시 만든다)가 기사에서 뽑고, 결과 알림 AI가 결과 기사로 한 번 더 본다.
+// 2026-12-24 사용자 '예상치에 기준이랑 직전 값 붙이는 것도 해줘': 변화율 예상엔 비교 기준을 늘 앞에('전년 대비 2.8% 상승'), 옆에 직전 값('· 직전 2.7%').
+//   직전 값은 미국 지표면 FRED로 코드가 계산하고(core/expect-prev), 아니면 AI가 기사에서 뽑은 값(숫자 검사). 기준을 모르는 예상엔 직전 값을 기준과 함께('직전 전월 대비 0.1% 상승').
 // 이 파일은 outlook·deep·result 모두가 쓰므로 그 셋을 들이지 않는다(서로 부르는 고리가 생기지 않게).
 
 /** 시장 예상 값의 길이('2.8%로 동결', '5만 명', '8만 8,000~9만 3,000명') */
@@ -34,12 +36,42 @@ export function cleanExpect(v: unknown, numbersFine: (s: string) => boolean): st
 export const shownExpect = (e: { expect?: string }, r?: { expected?: string }): string | undefined => r?.expected ?? e.expect;
 
 /**
- * ① '시장 예상 2.8%로 동결'. 화면 정보 줄이라 개조식(2026-12-19 사용자 '원고랑 권유 정도만 해요체이면 되지않나'), 결과가 나온 뒤에도 같은 줄.
- * past는 예전 호출과 맞추려고 남겨 둔다
+ * 보여 줄 시장 예상 옆의 직전 값: 결과가 일정과 같은 예상 값으로 견줬으면 일정의 직전 값, 결과가 기사에서 따로 찾은 예상이면 결과의 직전 값(2026-12-24)
  */
-export function expectLine(expect: string, _past = false): string {
-  return `시장 예상 ${expect}`;
+export const shownPrev = (e: { expect?: string; expectPrev?: string }, r?: { expected?: string; expectedPrev?: string }): string | undefined =>
+  r?.expected && r.expected !== e.expect ? r.expectedPrev : e.expectPrev;
+
+/** 직전 값의 길이('2.7%', '11만 9,000명', '3.75~4.00%', '전월 대비 0.1% 상승') */
+const PREV_MAX = 16;
+const NOT_PREV = /예상|전망|시장|컨센서스|직전|[?？!！。]|[요다]\.?$|,\s|[·/|]/;
+
+/**
+ * AI가 기사에서 뽑은 직전 값을 다듬는다. 숫자가 든 1~16자 값 하나, 숫자는 받은 자료에 있는 것만(numbersFine). 아니면 undefined(직전 값 없이 보인다)
+ */
+export function cleanPrev(v: unknown, numbersFine: (s: string) => boolean): string | undefined {
+  const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/[.,]$/, '') : '';
+  if (s.length < 1 || s.length > PREV_MAX || !/\d/.test(s) || NOT_PREV.test(s) || !numbersFine(s)) return undefined;
+  return s.replace(/(\d)([조억만])(?=\d)/g, '$1$2 ');
 }
+
+/** 시장 예상 프롬프트 규칙(리포트·딥리서치·결과가 같이 쓴다): 변화율이면 비교 기준을 늘 앞에 */
+export const EXPECT_BASIS_RULE =
+  "값은 하나만: 여러 값(전체·근원, 전월 대비·전년 대비)이 있으면 기사가 앞세운 대표 값 하나(물가는 전년 대비 상승률). 변화율이면 무엇과 견줬는지를 늘 값 앞에 붙인다('전년 대비 2.8% 상승', '근원 전월 대비 0.2% 상승', '전월 대비 0.3% 증가'). 자료에 기준이 없어 숫자만 쓸 땐 직전 값(expectPrev)을 꼭 같이 찾아 쓴다(기준 없는 숫자 하나만 두지 않는다). 금리·실업률·일자리 수처럼 그 자체가 수준인 값은 기준 없이('2.50%로 동결', '4.4%', '5만 명').";
+
+/** 직전 값 프롬프트 규칙 */
+export const EXPECT_PREV_RULE =
+  "expect와 같은 기준으로 지난번에 나온 값(금리 결정이면 지금 금리). 자료에 '전월 2.7%'·'직전치'·'지난달'·'현재 연 2.50%'처럼 나와 있을 때만, 값만 1~16자('2.7%', '0.3% 상승', '11만 9,000명', '2.50%'). expect가 빈 말이면 빈 말, 자료에 없으면 빈 말(짐작해 쓰지 않는다).";
+
+/**
+ * ① '시장 예상 2.8%로 동결'. 화면 정보 줄이라 개조식(2026-12-19 사용자 '원고랑 권유 정도만 해요체이면 되지않나'), 결과가 나온 뒤에도 같은 줄.
+ * 직전 값이 있으면 뒤에 ' · 직전 2.7%'(2026-12-24)
+ */
+export function expectLine(expect: string, prev?: string): string {
+  return `시장 예상 ${expect}${prev ? ` · 직전 ${prev}` : ''}`;
+}
+
+/** AI에게 줄 글 안의 시장 예상(브리핑 다가오는 일정·결과 줄): '시장 예상 2.8%, 직전 2.7%' */
+export const expectNote = (expect: string, prev?: string): string => `시장 예상 ${expect}${prev ? `, 직전 ${prev}` : ''}`;
 
 /**
  * 숫자 칸 가운데 이 일정의 시장 예상 칸('시장 예상', '시장 예상 금리', '예상 인상폭', '컨센서스'). ① 줄이 있으면 화면에서 뺀다(같은 말을 두 번, 값이 달라 엇갈리기도).

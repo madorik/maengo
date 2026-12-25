@@ -212,6 +212,8 @@ export interface WeekEvent {
   watch?: { label: string; value: string };
   /** 시장 예상 값('2.8%로 동결', 오늘 화면 '오늘 일정' 줄이 쓴다, 2026-12-19 사용자 시안 C1 '머리 아래 한 줄' 고름). 소식에 없으면 없다 */
   expect?: string;
+  /** 시장 예상 옆 직전 값('2.7%', 2026-12-24 core/expect-prev). 모르면 없다 */
+  expectPrev?: string;
   /** 발표 시각(한국 시각, 발표 일정 표에서 온 일정만 안다). 모르면 없다 */
   clock?: { text: string; min: number };
   on: boolean;

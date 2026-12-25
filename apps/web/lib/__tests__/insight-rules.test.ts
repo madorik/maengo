@@ -352,3 +352,19 @@ test('출근길 큰 제목에 하루 지난 소식을 쓰지 않는다(2026-12-1
   // 새 소식이 하나도 없으면 붙이지 않는다(고를 게 없다)
   assert.equal(staleHeadRules([items[0]!], '2026-12-18', false), '');
 });
+
+test('지수 숫자 짝 대조: 이름 뒤 등락률이 숫자판과 다르면 그 이름, 반올림·%대는 맞음(2026-12-24 화인 에이전트에서 옮김)', async () => {
+  const { levelMismatch } = await import('../insight-rules');
+  const am = ['뉴욕 12월 23일(현지) 마감: 나스닥 25,028.96(+1.14%) · 다우 49,100.10(−0.63%) · 필라델피아 반도체 9,831.27(+1.75%)', '전 거래일 코스피 12월 23일 순매수(잠정): 외국인 −3,987억 원'];
+  assert.deepEqual(levelMismatch('나스닥 1.14% 상승, 반도체 훈풍', am), []);
+  assert.deepEqual(levelMismatch('나스닥 1.1% 올라 코스피 상승 출발 예상', am), []);
+  assert.deepEqual(levelMismatch('나스닥 1%대 상승·필라델피아 반도체 1.75%↑', am), []);
+  // 반도체 지수 등락률을 나스닥 자리에 썼다
+  assert.deepEqual(levelMismatch('나스닥 1.75% 급등, 코스피 강세 출발 예상', am), ['나스닥']);
+  // 숫자판에 없는 지수(출근길 코스피)는 보지 않는다
+  assert.deepEqual(levelMismatch('코스피 3% 급락', am), []);
+  const pm = ['코스피 5,246.43 마감(+0.44%, +22.99포인트), 12월 24일 15:30 기준'];
+  assert.deepEqual(levelMismatch('코스피 0.4% 상승 마감', pm), []);
+  assert.deepEqual(levelMismatch('코스피 장중 2.1% 급등', pm), ['코스피']);
+  assert.deepEqual(levelMismatch('코스피200 선물 1.2% 상승', pm), []);
+});

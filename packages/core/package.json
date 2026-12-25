@@ -34,6 +34,7 @@
     "./briefing-script": "./src/briefing-script.ts",
     "./result": "./src/result.ts",
     "./expect": "./src/expect.ts",
+    "./expect-prev": "./src/expect-prev.ts",
     "./money": "./src/money.ts",
     "./urgent": "./src/urgent.ts",
     "./issue": "./src/issue.ts",

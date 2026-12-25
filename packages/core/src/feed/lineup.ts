@@ -1,0 +1,131 @@
+import { KR_INDEX, US_INDEX } from './impact';
+import { baseScore, type RankCandidate } from './rankFeed';
+
+// 공통 브리핑의 소식 차례(2026-12-24 사용자 '경제 뉴스라고 하면 국내, 해외 특히 미국이랑 엮어서 보는 게 좋지 않나?' → 제안 뒤 '응 그렇게 진행해, 코인은 1개로').
+// 12-15~24 공통 전 브리핑 상위 10개를 보니 밤사이 뉴욕 마감이 2~7번째에 묻혔고, 퇴근길엔 12-21~24 나흘 모두 그날 코스피 마감이 빠졌다(마감 기사는 있었다).
+// 코인은 브리핑마다 2~4개(251개 중 45개, 거래소 지갑 이동·옵션 미결제약정 같은 잔소식), 건설사 기부·연탄·공정거래 평가 같은 홍보 글도 끼었다.
+// 그래서 브리핑 앞자리(줄기)를 정해 두고 나머지만 점수로 채운다:
+//   출근길: ① 밤사이 뉴욕 마감 ② 금리·물가·연준·환율 같은 큰 지표 ③ 오늘 우리 장에 닿는 소식
+//   퇴근길(장이 열린 날): ① 오늘 코스피·코스닥 마감 ② 환율·금리
+// 코인은 브리핑 하나에 하나까지(COIN_CAP), 홍보 글은 고르지 않는다. 판정은 제목·분류만 본다(순수 함수, 파이프라인 deliveries.ts commonFeed가 쓴다)
+
+export type LineupSlot = 'am' | 'pm';
+export type SpineKind = 'us-close' | 'macro' | 'kr-today' | 'kr-close' | 'fx-rates';
+
+export interface LineupCandidate extends RankCandidate {
+  /** 요약 분류(summaries.category). 요약 전이면 없다 */
+  category?: string | null;
+}
+
+/** 브리핑 하나에 넣는 코인 소식 수(2026-12-24 사용자 '코인은 1개로') */
+export const COIN_CAP = 1;
+
+const COIN_TOPICS = new Set(['coin', 'bitcoin', 'ethereum', 'stablecoin', 'crypto-reg']);
+const COIN_TITLE = /(비트코인|이더리움|리플|솔라나|도지코인|가상\s?자산|가상\s?화폐|암호\s?화폐|스테이블\s?코인|코인|업비트|빗썸|코인베이스|바이낸스|BTC|ETH|XRP|디지털\s?자산)/i;
+
+/** 코인 소식인지: 요약 분류가 crypto거나, 코인 관심사가 크게 붙었거나, 제목에 코인 이름이 있다 */
+export function isCoin(c: Pick<LineupCandidate, 'title' | 'topics' | 'category'>): boolean {
+  if (c.category === 'crypto') return true;
+  if (c.topics.some((t) => COIN_TOPICS.has(t.topicId) && t.relevance >= 0.6)) return true;
+  return !!c.title && COIN_TITLE.test(c.title);
+}
+
+/**
+ * 기업 홍보 글(기부·봉사·수상·인증·협약·공정거래 평가). 12-15~24 '롯데건설 연탄 8만 장', 'SK에코플랜트 CP 평가 AAA', '행복나눔목욕탕'이 브리핑에 들어갔다.
+ * 지수 이름이 같이 있으면 시장 소식으로 본다
+ */
+const PROMO = /(기부|후원|봉사|연탄|김장|나눔|사회\s?공헌|수상(?!한)|시상|인증\s?(획득|취득)|우수\s?등급|자율\s?준수|CP\s?평가|업무\s?협약|협약식|협약\s?체결|캠페인|기념식|개소식|출범식|감사패|표창|장학금|성금|이웃\s?돕기|브랜드\s?대상|고객\s?만족)/i;
+
+export function isPromo(title: string | null | undefined): boolean {
+  return !!title && PROMO.test(title) && !KR_INDEX.test(title) && !US_INDEX.test(title);
+}
+
+/** 지수 등락을 말하는 말(마감 기사 고르기) */
+const MOVE = /(마감|일제히|혼조|이틀째|사흘째|나흘째|닷새째|연속|랠리|급등|급락|반등|반락|하락|상승|약세|강세|최고치|최저치|올라|내려|떨어|밀려|↑|↓)/;
+/** 마감 기사가 아닌 것: 장 시작·장중·선물, 전망·목표치, 상품·종목 이야기 */
+const NOT_US_CLOSE = /(출발|개장|장중|선물|전망|목표|ETF|상장|편입|수익률|순매수|따져|분석|비밀|가능|만기)/;
+const NOT_KR_CLOSE = /(출발|개장|장중|오전|장 초반|선물|전망|목표|ETF|상장|수익률|따져|가능|만기)/;
+
+/** 밤사이 뉴욕 마감(출근길 첫 자리): 미국 지수 + 등락, 장 시작·전망 기사 아님, 12시간 안 */
+export function isUsClose(c: Pick<LineupCandidate, 'title' | 'ageHours'>): boolean {
+  const t = c.title ?? '';
+  return c.ageHours <= 12 && US_INDEX.test(t) && MOVE.test(t) && !NOT_US_CLOSE.test(t);
+}
+
+/**
+ * 오늘 우리 장 마감(퇴근길 첫 자리): 국내 지수 이름이 있고, 장이 끝난 15시 20분 뒤에 처음 보인 글.
+ * 15시 20분 뒤 지수 기사는 거의 마감 기사라 '마감' 말이 없어도 본다('코스피, 외국인 매도에 2%대 하락…4000선 붕괴')
+ */
+export function isKrClose(c: Pick<LineupCandidate, 'title' | 'ageHours'>, date: string, now: Date): boolean {
+  const t = c.title ?? '';
+  if (!KR_INDEX.test(t) || NOT_KR_CLOSE.test(t)) return false;
+  const firstSeen = now.getTime() - c.ageHours * 3_600_000;
+  return firstSeen >= Date.parse(`${date}T15:20:00+09:00`);
+}
+
+/** 큰 지표·정책: 연준·금리·물가·고용·국채·환율·한은·수출·성장률·관세 */
+const MACRO = /(연준|FOMC|파월|기준\s?금리|금리\s?(인하|인상|동결)|소비자\s?물가|물가\s?지표|CPI|PCE|고용\s?(보고서|지표)|비농업|실업\s?(수당|률)|국채\s?(금리|수익률)|미\s?국채|국고채|환율|원[·/]?달러|달러\s?(강세|약세|인덱스)|한국은행|한은|금통위|무역\s?수지|수출\s?(실적|증가|감소|급증|급감)|GDP|성장률|관세)/i;
+const FX_RATES = /(환율|원[·/]?달러|국고채|국채\s?(금리|수익률)|금리)/;
+
+export function isMacro(c: Pick<LineupCandidate, 'title' | 'topics'>): boolean {
+  if (c.title && MACRO.test(c.title)) return true;
+  return c.topics.some((t) => t.topicId === 'macro' && t.relevance >= 0.7);
+}
+
+/** 오늘 우리 장에 닿는 소식(출근길 셋째 자리): 국내 지수·코스피·코스닥 소식, 어제 저녁 뒤(14시간 안), 어제 마감 기사 아님 */
+export function isKrToday(c: Pick<LineupCandidate, 'title' | 'topics' | 'ageHours'>): boolean {
+  if (c.ageHours > 14) return false;
+  const t = c.title ?? '';
+  if (/마감/.test(t)) return false;
+  return KR_INDEX.test(t) || c.topics.some((x) => (x.topicId === 'kospi' || x.topicId === 'kosdaq') && x.relevance >= 0.7);
+}
+
+/** 브리핑마다 줄기 차례. 퇴근길은 장이 열린 날만 마감을 맨 앞에 */
+export function spineKinds(slot: LineupSlot, marketOpen: boolean): SpineKind[] {
+  if (slot === 'am') return ['us-close', 'macro', 'kr-today'];
+  return marketOpen ? ['kr-close', 'fx-rates'] : ['fx-rates'];
+}
+
+function fits(kind: SpineKind, c: LineupCandidate, date: string, now: Date): boolean {
+  if (isCoin(c) || isPromo(c.title)) return false;
+  switch (kind) {
+    case 'us-close':
+      return isUsClose(c);
+    case 'kr-close':
+      return isKrClose(c, date, now);
+    case 'macro':
+      return c.ageHours <= 24 && isMacro(c) && !isUsClose(c);
+    case 'fx-rates':
+      return c.ageHours <= 12 && !!c.title && FX_RATES.test(c.title) && !KR_INDEX.test(c.title);
+    case 'kr-today':
+      return isKrToday(c) && !isUsClose(c);
+  }
+}
+
+/** 마감 기사는 '마감'이 제목에 있는 것을 먼저, 그다음 점수(출처·크기·새로움) */
+function spineScore(kind: SpineKind, c: LineupCandidate): number {
+  const closeWord = (kind === 'us-close' || kind === 'kr-close') && /마감/.test(c.title ?? '') ? 2 : 1;
+  return closeWord * baseScore(c);
+}
+
+/**
+ * 줄기 자리마다 후보를 좋은 순으로(앞 것이 요약에 실패하면 다음 것). 한 소식은 한 자리에만, exclude(이미 준 것·홍보)는 뺀다.
+ * 자리마다 많아야 3개 후보
+ */
+export function spineCandidates<C extends LineupCandidate>(
+  pool: readonly C[],
+  slot: LineupSlot,
+  opts: { date: string; now: Date; marketOpen: boolean; exclude: ReadonlySet<number> },
+): { kind: SpineKind; picks: C[] }[] {
+  const used = new Set<number>();
+  const out: { kind: SpineKind; picks: C[] }[] = [];
+  for (const kind of spineKinds(slot, opts.marketOpen)) {
+    const picks = pool
+      .filter((c) => !opts.exclude.has(c.id) && !used.has(c.id) && fits(kind, c, opts.date, opts.now))
+      .sort((a, b) => spineScore(kind, b) - spineScore(kind, a) || a.id - b.id)
+      .slice(0, 3);
+    for (const c of picks) used.add(c.id);
+    out.push({ kind, picks });
+  }
+  return out;
+}

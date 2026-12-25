@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { addDays } from "@maengo/core/kst";
-import { isExpectFigure, shownExpect } from "@maengo/core/expect";
+import { isExpectFigure, shownExpect, shownPrev } from "@maengo/core/expect";
 import type { InsightMarket } from "@maengo/core/markets";
 import type { AheadData, AheadPreview, Outlook, OutlookEvent } from "@maengo/core/outlook";
 import { followable } from "@maengo/core/result";
@@ -89,6 +89,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
     const deep = outlook.deep?.[String(e.k)];
     const result = resultOf(e.k);
     const expect = shownExpect(full, result);
+    const prev = shownPrev(full, result);
     const seen = result?.scenario != null ? (deep?.scenarios ?? full.paths)?.[result.scenario] : undefined;
     const figures = shownFigures(deep?.figures?.length ? deep.figures : e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : [], e.date, expect);
     const watch = e.watch?.value && !figures.some((f) => f.value === e.watch!.value) ? e.watch : undefined;
@@ -110,13 +111,13 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
             {result ? (
               <>
                 <ResultNote result={result} signal={seen?.signal} big />
-                {expect && <ExpectLine value={expect} past big className="mt-3 pl-[34px]" />}
+                {expect && <ExpectLine value={expect} prev={prev} past big className="mt-3 pl-[34px]" />}
                 {teaser}
               </>
             ) : (
               <>
                 {teaser}
-                {expect && <ExpectLine value={expect} past={false} big />}
+                {expect && <ExpectLine value={expect} prev={prev} past={false} big />}
               </>
             )}
             {news.length > 0 && (
@@ -186,6 +187,7 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
   const block = (e: (typeof events)[number], first: boolean) => {
     const deep = e.deep !== undefined ? deepHref(preview.start, e.deep) : undefined;
     const expect = shownExpect(e, e.result);
+    const prev = shownPrev(e, e.result);
     const figures = shownFigures(e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : [], e.date, expect);
     // 2~3줄은 두 줄까지만, 둘째 줄은 흐리게(서버도 앞부분만 보낸다)
     const teaser = (
@@ -203,13 +205,13 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
             {e.result ? (
               <>
                 <ResultLocked at={e.result.at} big />
-                {expect && <ExpectLine value={expect} past big className="mt-3 pl-[34px]" />}
+                {expect && <ExpectLine value={expect} prev={prev} past big className="mt-3 pl-[34px]" />}
                 {teaser}
               </>
             ) : (
               <>
                 {teaser}
-                {expect && <ExpectLine value={expect} past={false} big />}
+                {expect && <ExpectLine value={expect} prev={prev} past={false} big />}
               </>
             )}
           </>

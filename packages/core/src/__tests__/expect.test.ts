@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { briefingScriptSystem } from '../briefing-script';
 import { cleanDeep, eventWithDeep, type DeepArticle } from '../deep';
-import { cleanCall, cleanExpect, expectLine, isExpectFigure, shownExpect } from '../expect';
+import { cleanCall, cleanExpect, cleanPrev, expectLine, expectNote, isExpectFigure, shownExpect, shownPrev } from '../expect';
 import { aheadPreview, cleanOutlook, type Outlook, type OutlookCandidate } from '../outlook';
 import { cleanResult, cleanWatchResult, resultFreeBody, resultPrompt, resultPushBody, resultPushTitle, RESULT_FREE_BODY, type ResultArticle } from '../result';
 
@@ -30,7 +30,33 @@ test('시장 예상 값: 값만 2~18자, 문장·이름·자료에 없는 숫자
 test("시장 예상 한 줄: 개조식(2026-12-19 사용자 '원고랑 권유 정도만 해요체이면 되지않나')", () => {
   assert.equal(expectLine('2.8%로 동결'), '시장 예상 2.8%로 동결');
   assert.equal(expectLine('5만 명'), '시장 예상 5만 명');
-  assert.equal(expectLine('동결', true), '시장 예상 동결');
+  assert.equal(expectLine('동결'), '시장 예상 동결');
+  // 직전 값(2026-12-24 사용자 '예상치에 기준이랑 직전 값 붙이는 것도 해줘')
+  assert.equal(expectLine('전년 대비 2.8% 상승', '2.7%'), '시장 예상 전년 대비 2.8% 상승 · 직전 2.7%');
+  assert.equal(expectLine('0.25%p 인상', '3.75~4.00%'), '시장 예상 0.25%p 인상 · 직전 3.75~4.00%');
+  assert.equal(expectNote('5만 명', '11만 9,000명'), '시장 예상 5만 명, 직전 11만 9,000명');
+  assert.equal(expectNote('동결'), '시장 예상 동결');
+});
+
+test('직전 값: 숫자가 든 1~16자 값 하나, 자료에 없는 숫자·문장·이름은 버린다', () => {
+  assert.equal(cleanPrev(' 2.7% ', any), '2.7%');
+  assert.equal(cleanPrev('11만9,000명', any), '11만 9,000명');
+  assert.equal(cleanPrev('전월 대비 0.1% 하락', any), '전월 대비 0.1% 하락');
+  assert.equal(cleanPrev('', any), undefined);
+  assert.equal(cleanPrev('동결', any), undefined); // 숫자가 없다
+  assert.equal(cleanPrev('직전 2.7%', any), undefined); // 이름을 붙였다
+  assert.equal(cleanPrev('2.7%로 나왔어요', any), undefined);
+  assert.equal(cleanPrev('2.7%, 2.6%', any), undefined);
+  assert.equal(cleanPrev('2.7%', () => false), undefined);
+});
+
+test('보여 줄 직전 값: 결과가 일정과 같은 예상으로 견줬으면 일정 것, 기사에서 따로 찾은 예상이면 결과 것', () => {
+  const e = { expect: '2.8%', expectPrev: '2.7%' };
+  assert.equal(shownPrev(e), '2.7%');
+  assert.equal(shownPrev(e, { expected: '2.8%' }), '2.7%');
+  assert.equal(shownPrev(e, { expected: '2.9%', expectedPrev: '2.6%' }), '2.6%');
+  assert.equal(shownPrev(e, { expected: '2.9%' }), undefined); // 다른 예상 옆에 일정의 직전 값을 두지 않는다
+  assert.equal(shownPrev({}, { expected: '하락', expectedPrev: '전월 대비 0.1% 상승' }), '전월 대비 0.1% 상승');
 });
 
 test("결과 한마디: '예상대로·예상보다 높게(많이)·낮게(적게)·예상과 달리'로 시작하고, 그 말이 결과 한 줄에도 있을 때만", () => {
@@ -91,6 +117,14 @@ test('결과 다듬기: 시장 예상은 자료의 숫자만, 한마디는 결�
   // 일정에 시장 예상이 있으면 AI가 기사 값을 적어도 일정 값 그대로(12-09 사용자 'B': 딥리서치 글·예상 줄·종이 한 값으로)
   assert.equal(cleanResult({ ...raw, expected: '2.7%' }, { ...base, expect: '2.8%' })!.expected, '2.8%');
   assert.equal(cleanResult({ ...raw, expected: '' }, { ...base, expect: '2.8%' })!.expected, '2.8%');
+  // 직전 값(2026-12-24): 기사에서 따로 찾은 예상일 때만, 숫자는 자료에 있는 것만. 일정에 예상이 있으면 일정의 직전 값을 쓰니 남기지 않는다
+  const prevArticles: ResultArticle[] = [{ ...articles[0]!, text: `${articles[0]!.text} 10월에는 2.7% 올랐다.` }];
+  const pbase = { ...base, source: resultPrompt(event, deep, prevArticles, AT), articles: prevArticles };
+  assert.equal(cleanResult({ ...raw, expectedPrev: '2.7%' }, pbase)!.expectedPrev, '2.7%');
+  assert.equal(cleanResult({ ...raw, expectedPrev: '2.6%' }, pbase)!.expectedPrev, undefined);
+  assert.equal(cleanResult({ ...raw, expectedPrev: '2.7%' }, { ...pbase, expect: '2.8%' })!.expectedPrev, undefined);
+  // 일정의 직전 값은 결과 AI에게 따로 한 줄로
+  assert.match(resultPrompt({ ...event, expectPrev: '2.7%' }, deep, articles, AT), /^\[시장 예상\] 2\.8%\n\[직전 값\] 2\.7%$/m);
   // 확인거리 결과엔 한마디가 없다
   const w = cleanWatchResult({ decided: true, headline: raw.headline, expected: '2.8%', call: raw.call, refs: ['N1'] }, { source, articles, model: 'm', at: AT })!;
   assert.equal(w.call, undefined);
@@ -132,6 +166,15 @@ test('이번 주 리포트: 소식에 나온 시장 예상만 일정에 남기�
   assert.equal(cleanOutlook(raw(''), candidates, [1], [], [], source)!.events[0]!.expect, undefined);
   const o = { v: 1, start: '2026-12-07', headline: '한 줄', recap: [], items: {}, model: 'm', events: cleanOutlook(raw('2.8%'), candidates, [1], [], [], source)!.events } as unknown as Outlook;
   assert.equal(aheadPreview(o).events[0]!.expect, '2.8%');
+  // 직전 값(2026-12-24): 숫자가 근거 소식 줄에 있을 때만, 예상이 없으면 버린다
+  const prevSource = '[지난주 소식]\n[1] 美 11월 CPI 시장 예상치 2.8%, 10월 2.7%…연준 금리 경로 가늠';
+  const withPrev = (expect: string, expectPrev: string) => ({ ...raw(expect), events: [{ ...ev(expect), expectPrev }] });
+  const got = cleanOutlook(withPrev('2.8%', '2.7%'), candidates, [1], [], [], prevSource)!.events[0]!;
+  assert.equal(got.expectPrev, '2.7%');
+  assert.equal(cleanOutlook(withPrev('2.8%', '2.5%'), candidates, [1], [], [], prevSource)!.events[0]!.expectPrev, undefined); // 소식에 없는 숫자
+  assert.equal(cleanOutlook(withPrev('', '2.7%'), candidates, [1], [], [], prevSource)!.events[0]!.expectPrev, undefined); // 예상 없이 직전 값만
+  const o2 = { ...o, events: [got] } as Outlook;
+  assert.equal(aheadPreview(o2).events[0]!.expectPrev, '2.7%');
 });
 
 test('결과 뒤 보여 줄 시장 예상: 결과 AI가 견준 값 먼저, 없으면 일정 값', () => {
@@ -166,6 +209,14 @@ test('딥리서치: 시장 예상을 뽑고, 만들면 일정의 시장 예상�
   const e = { date: '2026-12-10', title: '미국 소비자물가', teaser: '맛보기', detail: '', expect: '2.7%', tags: [], ids: [], source: 'calendar' as const };
   assert.equal(eventWithDeep(e, { scenarios: [], expect: '2.8%' }).expect, '2.8%');
   assert.equal(eventWithDeep(e, { scenarios: [] }).expect, '2.7%');
+  // 직전 값은 예상과 한 쌍(2026-12-24): 기사에 있으면 남기고, 딥리서치 예상이 바뀌면 일정의 옛 직전 값은 버린다
+  assert.equal(cleanDeep({ ...good, expectPrev: '3.0%' }, { source: SOURCE, articles: arts, model: 'm', asOf: 'x' })!.expectPrev, '3.0%');
+  assert.equal(cleanDeep({ ...good, expectPrev: '3.3%' }, { source: SOURCE, articles: arts, model: 'm', asOf: 'x' })!.expectPrev, undefined);
+  const ep = { ...e, expectPrev: '2.9%' };
+  assert.equal(eventWithDeep(ep, { scenarios: [], expect: '2.8%', expectPrev: '3.0%' }).expectPrev, '3.0%');
+  assert.equal(eventWithDeep(ep, { scenarios: [], expect: '2.8%' }).expectPrev, undefined);
+  assert.equal(eventWithDeep(ep, { scenarios: [], expect: '2.7%' }).expectPrev, '2.9%');
+  assert.equal(eventWithDeep(ep, { scenarios: [] }).expectPrev, '2.9%');
 });
 
 test("앵커 원고: 시장 예상이 있으면 '시장 예상보다 높게 나왔습니다'처럼(⑤ 가)", () => {

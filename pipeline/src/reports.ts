@@ -2,6 +2,7 @@ import { OPENAI_MODELS } from '@maengo/core/ai';
 import { fetchUsReleases } from '@maengo/core/calendar';
 import { isCategory } from '@maengo/core/categories';
 import { contextFacts, personalOn, type UserContext } from '@maengo/core/context';
+import { fredExpectPrev, unclearExpect, type FredObs } from '@maengo/core/expect-prev';
 import { isImpact } from '@maengo/core/feed';
 import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
 import { marketPromptLine } from '@maengo/core/markets';
@@ -172,13 +173,34 @@ export async function composeOutlook(
             return out;
           },
         );
+  const events = await withExpectPrev(cleaned.value.events, kstDate());
   const byId = new Map(news.map((n) => [n.id, n]));
   const items: Outlook['items'] = {};
   for (const id of [...cleaned.value.events.flatMap((e) => e.ids), ...cleaned.value.recap.flatMap((r) => r.ids)]) {
     const n = byId.get(id);
     if (n) items[id] = { title: n.title, category: n.category };
   }
-  return { v: 1, start, ...cleaned.value, ...(markets.length ? { markets } : {}), items, model: cleaned.model };
+  return { v: 1, start, ...cleaned.value, events, ...(markets.length ? { markets } : {}), items, model: cleaned.model };
+}
+
+/**
+ * 시장 예상 옆 직전 값을 미국 지표면 FRED로 계산한 값으로(2026-12-24 사용자 '예상치에 기준이랑 직전 값 붙이는 것도 해줘', core/expect-prev).
+ * 일정 하루 전 시점 값만 읽는다. FRED 키가 없거나, 미국 지표가 아니거나, 못 받으면 AI가 소식에서 뽑은 값 그대로. report-deep·report-result도 쓴다.
+ * 무엇의 값인지도 기준도 모르는 숫자 하나('미국 GDP·PCE'에 '0.0%', core/expect-prev unclearExpect)는 예상째 뺀다(expect가 빈 말이 된다)
+ */
+export async function withExpectPrev<T extends { title: string; date: string; expect?: string; expectPrev?: string }>(events: readonly T[], today: string): Promise<T[]> {
+  const memo = new Map<string, Promise<readonly FredObs[]>>();
+  return Promise.all(
+    events.map(async (e) => {
+      const prev = (await fredExpectPrev(e, { apiKey: env.fredKey, today, memo })) ?? e.expectPrev;
+      if (e.expect && unclearExpect(e.title, e.expect, prev)) {
+        console.warn('[reports] 기준 모르는 시장 예상 뺌', e.title.slice(0, 30), e.expect);
+        const { expect: _x, expectPrev: _p, ...rest } = e;
+        return rest as T;
+      }
+      return prev ? { ...e, expectPrev: prev } : e;
+    }),
+  );
 }
 
 /** 로컬 화면 확인용(REPORT_LOCAL_DIGEST=1, 운영 빌드에서는 무시): AI 없이 후보 글을 옮긴 정리. 비용 0, 뜻은 없다 */

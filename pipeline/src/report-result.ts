@@ -26,7 +26,7 @@ import { mapLimit } from './lib/limit';
 import { marketsFor } from './lib/markets';
 import { pushToUser, rememberNotification } from './lib/push';
 import { recordOpenAiUsage } from './lib/usage';
-import { outlookOf } from './reports';
+import { outlookOf, withExpectPrev } from './reports';
 
 // 결과 바로 알림(2026-12-01 사용자: 결제할 이유 1번 '결과 바로 알림 + 미리 본 시나리오 가운데 무엇이 됐는지'). 규칙은 packages/core/src/result.ts.
 // - 서버 스케줄러 작업 report_result(1시간마다, 밤에도. 처음 10분마다였다가 같은 날 사용자 '1시간에 한 번씩'): 이번 주 딥리서치가 있는 일정 가운데 일정 날(다음 날 18시까지) 결과가 아직 없는 것마다
@@ -226,7 +226,15 @@ export async function findResult(
     if (opts.trace) opts.trace.prompt = prompt;
     const raw = await ask({ system: RESULT_SYSTEM, user: prompt, schema: RESULT_SCHEMA, name: 'week_result', timeoutMs: 60_000 }, onUsage);
     if (opts.trace) opts.trace.raw = raw;
-    const result = cleanResult(raw, { source: prompt, articles, scenarios: deep.scenarios.length, model: OPENAI_MODELS.report, at: now.toISOString(), expect: e.expect });
+    const cleaned = cleanResult(raw, { source: prompt, articles, scenarios: deep.scenarios.length, model: OPENAI_MODELS.report, at: now.toISOString(), expect: e.expect });
+    // 일정에 예상이 없어 결과 기사에서 예상을 찾았으면 그 직전 값도(미국 지표면 FRED, 일정 하루 전 시점 값, 2026-12-24)
+    const [fred] = cleaned?.expected && !e.expect ? await withExpectPrev([{ title: e.title, date: e.date, expect: cleaned.expected, expectPrev: cleaned.expectedPrev }], kstDate(now)) : [];
+    let result = cleaned;
+    if (cleaned && fred) {
+      const { expected: _x, expectedPrev: _p, ...bare } = cleaned;
+      // 기준 모르는 숫자 하나면 예상째 뺀다(withExpectPrev가 expect를 지웠다)
+      result = fred.expect ? { ...bare, expected: fred.expect, ...(fred.expectPrev ? { expectedPrev: fred.expectPrev } : {}) } : bare;
+    }
     return { result, watch: watch(found.map((c) => c.url)) };
   } finally {
     await Promise.all(logs);
