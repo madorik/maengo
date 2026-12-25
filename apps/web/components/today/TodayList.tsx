@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { announceUnread } from "@/components/app/NotificationBell";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
-import { IconPause, IconPlay, IconPlus } from "@/components/icons";
+import { IconPlus } from "@/components/icons";
 import { usePlayer, type PlayerApi } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { CATEGORY_LABEL } from "@maengo/core/categories";
@@ -203,7 +203,7 @@ const NEWS_FIRST = 5;
 
 /**
  * 오늘 소식(2026-12-04 시안 머리 B 화면, 사용자 '오늘소식 오른쪽 옆에 +더보기 추가해줘'): 제목 '오늘 소식' + 오른쪽 '+ 더보기' → 소식 줄 다섯 개.
- * 머리의 '전체 듣기'는 없앴다(2026-12-19 사용자 시안 A2 '막대가 유일한 입구' 고름): 처음부터 듣기는 아래 고정 막대(components/listen/ListenWidget.tsx)로, 소식마다 듣기는 줄의 44px 재생 버튼으로.
+ * 머리의 '전체 듣기'는 없앴다(2026-12-19 사용자 시안 A2 '막대가 유일한 입구' 고름): 처음부터 듣기는 아래 고정 막대(components/listen/ListenWidget.tsx)로, 소식마다 듣기는 줄의 '듣기' 버튼으로.
  * 위에 숫자판·사정 칸·이번 주 일정이 올라와서 처음엔 다섯 줄만 보이고, '+ 더보기'로 그날 받은 소식을 다 편다(그 뒤 더 받기는 맨 아래 '더 보기').
  * 듣는 소식이 접힌 줄로 넘어가면 저절로 편다(듣는 줄을 화면 위로 올려야 해서). 예전 분야 칩(최신·경제·부동산)은 시안에 없어 뺐다(다루는 분야가 둘뿐이다).
  * 소식 줄은 보관함과 같은 모양(library/LibraryCards.tsx EntryRow)
@@ -287,7 +287,7 @@ function NewsSection({
 
 /**
  * 소식 줄: 보관함의 줄과 같은 모양(바탕 위의 줄, 줄 사이는 얇은 선). 왼쪽에 분야 이름(망고 진한 글자)·제목 두 줄·흐린 '언론 n곳, 시각'과
- * 같은 줄 오른쪽 끝 작은 재생 버튼, 오른쪽에 둥근 정사각 사진. 읽은 소식은 '읽음' 글자를 적지 않고 제목·분야를 흐리게, 사진을 옅게 한다(화면 읽기에는 '읽음').
+ * 같은 줄 오른쪽 끝 밑줄 친 '듣기', 오른쪽에 둥근 정사각 사진. 읽은 소식은 '읽음' 글자를 적지 않고 제목·분야를 흐리게, 사진을 옅게 한다(화면 읽기에는 '읽음').
  * 지금 듣는 줄은 회색 면(snow)으로 살짝 표시한다. 사진이 없으면 사진 자리를 비우지 않고 글이 넓어진다
  */
 function NewsRow({
@@ -337,11 +337,12 @@ function NewsRow({
             <button
               type="button"
               onClick={onToggle}
-              aria-label={playing ? `${item.title} 일시정지` : `${item.title} 듣기`}
-              // 보이는 동그라미가 44px(2026-12-19 사용자 시안 A2: 손가락 기준 44px보다 작던 32px 동그라미 + 보이지 않는 44px 누름 자리를 하나로). 얇은 남색 테두리만 둔 동그라미
-              className="relative z-10 flex size-11 shrink-0 items-center justify-center rounded-full border-[1.5px] border-ink text-ink active:scale-95 motion-reduce:active:scale-100"
+              aria-label={playing ? `${item.title} 멈춤` : `${item.title} 듣기`}
+              // 밑줄 친 작은 글자 '듣기'(듣는 중이면 '멈춤'). 2026-12-25 사용자 '오늘 소식에 재생 버튼 듣기 텍스트로 바꿔줘' → 같은 날 '듣기에 동그라미로 강조하지마.
+              // 그냥 듣기 텍스트 좀 작게 해주고 밑줄로 해줘': 테두리·바탕 없이 13px 글자에 밑줄만. 누름 자리는 보이지 않는 44px(2026-12-19 시안 A2: 손가락 기준 44px)
+              className="relative z-10 shrink-0 px-1 text-[13px] font-semibold text-ink underline decoration-1 underline-offset-[3px] before:absolute before:left-1/2 before:top-1/2 before:size-11 before:-translate-x-1/2 before:-translate-y-1/2 before:content-[''] active:opacity-60"
             >
-              {playing ? <IconPause className="size-4" /> : <IconPlay className="ml-px size-4" />}
+              <span aria-hidden="true">{playing ? "멈춤" : "듣기"}</span>
             </button>
           )}
         </div>
