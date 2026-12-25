@@ -7,7 +7,7 @@ import { db } from './db';
 
 // 결과 알림 신청(2026-12-01 사용자: '실제로 그 뉴스 기사가 수집되면 알림 보내야 해 … 이번 주 일정 리서치에서도 결과 알림 받기').
 // 표는 result_follows(마이그레이션 20261201200000), 찾고 보내기는 pipeline/src/report-result.ts(작업 report_result, 1시간마다).
-// 바로 알림은 Premium만(사용자 결정). 딥리서치가 있는 일정은 Premium 모두 자동이고 끄면 active=false 줄, 딥리서치가 없는 일정은 켜면 active=true 줄.
+// 바로 알림은 Premium만(사용자 결정). 모든 일정이 Premium 모두 자동이고 끄면 active=false 줄(2026-12-25 사용자 '프리미엄 회원 모두에게 자동으로 켜고', 전엔 딥리서치 일정만 자동).
 
 const kstHour = (now: Date) => (now.getUTCHours() + 9) % 24;
 
@@ -21,8 +21,7 @@ export async function eventFollowState(userId: string, start: string, outlook: P
   const out: Record<number, boolean> = {};
   outlook.events.forEach((e, k) => {
     if (!followable(e, !!outlook.results?.[String(k)], today, hour, yesterday)) return;
-    const row = rows.get(k);
-    out[k] = outlook.deep?.[String(k)] ? row !== false : row === true;
+    out[k] = rows.get(k) !== false;
   });
   return out;
 }

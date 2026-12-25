@@ -36,8 +36,8 @@ import { outlookOf } from './reports';
 //   결과가 시장 예상과 어땠는지 한마디(call)가 있으면 Premium 제목에('…, 예상보다 높게 나왔어요'), Free 종 본문은 '시장 예상은 2.8%였어요. 실제는 Premium에서'(2026-12-09, core/expect)
 // - 같은 기사로 AI를 다시 부르지 않는다(resultWatch.seen). 기사 본문은 메모리에서만 쓴다.
 // 2026-12-01 결과 알림 신청(result_follows, 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해'):
-// - 딥리서치가 있는 일정은 Premium 모두 자동(끈 사람 active=false는 빼고), 딥리서치가 없는 일정은 신청한 Premium만. 신청이 있으면 딥리서치 없이도 찾는다
-//   (그 일정의 '결과에 따라' 갈래를 시나리오로)
+// - 모든 일정이 Premium 모두 자동(끈 사람 active=false는 빼고, 2026-12-25 사용자 '프리미엄 회원 모두에게 자동으로 켜고'. 전엔 딥리서치 일정만 자동이고 나머지는 신청한 사람만).
+//   딥리서치가 없는 일정은 그 일정의 '결과에 따라' 갈래를 시나리오로 견준다
 // - 오늘의 이슈 분석 '다음에 확인할 것'에 신청한 확인거리(kind 'watch')도 같은 방법으로 결과 기사를 찾아 그 사람에게 보낸다(runWatchFollows)
 // - 검색어는 띄어쓰기와 관계없이 찾는다(core/result titleHits·keywordOr, 2026-12-01 '젠슨황청문회'로 기사 0건)
 
@@ -234,7 +234,9 @@ export async function findResult(
 }
 
 /**
- * 일정 결과 알림을 보내고 보낸 수를 결과에 적는다. 딥리서치 일정은 Premium 모두(끈 사람 빼고), 아니면 신청한 Premium만. 보낸 수.
+ * 일정 결과 알림을 보내고 보낸 수를 결과에 적는다. 모든 일정이 Premium 모두(끈 사람 빼고). 보낸 수.
+ * 2026-12-25 사용자 '프리미엄 회원 모두에게 자동으로 켜고': 전엔 딥리서치 일정만 자동이고 나머지는 신청한 Premium만이라, 결과를 찾은 '코스닥 4곳 상장'이 0명에게 갔다
+ * (리포트 일정이 증시 주요 이벤트만 남게 된 같은 날, core/calendar MARKET_EVENT).
  * 알림을 꺼 둔 Premium은 푸시 없이 받은 알림 목록(종)에만 남긴다(2026-12-08 사용자 '푸시 꺼둬도 종 알림 쌓게해주자. 그래야 뭐가 들어왔었는지 알수있지')
  */
 async function pushEventResult(
@@ -251,7 +253,7 @@ async function pushEventResult(
   const title = resultPushTitle(eventPushName(e), result.call);
   const body = resultPushBody(result);
   const hasDeep = !!outlook.deep?.[String(k)];
-  const members = (await premiumMembers(now)).filter((m) => (hasDeep ? !f?.off.has(m.id) : !!f?.on.has(m.id)));
+  const members = (await premiumMembers(now)).filter((m) => !f?.off.has(m.id));
   const users = members.filter((m) => m.push);
   const path = hasDeep ? `/report/deep?d=${start}&e=${k}&from=result` : `${reportPath(start)}&from=result`;
   // 서로 다른 결과라 합치지 않는다(collapse 없음, 안드로이드는 서로 다른 열쇠 4개까지만 보장, 2026-12-04 리뷰)
