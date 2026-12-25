@@ -289,7 +289,7 @@ export function ExpectLine({ value, prev, big = false, className = "mt-3" }: { v
 /**
  * Free의 결과 자리(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘' → 같은 날 '은근히, 대략 어떻게 표시되는지는 보이게'):
  * Premium과 같은 모양('결과 · 시각' + 결과 한 줄 + 뜻)에 글만 흐리게(가짜 글, 진짜 결과 글은 서버가 보내지 않는다). 예전(12-01)엔 결과를 모두에게 보였다.
- * 2026-12-09 Free도 종으로 결과가 나온 걸 알게 되면서(pipeline report-result freeMembers) 흐린 결과를 누르면 결제 페이지로 간다. '결과 · 시각' 옆 왕관으로 Premium 자리임을 알린다
+ * 2026-12-09부터 흐린 결과를 누르면 결제 페이지로 간다. '결과 · 시각' 옆 왕관으로 Premium 자리임을 알린다. Free는 결과가 나온 것을 여기서 안다(종 줄은 2026-12-25에 뺌)
  */
 export function ResultLocked({ at, big = false, className = "" }: { at: string; big?: boolean; className?: string }) {
   return (

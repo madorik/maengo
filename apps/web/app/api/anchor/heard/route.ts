@@ -1,6 +1,8 @@
+import { briefingPushPath } from "@maengo/core/sections";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { noteBoosterSignal } from "@/lib/server/booster";
 import { db } from "@/lib/server/db";
+import { markNotificationsSeen } from "@/lib/server/notifications";
 import { currentProfile } from "@/lib/server/session";
 
 // 앵커 브리핑을 들었다(2026-12-06 사용자 '이상한 점 2도 수정해'). '들음'은 플레이어로 소식을 하나씩 들을 때만 reads.listened_at에 남아,
@@ -69,5 +71,7 @@ export async function POST(request: NextRequest) {
   if (pruneError) console.warn("[anchor] 지난 들음 지우기 실패", pruneError.message);
   // 핫부스터 '브리핑 여러 번 들음'에 앵커 브리핑도 센다(lib/server/booster.ts, 2026-12-12). 팝업은 이어 듣는 오늘 소식을 끝까지 들었을 때·화면을 옮길 때 묻는다
   after(() => noteBoosterSignal(profile, "listen"));
+  // 들은 브리핑은 받은 알림 목록(종)에서 읽음·연 것으로: 목록에서 빠진다(2026-12-25, lib/server/notifications.ts)
+  after(() => markNotificationsSeen(profile.id, briefingPushPath(date, slot)));
   return NextResponse.json({ ok: true });
 }

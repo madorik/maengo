@@ -4,7 +4,7 @@ import { briefingScriptSystem } from '../briefing-script';
 import { cleanDeep, eventWithDeep, type DeepArticle } from '../deep';
 import { cleanCall, cleanExpect, cleanPrev, combinedEvent, expectLine, expectNote, isExpectFigure, shownExpect, shownPrev } from '../expect';
 import { aheadPreview, cleanOutlook, type Outlook, type OutlookCandidate } from '../outlook';
-import { cleanResult, cleanWatchResult, resultFreeBody, resultPrompt, resultPushBody, resultPushTitle, RESULT_FREE_BODY, type ResultArticle } from '../result';
+import { cleanResult, cleanWatchResult, resultPrompt, resultPushBody, resultPushTitle, type ResultArticle } from '../result';
 
 // 결과에 '예상보다' 한마디(2026-12-09 사용자 ① '시장 예상은 2.8%로 동결이에요' ② 가 ③ 나 ④ 나 ⑤ 가)
 
@@ -146,9 +146,6 @@ test("알림: 한마디가 있으면 제목에, 본문은 뜻 첫 문장(③ 나
   );
   // 한마디가 없으면 예전처럼 결과 한 줄
   assert.equal(resultPushBody({ headline: '미국 11월 소비자물가가 2.9% 올랐어요', meaning: '금리 내리는 건 늦어질 수 있어요.' }), '미국 11월 소비자물가가 2.9% 올랐다');
-  assert.equal(resultFreeBody('2.8%'), '시장 예상은 2.8%, 예상대로였는지는 Premium에서 확인');
-  assert.equal(resultFreeBody('2.50%로 동결'), '시장 예상은 2.50%로 동결, 예상대로였는지는 Premium에서 확인');
-  assert.equal(resultFreeBody(), RESULT_FREE_BODY);
 });
 
 test('이번 주 리포트: 소식에 나온 시장 예상만 일정에 남기고, Free 미리 보기에도 보낸다', () => {

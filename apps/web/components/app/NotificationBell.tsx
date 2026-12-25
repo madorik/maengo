@@ -149,8 +149,8 @@ export function NotificationBell({ className = "", side = "top" }: { className?:
                 <span aria-hidden="true" className="flex size-12 items-center justify-center rounded-full bg-snow text-sub">
                   <IconBell className="size-6" />
                 </span>
-                <p className="mt-3 text-[15px] font-bold">아직 받은 알림이 없어요</p>
-                <p className="mt-1 text-[13px] font-medium text-sub">출퇴근 브리핑과 결과 알림이 오면 여기 모여요</p>
+                <p className="mt-3 text-[15px] font-bold">새로 볼 알림이 없어요</p>
+                <p className="mt-1 text-[13px] font-medium text-sub">열어 본 브리핑은 여기서 빠져요</p>
               </div>
             )}
           </div>

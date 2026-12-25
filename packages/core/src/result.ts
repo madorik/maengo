@@ -12,7 +12,7 @@ import { HEADLINE_MOOD, tidyEllipsis } from './util/title';
 // 만드는 쪽 pipeline/src/report-result.ts(작업 report_result, 1시간마다), 저장은 report_outlooks.data.results[일정 차례 번호]. 맹고-문서/리포트.md '결과 바로 알림'.
 // 2026-12-01 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해 … 이번 주 일정 리서치에서도 결과 알림 받기': 결과 알림 신청(result_follows).
 // 딥리서치가 없는 일정도 누가 신청했으면 찾고(일정의 '결과에 따라' 갈래를 시나리오로), 오늘의 이슈 분석 '다음에 확인할 것'도 신청하면 결과 기사를 찾아 보낸다(아래 '확인거리').
-// 2026-12-09 '예상보다' 한마디(core/expect.ts): 결과 AI가 시장 예상(expected)과 한마디(call)를 같이 뽑아 Premium 알림 제목에 '예상보다 높게 나왔어요', Free 종에 '시장 예상은 2.8%였어요'.
+// 2026-12-09 '예상보다' 한마디(core/expect.ts): 결과 AI가 시장 예상(expected)과 한마디(call)를 같이 뽑아 Premium 알림 제목에 '예상보다 높게 나왔어요'(Free 종 줄은 12-25에 뺌).
 
 export interface OutlookResult {
   v: 1;
@@ -26,7 +26,7 @@ export interface OutlookResult {
   meaning: string;
   /** meaning 안의 핵심 한 구절(글자 그대로, 화면이 맞은 시나리오 신호 색 형광펜으로 긋는다, 2026-12-07). 못 찾았으면 없다 */
   mark?: string;
-  /** 견준 시장 예상 값('2.8%', '동결', core/expect). Free 종 '시장 예상은 2.8%였어요'에 쓴다(2026-12-09). 모르면 없다 */
+  /** 견준 시장 예상 값('2.8%', '동결', core/expect). 일정 화면·딥리서치의 시장 예상에 쓴다(2026-12-09). 모르면 없다 */
   expected?: string;
   /** expected 옆 직전 값(2026-12-24). 일정에 예상이 없어 기사에서 찾은 예상일 때만(일정의 예상이면 OutlookEvent.expectPrev). 모르면 없다 */
   expectedPrev?: string;
@@ -327,20 +327,6 @@ export function resultPushMessage(name: string, r: Pick<OutlookResult, 'headline
   if (!r.push) return { title: resultPushTitle(name, r.call), body: headline };
   const meaning = r.meaning ? plainText(meaningLine(r.meaning, r.mark)) : '';
   return { title: r.push, body: meaning ? clip(meaning, PUSH_BODY_MAX) : headline };
-}
-
-/**
- * Free 종(받은 알림 목록)의 결과 줄 본문(2026-12-09 사용자 '1, 4' — Premium 유도 검토 1번 '결과가 나온 순간을 Free에게도').
- * 결과 글은 Premium이라(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘') 무엇이 됐는지는 쓰지 않는다. 제목은 Premium과 같다(resultPushTitle)
- */
-export const RESULT_FREE_BODY = '어떻게 나왔는지는 Premium에서 확인';
-
-/**
- * Free 종 본문(2026-12-09 사용자 ④ 나): 시장 예상을 알면 '시장 예상은 2.8%, 예상대로였는지는 Premium에서 확인'(예상은 일정 화면에서 Free도 본다),
- * 모르면 RESULT_FREE_BODY. 실제 결과와 한마디는 쓰지 않는다(2026-12-19 사용자 '3 냅둬': Free에 결과는 계속 가린다. 말투만 평어로)
- */
-export function resultFreeBody(expected?: string): string {
-  return expected ? `시장 예상은 ${expected}, 예상대로였는지는 Premium에서 확인` : RESULT_FREE_BODY;
 }
 
 // ---- 확인거리(오늘의 이슈 분석 '다음에 확인할 것') 결과 알림 ----
