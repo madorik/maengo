@@ -44,6 +44,7 @@ import {
   usShockRules,
   marketLinkRules,
   marketDetailRules,
+  DOMESTIC_CALL,
   levelMismatch,
   staleHeadRules,
   vagueWatch,
@@ -1411,6 +1412,7 @@ async function make(
     } else out = await gemini();
     if (!generate) console.info('[insight] 만듦', via, `${Date.now() - started}ms`);
     if (extra?.tape.length) out = fixLevels(out, extra.tape);
+    if (wantPreview) out = withoutOpeningCall(out);
     const cleaned = clean(out, items, personal, pending, known, date);
     const made = cleaned && (await withCards(cleaned, items, date, cards, known, saveCards));
     // 시트 안 항목이 없는 흐름이 남았으면(이슈 카드로 받지 못함) 두 번째로 받을 차례
@@ -1461,6 +1463,32 @@ function fixLevels(out: RawInsight, tape: readonly string[]): RawInsight {
     headline: pick(out.headline, out.headlineIdeas, '큰 제목'),
     headlineIdeas: keep(out.headlineIdeas),
     push: pick(out.push, out.pushIdeas, '알림 제목'),
+    pushIdeas: keep(out.pushIdeas),
+  };
+}
+
+/**
+ * 오늘의 증시 예상을 따로 보일 때(2026-12-25 사용자 '그 메인 텍스트에 예상을 넣지 말고, 밑에 따로 넣어'): 큰 제목·알림 제목에 남은 오늘 국내 장 예상 마디를 뺀다.
+ * '뉴욕 3대 지수 동반 상승, 국내 증시 안도' → '뉴욕 3대 지수 동반 상승'. 마디를 빼면 남는 게 없으면 다른 후보, 그것도 없으면 비운다(clean이 첫 흐름 제목 등으로 채운다)
+ */
+function withoutOpeningCall(out: RawInsight): RawInsight {
+  const fix = (main: unknown, ideas: unknown, what: string): unknown => {
+    if (typeof main !== 'string' || !DOMESTIC_CALL.test(main)) return main;
+    const kept = main
+      .split(/,\s*/)
+      .filter((p) => !DOMESTIC_CALL.test(p))
+      .join(', ')
+      .trim();
+    const next = kept.length >= 6 ? kept : ((Array.isArray(ideas) ? ideas : []).find((x) => typeof x === 'string' && x.trim() && !DOMESTIC_CALL.test(x)) ?? '');
+    console.warn(`[insight] ${what}에 오늘 장 예상`, main.slice(0, 60), '→', String(next).slice(0, 60) || '비움');
+    return next;
+  };
+  const keep = (ideas: unknown) => (Array.isArray(ideas) ? ideas.filter((x) => typeof x !== 'string' || !DOMESTIC_CALL.test(x)) : ideas);
+  return {
+    ...out,
+    headline: fix(out.headline, out.headlineIdeas, '큰 제목'),
+    headlineIdeas: keep(out.headlineIdeas),
+    push: fix(out.push, out.pushIdeas, '알림 제목'),
     pushIdeas: keep(out.pushIdeas),
   };
 }

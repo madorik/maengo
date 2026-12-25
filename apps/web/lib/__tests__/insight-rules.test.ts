@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { contextFactItems } from '@maengo/core/context';
-import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules } from '../insight-rules';
+import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules, DOMESTIC_CALL, marketLinkRules } from '../insight-rules';
 
 // 2026-11-13 맞춤 인사이트 품질 검토에서 운영에 실제로 나간 문장들로 시험한다
 
@@ -367,4 +367,19 @@ test('지수 숫자 짝 대조: 이름 뒤 등락률이 숫자판과 다르면 �
   assert.deepEqual(levelMismatch('코스피 0.4% 상승 마감', pm), []);
   assert.deepEqual(levelMismatch('코스피 장중 2.1% 급등', pm), ['코스피']);
   assert.deepEqual(levelMismatch('코스피200 선물 1.2% 상승', pm), []);
+});
+
+test('오늘의 증시 예상(2026-12-25): 출근길 큰 제목에 남은 오늘 국내 장 예상 마디만 찾고, 예상은 흐름이 아닌 preview로 쓰게 한다', () => {
+  assert.ok(DOMESTIC_CALL.test('뉴욕 3대 지수 동반 상승, 국내 증시 안도'));
+  assert.ok(DOMESTIC_CALL.test('반도체 훈풍, 코스피 상승 출발 예상'));
+  assert.ok(!DOMESTIC_CALL.test('코스피 반등에도 외국인 13일 연속 매도'));
+  assert.ok(!DOMESTIC_CALL.test('국민연금 주식 허용폭 조정, 국내 증시 수급 완충 축소'));
+  assert.ok(!DOMESTIC_CALL.test('코스피 5000선 붕괴'));
+  const am = marketLinkRules('2026-12-23', false, { tape: true, morning: false });
+  assert.match(am, /preview/);
+  assert.match(am, /flows에 오늘 장 예상 흐름을 따로 만들지 않는다/);
+  assert.doesNotMatch(am, /첫 흐름\(flows\[0\]\)은 kind market/);
+  // 장이 쉬는 날·숫자판이 없으면 붙이지 않는다
+  assert.equal(marketLinkRules('2026-12-25', false, { tape: true, morning: false }), '');
+  assert.equal(marketLinkRules('2026-12-23', false, { tape: false, morning: false }), '');
 });
