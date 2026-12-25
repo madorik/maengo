@@ -21,6 +21,22 @@ export interface PushInsight {
   note?: string;
   /** 첫 흐름(핵심 이슈)의 핵심 사실 한 줄. 알림 한 줄이 없을 때 제목으로 */
   fact?: string;
+  /** 둘째 흐름의 줄 제목·핵심 사실(같은 날 1분 긴급 브리핑이 이미 같은 장 급변을 알렸을 때 퇴근길 알림이 대신 쓴다, sameDayShock) */
+  next?: { title: string; fact?: string };
+}
+
+/** 국내 장 급변·마감을 말하는 제목(1분 긴급 브리핑과 같은 사건으로 본다) */
+const KR_MARKET_TITLE = /코스피|코스닥|국내\s?증시|사이드카|서킷\s?브레이커/;
+
+/**
+ * 같은 사건은 하루 한 번(2026-12-25 사용자 '모두 다 해', 보고서 제안 4): 오늘 1분 긴급 브리핑 알림이 이미 나갔고 퇴근길 알림 제목이 같은 국내 장 이야기면
+ * 둘째 흐름(다른 사건)을 제목·본문으로 쓴다. 둘째 흐름이 없거나 그것도 국내 장 이야기면 null(원래 문구 그대로 보낸다)
+ */
+export function sameDayShock(copy: { title: string; body: string }, insight: PushInsight | null | undefined, urgentToday: boolean): { title: string; body: string } | null {
+  if (!urgentToday || !insight?.next || !KR_MARKET_TITLE.test(copy.title)) return null;
+  const title = clampClause(tidyPush(insight.next.title), TITLE_MAX);
+  if (!title || KR_MARKET_TITLE.test(title) || POLITE_END.test(title)) return null;
+  return { title, body: bodyLine(insight.next.fact, title) };
 }
 
 /** 흐름이 없을 때 쓰는 그 브리핑 첫 소식 */

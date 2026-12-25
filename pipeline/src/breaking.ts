@@ -1,6 +1,7 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
 import { isKoreaMarketShock } from '@maengo/core/feed';
 import { addDays, kstDate } from '@maengo/core/kst';
+import { bigMove, recentAbsMoves, type DailyBar } from '@maengo/core/market-call';
 import { openaiChatJson } from '@maengo/core/openai';
 import {
   cleanUrgentBody,
@@ -94,6 +95,53 @@ async function findShock(now: Date): Promise<(Found & { related: Found[] }) | nu
     .slice(0, RELATED_MAX)
     .map(({ e, outlet }) => ({ title: breakingTitle(e.title), url: e.url, outlet, at: e.publishedAt! }));
   return { title: breakingTitle(first.e.title), url: first.e.url, outlet: first.outlet, at: first.e.publishedAt!, related };
+}
+
+/** 사이드카·서킷브레이커 발동은 지수 숫자와 상관없이 급변이다 */
+const HALT_FIRED = /(사이드카|서킷\s?브레이커).{0,8}발동|발동.{0,8}(사이드카|서킷\s?브레이커)/;
+
+const num = (s: unknown) => Number(String(s ?? '').replaceAll(',', '').replace('+', ''));
+
+/** 네이버 증권 지수 지금 등락(%)과 최근 일별 시세. 못 받으면 null */
+async function indexNow(code: 'KOSPI' | 'KOSDAQ'): Promise<{ pct: number; bars: DailyBar[] } | null> {
+  try {
+    const [basic, daily] = await Promise.all([
+      fetchText(`https://m.stock.naver.com/api/index/${code}/basic`, { timeoutMs: 5_000, attempts: 2 }).then((t) => JSON.parse(t) as { fluctuationsRatio?: string; compareToPreviousPrice?: { name?: string } }),
+      fetchText(`https://m.stock.naver.com/api/index/${code}/price?pageSize=22&page=1`, { timeoutMs: 5_000, attempts: 2 }).then((t) => JSON.parse(t) as { localTradedAt?: string; openPrice?: string; closePrice?: string }[]),
+    ]);
+    const raw = num(basic.fluctuationsRatio);
+    if (!Number.isFinite(raw)) return null;
+    const pct = basic.compareToPreviousPrice?.name === 'FALLING' ? -Math.abs(raw) : raw;
+    // 오늘 줄(장중 값)은 빼고 지난 거래일만
+    const today = kstDate();
+    const bars = (Array.isArray(daily) ? daily : [])
+      .map((r) => ({ day: String(r.localTradedAt ?? '').slice(0, 10), open: num(r.openPrice), close: num(r.closePrice) }))
+      .filter((b) => b.day && b.day < today && b.close > 0 && b.open > 0);
+    return { pct, bars };
+  } catch (e) {
+    console.warn(`[breaking] 지수 숫자 받기 실패 ${code}: ${String((e as Error)?.message ?? e).slice(0, 80)}`);
+    return null;
+  }
+}
+
+/**
+ * 기사 제목의 급변을 실제 지수로 확인한다(2026-12-25 사용자 '모두 다 해', 보고서 제안 4): 고정 3% 대신 최근 20거래일 평균 등락폭의 1.5배(적어도 3%, core/market-call bigMove).
+ * 2026년 하반기엔 코스피가 3% 넘게 움직인 날이 세 거래일에 한 번꼴이라 고정 기준이면 알림이 너무 잦다. 사이드카·서킷브레이커 발동은 그대로 보낸다.
+ * 숫자를 못 받으면 예전처럼 제목만으로 보낸다
+ */
+async function confirmMove(title: string): Promise<{ ok: boolean; note: string }> {
+  if (HALT_FIRED.test(title)) return { ok: true, note: 'halt' };
+  const codes: ('KOSPI' | 'KOSDAQ')[] = /코스닥/.test(title) ? (/코스피/.test(title) ? ['KOSPI', 'KOSDAQ'] : ['KOSDAQ']) : ['KOSPI'];
+  const got = await Promise.all(codes.map(indexNow));
+  if (got.every((g) => !g)) return { ok: true, note: 'no_data' };
+  const notes: string[] = [];
+  for (const [k, g] of got.entries()) {
+    if (!g) continue;
+    const recent = recentAbsMoves(g.bars, 20);
+    notes.push(`${codes[k]} ${g.pct}% (최근 평균 ${(recent.reduce((a, b) => a + b, 0) / Math.max(1, recent.length)).toFixed(2)}%)`);
+    if (bigMove(g.pct, recent)) return { ok: true, note: notes.join(', ') };
+  }
+  return { ok: false, note: notes.join(', ') };
 }
 
 /** 급변 전 14시간 안에 맹고가 모은 해외 시장 소식(원인 재료). 국내 증시 기사는 [기사]가 다루니 뺀다. 오전 10시 뒤 급변이거나 못 읽으면 빈 목록(원고는 [기사]만으로) */
@@ -195,6 +243,13 @@ export async function runBreaking(now = new Date(), deadline = now.getTime() + 2
   if (sentToday) return { stats: { ...stats, already: true }, nextRunAt: nextOpen(now) };
   const found = await findShock(now);
   if (!found) return { stats: { ...stats, found: false } };
+  // 제목의 급변을 실제 지수로 확인(평소 변동성의 1.5배)
+  const move = await confirmMove(found.title);
+  stats.move = move.note;
+  if (!move.ok) {
+    console.info(`[breaking] 평소 변동성 안이라 보내지 않음: ${found.title} / ${move.note}`);
+    return { stats: { ...stats, found: true, small: true } };
+  }
   // 오늘 줄을 먼저 잡는다(이미 있으면 다른 실행이 보냈다)
   const { data: claimed, error: claimError } = await db
     .from('breaking_alerts')

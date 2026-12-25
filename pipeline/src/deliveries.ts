@@ -12,7 +12,7 @@ import { env } from './lib/env';
 import type { PushMessage } from './lib/fcm';
 import { mapLimit } from './lib/limit';
 import { pushToUser, rememberNotification } from './lib/push';
-import { gatherInsights, insightKey, pushCopy, pushTitle, type InsightFetcher, type PushInsight, type Slot } from './lib/push-copy';
+import { gatherInsights, insightKey, pushCopy, pushTitle, sameDayShock, type InsightFetcher, type PushInsight, type Slot } from './lib/push-copy';
 import { DELIVERY_BUILT_BY, existingFeedResult, isInactive, pushDeadline, SEND_RETRY_MINUTES, sendRetryAt } from './lib/retry';
 import { hadTimeToSee, seenJobKeys, seenKey, type SeenFeed, type SeenListen, type SeenRead } from './lib/seen';
 import { flushUsage, recordUsage } from './lib/usage';
@@ -529,10 +529,28 @@ async function messageFor(userId: string, date: string, slot: Slot = 'am', insig
     ? null
     : ((await db.from('summaries').select('title,short').eq('cluster_id', rows[0]!.cluster_id).eq('tier', 'basic').maybeSingle()).data as { title: string; short: string | null } | null);
   // 알림 제목은 보통 핵심 이슈 한 줄. 없을 때만 '출근길 소식 도착'(주말이면 '오전 소식 도착', 2026-12-06. 2026-12-19 존댓말 뺌)
-  const copy = pushCopy(insight, first) ?? { title: `${slotName(slot, date)} 소식 도착`, body: '' };
+  const base = pushCopy(insight, first) ?? { title: `${slotName(slot, date)} 소식 도착`, body: '' };
+  // 오늘 1분 긴급 브리핑이 같은 국내 장 급변을 이미 알렸으면 퇴근길 알림은 다른 사건으로(같은 사건은 하루 한 번)
+  const shifted = slot === 'pm' ? sameDayShock(base, insight, await urgentSent(date)) : null;
+  const copy = shifted ?? base;
   // 누르면 그 브리핑, 알림 제목이 핵심 이슈(흐름 한 줄)였으면 그 이슈 시트까지 연다(웹 IssueBoard ?issue=, 2026-12-04 점검). 열기 기록도 slot을 주소에서 읽는다
   // 4시간 안에 못 전하면 버리고(다음 브리핑과 겹치지 않게), 같은 브리핑 알림은 하나만 남긴다
-  return { ...copy, path: `${briefingPushPath(date, slot)}${pushTitle(insight) ? '&issue=0' : ''}`, ttlSeconds: 4 * 3600, collapse: `briefing-${date}-${slot}` };
+  return { ...copy, path: `${briefingPushPath(date, slot)}${shifted ? '&issue=1' : pushTitle(insight) ? '&issue=0' : ''}`, ttlSeconds: 4 * 3600, collapse: `briefing-${date}-${slot}` };
+}
+
+/** 그날 1분 긴급 브리핑(장중 급변) 알림이 나갔는지(breaking_alerts 하루 한 줄). 한 실행 안에서 날짜마다 한 번만 읽는다 */
+const urgentDays = new Map<string, Promise<boolean>>();
+function urgentSent(date: string): Promise<boolean> {
+  let hit = urgentDays.get(date);
+  if (!hit) {
+    hit = Promise.resolve(db.from('breaking_alerts').select('date').eq('date', date).maybeSingle()).then(
+      (r) => !r.error && !!r.data,
+      () => false,
+    );
+    urgentDays.set(date, hit);
+    setTimeout(() => urgentDays.delete(date), 10 * 60_000).unref?.();
+  }
+  return hit;
 }
 
 const setStatus = (job: JobRow, patch: Record<string, unknown>) =>
@@ -889,8 +907,16 @@ async function storedPushInsight(userId: string, date: string, slot: Slot): Prom
 const COMMON_INSIGHT_MARK = '|common';
 
 function asPushInsight(raw: unknown): PushInsight | null {
-  const made = raw as { headline?: string; lead?: { about?: string }; push?: string; pushNote?: string; flows?: { fact?: string }[] } | null | undefined;
+  const made = raw as { headline?: string; lead?: { about?: string }; push?: string; pushNote?: string; flows?: { title?: string; fact?: string }[] } | null | undefined;
   if (!made?.flows?.length || !made.headline) return null;
   const fact = made.flows[0]?.fact;
-  return { headline: made.headline, about: made.lead?.about ?? '', ...(made.push ? { hook: made.push } : {}), ...(made.pushNote ? { note: made.pushNote } : {}), ...(fact ? { fact } : {}) };
+  const second = made.flows[1];
+  return {
+    headline: made.headline,
+    about: made.lead?.about ?? '',
+    ...(made.push ? { hook: made.push } : {}),
+    ...(made.pushNote ? { note: made.pushNote } : {}),
+    ...(fact ? { fact } : {}),
+    ...(second?.title ? { next: { title: second.title, ...(second.fact ? { fact: second.fact } : {}) } } : {}),
+  };
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BODY_MAX, TITLE_MAX, bodyLine, fallbackTitle, gatherInsights, insightKey, lineWidth, pushCopy, pushTitle, repeatsTitle, tidyPush, type PushInsight } from '../push-copy';
+import { BODY_MAX, TITLE_MAX, bodyLine, fallbackTitle, gatherInsights, insightKey, lineWidth, pushCopy, pushTitle, repeatsTitle, sameDayShock, tidyPush, type PushInsight } from '../push-copy';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const insight = (over: Partial<PushInsight> = {}): PushInsight => ({ headline: '신경 쓰는 대출 이자, 내려갈 때가 늦어져요', about: '대출 이자', ...over });
@@ -264,4 +264,20 @@ test('알림 본문은 한 줄에 사실 하나(2026-12-25 사용자 \'서브텍
   assert.ok(lineWidth('하루 반등에도 6월 장중 고점보다 약 45% 낮은 수준') > BODY_MAX);
   assert.equal(repeatsTitle('앤트로픽 2.7% 상승, 상장 후 최고가', '상장 후 최고 종가'), true);
   assert.equal(repeatsTitle('다우 5만선 회복, 뉴욕증시 동반 상승', '반도체주 반등 주도'), false);
+});
+
+test('같은 사건은 하루 한 번: 긴급 브리핑이 나간 날 퇴근길 장 이야기는 둘째 흐름으로', () => {
+  const insight: PushInsight = {
+    headline: '외국인 매도에 코스피 4% 급락',
+    about: '',
+    hook: '코스피 4% 급락, 사이드카 발동',
+    note: '외국인 1조 원 넘게 순매도',
+    next: { title: '원/달러 1,480원 돌파', fact: '원/달러 1,482.30원, 8개월 만에 최고' },
+  };
+  const copy = pushCopy(insight, null)!;
+  assert.deepEqual(sameDayShock(copy, insight, true), { title: '원/달러 1,480원 돌파', body: '원/달러 1,482.30원, 8개월 만에 최고' });
+  // 긴급 알림이 없던 날, 장 이야기가 아닌 제목, 둘째 흐름도 장 이야기면 그대로
+  assert.equal(sameDayShock(copy, insight, false), null);
+  assert.equal(sameDayShock({ title: '미 연준 금리 동결', body: '' }, insight, true), null);
+  assert.equal(sameDayShock(copy, { ...insight, next: { title: '코스닥도 5% 급락' } }, true), null);
 });
