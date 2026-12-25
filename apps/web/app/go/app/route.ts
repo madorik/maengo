@@ -9,7 +9,8 @@ import { APP_STORE_URL, PLAY_STORE_URL } from "@/lib/site";
 
 // 앱 받기(2026-11-11): watalabs.com/maengo/go/app?from=<자리> → 기기를 보고 App Store·Google Play로 보낸다(lib/app-install.ts).
 // 휴대폰 웹의 띠·알림 안내·듣기 안내, PC 화면의 QR, 소개 첫 화면의 스토어 버튼이 이 주소를 쓴다. PC로 열면 QR·스토어 버튼이 있는 앱 받기(/get-app, 2026-11-12)로.
-// to=ios|android면 기기와 상관없이 그 스토어로(소개 첫 화면의 'App Store에서 받기'·'Google Play에서 받기', 2026-12-09).
+// to=ios|android면 PC에서는 그 스토어로(소개 첫 화면의 'App Store에서 받기'·'Google Play에서 받기', 2026-12-09). 휴대폰이면 누른 버튼과 상관없이 그 기기의 스토어로
+// (2026-12-26 점검: 소개 페이지에서 iPhone이 누른 8번 중 3번이 'Google Play' 버튼이라 받을 수 없는 Play 스토어로 갔다. 사용자 '작은 고장 셋 다 고치고').
 // Play에는 referrer로 출처를 넘겨 Play Console 획득 보고서에서 자리마다 나뉘어 보이게 한다(채널을 알면 utm_campaign에 채널).
 // 2026-12-09 사용자 '세는 방법부터 고쳐줘': 누를 때마다 운영 DB(app_link_clicks)에 출처·자리·기기를 남긴다(lib/channels.ts).
 // GA4를 거치지 않는 링크라 전엔 커뮤니티 글에 바로 건 앱 받기(from=disquiet)가 안 보였고, iPhone은 어디서 왔는지 아무 데도 남지 않았다.
@@ -21,7 +22,7 @@ export function GET(request: NextRequest) {
   const ua = request.headers.get("user-agent") ?? "";
   const device = mobileOsOf(ua);
   const to = params.get("to");
-  const os = to === "ios" || to === "android" ? to : device;
+  const os = device ?? (to === "ios" || to === "android" ? to : null);
   console.log("go/app", JSON.stringify({ source, spot, os: device ?? "pc" }));
   if (process.env.VERCEL_ENV === "production" && ua && !BOT_UA.test(ua)) {
     const date = kstDate();
