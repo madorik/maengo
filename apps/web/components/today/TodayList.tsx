@@ -115,6 +115,8 @@ export function TodayList({
           onSettle={settle}
         />
       )}
+      {/* AI 사용 고지(2026-12-25 사용자 '모두 다 해', 보고서 제안 5: 인공지능기본법 계도기간이 끝나기 전에 브리핑 화면 한 곳에) */}
+      {game.total > 0 && <p className="mt-8 px-1.5 text-[12.5px] font-medium leading-[1.55] text-sub break-keep">맹고 AI가 기사와 시세를 요약·분석한 브리핑이에요. 오류가 있을 수 있고 투자 권유가 아니에요.</p>}
     </div>
   );
 }

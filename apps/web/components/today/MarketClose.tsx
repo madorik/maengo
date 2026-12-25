@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { IconCheck, IconClose } from "@/components/icons";
 import { keepNumbers } from "@/lib/insight-card";
 import { DIR_TEXT } from "@/lib/issue-view";
@@ -49,7 +50,7 @@ export function MarketClose({ close }: { close: Close }) {
             <div key={r.label} className="grid grid-cols-[64px_minmax(0,1fr)] items-baseline gap-2.5 border-t border-line py-2.5">
               <dt className="text-[13px] font-extrabold text-sub">{r.label}</dt>
               <dd className="break-keep text-[15px] font-semibold leading-[1.5] text-ink/85 tabular-nums">
-                {keepNumbers(r.text)}
+                <Parts text={r.text} />
                 {r.sub && <span className="mt-0.5 block text-[13.5px] font-medium text-sub">{keepNumbers(r.sub)}</span>}
               </dd>
             </div>
@@ -67,4 +68,19 @@ export function MarketClose({ close }: { close: Close }) {
       )}
     </section>
   );
+}
+
+/** '외국인 −3,987억 원 · 기관 …'은 마디째 줄을 넘긴다(가운뎃점이 줄 첫머리에 오지 않게). 마디가 하나면 그대로 */
+function Parts({ text }: { text: string }) {
+  const parts = text.split(" · ");
+  if (parts.length < 2) return <>{keepNumbers(text)}</>;
+  return parts.map((part, k) => (
+    <Fragment key={k}>
+      <span className="whitespace-nowrap">
+        {keepNumbers(part)}
+        {k < parts.length - 1 ? " ·" : ""}
+      </span>
+      {k < parts.length - 1 ? " " : ""}
+    </Fragment>
+  ));
 }

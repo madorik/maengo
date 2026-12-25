@@ -36,7 +36,8 @@ export function sameDayShock(copy: { title: string; body: string }, insight: Pus
   if (!urgentToday || !insight?.next || !KR_MARKET_TITLE.test(copy.title)) return null;
   const title = clampClause(tidyPush(insight.next.title), TITLE_MAX);
   if (!title || KR_MARKET_TITLE.test(title) || POLITE_END.test(title)) return null;
-  return { title, body: bodyLine(insight.next.fact, title) };
+  // 사실 줄이 해요체(12-19 이전 흐름)면 개조식으로 바꿔 한 번 더 본다. 그래도 안 맞으면 제목만
+  return { title, body: bodyLine(insight.next.fact, title) || bodyLine(briefText(clean(insight.next.fact ?? '')), title) };
 }
 
 /** 흐름이 없을 때 쓰는 그 브리핑 첫 소식 */

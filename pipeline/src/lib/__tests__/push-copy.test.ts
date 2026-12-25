@@ -280,4 +280,6 @@ test('같은 사건은 하루 한 번: 긴급 브리핑이 나간 날 퇴근길 
   assert.equal(sameDayShock(copy, insight, false), null);
   assert.equal(sameDayShock({ title: '미 연준 금리 동결', body: '' }, insight, true), null);
   assert.equal(sameDayShock(copy, { ...insight, next: { title: '코스닥도 5% 급락' } }, true), null);
+  // 사실 줄이 해요체(12-19 이전 흐름)면 개조식으로 바꿔 본문에
+  assert.deepEqual(sameDayShock(copy, { ...insight, next: { title: '12월 초 수출 역대 최대', fact: '수출이 83.4% 늘었어요' } }, true), { title: '12월 초 수출 역대 최대', body: '수출 83.4% 증가' });
 });

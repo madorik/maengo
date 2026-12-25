@@ -165,7 +165,6 @@ async function TodayFlows() {
       {shown.preview && <MarketPreview preview={shown.preview} />}
       {shown.close && <MarketClose close={shown.close} />}
       <InsightFlows insight={insightForScreen(shown)} week={week} personalOff={personalOff} headFlow={headFlow} />
-      <p className="mt-8 px-1.5 text-[12.5px] font-medium leading-[1.55] text-sub break-keep">맹고 AI가 기사와 시세를 요약·분석한 브리핑이에요. 오류가 있을 수 있고 투자 권유가 아니에요.</p>
     </>
   );
 }
