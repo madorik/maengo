@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { PREVIEW_TAIL } from "@maengo/core/briefing-script";
+import { anchorFull, PREVIEW_TAIL } from "@maengo/core/briefing-script";
 import { slotName } from "@maengo/core/sections";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
@@ -18,6 +18,7 @@ import { useToday } from "./TodayProvider";
 // 오늘 플레이어(components/listen/ListenWidget.tsx)의 막대·창이 '앵커 브리핑' 쪽을 고르면 이걸 보여 주고 조작한다(lib/player/program.ts).
 // 오늘 소식(PlayerProvider)과는 <audio>를 따로 쓰고, 한쪽이 재생하면 다른 쪽은 멈춘다(소리가 겹치지 않게). 잠금 화면·이어폰 버튼은 공용 자리(lib/native/media.ts)를 'anchor'로 받는다.
 // - 원고: GET /api/briefing/anchor-script(Premium 전부, Free 첫머리만). 음성: Premium /api/briefing/anchor-audio, Free /api/briefing/anchor-preview(첫머리 20~30초)
+//   2026-12-25부터 Free도 출근길(주말 오전)은 Premium처럼 전부(core/briefing-script anchorFull), 첫머리는 퇴근길만
 // - 누르는 순간 파일 주소를 걸고 play()를 부른다(iOS 자동 재생 정책). 미리 못 만든 음성은 서버가 만든 뒤 그대로 시작된다(수십 초, 그동안 '준비하고 있어요')
 // - Premium이 끝까지 들으면 '다 들으면 오늘 소식 이어 듣기'(기본 켬)대로 오늘 소식으로 넘어가 순서대로 이어 튼다.
 //   Free는 앞부분(끝에 앵커가 '끝까지는 프리미엄에서…' 한 마디)이 끝나면 오늘 소식을 무료로 들을 수 있을 때 저절로 이어 간다(2026-12-07 사용자 '위에 고칠것 전부 다 고쳐' — 서비스 핵심 점검 3번:
@@ -103,12 +104,14 @@ function postHeard(w: { date: string; slot: string }, pct: number, preview: bool
 export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const player = usePlayer();
-  const preview = !useProfile().audio;
+  const premium = useProfile().audio;
   const { data, briefingFree } = useToday();
   const firstToday = data.items[0]?.clusterId;
   const todayFree = firstToday != null && briefingFree(firstToday);
   const date = data.date;
   const slot = data.slot ?? "am";
+  // Free는 퇴근길(주말 오후)만 첫머리, 출근길은 끝까지(2026-12-25 core/briefing-script anchorFull)
+  const preview = !anchorFull(premium, slot);
   const key = briefingKey(date, slot);
   const [status, setStatus] = useState<AnchorStatus>("idle");
   const [posMs, setPosMs] = useState(0);
@@ -132,6 +135,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const playerRef = useRef(player);
   const continueRef = useRef(autoContinue);
   const todayFreeRef = useRef(todayFree);
+  const premiumRef = useRef(premium);
   const loadScriptRef = useRef<() => void>(() => {});
   /** 지금 브리핑(날짜·때)과, '들음'을 이미 남긴 브리핑(같은 브리핑은 한 번만) */
   const whereRef = useRef({ date, slot, key });
@@ -153,6 +157,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     playerRef.current = player;
     continueRef.current = autoContinue;
     todayFreeRef.current = todayFree;
+    premiumRef.current = premium;
     whereRef.current = { date, slot, key };
   });
 
@@ -362,7 +367,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         // 화면을 끈 채로는 앱이 잠들어 오늘 소식이 안 나온다(오늘 플레이어가 다음 소식을 미리 만드는 것과 같은 까닭). 잘못 눌러 바로 끈 것은 빼려고 HEARD_SEC 뒤에
         // Free 미리 듣기(20~30초)는 짧아서 3초 뒤에, 오늘 소식을 무료로 이어 들을 수 있을 때만(2026-12-07)
         const isPreview = a.src.includes("anchor-preview");
-        if (a.currentTime >= (isPreview ? 3 : HEARD_SEC) && warmedRef.current !== w.key && (isPreview ? todayFreeRef.current : continueRef.current)) {
+        if (a.currentTime >= (isPreview ? 3 : HEARD_SEC) && warmedRef.current !== w.key && (isPreview ? todayFreeRef.current : continueRef.current && (premiumRef.current || todayFreeRef.current))) {
           warmedRef.current = w.key;
           playerRef.current.warmToday(1);
         }
@@ -391,10 +396,11 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         setStatus("done");
         setPosMs(0);
         a.currentTime = 0;
-        // Premium이 끝까지 들었으면 오늘 소식으로 이어 간다(창의 '다 들으면 오늘 소식 이어 듣기'). Free는 창이 묻는다
+        // 끝까지 들었으면 오늘 소식으로 이어 간다(창의 '다 들으면 오늘 소식 이어 듣기'). Free 출근길(2026-12-25부터 끝까지)은 오늘 소식을 무료로 들을 수 있을 때만.
+        // Free 퇴근길 앞부분은 아래에서 창이 묻는다
         if (!a.src.includes("anchor-preview")) {
           // 끝까지 들었다: 별점이 잘 나올 순간(lib/native/review.ts, 2026-12-12). 오늘 소식으로 이어 가면 그 끝에서 묻는다(소리 중간에 창을 띄우지 않게)
-          if (continueRef.current) return bridgeThenToday();
+          if (continueRef.current && (premiumRef.current || todayFreeRef.current)) return bridgeThenToday();
           void import("@/lib/native/review").then((m) => m.askReviewAt("listened"));
           return;
         }

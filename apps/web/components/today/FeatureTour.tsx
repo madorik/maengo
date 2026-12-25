@@ -71,14 +71,15 @@ function askCopy(): { title: string; body: string } {
 }
 
 /** watch: 다음에 확인할 것이 있는 이슈가 있는지. null(분석 전)이면 단계를 두고, 그 단계에 닿을 때 정한다 */
-function steps(audio: boolean, ask: boolean, watch: boolean | null): Step[] {
+function steps(audio: boolean, ask: boolean, watch: boolean | null, anchorPreview: boolean): Step[] {
   const all: Step[] = [
     {
       page: "today",
       target: '[data-tour="anchor"]',
       listen: true,
       title: "오늘 핵심을 앵커가 들려줘요",
-      body: audio ? "아래 막대의 재생 버튼을 누르면 앵커가 오늘 이슈를 이어서 전해요." : "아래 막대의 재생 버튼을 누르면 앵커가 오늘 이슈를 이어서 전해요. 앞부분은 무료로 들어 볼 수 있어요.",
+      // Free도 출근길은 끝까지 듣는다(2026-12-25 core/briefing-script anchorFull). 퇴근길만 앞부분
+      body: anchorPreview ? "아래 막대의 재생 버튼을 누르면 앵커가 오늘 이슈를 이어서 전해요. 앞부분은 무료로 들어 볼 수 있어요." : "아래 막대의 재생 버튼을 누르면 앵커가 오늘 이슈를 이어서 전해요.",
     },
     {
       page: "today",
@@ -203,7 +204,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   /** 알림을 물을 수 있는지(모르는 동안은 묻는 단계를 둔다) */
   const [askable, setAskable] = useState<boolean | null>(null);
   const watch = tour ? tour.watch : null;
-  const list = useMemo(() => steps(audio, askable !== false, watch), [audio, askable, watch]);
+  const list = useMemo(() => steps(audio, askable !== false, watch, anchor.preview), [audio, askable, watch, anchor.preview]);
   const [rect, setRect] = useState<Rect | null>(null);
   // 짚을 곳을 찾고 자리를 잡은 단계(그 전에는 카드를 숨기고 화면만 어둡게)
   const [readyFor, setReadyFor] = useState<string | null>(null);

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { anchorFull } from "@maengo/core/briefing-script";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
 import { audioStore } from "@/lib/server/audio-store";
 import { db } from "@/lib/server/db";
@@ -11,17 +12,18 @@ import { parseEpisodeParams } from "../../episode/params";
 export const maxDuration = 300;
 
 /**
- * GET ?d=YYYY-MM-DD&slot=am|pm&voice=f → 앵커 브리핑 음성 파일(Premium, 2026-12-05 '앵커 브리핑', lib/server/anchor.ts).
+ * GET ?d=YYYY-MM-DD&slot=am|pm&voice=f → 앵커 브리핑 음성 파일(2026-12-05 '앵커 브리핑', lib/server/anchor.ts). Premium은 출퇴근 모두,
+ * Free는 출근길(주말 오전)만(2026-12-25 core/briefing-script anchorFull). Free 퇴근길은 첫머리만(api/briefing/anchor-preview).
  * 주소가 정해져 있어서 누르는 순간 play()를 걸고, 없으면 여기서 만든 뒤 저장소로 넘긴다(딥리서치 듣기 api/report/deep-audio와 같은 방식)
  */
 export async function GET(request: NextRequest) {
   const profile = await currentProfile();
   if (!profile) return new NextResponse(null, { status: 401 });
-  if (!entitlements(profile).audio) return new NextResponse(null, { status: 403 });
   const params = parseEpisodeParams(request.nextUrl.searchParams);
   const date = request.nextUrl.searchParams.get("d") ?? "";
   const slot = request.nextUrl.searchParams.get("slot");
   if (!params || !/^\d{4}-\d{2}-\d{2}$/.test(date) || (slot !== "am" && slot !== "pm")) return new NextResponse(null, { status: 400 });
+  if (!anchorFull(entitlements(profile).audio, slot)) return new NextResponse(null, { status: 403 });
   try {
     const script = await anchorScript(profile, date, slot);
     if (!script) return new NextResponse(null, { status: 404 });

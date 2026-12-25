@@ -1,5 +1,6 @@
 "use client";
 
+import { josa } from "@maengo/core/josa";
 import { type CouponBenefit, discountPct, krwLabel } from "@maengo/core/plans";
 import type { Plan } from "@maengo/core/types";
 import Link from "next/link";
@@ -629,18 +630,24 @@ function ManageButton({ uid }: { uid: string }) {
   );
 }
 
-/** Premium으로 받고 있는 것(결제 페이지 비교표의 Premium 줄과 같은 내용) */
+/**
+ * Premium으로 받고 있는 것(결제 페이지 비교표의 Premium 줄과 같은 내용).
+ * 2026-12-25 프리미엄 강점 정리(사용자 '1,2,3번까지 해'): 결과 알림·장중 급변 땐 왜·리포트를 앞에, 듣기는 뒤로(출근길 앵커 브리핑은 Free도 끝까지라 퇴근길까지로)
+ */
 const KEEP_BENEFITS: [string, string][] = [
-  ["앵커 브리핑", "오늘 핵심을 경제 뉴스 앵커 원고로, 자연스러운 목소리로"],
   ["결과가 나오면 바로 알림", "이번 주 일정과 '다음에 확인할 것'의 결과 기사가 나오는 그때"],
+  ["장중 급변 땐 왜 그런지까지", "1분 긴급 브리핑에서 무슨 일인지에 더해 원인까지"],
   ["이번 주 리포트 전부", "일정마다 결과에 따른 시나리오, 딥리서치 전체와 음성"],
-  ["출퇴근 브리핑 두 번 모두 듣기", "문장이 자연스럽게 이어지는 AI 목소리로, 소식 듣기도 제한 없이"],
+  ["퇴근길 앵커 브리핑까지, 출퇴근 두 번 모두 듣기", "문장이 자연스럽게 이어지는 AI 목소리로, 소식 듣기도 제한 없이"],
 ];
 
+type Used = { listened: number; anchors: number; alerts: number; urgent?: number };
+
 /** 최근 2주 받은 혜택 한 줄(api/premium/usage). 하나도 없으면 줄을 두지 않는다 */
-function usedLine(u: { listened: number; anchors: number; alerts: number } | null): string | null {
+function usedLine(u: Used | null): string | null {
   if (!u) return null;
-  const parts = [u.listened > 0 && `소식 ${u.listened}개를 듣고`, u.anchors > 0 && `앵커 브리핑을 ${u.anchors}번 들었고`, u.alerts > 0 && `결과 알림을 ${u.alerts}건 받았어요`].filter(Boolean) as string[];
+  const got = [u.alerts > 0 && `결과 알림 ${u.alerts}건`, (u.urgent ?? 0) > 0 && `1분 긴급 브리핑 ${u.urgent}번`].filter(Boolean) as string[];
+  const parts = [u.listened > 0 && `소식 ${u.listened}개를 듣고`, u.anchors > 0 && `앵커 브리핑을 ${u.anchors}번 들었고`, got.length > 0 && `${josa(got.join(", "), "을", "를")} 받았어요`].filter(Boolean) as string[];
   if (!parts.length) return null;
   const line = parts.join(", ");
   return `최근 2주 동안 ${/받았어요$/.test(line) ? line : line.replace(/듣고$/, "들었어요").replace(/들었고$/, "들었어요")}`;
@@ -648,7 +655,7 @@ function usedLine(u: { listened: number; anchors: number; alerts: number } | nul
 
 function KeepSheet({ open, boosted, onKeep, onManage }: { open: boolean; boosted: boolean; onKeep: () => void; onManage: () => void }) {
   // 효용을 숫자로(2026-12-05 분석 뒤 '남은 것도 해'): 시트를 열 때 최근 2주 받은 혜택을 한 줄로
-  const [used, setUsed] = useState<{ listened: number; anchors: number; alerts: number } | null>(null);
+  const [used, setUsed] = useState<Used | null>(null);
   useEffect(() => {
     if (!open) return;
     let alive = true;

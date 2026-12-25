@@ -87,16 +87,15 @@
 
 [Free]
 • 브리핑마다 뉴스 10개
+• 출근길 앵커 브리핑은 끝까지, 퇴근길은 앞부분
 • 하루 한 번, 출근길이나 퇴근길 브리핑을 귀로 끝까지
 • 다른 뉴스 음성 듣기 하루 3개
-• 앵커 브리핑 앞부분 듣기, 1분 긴급 브리핑 알림
-• 오늘의 이슈 분석, 이번 주 경제 일정
+• 1분 긴급 브리핑 알림, 오늘의 이슈 분석, 이번 주 경제 일정
 
 [Premium] 월 3,800원, 첫 구독 7일 무료
-• 앵커 브리핑 전체
-• 출근길·퇴근길 브리핑 두 번 모두, 지난 뉴스까지 음성 듣기 무제한, 더 자연스러운 AI 목소리
 • 이번 주 리포트 전체(일정마다 시나리오, 딥리서치와 음성)
-• 일정 결과 알림, 1분 긴급 브리핑은 왜 그런지까지
+• 일정 결과가 나오면 바로 알림, 1분 긴급 브리핑은 왜 그런지까지
+• 퇴근길 앵커 브리핑까지 끝까지, 출근길·퇴근길 브리핑 두 번 모두, 지난 뉴스까지 음성 듣기 무제한, 더 자연스러운 AI 목소리
 
 
 ■ 구독 안내
@@ -294,6 +293,7 @@ Content: summaries of public news articles, each linking to the original source.
 - 2026-12-02 **스토어 개발자 정보에서 집 주소·개인 메일 빼기**(사용자 '이름은 내 이름 보이게, 집주소랑 이메일은 바꾸자', 이름은 영어 `MinGyun Jeong`으로 맞춤). 개인 계정 그대로(조직 전환은 안 함). **Play**의 공개 '개발자 연락처' 이름·주소는 개발자 계정에 연결된 결제 프로필에서 온다. 결제 센터의 개인 프로필 `watalabs`(1769-9216-0838)를 이름 `MinGyun Jeong`, 주소 `방배로 141, 4층 415-47호(방배동, 텔콤빌딩 내방) 06672`(사업장)로 고침(주소 첫 줄은 한글만 받음). 이 프로필로 바꾸는 전환이 이미 걸려 있어 Play Console > 계정 세부정보 > 내 정보 > 본인 인증(신분증)을 마치면 바뀐다(12-03 사용자가 신분증을 올림, 구글 확인 중이라 며칠 걸리고 끝나면 계정 메일로 알림). 그 전까지는 옛 프로필(정민균·집 주소, 6769-5255-5682)이 보인다. 이메일은 이미 watalabs.help. Play 공개 개발자 이름은 같은 날 사용자가 `와타랩스` → `watalabs`로 바꿈(활동 로그 15:06). **App Store**는 비즈니스 > 규정 준수 > 대한민국 전자상거래법의 연락처 이메일을 개인 Gmail에서 `watalabs.help@gmail.com`으로 바꿈(그 메일로 온 확인 코드는 사용자가 입력, 12-02 활성화됨 확인). 이름 MinGyun Jeong·사업자번호는 그대로, 주소는 안 나옴. 계정 주소는 iOS가 한국에만 있어 EU 디지털 서비스법 칸에도 안 나온다
 - 2026-12-07 **앵커 판 소개 글·이미지, 두 스토어 재심사**(사용자 'ios, android 앱 소개글이랑 이미지도 바꾸자. 최신본으로, 앵커가 경제 뉴스 브리핑하는 느낌으로'): 짧은 설명·홍보 문구·전체 설명을 앵커 브리핑부터로 새로 쓰고(내 관심 링크·어제와 오늘 흐름 줄은 없어진 기능이라 뺌, 결과 알림·장중 급변 알림 더함), 제목·부제는 후보 셋 가운데 2번으로 정함(위, 사용자 '2번으로 하자'), 키워드는 그대로(95자). 이미지 7장+Play 그래픽은 `~/Desktop/maengo-store/2026-12-07/store/`(같은 날 사용자 '알림 받을 수 있는것도 캡쳐해'로 4번째에 받은 알림 화면을 더함: 이번 주 리포트·출근길 브리핑·결과 알림·장중 급변)(compose.mjs 12-07판: 첫 장 AI 가상 앵커 사진+앵커 브리핑 플레이어, 남색 Play 그래픽에 앵커 두 사람). 원본은 블로그 비교 글(12-07)과 같은 로컬 개발 서버 캡처(393×852 ×3)를 iOS·안드로이드 둘 다에 씀. 같은 날 사용자 '앱스토어랑플레이스토어에 재심사 넣어': **Play**는 `upload.mjs … play`로 제목·짧은 설명·전체 설명·스크린샷 7장·그래픽·아이콘 커밋(구글 검토). **iOS**는 1.4.2가 판매 중이라 **1.4.3(빌드 20, 네이티브 코드는 1.4.2와 같음)**: pbxproj·`apps/mobile/package.json` 1.4.3/20 → `cap sync ios` → archive → exportArchive(업로드) → `asc-version.mjs 1.4.3` → `upload.mjs … asc`(이름·부제·설명·키워드·홍보 문구·새 기능·6.7인치 7장) → 심사 메모 1.4.3판(위) → 빌드 처리 뒤 `asc-submit.mjs 1.4.3 20`. 안드로이드 빌드는 그대로 1.4.2(vc13)
 - 2026-12-12 **1분 긴급 브리핑 줄, iOS 키워드**(검색 노출 점검 뒤 사용자 '급락 원인도 알려주는 앱' → '1, 2 둘 다 해줘'): 전체 설명에 '▶ 1분 긴급 브리핑' 칸을 더하고(숫자만 알리는 대신 왜 그런지 앵커가 1분, 원인 문장 형광펜, 알림은 켠 Premium·Free는 앞부분), '알림' 칸의 장중 급변 줄은 거기로 옮김. Free·Premium 칸에도 1분 긴급 브리핑. 키워드는 코인(안 다룸)·ETF·인사이트·팟캐스트를 빼고 급락·급등·속보·사이드카·코스피(96자). 제목·짧은 설명·홍보 문구는 12-24까지 그대로. **아직 안 올림**: Play는 시킬 때 `upload.mjs … play --text`(등록정보 검토만), iOS는 설명·키워드가 버전에 묶여 있어 다음 iOS 버전 제출 때(1.4.4 심사 중). 같은 날 1분 긴급 브리핑 알림을 앱 알림 켠 모두에게로 바꿔(사용자 '푸시알림은 Free도 받게 하자. 그런데 이유는 프리미엄만 보게' → '장중급변알림 설정 제거해') '알림은 누구나 받고, 왜 그런지는 Premium에서 들어요', Free 칸 '1분 긴급 브리핑 알림', Premium 칸 '1분 긴급 브리핑은 왜 그런지까지'로 고침(운영 배포 뒤에 올릴 것)
+- 2026-12-25 **Free·Premium 칸 순서와 앵커 줄(아직 스토어에 안 올림)**(사용자 '1,2,3번까지 해', 프리미엄 강점 정리): Premium은 리포트·결과 알림·장중 급변 땐 왜를 앞에, 듣기는 뒤로. Free는 출근길 앵커 브리핑을 끝까지(퇴근길은 앞부분). 해외 영어 설명의 맹고 AI 질문 수(Free 3·Premium 20)는 혜택에서 뺌. 올리기는 시킬 때만
 - 2026-12-24 **부동산 뺌**(사용자 '전부 공통으로 바꾸고 부동산 빼줘' → '다른 곳에 부동산만 뺀 버전으로 연관있는곳에 문구 수정해줘'): iOS 키워드의 `부동산,청약`을 `코스닥,나스닥`으로(97자). 전체 설명·짧은 설명에는 부동산 말이 없어 그대로. 안 올림(iOS 키워드는 다음 버전과 함께, Play는 키워드 칸이 없다)
 
 ## Play 맞춤 등록정보: 해외 30개국(2026-11-06)
@@ -338,8 +338,8 @@ Please note: Maengo's screens, summaries, and audio are all in Korean.
 • Notifications: get a heads-up when today's stories are ready at the time you choose
 
 [Free and Premium]
-• Free: 5 stories a day, 3 listens a day, 3 questions to Maengo AI a day, 1 month of past stories
-• Premium (monthly subscription, 7-day free trial for first-time subscribers): 10 stories a day, unlimited listening with a more natural AI voice and playlists, 20 questions to Maengo AI a day, up to 20 topics including your own, 3 personal links, 6 months of past stories
+• Free: 5 stories a day, 3 listens a day, 1 month of past stories
+• Premium (monthly subscription, 7-day free trial for first-time subscribers): 10 stories a day, unlimited listening with a more natural AI voice and playlists, up to 20 topics including your own, 3 personal links, 6 months of past stories
 
 Premium renews automatically every month. Cancel in Google Play subscriptions at least 24 hours before renewal to avoid the next charge. If you cancel during the free trial, you won't be charged.
 

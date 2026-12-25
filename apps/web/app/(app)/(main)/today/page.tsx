@@ -12,7 +12,7 @@ import { MarketPreview } from "@/components/today/MarketPreview";
 import { TodayEventRow } from "@/components/today/TodayEventRow";
 import { TodayList } from "@/components/today/TodayList";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
-import { previewSpeech } from "@maengo/core/briefing-script";
+import { anchorFull, previewSpeech } from "@maengo/core/briefing-script";
 import { PREVIEW_PUBLIC } from "@maengo/core/market-call";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { weekRailEvents } from "@/lib/server/report";
@@ -23,6 +23,8 @@ import { todayEmptyData } from "@/lib/server/today-empty";
 import { getUserContext } from "@/lib/server/user-context";
 import { personalOn } from "@/lib/context";
 import { billingNoticeOf } from "@/lib/billing/notice";
+import { premiumUsage } from "@/lib/server/premium-usage";
+import { TRIAL_DAYS } from "@/lib/site";
 import { subscriptionView } from "@/lib/server/billing";
 import { requireProfile } from "@/lib/server/session";
 
@@ -146,8 +148,9 @@ async function TodayFlows() {
   after(async () => {
     try {
       const script = await anchorScript(profile, date, slot);
-      // Free는 미리 듣기 주소(api/briefing/anchor-preview)가 트는 글과 같아야 같은 파일이다(첫머리 + 끝 한 마디, 2026-12-08 전엔 첫머리만이라 듣지 않는 파일을 따로 만들었다)
-      if (script) await anchorAudioObject(profile.limits.audio ? script : previewSpeech(script), profile.voice, profile.id);
+      // Free 퇴근길은 미리 듣기 주소(api/briefing/anchor-preview)가 트는 글과 같아야 같은 파일이다(첫머리 + 끝 한 마디, 2026-12-08 전엔 첫머리만이라 듣지 않는 파일을 따로 만들었다).
+      // Free 출근길은 끝까지 듣는다(2026-12-25 core/briefing-script anchorFull)
+      if (script) await anchorAudioObject(anchorFull(profile.limits.audio, slot) ? script : previewSpeech(script), profile.voice, profile.id);
     } catch (e) {
       console.warn("[today] 앵커 미리 만들기 실패", String((e as Error)?.message ?? e).slice(0, 160));
     }
@@ -179,7 +182,10 @@ async function TodayEmpty() {
   return <EmptyToday data={data} />;
 }
 
-/** 무료 체험이 이틀 안에 끝나거나 갱신 결제가 실패했으면 맨 위에 결제 안내 띠. 구독을 못 읽으면 띠 없이(오늘 목록은 그대로) */
+/**
+ * 무료 체험이 이틀 안에 끝나거나 갱신 결제가 실패했으면 맨 위에 결제 안내 띠. 구독을 못 읽으면 띠 없이(오늘 목록은 그대로).
+ * 체험이 끝나 가면 체험 동안 받은 것(결과 알림·1분 긴급 브리핑·앵커 브리핑)을 함께 센다(2026-12-25 사용자 '함께손볼곳도 해', 못 세면 숫자 없이)
+ */
 async function TodayBillingBanner() {
   const profile = await requireProfile();
   const sub = await subscriptionView(profile.id).catch((e: unknown) => {
@@ -187,5 +193,8 @@ async function TodayBillingBanner() {
     return null;
   });
   const notice = billingNoticeOf(sub);
-  return notice && <BillingBanner notice={notice} uid={profile.id} className="mb-4" />;
+  if (!notice) return null;
+  const usage =
+    notice.kind === "trial_ending" ? await premiumUsage(profile.id, new Date(Date.parse(notice.endsAt) - TRIAL_DAYS * 86_400_000).toISOString()).catch(() => null) : null;
+  return <BillingBanner notice={notice} uid={profile.id} usage={usage} className="mb-4" />;
 }

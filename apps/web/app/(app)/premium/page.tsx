@@ -43,23 +43,16 @@ type FreeCell = "part" | "none";
  * 위 네 줄은 이번 주 리포트(core/outlook·deep·result: Free는 첫 일정 '결과에 따라' 두 줄·딥리서치 요약까지, 결과 알림·딥리서치 듣기는 Premium만).
  * 아래 줄은 plans 표 숫자가 다를 때만(하루 듣기·목소리·브리핑마다 소식·보관 기간).
  */
-/** 비교표 묶음(2026-12-05 분석 뒤 사용자 '너가 얘기한 대로 진행해 봐': 많이 쓰는 듣기·리포트를 앞에, 혜택을 세 묶음으로) */
-type Group = "듣기" | "리포트" | "알림" | "그 밖에";
+/**
+ * 비교표 묶음(2026-12-05 분석 뒤 사용자 '너가 얘기한 대로 진행해 봐': 많이 쓰는 듣기·리포트를 앞에, 혜택을 세 묶음으로).
+ * 2026-12-25 프리미엄 강점 정리(사용자 '1,2,3번까지 해'): 결제가 나온 리포트와 알림(이번 주 승부처 한 흐름, 장중 급변 땐 왜)을 앞에, 듣기는 뒤로.
+ * 듣기 제한은 결제 계기가 아니었고(Free 거의 모두 하루 한 번만 듣는다) 출근길 앵커 브리핑은 Free도 끝까지 듣는다(core/briefing-script anchorFull)
+ */
+type Group = "리포트" | "알림" | "듣기" | "그 밖에";
 
 function rows(free: PlanLimits, plus: PlanLimits): { group: Group; label: string; free: FreeCell; plus?: string }[] {
   const listen = plus.audio && !free.audio;
   const all: { group: Group; label: string; free: FreeCell; plus?: string }[] = [
-    // 듣기: 앵커 브리핑(Premium, lib/server/anchor.ts), 브리핑은 Free 하루 한 번·Premium 출퇴근 두 번(2026-12-05), 소식 하나 듣기는 Free 하루 몇 개(plans.daily_listens),
-    // 목소리는 음성 듣기 플랜이 Gemini(lib/server/ai.ts ttsEngineFor)
-    ...(listen
-      ? [
-          // Free도 앵커 브리핑 앞부분은 듣는다(core/briefing-script previewOf). 소개·스토어·기능 안내가 '앞부분은 무료'라 표도 '일부'(2026-12-10 가입 흐름 점검, 그 전엔 X)
-          { group: "듣기" as Group, label: "앵커 브리핑", free: "part" as FreeCell, plus: "전체" },
-          { group: "듣기" as Group, label: "브리핑 듣기", free: "part" as FreeCell, plus: "출퇴근 두 번" },
-          { group: "듣기" as Group, label: "소식 듣기", free: (free.dailyListens > 0 ? "part" : "none") as FreeCell, plus: "무제한" },
-          { group: "듣기" as Group, label: "자연스러운 목소리", free: "none" as FreeCell },
-        ]
-      : []),
     // 리포트: Free는 첫 일정 '결과에 따라' 두 줄·딥리서치 요약까지, 수치·결과 기록은 흐리게(2026-12-05)
     { group: "리포트", label: "일정마다 시나리오", free: "part" },
     { group: "리포트", label: "딥리서치 전체", free: "part" },
@@ -69,6 +62,17 @@ function rows(free: PlanLimits, plus: PlanLimits): { group: Group; label: string
     // 1분 긴급 브리핑은 알림이 모두에게 가고 왜 그런지는 Premium만(2026-12-12, 그 전 줄 '장중 급변 알림' Free X)
     { group: "알림", label: "주요 일정 결과 알림", free: "none", plus: "자동" },
     { group: "알림", label: "1분 긴급 브리핑", free: "part", plus: "원인까지" },
+    // 듣기: 앵커 브리핑(lib/server/anchor.ts), 브리핑은 Free 하루 한 번·Premium 출퇴근 두 번(2026-12-05), 소식 하나 듣기는 Free 하루 몇 개(plans.daily_listens),
+    // 목소리는 음성 듣기 플랜이 Gemini(lib/server/ai.ts ttsEngineFor)
+    ...(listen
+      ? [
+          // Free는 출근길 앵커 브리핑을 끝까지, 퇴근길은 앞부분(2026-12-25 core/briefing-script anchorFull) → '일부', Premium은 퇴근길까지
+          { group: "듣기" as Group, label: "앵커 브리핑", free: "part" as FreeCell, plus: "퇴근길까지" },
+          { group: "듣기" as Group, label: "브리핑 듣기", free: "part" as FreeCell, plus: "출퇴근 두 번" },
+          { group: "듣기" as Group, label: "소식 듣기", free: (free.dailyListens > 0 ? "part" : "none") as FreeCell, plus: "무제한" },
+          { group: "듣기" as Group, label: "자연스러운 목소리", free: "none" as FreeCell },
+        ]
+      : []),
   ];
   if (plus.dailyItems > free.dailyItems) all.push({ group: "그 밖에", label: "브리핑마다 소식", free: "part", plus: `${plus.dailyItems}개` });
   const longer = plus.archiveDays == null ? free.archiveDays != null : free.archiveDays != null && plus.archiveDays > free.archiveDays;
@@ -198,6 +202,19 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
                   <span className="block text-[15.5px] font-extrabold">딥리서치 듣기</span>
                   <span className="block truncate text-[12.5px] font-semibold text-[#1F2340]/72">{EXAMPLE_EVENT}</span>
                 </span>
+              </div>
+            </Step>
+            {/* 1분 긴급 브리핑(2026-12-25 프리미엄 강점 정리 '장중 급변 땐 왜'). 예시는 실제 첫 긴급 브리핑(2026-12-11 오전 9시 2분, 연합뉴스 '코스피, 美 증시 급락에 3.95% 하락 출발'):
+                Free는 무슨 일까지, Premium은 왜까지(원인 문장 형광펜, components/app/UrgentToast.tsx와 같게) */}
+            <Step when="장이 크게 흔들리면" title="왜 그런지 1분 안에 들어요">
+              <div className="mt-2.5 rounded-2xl border border-line px-3.5 py-3">
+                <p className="text-[13px] font-bold text-sub">1분 긴급 브리핑</p>
+                <p className="mt-0.5 text-[15.5px] font-extrabold">
+                  코스피 <span className="text-fall">−3.95%</span>로 출발
+                </p>
+                <p className="mt-1 text-[14px] font-medium leading-[1.6] text-ink/80">
+                  <span className="outcome-mark font-bold text-ink">미국 증시가 급락한 영향</span>이 이어진 것으로 풀이됩니다.
+                </p>
               </div>
             </Step>
             {/* report_result가 한 시간마다 결과를 찾아 Premium에 알린다. 리포트의 '결과에 따라' 조건 형광펜(outcome-mark)과 같은 꼴 */}

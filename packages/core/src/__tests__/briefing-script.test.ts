@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, spokenNumbers } from '../briefing-script';
+import { anchorFull, briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, spokenNumbers } from '../briefing-script';
+
+test('앵커 브리핑 끝까지: Premium은 늘, Free는 출근길만(2026-12-25)', () => {
+  assert.equal(anchorFull(true, 'pm'), true);
+  assert.equal(anchorFull(true, 'am'), true);
+  assert.equal(anchorFull(false, 'am'), true);
+  assert.equal(anchorFull(false, null), true);
+  assert.equal(anchorFull(false, 'pm'), false);
+});
 
 test('미리 듣기: 첫머리를 문장 단위로 230자 안쪽까지(2026-12-05)', () => {
   const script = [

@@ -4,7 +4,7 @@ import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
 import { PREVIEW_PUBLIC } from '@maengo/core/market-call';
-import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, slotWords, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { anchorFull, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, slotWords, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, isMarketClosedDate, kstDate } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
 import { COMMON_BRIEFING, slotName } from '@maengo/core/sections';
@@ -21,7 +21,7 @@ import { encodeMp3 } from './mp3';
 import { openAiKey, openaiJson } from './openai';
 import { loadProfile, type Profile } from './profile';
 
-// 앵커 브리핑(2026-12-05 사용자 '너가 얘기한 대로 진행해 봐, 구현까지 시작해', 이름 '앵커 브리핑'). Premium만.
+// 앵커 브리핑(2026-12-05 사용자 '너가 얘기한 대로 진행해 봐, 구현까지 시작해', 이름 '앵커 브리핑'). Premium만 → 2026-12-25부터 Free도 출근길은 끝까지(core/briefing-script anchorFull).
 // 그 브리핑(출근길·퇴근길)의 이슈 분석과 소식으로 루나가 쓴 경제 뉴스 앵커 원고(core/briefing-script: 쓰기 → 데스크 다듬기, 합쇼체, 1,350자 안 = 3분 안)를
 // Premium 목소리에 앵커 말투를 얹어 합성하고, 플레이어의 '앵커 브리핑' 탭(components/providers/AnchorProvider.tsx, 2026-12-06)이 따로 <audio> 하나로 튼다.
 // - 원고는 그 브리핑의 분석 줄(briefing_insights.data.anchor)에 둔다: 브리핑마다 한 번, 보관은 그 줄과 같이 14일(따로 표를 두지 않는다).
@@ -587,7 +587,8 @@ export async function prewarmAnchors(deadline: number): Promise<{ candidates: nu
   if (!out.candidates) return out;
   // 넘어가는 말(목소리마다 한 번만 만든다. 이미 있으면 저장소 확인 두 번)
   await Promise.all((['f', 'm'] as const).map((v) => bridgeAudioObject(v, null).catch((e) => console.warn('[anchor] 넘어가는 말 실패', v, String((e as Error)?.message ?? e).slice(0, 160)))));
-  // Free: 브리핑(출근길·퇴근길)마다 공통 원고 하나 → 받을 사람들 목소리별 미리 듣기(첫머리와 끝 한 마디, api/briefing/anchor-preview와 같은 글) 하나씩
+  // Free: 브리핑(출근길·퇴근길)마다 공통 원고 하나 → 받을 사람들 목소리별 음성 하나씩. 퇴근길은 미리 듣기(첫머리와 끝 한 마디, api/briefing/anchor-preview와 같은 글),
+  // 출근길은 끝까지 듣는 전체 음성(2026-12-25 core/briefing-script anchorFull, Premium이 듣는 파일과 같다)
   const fallback: typeof free = [];
   const freeShared = async () => {
     for (const slot of [...new Set(free.map((t) => t.slot ?? 'am'))]) {
@@ -598,9 +599,10 @@ export async function prewarmAnchors(deadline: number): Promise<{ candidates: nu
         continue;
       }
       for (const voice of new Set(mine.map((t) => voiceOf.get(t.user_id) ?? 'f'))) {
-        if (deadline - Date.now() < PER_USER_MS.free) break;
+        // 끝까지 듣는 전체 음성(출근길)은 Premium만큼 시간을 잡는다
+        if (deadline - Date.now() < PER_USER_MS[anchorFull(false, slot) ? 'premium' : 'free']) break;
         try {
-          await anchorAudioObject(previewSpeech(shared.paragraphs), voice, null);
+          await anchorAudioObject(anchorFull(false, slot) ? shared.paragraphs : previewSpeech(shared.paragraphs), voice, null);
           out.made++;
         } catch (e) {
           out.failed++;
@@ -622,15 +624,15 @@ async function prewarmEach(targets: { user_id: string; slot: 'am' | 'pm' | null 
   const worker = async () => {
     while (next < targets.length) {
       const t = targets[next]!;
-      if (deadline - Date.now() < PER_USER_MS[premium.has(t.user_id) ? 'premium' : 'free']) break;
+      if (deadline - Date.now() < PER_USER_MS[anchorFull(premium.has(t.user_id), t.slot) ? 'premium' : 'free']) break;
       next++;
       try {
         const profile = await loadProfile(t.user_id, { provider: 'google', email: null, avatarUrl: null, demo: false });
         if (!profile) continue;
         const script = await anchorScript(profile, date, t.slot ?? 'am');
         if (!script) continue;
-        // Premium은 전체, Free는 첫머리와 끝 한 마디(미리 듣기, api/briefing/anchor-preview와 같은 글)
-        await anchorAudioObject(profile.limits.audio ? script : previewSpeech(script), profile.voice, profile.id);
+        // Premium과 Free 출근길은 전체, Free 퇴근길은 첫머리와 끝 한 마디(미리 듣기, api/briefing/anchor-preview와 같은 글)
+        await anchorAudioObject(anchorFull(profile.limits.audio, t.slot) ? script : previewSpeech(script), profile.voice, profile.id);
         out.made++;
       } catch (e) {
         out.failed++;

@@ -271,6 +271,16 @@ export const briefingScriptSeconds = (script: readonly string[]) => Math.round(s
  */
 export const PREVIEW_TAIL = '끝까지는 프리미엄에서 들으실 수 있습니다.';
 
+/**
+ * 앵커 브리핑을 끝까지 들려줄지(2026-12-25 사용자 '1,2,3번까지 해' — 프리미엄 강점 정리 2번 '아침 앵커 브리핑을 무료로 끝까지 열어 습관부터').
+ * Premium(audio)은 늘 끝까지. Free는 출근길(주말 오전) 앵커 브리핑을 끝까지 듣고, 퇴근길(주말 오후)은 첫머리만(미리 듣기 previewSpeech).
+ * 브리핑이 공통(core/sections COMMON_BRIEFING)이라 원고는 브리핑마다 하나, 음성은 원고·목소리마다 하나 — Free에게 열어도 음성 수는 그대로다.
+ * slot이 없으면 출근길로 본다(오늘 화면·배송이 쓰는 기본값과 같게)
+ */
+export function anchorFull(audio: boolean, slot: 'am' | 'pm' | null | undefined): boolean {
+  return audio || (slot ?? 'am') === 'am';
+}
+
 /** Free 미리 듣기 음성으로 읽을 글: 첫머리(previewOf) + 끝 한 마디 */
 export function previewSpeech(script: readonly string[]): string[] {
   return [...previewOf(script), PREVIEW_TAIL];
