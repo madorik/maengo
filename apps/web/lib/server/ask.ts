@@ -1,6 +1,7 @@
 import 'server-only';
 import { GEMINI_MODELS, OPENAI_MODELS, type UsageEvent } from '@maengo/core/ai';
 import { geminiChatStream } from '@maengo/core/gemini';
+import { TRADE_ANSWER, tradeQuestion } from '@maengo/core/market-call';
 import { MARKET_SERIES, formatChange, formatMarket, insightChange, marketDateLabel, type InsightMarket } from '@maengo/core/markets';
 import { ASK_ANSWER_MAX, ASK_DAILY, ASK_HISTORY_TURNS, ASK_TEXT_MAX, plainAnswer, type AskRef, type AskTurn } from '../ask';
 import type { FeedItem } from '../types';
@@ -150,6 +151,17 @@ export async function startAsk(profile: Profile, ref: AskRef, question: string, 
   const q = question.trim();
   if (!q) return { ok: false, error: 'empty' };
   if (q.length > ASK_TEXT_MAX) return { ok: false, error: 'too_long' };
+  // 특정 종목을 사고팔지·언제·얼마까지를 물으면 AI를 부르지 않고 정해진 답을 한다(core/market-call tradeQuestion, 2026-12-25 '모두 다 해' 보고서 제안 5).
+  // 유료·양방향인 AI 질문이 개별 매매 판단에 답하는 것이 가장 가까운 규제 위험이다. 하루 몫도 쓰지 않고 능력치도 주지 않는다
+  if (tradeQuestion(q)) {
+    return {
+      ok: true,
+      gains: () => [],
+      async *stream() {
+        yield TRADE_ANSWER;
+      },
+    };
+  }
 
   const [system, used] = await Promise.all([systemFor(profile, ref), usesToday(profile.id, 'ask')]);
   if (!system) return { ok: false, error: 'not_found' };
