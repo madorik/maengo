@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { couponFirstPriceKrw } from '@maengo/core/plans';
 import { normalizePromoCode, randomPromoCode } from '../coupon';
 
-test('쿠폰 첫 달 가격: Play 혜택처럼 지금 가격의 정확히 반(₩3,800 → ₩1,900, 1월 ₩4,900 → ₩2,450), 한 달 무료는 0원', () => {
+test('쿠폰 첫 달 가격: Play 혜택처럼 지금 가격의 정확히 반(₩3,800 → ₩1,900, ₩4,900이면 ₩2,450), 한 달 무료는 0원', () => {
   assert.equal(couponFirstPriceKrw('first_month_half', 3800), 1900);
   assert.equal(couponFirstPriceKrw('first_month_half', 4900), 2450);
   assert.equal(couponFirstPriceKrw('first_month_free', 3800), 0);

@@ -1,9 +1,9 @@
-import { archiveLabel, discountPct, priceUpNote, type PlanLimits } from "@maengo/core/plans";
+import { archiveLabel, discountPct, type PlanLimits } from "@maengo/core/plans";
 import { FOCUS_SECTIONS, SECTIONS } from "@maengo/core/sections";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import { BRIEFING_TIMES, notifyTimeLabel } from "@maengo/core/kst";
-import { Crown, IconArchive, IconChat, IconCheck, IconExternal, IconHeadphones, IconLayers, IconMic } from "@/components/icons";
+import { Crown, IconArchive, IconChat, IconCheck, IconExternal, IconHeadphones, IconLayers } from "@/components/icons";
 import { MangoIcon } from "@/components/MangoIcon";
 import { JsonLd } from "@/components/public/PublicPage";
 import { SiteFooter } from "@/components/public/SiteFooter";
@@ -148,7 +148,7 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
   ],
   [
     "Premium은 얼마예요?",
-    `${monthlyPrice(plus)}${discountPct(plus) > 0 ? `(정가 ${plus.listPriceKrw!.toLocaleString("ko-KR")}원에서 ${discountPct(plus)}% 할인)` : ""}이에요.${priceUpNote() ? ` ${priceUpNote()}` : ""} 처음 구독하면 ${TRIAL_DAYS}일 무료 체험이 있고, 결제는 ${
+    `${monthlyPrice(plus)}${discountPct(plus) > 0 ? `(정가 ${plus.listPriceKrw!.toLocaleString("ko-KR")}원에서 ${discountPct(plus)}% 할인)` : ""}이에요. 처음 구독하면 ${TRIAL_DAYS}일 무료 체험이 있고, 결제는 ${
       PLAY_STORE_URL ? "iPhone·Android" : "iPhone"
     } 맹고 앱에서만 해요. Premium은 이번 주 일정의 결과가 나오면 알림으로 받고, 모든 일정의 시나리오와 딥리서치 전체·약 2분 음성을 봐요.${
       plus.audio && !free.audio ? " 앵커 브리핑은 끝까지, 출퇴근 브리핑은 두 번 모두, 지난 소식도 제한 없이 더 자연스러운 AI 목소리로 들어요." : ""
@@ -438,8 +438,6 @@ export async function Landing() {
                 listPrice={discountPct(plus) > 0 ? `${plus.listPriceKrw!.toLocaleString("ko-KR")}원` : undefined}
                 discount={discountPct(plus)}
                 items={planItems(plus)}
-                // 가격 인상 안내(2026-12-19 사용자 '음성 생성 비용이 올라가서 4900원 한다고 가격표에 명시해주자', core/plans PRICE_UP). 이 화면은 10분마다 새로 그린다
-                note={priceUpNote() ?? undefined}
                 // 로그인 전 버튼: 할인 중이면 '할인가로 시작하기'(2026-10-22 사용자 결정), 아니면 다른 시작 버튼과 같게
                 cta={{ signedOut: discountPct(plus) > 0 ? { ...START, label: "할인가로 시작하기" } : START, signedIn: { href: "/premium", label: "Premium 알아보기" } }}
               />
@@ -523,12 +521,9 @@ function Plan({
   cta,
   badge,
   featured = false,
-  note,
 }: {
   name: string;
   price: string;
-  /** 가격 아래 안내 한 줄(가격 인상 등) */
-  note?: string;
   /** 취소선으로 보여 줄 정가(할인할 때만) */
   listPrice?: string;
   discount?: number;
@@ -555,12 +550,6 @@ function Plan({
       <p className={`${listPrice ? "mt-0.5" : "mt-2"} flex flex-wrap items-baseline gap-x-2 font-round font-bold tracking-[-0.02em]`}>
         <span className="text-[30px]">{price}</span>
       </p>
-      {note && (
-        <p className="mt-2 flex items-start gap-1.5 break-keep text-[14px] font-semibold leading-[1.5] text-sub">
-          <IconMic aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-mango-deep" />
-          <span>{note}</span>
-        </p>
-      )}
       <ul className="mt-5 flex flex-1 flex-col gap-2.5">
         {items.map((it) => (
           <li key={it} className="flex items-start gap-2 text-[15px] font-semibold">

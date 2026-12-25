@@ -3,7 +3,7 @@ import {
   BOOST_HOURS,
   BOOST_LISTEN_TIMES,
   BOOST_PREMIUM_VISITS,
-  boostPriceKrw,
+  BOOST_PRICE_KRW,
   BOOST_REPORT_VISITS,
   type BoostAudience,
   type BoostReason,
@@ -179,7 +179,7 @@ async function boosterRow(profile: Profile, opts: { revisit?: boolean } = {}): P
 export async function activeBooster(profile: Profile): Promise<ActiveBooster | null> {
   const row = await boosterRow(profile);
   if (!row?.expires_at || Date.parse(row.expires_at) <= Date.now()) return null;
-  return { expiresAt: row.expires_at, priceKrw: boostPriceKrw(), reason: row.reason };
+  return { expiresAt: row.expires_at, priceKrw: BOOST_PRICE_KRW, reason: row.reason };
 }
 
 /** 보여 줄 수 있는 핫부스터: 시간이 남았거나 아직 타이머를 걸지 않은 것(팝업이 먼저 물어본다). inApp: 앱 안에서 물었다(다시 왔는지 본다) */
@@ -187,7 +187,7 @@ export async function boosterOffer(profile: Profile, opts: { inApp?: boolean } =
   const row = await boosterRow(profile, { revisit: opts.inApp });
   if (!row) return null;
   if (row.expires_at && Date.parse(row.expires_at) <= Date.now()) return null;
-  return { expiresAt: row.expires_at, priceKrw: boostPriceKrw(), reason: row.reason };
+  return { expiresAt: row.expires_at, priceKrw: BOOST_PRICE_KRW, reason: row.reason };
 }
 
 /** 팝업을 처음 보여 줄 때 BOOST_HOURS(2시간) 타이머를 건다. 이미 걸려 있으면 그대로(두 화면이 동시에 불러도 먼저 건 것 하나만) */
@@ -200,7 +200,7 @@ export async function startBooster(profile: Profile): Promise<ActiveBooster | nu
     await db.from('boosters').update({ expires_at: expiresAt }).eq('user_id', profile.id).is('expires_at', null);
     expiresAt = (await readRow(profile.id))?.expires_at ?? expiresAt;
   }
-  return Date.parse(expiresAt) > Date.now() ? { expiresAt, priceKrw: boostPriceKrw(), reason: row.reason } : null;
+  return Date.parse(expiresAt) > Date.now() ? { expiresAt, priceKrw: BOOST_PRICE_KRW, reason: row.reason } : null;
 }
 
 /** 핫부스터 상품으로 결제했다(결제 반영 때 부른다) */

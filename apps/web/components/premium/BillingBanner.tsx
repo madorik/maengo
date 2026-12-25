@@ -1,7 +1,7 @@
 "use client";
 
 import type { BillingNotice } from "@/lib/billing/notice";
-import { dayLabel, ManageLink, trialChargePrice, useStorePrice } from "./StoreParts";
+import { dayLabel, ManageLink, useStorePrice } from "./StoreParts";
 
 const LINK = "text-[14px] font-extrabold text-sky-dark underline underline-offset-2";
 
@@ -26,8 +26,7 @@ export function BillingBanner({ notice, uid, className = "" }: { notice: Billing
 }
 
 function TrialEnding({ endsAt, store, uid, className }: { endsAt: string; store?: string; uid: string; className: string }) {
-  // 가격 인상 전에 시작한 체험이면 금액 없이(StoreParts trialChargePrice)
-  const price = trialChargePrice(useStorePrice(uid), endsAt);
+  const price = useStorePrice(uid);
   return (
     <aside aria-label="무료 체험 안내" className={`tile p-4 ${className}`}>
       <p className="text-[15px] font-black">무료 체험이 {dayLabel(endsAt)}에 끝나요</p>

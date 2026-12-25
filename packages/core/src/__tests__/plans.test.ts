@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appleCouponOffer, archiveLabel, boostPriceKrw, couponExtendDays, couponFirstPriceKrw, daysBefore, discountPct, isCouponBenefit, packAmount, planFromRow, PRICE_UP, priceUpNote } from '../plans';
+import { appleCouponOffer, archiveLabel, BOOST_PRICE_KRW, couponExtendDays, couponFirstPriceKrw, daysBefore, discountPct, isCouponBenefit, packAmount, planFromRow } from '../plans';
 
 test('n일 전', () => {
   assert.equal(daysBefore('2026-10-03', 6), '2026-09-27');
@@ -82,38 +82,19 @@ test('핫부스터: 받을 수 있는 사람(구독한 적 없음·체험만 하
   assert.equal(offeredAfterTrial('x', ended), false);
 });
 
-test('가격 인상: 2027-01-01 0시(한국)부터 Premium 월 4,900원, Free·이미 올린 DB 값은 그대로', () => {
+test('요금은 DB 값 그대로(2027-01-01 인상은 2026-12-25에 거둠), 핫부스터 첫 달 ₩1,900', () => {
   const row = { id: 'plus' as const, name: 'Premium', price_krw: 3800, list_price_krw: 5900, daily_items: 10, audio: true, daily_listens: 0, topic_limit: 10, custom_limit: 3, link_limit: 3, can_buy_maengo: true, archive_days: 90 };
-  const at = Date.parse(PRICE_UP.at);
-  assert.equal(planFromRow(row, at - 1).priceKrw, 3800);
-  assert.equal(planFromRow(row, at - 1).listPriceKrw, 5900);
-  assert.equal(planFromRow(row, at).priceKrw, 4900);
-  assert.equal(planFromRow(row, at).listPriceKrw, 7900);
-  assert.equal(discountPct(planFromRow(row, at)), 37);
-  assert.equal(discountPct({ priceKrw: 1900, listPriceKrw: 7900 }), 75);
-  assert.equal(boostPriceKrw(at - 1), 1900);
-  assert.equal(boostPriceKrw(at), 2900);
-  assert.equal(discountPct({ priceKrw: boostPriceKrw(at), listPriceKrw: 7900 }), 63);
-  assert.equal(planFromRow({ ...row, price_krw: 5900 }, at).priceKrw, 5900);
-  assert.equal(planFromRow({ ...row, id: 'free', price_krw: 0 }, at).priceKrw, 0);
-  assert.equal(new Date(at).toISOString(), '2026-12-31T15:00:00.000Z');
+  assert.equal(planFromRow(row).priceKrw, 3800);
+  assert.equal(planFromRow(row).listPriceKrw, 5900);
+  assert.equal(discountPct(planFromRow(row)), 35);
+  assert.equal(discountPct({ priceKrw: BOOST_PRICE_KRW, listPriceKrw: 5900 }), 67);
 });
 
-test('가격 인상 안내: 12월엔 미리, 1월 한 달은 왜 올랐는지, 그 뒤엔 없음', () => {
-  const at = Date.parse(PRICE_UP.at);
-  assert.equal(priceUpNote(at - 1), 'AI 음성 생성 비용이 올라 1월 1일부터 월 4,900원으로 바뀌어요. 12월 안에 시작하면 지금 가격 그대로 이어져요.');
-  assert.equal(priceUpNote(at), 'AI 음성 생성 비용이 올라 1월 1일부터 월 4,900원이 됐어요. 그 전에 시작한 분은 예전 가격 그대로예요.');
-  assert.equal(priceUpNote(Date.parse(PRICE_UP.noteUntil)), null);
-});
-
-test('쿠폰: 첫 달 가격(Play는 지금 가격의 반·무료), 아이폰 오퍼 코드 묶음(인상 뒤 ₩2,400)', () => {
+test('쿠폰: 첫 달 가격(Play는 지금 가격의 반·무료), 아이폰 오퍼 코드 묶음(인상을 거둬 50%는 늘 ₩1,900)', () => {
   assert.equal(couponFirstPriceKrw('first_month_half', 3800), 1900);
-  assert.equal(couponFirstPriceKrw('first_month_half', 4900), 2450);
-  assert.equal(couponFirstPriceKrw('first_month_free', 4900), 0);
-  const at = Date.parse(PRICE_UP.at);
-  assert.deepEqual(appleCouponOffer('first_month_half', at - 1), { key: 'first_month_half', firstPriceKrw: 1900 });
-  assert.deepEqual(appleCouponOffer('first_month_half', at), { key: 'first_month_half_2027', firstPriceKrw: 2400 });
-  assert.deepEqual(appleCouponOffer('first_month_free', at), { key: 'first_month_free', firstPriceKrw: 0 });
+  assert.equal(couponFirstPriceKrw('first_month_free', 3800), 0);
+  assert.deepEqual(appleCouponOffer('first_month_half'), { key: 'first_month_half', firstPriceKrw: 1900 });
+  assert.deepEqual(appleCouponOffer('first_month_free'), { key: 'first_month_free', firstPriceKrw: 0 });
   assert.equal(isCouponBenefit('first_month_free'), true);
   assert.equal(isCouponBenefit('half'), false);
 });
