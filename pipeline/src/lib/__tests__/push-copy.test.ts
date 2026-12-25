@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BODY_MAX, TITLE_MAX, fallbackTitle, gatherInsights, insightKey, pushCopy, pushTitle, type PushInsight } from '../push-copy';
+import { BODY_MAX, TITLE_MAX, fallbackTitle, gatherInsights, insightKey, pushCopy, pushTitle, repeatsTitle, tidyPush, type PushInsight } from '../push-copy';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const insight = (over: Partial<PushInsight> = {}): PushInsight => ({ headline: '신경 쓰는 대출 이자, 내려갈 때가 늦어져요', about: '대출 이자', ...over });
@@ -9,7 +9,8 @@ test('알림 제목: 알림 한 줄(hook)이 있으면 그것', () => {
   assert.equal(pushTitle(insight({ hook: '기준금리 2년 만에 인상, 대출 이자가 올라요' })), '기준금리 2년 만에 인상, 대출 이자가 올라요');
 });
 
-test('알림 제목: 한 줄이 없으면 첫 흐름(핵심 이슈)의 핵심 사실(형식 17)', () => {
+test('알림 제목: 한 줄이 없으면 신문 제목 꼴 큰 제목, 큰 제목이 존댓말(12-19 이전)이면 첫 흐름(핵심 이슈)의 핵심 사실(형식 17)', () => {
+  assert.equal(pushTitle(insight({ headline: '코스피 2.21% 하락 마감, 변동성 확대', fact: '코스피 2.21% 하락한 5,173.41 마감' })), '코스피 2.21% 하락 마감, 변동성 확대');
   assert.equal(pushTitle(insight({ fact: '나스닥 장중 4.6% 급락 후 낙폭 축소' })), '나스닥 장중 4.6% 급락 후 낙폭 축소');
   assert.equal(pushTitle(insight({ hook: '나스닥 장중 4.6% 급락', fact: '나스닥 장중 4.6% 급락 후 낙폭 축소' })), '나스닥 장중 4.6% 급락');
 });
@@ -26,16 +27,25 @@ test('알림 제목: 흐름이 없거나 비면 null(첫 소식 제목으로)', 
   assert.equal(pushTitle(insight({ headline: '  ' })), null);
 });
 
-test('알림 제목: 공백을 정리하고 너무 길면 줄임표로 자른다', () => {
+test('알림 제목: 공백을 정리하고 너무 길면 자른다. 잘린 자리에 줄임표는 붙이지 않는다(…는 나쁜 소식 표시, 2026-12-25)', () => {
   assert.equal(pushTitle(insight({ hook: '코스피 장중  4.6% 급락,\n사이드카까지 발동' })), '코스피 장중 4.6% 급락, 사이드카까지 발동');
   const long = pushTitle(insight({ hook: '가'.repeat(100) }))!;
   assert.equal(long.length, TITLE_MAX);
-  assert.ok(long.endsWith('…'));
+  assert.ok(!long.includes('…'));
+});
+
+test('알림 제목: 한 줄이 없을 때 핵심 사실이 길면 자르지 않고 상한 안의 큰 제목(2026-12-23 운영 \'코스피 12월 23일 5,223.44로 0.97% 상승…\')', () => {
+  assert.equal(
+    pushTitle(insight({ headline: '코스피 0.97% 상승 마감, 낙폭 만회', fact: '코스피 12월 23일 5,223.44로 0.97% 상승 마감, 외국인 13거래일 연속 순매도' })),
+    '코스피 0.97% 상승 마감, 낙폭 만회',
+  );
 });
 
 test('알림 본문: 브리핑·소식 수 같은 안내 말 없이 핵심 이슈의 사실 한 줄(2026-11-27 사용자)', () => {
-  const copy = pushCopy(insight({ hook: '코스피 5000선 붕괴', note: '장 초반 매도 사이드카까지 발동했어요' }), { title: '첫 소식', short: '요약' });
-  assert.deepEqual(copy, { title: '코스피 5000선 붕괴', body: '장 초반 매도 사이드카까지 발동했어요' });
+  const copy = pushCopy(insight({ hook: '코스피 5000선 붕괴', note: '장 초반 매도 사이드카까지 발동' }), { title: '첫 소식', short: '요약' });
+  assert.deepEqual(copy, { title: '코스피 5000선 붕괴', body: '장 초반 매도 사이드카까지 발동' });
+  // 존댓말로 끝난 본문은 쓰지 않는다(알림은 개조식, 2026-12-19)
+  assert.equal(pushCopy(insight({ hook: '코스피 5000선 붕괴', note: '장 초반 매도 사이드카까지 발동했어요' }), null)!.body, '');
   assert.doesNotMatch(`${copy!.title} ${copy!.body}`, /브리핑|소식 \d+개/);
 });
 
@@ -66,7 +76,9 @@ test('알림 본문: 흐름이 없으면 첫 소식 제목과 한 줄 요약(평
 });
 
 test('첫 소식 제목: 길면 띄어쓰기 자리에서 자른다(2026-12-04 …발행사 비트고…)', () => {
-  assert.equal(fallbackTitle('미국 스테이블코인 발행사 비트고 상장 첫날 공모가 대비 40% 급등 마감'), '미국 스테이블코인 발행사 비트고 상장 첫날 공모가 대비…');
+  assert.equal(fallbackTitle('미국 스테이블코인 발행사 비트고 상장 첫날 공모가 대비 40% 급등 마감'), '미국 스테이블코인 발행사 비트고 상장 첫날 공모가 대비');
+  // 쉼표 앞이 충분히 길면 뜻 덩어리 자리에서(2026-12-24 운영 '3분기 건설공사 계약액 77조 원, 전년보다 28.4%…')
+  assert.equal(fallbackTitle('3분기 건설공사 계약액 77조 원, 전년보다 28.4% 늘어 역대 최대'), '3분기 건설공사 계약액 77조 원');
 });
 
 test('첫 소식 제목: 비면 null, 길면 자른다', () => {
@@ -160,9 +172,75 @@ test('흐름 모으기: 전체 시간을 다 쓰면 남은 사람은 null(첫 �
 });
 
 test('알림 제목이 핵심 사실로 내려가도 낱말 끝에서, 본문은 문장 끝에서(소수점은 문장 끝이 아니다, 2026-12-04 리뷰)', () => {
-  const fact = '코스피가 4.8% 급락하며 매도 사이드카가 발동됐고 외국인이 1조 원 넘게 팔았어요';
-  const t = pushTitle({ headline: '큰 제목', about: '', fact })!;
-  assert.ok(t.length <= TITLE_MAX && t.endsWith('…') && !/외국…$/.test(t), t);
+  const fact = '코스피 4.8% 급락하며 매도 사이드카 발동, 외국인 1조 원 넘게 순매도하며 낙폭 키워 장 마감';
+  const t = pushTitle({ headline: '코스피 4.8% 급락하며 매도 사이드카까지 발동되고 외국인 이탈 이어져', about: '', fact })!;
+  assert.ok(t.length <= TITLE_MAX && !t.endsWith('…') && !/외국$/.test(t), t);
+  // 존댓말로 끝난 사실 줄은 제목 후보에서 빼고 큰 제목으로
+  assert.equal(pushTitle({ headline: '큰 제목', about: '', fact: '코스피가 4.8% 급락했어요' }), '큰 제목');
   const body = pushCopy(null, { title: '제목', short: `${'가'.repeat(56)} 3.5% 올랐어요. 다음 문장이에요.` })!.body;
   assert.equal(body, '');
+});
+
+test('알림 글 다듬기: 기사 제목 화살표는 낱말로, 금액 띄어쓰기는 앱 화면과 같게(2026-12-25)', () => {
+  assert.equal(tidyPush('나스닥 1.08%↓, 반도체주 약세'), '나스닥 1.08% 하락, 반도체주 약세');
+  assert.equal(tidyPush('코스피 2%▲ 반등'), '코스피 2% 상승 반등');
+  assert.equal(tidyPush('비트코인 4만4650달러까지'), '비트코인 4만 4,650달러까지');
+  assert.equal(tidyPush('분양가 3.3㎡당 9768만원'), '분양가 3.3㎡당 9,768만 원');
+  assert.equal(tidyPush('8조5000억 원 투입, 3억6300만달러 수주'), '8조 5,000억 원 투입, 3억 6,300만 달러 수주');
+  assert.equal(tidyPush('디에이치 반포124 1801가구, 휘발유 1724원'), '디에이치 반포124 1,801가구, 휘발유 1,724원');
+  // 해·지수 자리·이미 맞는 표기는 그대로
+  assert.equal(tidyPush('2027년 6월 착공, 코스피 5000선 붕괴, 13조 6,857억 원'), '2027년 6월 착공, 코스피 5000선 붕괴, 13조 6,857억 원');
+});
+
+test('본문이 제목을 되풀이하는지(같은 숫자만 다시 말하면 되풀이)', () => {
+  assert.equal(repeatsTitle('근원 PCE 3.4%, 3년 만에 최고', '근원 PCE도 3.4%로 3년 만에 최고치'), true);
+  assert.equal(repeatsTitle('다우 5만선 회복', '다우 5만선 회복'), true);
+  assert.equal(repeatsTitle('엔비디아 4.60% 급락, 반도체주 매도', '엔비디아 4.60% 하락, AMD도 5.80% 급락'), false);
+  assert.equal(repeatsTitle('코스피 0.97% 상승 마감', '외국인 13거래일 연속 순매도, 13조 6,857억 원 규모'), false);
+  assert.equal(repeatsTitle('정부, 석유 최고가격 2주 동결', '정유사 손실보전 연내 지급'), false);
+});
+
+test('알림 본문: 짝인 사실 줄이 없거나 제목을 되풀이하면 같은 핵심 이슈의 핵심 사실(2026-12-25: 본문 없는 알림이 섞였다)', () => {
+  assert.deepEqual(pushCopy(insight({ hook: 'S&P500 연간 6.9% 상승', fact: '지난해 말~12월 22일 S&P500 6.9% 상승, 비트코인 45.2% 하락' }), null), {
+    title: 'S&P500 연간 6.9% 상승',
+    body: '지난해 말~12월 22일 S&P500 6.9% 상승, 비트코인 45.2% 하락',
+  });
+  assert.deepEqual(pushCopy(insight({ hook: '근원 PCE 3.4%, 3년 만에 최고', note: '근원 PCE도 3.4%로 3년 만에 최고치', fact: '미국 PCE 3.8%로 예상 3.7% 상회' }), null), {
+    title: '근원 PCE 3.4%, 3년 만에 최고',
+    body: '미국 PCE 3.8%로 예상 3.7% 상회',
+  });
+  // 핵심 사실도 길거나 되풀이면 제목만
+  assert.equal(pushCopy(insight({ hook: '코스피 5000선 붕괴', fact: '가'.repeat(BODY_MAX + 1) }), null)!.body, '');
+});
+
+test('알림 본문: 흐름이 없을 때 첫 소식 요약은 개조식으로(2026-12-19 원고·권유 말고는 개조식)', () => {
+  assert.equal(pushCopy(null, { title: '뉴욕증시 동반 상승', short: '다우지수가 5만선을 회복했어요.' })!.body, '다우지수 5만선 회복');
+  assert.equal(pushCopy(null, { title: '서울 아파트 매물 8만6571건', short: '서울 아파트 매물이 8만6571건으로 집계됐어요.' })!.body, '');
+});
+
+test('흐름 모으기: leadMs면 브리핑마다 첫 사람을 혼자 먼저(공통 분석을 하나 만든 뒤 나머지는 옮겨 쓴다)', async () => {
+  const order: string[] = [];
+  let made = false;
+  const got = await gatherInsights(
+    [
+      { userId: 'a', slot: 'am' },
+      { userId: 'b', slot: 'am' },
+      { userId: 'c', slot: 'am' },
+    ],
+    async (id) => {
+      order.push(id);
+      if (!made) {
+        await sleep(60);
+        made = true;
+        return insight({ headline: `${id}-new` });
+      }
+      return insight({ headline: `${id}-copy` });
+    },
+    { totalMs: 1000, perUserMs: 30, concurrency: 3, leadMs: 200 },
+  );
+  // 첫 사람은 사람당 상한(30ms)보다 오래 걸려도 leadMs까지 기다리고, 나머지는 그 뒤에 옮겨 쓴다
+  assert.equal(got.get(insightKey('a', 'am'))?.headline, 'a-new');
+  assert.equal(got.get(insightKey('b', 'am'))?.headline, 'b-copy');
+  assert.equal(got.get(insightKey('c', 'am'))?.headline, 'c-copy');
+  assert.equal(order[0], 'a');
 });

@@ -1,4 +1,4 @@
-import { plainText } from '@maengo/core/josa';
+import { briefText } from '@maengo/core/josa';
 import { mapLimit } from './limit';
 
 // 출근길·퇴근길 알림 문구(2026-11-19 사용자: 뉴스 제목이 아니라 그 사람이 관심 가질 내용으로,
@@ -31,7 +31,7 @@ export interface FirstNews {
 }
 
 /**
- * 알림 제목 글자 수 상한(대신 쓰는 핵심 사실·큰 제목·첫 소식 제목을 자르는 자리). 넘으면 줄임표로 자른다.
+ * 알림 제목 글자 수 상한(대신 쓰는 큰 제목·핵심 사실·첫 소식 제목을 고르는 자리).
  * 앱이 만든 알림 한 줄(hook)은 웹 쪽에서 24자 안쪽으로 거른다(apps/web/lib/insight-rules.ts PUSH_MAX, 2026-12-19 제목 점검: 아이폰 잠금 화면 굵은 줄은 18자 안팎).
  * 대신 쓰는 줄까지 24자로 자르면 펼친 알림에서도 잘려 보여 32에 둔다(잠금 화면에서는 기기가 자른다)
  */
@@ -39,16 +39,57 @@ export const TITLE_MAX = 32;
 /** 알림 본문 글자 수 상한(잠금 화면 두 줄 안쪽). 앱이 만든 본문은 웹 쪽에서 40자 안쪽(PUSH_NOTE_MAX) */
 export const BODY_MAX = 60;
 
-const clean = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
-/** 제목 자르기: 낱말 중간(…발행사 비트고…)이 아니라 띄어쓰기 자리에서(2026-12-04 점검) */
-const clampWords = (s: string, max: number) => {
-  if (s.length <= max) return s;
-  const cut = s.slice(0, max - 1);
-  const at = cut.lastIndexOf(' ');
-  return `${(at >= max * 0.6 ? cut.slice(0, at) : cut).replace(/[,·…\s]+$/, '')}…`;
-};
+const clean = (s: string | undefined | null) => (s ?? '').replace(/\s+/g, ' ').trim();
+
 /**
- * 본문 자르기: 문장 끝('~요.')까지만. 그 안에 끝나는 문장이 없으면 빈 본문(잘린 '…주거 안정과 …'를 보내지 않는다, 2026-12-04 점검).
+ * 알림 글 다듬기(2026-12-25 사용자 '푸시 알림 제목이랑 내용이 너무 들쭉날쭉'): 기사 제목의 화살표('나스닥 1.08%↓')는 낱말로,
+ * 금액·수 띄어쓰기는 앱 화면과 같은 규칙으로('4만4650달러' → '4만 4,650달러', '9768만원' → '9,768만 원', 메모리 number-notation·core/deep spaceAmounts)
+ */
+export function tidyPush(s: string): string {
+  return clean(
+    clean(s)
+      .replace(/(\d[\d.,]*\s*%?p?)\s*[↓▼]/g, '$1 하락')
+      .replace(/(\d[\d.,]*\s*%?p?)\s*[↑▲]/g, '$1 상승')
+      .replace(/[↓↑▲▼]/g, ' ')
+      .replace(/(\d)([조억만])(?=\d)/g, '$1$2 ')
+      .replace(/(?<![\d,.])(\d)(\d{3})(?=\s*(?:[조억만천]|원|달러|명|가구|건|곳|엔|위안|유로|종목|세대|톤|대(?![가-힣])))/g, '$1,$2')
+      .replace(/(\d\s*[조억만])(원|달러|명|가구|엔|위안|유로)/g, '$1 $2'),
+  );
+}
+
+/** 존댓말로 끝난 줄(알림 제목·본문은 신문 제목·개조식, 2026-12-19) */
+const POLITE_END = /(?:요|니다)[.!]?$/;
+const numbersOf = (s: string) => [...s.replace(/(\d),(?=\d{3})/g, '$1').matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0]);
+
+/**
+ * 본문이 제목을 되풀이하는지: 글이 같거나 한쪽이 다른 쪽을 품거나, 본문의 숫자가 모두 제목에 있는 숫자뿐이면('근원 PCE 3.4%, 3년 만에 최고' / '근원 PCE도 3.4%로 3년 만에 최고치', 2026-12-24 운영)
+ */
+export function repeatsTitle(title: string, body: string): boolean {
+  const t = clean(title);
+  const b = clean(body);
+  if (!t || !b) return false;
+  if (t === b || t.includes(b) || b.includes(t)) return true;
+  const inBody = numbersOf(b);
+  const inTitle = new Set(numbersOf(t));
+  return inBody.length > 0 && inBody.every((n) => inTitle.has(n));
+}
+
+/**
+ * 길면 뜻 덩어리 자리에서 자른다(2026-12-25: 줄임표 '…'는 나쁜 소식에만 쓰는 표시라(메모리 push-copy-keep) 잘린 자리에 붙이지 않는다).
+ * 쉼표 앞이 충분히 길면 거기서('3분기 건설공사 계약액 77조 원, 전년보다 28.4%…' → '3분기 건설공사 계약액 77조 원'), 아니면 띄어쓰기 자리에서
+ */
+const clampClause = (s: string, max: number) => {
+  if (s.length <= max) return s;
+  const head = s.slice(0, max + 1);
+  const comma = Math.max(head.lastIndexOf(', '), head.lastIndexOf('·'));
+  if (comma >= max * 0.45) return head.slice(0, comma).trim();
+  const cut = s.slice(0, max);
+  const at = cut.lastIndexOf(' ');
+  return (at >= max * 0.6 ? cut.slice(0, at) : cut).replace(/[,·…\s]+$/, '');
+};
+
+/**
+ * 본문 자르기: 문장 끝까지만. 그 안에 끝나는 문장이 없으면 빈 본문(잘린 '…주거 안정과 …'를 보내지 않는다, 2026-12-04 점검).
  * 문장 끝은 원래 글에서 본다(자른 끝의 '3.'처럼 소수점을 문장 끝으로 보지 않게)
  */
 const firstSentences = (s: string, max: number) => {
@@ -58,37 +99,48 @@ const firstSentences = (s: string, max: number) => {
 };
 
 /**
- * 알림 제목 = 오늘의 핵심 이슈 한 줄. 알림 한 줄(hook)이 먼저, 없으면 첫 흐름의 핵심 사실, 그것도 없으면(형식 11 이전) 큰 제목.
+ * 알림 제목 = 오늘의 핵심 이슈 한 줄. 알림 한 줄(hook)이 먼저, 없으면 상한 안에 드는 큰 제목(앱을 열면 맨 위에 보이는 글, 2026-12-19부터 신문 제목 꼴), 그다음 첫 흐름의 핵심 사실.
+ * 존댓말로 끝난 줄(12-19 이전 큰 제목)은 후보에서 뺀다. 다 길면 첫 후보를 뜻 덩어리 자리에서 자른다
+ * (2026-12-25 사용자 '제목이랑 내용이 너무 들쭉날쭉': '코스피 12월 23일 5,223.44로 0.97% 상승…'처럼 사실 줄을 잘라 보냈다).
  * 다 없으면 null → 호출한 쪽이 그 브리핑 첫 소식 제목으로 보낸다
  */
 export function pushTitle(insight: PushInsight | null | undefined): string | null {
   if (!insight) return null;
-  const line = clean(insight.hook) || clean(insight.fact) || clean(insight.headline);
-  // 알림 한 줄이 걸러져 핵심 사실·큰 제목으로 내려가도 낱말 중간에서 자르지 않는다(2026-12-04 리뷰: '…발동됐고 외국…')
-  return line ? clampWords(line, TITLE_MAX) : null;
+  const hook = tidyPush(insight.hook ?? '');
+  if (hook) return clampClause(hook, TITLE_MAX);
+  const lines = [tidyPush(insight.headline), tidyPush(insight.fact ?? '')].filter((x) => x && !POLITE_END.test(x));
+  const fits = lines.find((x) => x.length <= TITLE_MAX);
+  if (fits) return fits;
+  const first = lines[0] ?? tidyPush(insight.headline);
+  return first ? clampClause(first, TITLE_MAX) : null;
 }
 
 /**
- * 알림 제목과 본문. 흐름이 있으면 제목은 pushTitle, 본문은 알림 한 줄과 짝인 사실 한 줄(note)만(없으면 빈 본문 = 제목만).
- * 흐름이 없으면 첫 소식 제목과 그 한 줄 요약. 제목을 못 정하면 null
+ * 알림 제목과 본문. 흐름이 있으면 제목은 pushTitle, 본문은 알림 한 줄과 짝인 사실 한 줄(note), 그것이 없거나 제목을 되풀이하면
+ * 첫 흐름(같은 핵심 이슈)의 핵심 사실(2026-12-25: 본문 없는 알림이 브리핑마다 0~16건 섞였다). 둘 다 못 쓰면 빈 본문.
+ * 흐름이 없으면 첫 소식 제목과 그 한 줄 요약(개조식으로). 제목을 못 정하면 null
  */
 export function pushCopy(insight: PushInsight | null | undefined, first: FirstNews | null | undefined): { title: string; body: string } | null {
   const fromInsight = pushTitle(insight);
   if (fromInsight) {
-    const note = clean(insight!.hook) ? clean(insight!.note) : '';
-    return { title: fromInsight, body: note && note !== fromInsight ? firstSentences(note, BODY_MAX) : '' };
+    const note = clean(insight!.hook) ? tidyPush(insight!.note ?? '') : '';
+    const fact = tidyPush(insight!.fact ?? '');
+    const body = [note, fact].find((x) => x && x.length <= BODY_MAX && !POLITE_END.test(x) && !repeatsTitle(fromInsight, x)) ?? '';
+    return { title: fromInsight, body: body.replace(/(?<=[가-힣\d%])\.$/, '') };
   }
   const title = fallbackTitle(first?.title);
   if (!title) return null;
-  // 첫 소식 한 줄 요약은 해요체라 평어로 바꿔 보낸다(바꾸지 못하면 제목만, 2026-12-19 사용자 '존댓말은 빼고')
-  const short = plainText(firstSentences(clean(first?.short ?? ''), BODY_MAX + 4));
-  return { title, body: short && short !== clean(first?.title ?? '') && short.length <= BODY_MAX ? short : '' };
+  // 첫 소식 한 줄 요약은 해요체라 개조식으로 바꿔 보낸다('다우지수가 5만선을 회복했어요.' → '다우지수 5만선 회복', 2026-12-19 원고·권유 말고는 개조식).
+  // 바꾸지 못해 존댓말이 남으면 제목만
+  const short = tidyPush(briefText(firstSentences(clean(first?.short ?? ''), BODY_MAX + 4)));
+  const ok = short && short.length <= BODY_MAX && !POLITE_END.test(short) && !repeatsTitle(title, short);
+  return { title, body: ok ? short : '' };
 }
 
-/** 흐름이 없을 때 제목으로 쓸 첫 소식 제목(공백 정리, 길면 띄어쓰기 자리에서 자르기) */
+/** 흐름이 없을 때 제목으로 쓸 첫 소식 제목(공백·화살표·숫자 표기 정리, 길면 뜻 덩어리 자리에서 자르기) */
 export function fallbackTitle(firstNewsTitle: string | null | undefined): string | null {
-  const t = clean(firstNewsTitle ?? '');
-  return t ? clampWords(t, TITLE_MAX) : null;
+  const t = tidyPush(firstNewsTitle ?? '');
+  return t ? clampClause(t, TITLE_MAX) : null;
 }
 
 export type Slot = 'am' | 'pm';
@@ -104,13 +156,17 @@ export const insightKey = (userId: string, slot: Slot) => `${userId}|${slot}`;
 export async function gatherInsights(
   jobs: readonly { userId: string; slot: Slot }[],
   fetchInsight: InsightFetcher,
-  opts: { totalMs: number; perUserMs: number; concurrency: number },
+  /**
+   * leadMs: 첫 사람을 혼자 먼저, 이 시간까지 기다린다(공통 브리핑 2026-12-24: 분석은 브리핑마다 하나라 첫 사람 것이 만들어지면 나머지는 옮겨 쓰기만 한다.
+   * 동시에 여럿을 시작하면 사람당 상한(perUserMs)을 넘긴 첫 무리가 모두 첫 소식 제목으로 나갔다). 브리핑(slot)마다 한 번
+   */
+  opts: { totalMs: number; perUserMs: number; concurrency: number; leadMs?: number },
 ): Promise<Map<string, PushInsight | null>> {
   const out = new Map<string, PushInsight | null>();
   const until = Date.now() + opts.totalMs;
-  await mapLimit([...jobs], opts.concurrency, async ({ userId, slot }) => {
+  const one = async ({ userId, slot }: { userId: string; slot: Slot }, limitMs: number) => {
     const key = insightKey(userId, slot);
-    const left = Math.min(opts.perUserMs, until - Date.now());
+    const left = Math.min(limitMs, until - Date.now());
     if (left <= 0) {
       out.set(key, null);
       return;
@@ -123,6 +179,13 @@ export async function gatherInsights(
     });
     out.set(key, await Promise.race([work, late]));
     clearTimeout(timer);
-  });
+  };
+  let rest = [...jobs];
+  if (opts.leadMs) {
+    const leads = rest.filter((j, i) => rest.findIndex((x) => x.slot === j.slot) === i);
+    for (const lead of leads) await one(lead, Math.max(opts.perUserMs, opts.leadMs));
+    rest = rest.filter((j) => !leads.includes(j));
+  }
+  await mapLimit(rest, opts.concurrency, (job) => one(job, opts.perUserMs));
   return out;
 }

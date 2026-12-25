@@ -77,6 +77,8 @@ const INSIGHT_PER_USER_MS = 30_000;
 const INSIGHT_TOTAL_MS = 150_000;
 const INSIGHT_UNTIL_MS = 250_000;
 const INSIGHT_CONCURRENCY = 8;
+/** 공통 브리핑이면 브리핑마다 첫 사람의 분석(모두가 옮겨 쓸 하나)을 이만큼까지 기다린다(push-copy gatherInsights leadMs) */
+const INSIGHT_LEAD_MS = 70_000;
 /** 1분마다 도는데 한 번이 길어져도 겹치지 않게(이보다 오래 붙잡고 있으면 죽은 것으로 보고 넘겨받는다) */
 const TICK_STALE_MS = 5 * 60_000;
 const STALE_NOTE = '날짜가 지나 만들거나 보내지 않음';
@@ -618,6 +620,7 @@ export async function runDeliveries(now = new Date(), hooks: DeliveryHooks = {})
         totalMs: Math.max(0, Math.min(INSIGHT_TOTAL_MS, started + INSIGHT_UNTIL_MS - Date.now())),
         perUserMs: INSIGHT_PER_USER_MS,
         concurrency: INSIGHT_CONCURRENCY,
+        ...(COMMON_BRIEFING ? { leadMs: INSIGHT_LEAD_MS } : {}),
       })
     : new Map();
   /** 그 브리핑의 알림 문구와 쓴 흐름. 받은 알림 목록에 남길 때 만든 것을 같은 실행의 푸시가 다시 쓴다 */
@@ -824,8 +827,26 @@ async function recentFrom(rows: { user_id: string; cluster_id: number; topic_id:
 /** 저장된 오늘의 흐름에서 알림 문구 재료만(웹 pushInsightFor와 같은 모양). 없거나 읽지 못하면 null */
 async function storedPushInsight(userId: string, date: string, slot: Slot): Promise<PushInsight | null> {
   const { data, error } = await db.from('briefing_insights').select('data').eq('user_id', userId).eq('date', date).eq('slot', slot).maybeSingle();
-  if (error || !data) return null;
-  const made = data.data as { headline?: string; lead?: { about?: string }; push?: string; pushNote?: string; flows?: { fact?: string }[] } | null;
+  const own = error ? null : asPushInsight(data?.data);
+  if (own || !COMMON_BRIEFING) return own;
+  // 공통 브리핑(2026-12-24)이면 이슈 분석이 모두 같다: 그 사람 줄이 아직 없으면(알림을 꺼 둬 미리 만들지 않은 사람의 종 알림) 그 브리핑 공통 분석을 쓴다
+  // (2026-12-25 사용자 '푸시 알림 제목이랑 내용이 너무 들쭉날쭉': 알림 끈 사람 종 알림은 첫 소식 제목이라 브리핑마다 두 갈래였다). AI는 부르지 않는다
+  const { data: common, error: commonError } = await db
+    .from('briefing_insights')
+    .select('data')
+    .eq('date', date)
+    .eq('slot', slot)
+    .like('ids', `%${COMMON_INSIGHT_MARK}`)
+    .order('created_at', { ascending: true })
+    .limit(1);
+  return commonError ? null : asPushInsight((common as { data: unknown }[] | null)?.[0]?.data);
+}
+
+/** 공통 브리핑의 이슈 분석 표시(웹 lib/server/briefing-insight.ts COMMON_MARK와 같다: briefing_insights.ids 끝) */
+const COMMON_INSIGHT_MARK = '|common';
+
+function asPushInsight(raw: unknown): PushInsight | null {
+  const made = raw as { headline?: string; lead?: { about?: string }; push?: string; pushNote?: string; flows?: { fact?: string }[] } | null | undefined;
   if (!made?.flows?.length || !made.headline) return null;
   const fact = made.flows[0]?.fact;
   return { headline: made.headline, about: made.lead?.about ?? '', ...(made.push ? { hook: made.push } : {}), ...(made.pushNote ? { note: made.pushNote } : {}), ...(fact ? { fact } : {}) };
