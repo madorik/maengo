@@ -16,7 +16,7 @@ import { showGains, type GainShow } from "@/lib/gains";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { arrowSign, figureText, keepNumbers } from "@/lib/insight-card";
-import { DIR_TEXT, dDay, figureParts, marketTile, railDate, railItems, railResults, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
+import { DIR_TEXT, dDay, figureParts, followableWatch, marketTile, railDate, railItems, railResults, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
 import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 import { noteTourWatch } from "@/lib/feature-tour-state";
@@ -162,9 +162,10 @@ export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: 
     return () => window.removeEventListener(ISSUE_OPEN_EVENT, onOpen);
   });
 
-  // Premium 혜택 보기 2단계(lib/premium-tour.ts): 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열고, 안내 카드의 '네, 받을게요'면 결과 알림을 모두 켠다
+  // Premium 혜택 보기 2단계(lib/premium-tour.ts): 결과 알림을 걸 수 있는 일정(날짜가 정해진 확인거리)이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열고,
+  // 안내 카드의 '네, 받을게요'면 그 이슈의 일정 결과 알림을 모두 켠다(2026-12-25 결과 알림은 일정만)
   useEffect(() => {
-    const firstWatch = flows.findIndex((f) => !!f.watch?.length);
+    const firstWatch = flows.findIndex((f) => (f.watch ?? []).some((_, j) => followableWatch(f, j, data.date)));
     const openForTour = () => {
       const t = tourState();
       if (!t || t.step !== 2 || t.insightOpened) return;
@@ -179,7 +180,8 @@ export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: 
       else setTab("next");
       const already = new Set((marks.follow ?? []).filter((x) => x.flow === k).map((x) => x.text));
       let ok = true;
-      for (const text of flows[k]?.watch ?? []) if (!already.has(text)) ok = (await follow(k, text, true, true)) && ok;
+      const f = flows[k];
+      for (const [j, text] of (f?.watch ?? []).entries()) if (f && followableWatch(f, j, data.date) && !already.has(text)) ok = (await follow(k, text, true, true)) && ok;
       toast.showError(ok ? "결과 나오면 알려 드릴게요" : "결과 알림을 다 켜지 못했어요");
     };
     const onFollowAll = () => void followAll();

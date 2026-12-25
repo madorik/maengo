@@ -1,6 +1,6 @@
 import { MARKET_SERIES, formatMarket, type InsightMarket, type MarketKey } from "@maengo/core/markets";
 import { monthEdge } from "@maengo/core/issue";
-import { daysBetween } from "@maengo/core/calendar";
+import { daysBetween, dueOf, watchFollowable } from "@maengo/core/calendar";
 import { sameStory } from "@maengo/core/same-story";
 import { arrowSign, tidyAmount } from "./insight-card";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
@@ -8,6 +8,17 @@ import type { BriefingInsight } from "@/lib/server/briefing-insight";
 // 오늘의 이슈 분석 형식 21 화면 계산(2026-12-04 시안): 숫자판 칸·머리 근거 그래프·이번 주 일정 줄. 그리기 없이 글과 숫자만(테스트한다).
 
 type Flow = BriefingInsight["flows"][number];
+
+/** 이슈 확인거리 j번째의 예정일: 그 브리핑이 붙인 날짜(watchDates, 결과 알림 신청도 이것을 쓴다), 없으면 글 속 날짜(base 기준) */
+export function watchDue(f: Pick<Flow, "watch" | "watchDates">, j: number, base: string): string | null {
+  return f.watchDates?.[j] || dueOf(f.watch?.[j] ?? "", base) || null;
+}
+
+/**
+ * 결과 알림(종)을 걸 수 있는 확인거리인지: 날짜가 정해진 일정만(core/calendar watchFollowable, 2026-12-25 사용자 '결과 알림 받아야 되는 항목들도 이벤트 중심으로해').
+ * 서버(lib/server/result-follows addWatchFollow)도 같은 규칙으로 막는다
+ */
+export const followableWatch = (f: Pick<Flow, "watch" | "watchDates">, j: number, base: string) => watchFollowable(f.watch?.[j] ?? "", watchDue(f, j, base));
 export type Dir = "up" | "down" | "flat";
 
 // 오름·내림 색(오르면 빨강 rise·내리면 파랑 fall, 사용자 2026-12-04). 'use client' 파일에 두면 서버 컴포넌트(리포트)에서
@@ -267,7 +278,8 @@ export function railItems(events: WeekEvent[], flows: Flow[], today: string, max
   flows.forEach((f, k) =>
     (f.watch ?? []).forEach((w, j) => {
       const date = f.watchDates?.[j];
-      if (!date || !until(date)) return;
+      // 이번 주 일정 줄에는 결과 알림을 걸 수 있는 일정만(과정·통계·결과를 못 집는 일은 시트의 '다음에 볼 것'에만)
+      if (!date || !until(date) || !watchFollowable(w, date)) return;
       const title = withoutDate(w);
       if (done(date, title)) return;
       const words = title.split(/\s+/).filter((x) => x.length >= 2);

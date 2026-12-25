@@ -37,6 +37,7 @@ import {
   DIR_TEXT,
   dDay,
   figureParts,
+  followableWatch,
   headRows,
   marketTile,
   SHORT_NAME,
@@ -804,12 +805,17 @@ function NextTab({
             </span>
           )}
         </span>
-        <WatchBell
-          on={followed.includes(w)}
-          premium={premium}
-          onToggle={(on) => onFollow(w, on)}
-          at={WATCH_UNLOCK_AT + j * WATCH_UNLOCK_STEP}
-        />
+        {/* 결과 알림(종)은 날짜가 정해진 일정에만(2026-12-25 사용자 '결과 알림 받아야 되는 항목들도 이벤트 중심으로해'). 그 밖의 확인거리는 보기만 */}
+        {followableWatch(flow, j, base) ? (
+          <WatchBell
+            on={followed.includes(w)}
+            premium={premium}
+            onToggle={(on) => onFollow(w, on)}
+            at={WATCH_UNLOCK_AT + j * WATCH_UNLOCK_STEP}
+          />
+        ) : (
+          <span aria-hidden="true" className="size-11" />
+        )}
       </div>
     );
   };

@@ -1,4 +1,5 @@
 import 'server-only';
+import { dueOf, watchFollowable } from '@maengo/core/calendar';
 import { addDays, kstDate } from '@maengo/core/kst';
 import type { Outlook } from '@maengo/core/outlook';
 import { followable, isOutlookResult, WATCH_FOLLOW_MAX, watchWindow, type OutlookResult } from '@maengo/core/result';
@@ -38,16 +39,34 @@ export async function setEventFollow(userId: string, start: string, k: number, o
 
 export type WatchPush = 'on' | 'premium' | 'limit' | 'off';
 
+type WatchKey = { date: string; slot: 'am' | 'pm'; flow: number; text: string };
+
+/**
+ * 확인거리의 예정일(그 브리핑 인사이트의 watchDates, 없으면 글 속 날짜)과 결과 알림을 걸 수 있는지.
+ * 결과 알림은 날짜가 정해진 일정만(core/calendar watchFollowable, 2026-12-25 사용자 '결과 알림 받아야 되는 항목들도 이벤트 중심으로해'). 화면도 같은 규칙(lib/issue-view followableWatch)
+ */
+export async function watchFollowCheck(userId: string, w: WatchKey): Promise<{ due: string | null; ok: boolean }> {
+  const { data: row } = await db.from('briefing_insights').select('data').eq('user_id', userId).eq('date', w.date).eq('slot', w.slot).maybeSingle();
+  const flow = (row as { data?: { flows?: { watch?: string[]; watchDates?: (string | null)[] }[] } } | null)?.data?.flows?.[w.flow];
+  const j = flow?.watch?.indexOf(w.text) ?? -1;
+  const due = j >= 0 ? flow?.watchDates?.[j] || dueOf(w.text, w.date) || null : null;
+  return { due, ok: watchFollowable(w.text, due) };
+}
+
 /**
  * 오늘의 이슈 분석 '다음에 확인할 것' 결과 알림 켜기(Premium만 바로 알림). 예정일은 그 브리핑 인사이트의 watchDates에서 찾는다.
  * 한꺼번에 WATCH_FOLLOW_MAX개까지(찾는 중인 것). Free는 'premium'(다음 브리핑에서 먼저 보여 주는 것만)
  */
 export async function addWatchFollow(
   profile: { id: string; plan: string },
-  w: { date: string; slot: 'am' | 'pm'; flow: number; text: string },
+  w: WatchKey,
   now = new Date(),
+  /** watchFollowCheck로 이미 읽은 예정일(없으면 여기서 읽는다) */
+  known?: { due: string | null; ok: boolean },
 ): Promise<WatchPush> {
   if (profile.plan !== 'plus') return 'premium';
+  const { due, ok } = known ?? (await watchFollowCheck(profile.id, w));
+  if (!ok) return 'off';
   const key = { user_id: profile.id, kind: 'watch', insight_date: w.date, slot: w.slot, flow_idx: w.flow, text: w.text };
   const { data: have } = await db.from('result_follows').select('id').match(key).maybeSingle();
   if (have) {
@@ -63,10 +82,6 @@ export async function addWatchFollow(
     .is('result', null)
     .gt('until_at', now.toISOString());
   if ((count ?? 0) >= WATCH_FOLLOW_MAX) return 'limit';
-  const { data: row } = await db.from('briefing_insights').select('data').eq('user_id', profile.id).eq('date', w.date).eq('slot', w.slot).maybeSingle();
-  const flow = (row as { data?: { flows?: { watch?: string[]; watchDates?: (string | null)[] }[] } } | null)?.data?.flows?.[w.flow];
-  const j = flow?.watch?.indexOf(w.text) ?? -1;
-  const due = j >= 0 ? (flow?.watchDates?.[j] ?? null) : null;
   const { since, until } = watchWindow(due, now);
   const { error } = await db.from('result_follows').insert({ ...key, due: due || null, since_at: since.toISOString(), until_at: until.toISOString() });
   if (error && !/duplicate/.test(error.message)) throw new Error(`result_follows watch: ${error.message}`);
@@ -74,7 +89,7 @@ export async function addWatchFollow(
 }
 
 /** 확인거리 결과 알림 끄기(이미 찾은 결과는 남긴다) */
-export async function removeWatchFollow(userId: string, w: { date: string; slot: 'am' | 'pm'; flow: number; text: string }): Promise<void> {
+export async function removeWatchFollow(userId: string, w: WatchKey): Promise<void> {
   await db
     .from('result_follows')
     .update({ active: false })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dDay, figureParts, headRows, marketTile, railDate, railItems, railResults, withoutDate, type WeekEvent } from '../issue-view';
+import { dDay, figureParts, followableWatch, headRows, marketTile, railDate, railItems, railResults, watchDue, withoutDate, type WeekEvent } from '../issue-view';
 import type { BriefingInsight } from '../server/briefing-insight';
 
 type Flow = BriefingInsight['flows'][number];
@@ -68,13 +68,23 @@ test('이번 주 일정: 리포트 일정 + 이슈 확인거리, 같은 일정�
     { start: '2026-11-30', index: 5, date: '2026-12-20', title: '먼 일정', on: false, open: true },
   ];
   const flows = [
-    flow({ watch: ['12월 4일 미국 11월 고용보고서 발표', '12월 10일 서울 주간 아파트값'], watchDates: ['2026-12-04', '2026-12-10'] }),
+    flow({
+      watch: ['12월 4일 미국 11월 고용보고서 발표', '12월 10일 서울 주간 아파트값', '12월 9일 11월 수출입 동향', '12월 8일 외국인 순매수 흐름'],
+      watchDates: ['2026-12-04', '2026-12-10', '2026-12-09', '2026-12-08'],
+    }),
   ];
   const items = railItems(week, flows, '2026-12-04');
-  assert.deepEqual(items.map((i) => i.title), ['미국 11월 고용보고서', '서울 주간 아파트값']);
+  // 결과 알림을 걸 수 있는 일정만(2026-12-25): 부동산(아파트값)·과정(흐름)은 빠진다
+  assert.deepEqual(items.map((i) => i.title), ['미국 11월 고용보고서', '11월 수출입 동향']);
   assert.equal(items[0]?.sub, '예상 8만 5천 명');
   assert.equal(items[1]?.sub, '서울 아파트값');
-  assert.deepEqual(items[1]?.follow, { kind: 'insight', flow: 0, text: '12월 10일 서울 주간 아파트값' });
+  assert.deepEqual(items[1]?.follow, { kind: 'insight', flow: 0, text: '12월 9일 11월 수출입 동향' });
+});
+
+test('결과 알림은 날짜가 정해진 일정에만(2026-12-25)', () => {
+  const f = flow({ watch: ['10일 하원 정보위원회 젠슨 황 출석', '시행령 개정 과정의 보완 논의', '12월 31일까지 업종 동반 하락 일수', '11월 미국 소비자물가 발표'], watchDates: ['2026-12-10', '', '2026-12-31', '2026-12-10'] });
+  assert.deepEqual([0, 1, 2, 3].map((j) => followableWatch(f, j, '2026-12-09')), [true, false, false, true]);
+  assert.equal(watchDue(flow({ watch: ['12월 18일 일본은행 금리 결정'] }), 0, '2026-12-15'), '2026-12-18'); // watchDates가 없으면 글 속 날짜
 });
 
 test('이번 주 일정: 이름만 다른 같은 일정·결과가 나온 일정은 한 줄만(2026-12-10 연준 금리 결정)', () => {

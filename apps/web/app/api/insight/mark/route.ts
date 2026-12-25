@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/server/db";
 import { noteInsightOpen } from "@/lib/server/abilities";
-import { addWatchFollow, removeWatchFollow, type WatchPush } from "@/lib/server/result-follows";
+import { addWatchFollow, removeWatchFollow, watchFollowCheck, type WatchPush } from "@/lib/server/result-follows";
 import { currentProfile } from "@/lib/server/session";
 
 // 오늘의 이슈 분석에서 한 일 남기기(2026-11-28 사용자: 정리한 할 일 다 해).
@@ -29,6 +29,9 @@ export async function POST(request: NextRequest) {
   }
   // 결과 알림 켜기는 Premium만(2026-12-03 사용자 '프리미엄 마크 달아줘', 화면은 Free에게 왕관 버튼). 끄기는 누구나
   if (kind === "follow" && profile.plan !== "plus") return NextResponse.json({ error: "premium" }, { status: 403 });
+  // 결과 알림은 날짜가 정해진 일정만(2026-12-25 사용자 '결과 알림 받아야 되는 항목들도 이벤트 중심으로해'). 화면은 그런 확인거리에만 종을 보인다
+  const check = kind === "follow" ? await watchFollowCheck(profile.id, { date, slot: slot as "am" | "pm", flow, text: text! }) : null;
+  if (check && !check.ok) return NextResponse.json({ error: "not_event" }, { status: 400 });
   const { data, error } = await db.rpc("insight_mark", { p_user: profile.id, p_date: date, p_slot: slot, p_kind: kind, p_flow: flow, p_text: kind === "open" ? null : text });
   if (error) {
     console.error("[insight] 표시 남기기 실패", error.message);
@@ -44,7 +47,7 @@ export async function POST(request: NextRequest) {
   let push: WatchPush = "off";
   try {
     const w = { date, slot: slot as "am" | "pm", flow, text: text! };
-    if (kind === "follow") push = await addWatchFollow(profile, w);
+    if (kind === "follow") push = await addWatchFollow(profile, w, new Date(), check ?? undefined);
     else await removeWatchFollow(profile.id, w);
   } catch (e) {
     console.error("[insight] 결과 알림 신청 실패", (e as Error).message);
