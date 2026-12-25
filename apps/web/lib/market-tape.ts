@@ -70,13 +70,45 @@ export const US_STALE_DAYS = 4;
 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
-/** 밤사이 미국 지수 한 줄: '뉴욕 12월 23일(현지) 마감: 나스닥 25,028.96(+1.14%) · …'. 마감 전이거나 오래됐으면 그 지수는 뺀다 */
-export function usCloseLine(quotes: readonly { name: string; q: Quote | null }[], date: string): string | null {
+/** 마감한 미국 값 가운데 가장 늦은 마감일의 것만(마감 전이거나 오래됐으면 뺀다). 하나도 없으면 null */
+function usLatest(quotes: readonly { name: string; q: Quote | null }[], date: string): { day: string; same: { name: string; q: Quote }[] } | null {
   const ok = quotes.filter((x): x is { name: string; q: Quote } => !!x.q && x.q.closed && daysBetween(x.q.day, date) >= 0 && daysBetween(x.q.day, date) <= US_STALE_DAYS);
   if (!ok.length) return null;
   const day = ok.map((x) => x.q.day).sort().at(-1)!;
-  const same = ok.filter((x) => x.q.day === day);
-  return `뉴욕 ${dayText(day)}(현지) 마감: ${same.map((x) => `${x.name} ${comma(x.q.value, 2)}(${pctText(x.q.pct)})`).join(' · ')}`;
+  return { day, same: ok.filter((x) => x.q.day === day) };
+}
+
+/** 밤사이 미국 지수 한 줄: '뉴욕 12월 23일(현지) 마감: 나스닥 25,028.96(+1.14%) · …'. 마감 전이거나 오래됐으면 그 지수는 뺀다 */
+export function usCloseLine(quotes: readonly { name: string; q: Quote | null }[], date: string): string | null {
+  const us = usLatest(quotes, date);
+  if (!us) return null;
+  return `뉴욕 ${dayText(us.day)}(현지) 마감: ${us.same.map((x) => `${x.name} ${comma(x.q.value, 2)}(${pctText(x.q.pct)})`).join(' · ')}`;
+}
+
+/** 오늘의 증시 예상 칸의 숫자 하나(2026-12-25): 이름, 값 글자('48,731.16'·'58.12달러'·'1,453.80원'), 전일보다 % */
+export interface TapeQuote {
+  name: string;
+  value: string;
+  pct: number;
+}
+
+/**
+ * 오늘의 증시 예상 칸(2026-12-25 사용자 '메인 텍스트에 예상을 넣지 말고, 밑에 따로 넣어. 오늘의 증시 예상이라는 항목으로')에 보일 밤사이 숫자와 기준 줄.
+ * AI가 쓰지 않고 숫자판 값을 그대로 옮긴다: 뉴욕 지수들(가장 늦은 마감일 것만, 받은 차례대로), 한국 ETF·원/달러(날짜가 너무 지나지 않았으면). 뉴욕 값이 없으면 null
+ */
+export function previewQuotes(
+  us: readonly { name: string; q: Quote | null }[],
+  ewy: Quote | null,
+  fx: Quote | null,
+  date: string,
+): { quotes: TapeQuote[]; basis: string } | null {
+  const latest = usLatest(us, date);
+  if (!latest) return null;
+  const fresh = (q: Quote | null): q is Quote => !!q && daysBetween(q.day, date) >= 0 && daysBetween(q.day, date) <= US_STALE_DAYS;
+  const quotes: TapeQuote[] = latest.same.map((x) => ({ name: x.name, value: comma(x.q.value, 2), pct: x.q.pct }));
+  if (fresh(ewy) && ewy.closed) quotes.push({ name: '한국 ETF', value: `${comma(ewy.value, 2)}달러`, pct: ewy.pct });
+  if (fresh(fx)) quotes.push({ name: '원/달러', value: `${comma(fx.value, 2)}원`, pct: fx.pct });
+  return { quotes, basis: `뉴욕 ${dayText(latest.day)} 마감 기준` };
 }
 
 /** 미국 상장 한국 ETF(EWY) 한 줄. 국내 장 출발을 가늠하는 숫자(장 전 시황이 'MSCI 한국 ETF'로 쓴다) */

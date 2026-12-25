@@ -160,6 +160,16 @@ const FUND_LINES_MAX = 2;
 const FUND_REPEAT_DAYS = 14;
 
 /** 그 회원이 최근(FUND_REPEAT_DAYS) 다른 브리핑 원고에서 이미 받은 자금 한 줄 */
+/**
+ * 오늘의 증시 예상(출근길, 2026-12-25)을 원고 이슈 둘째 자리에 넣는다: 화면은 큰 제목 아래 따로 보이지만 원고는 첫 소식 → 오늘 장 예상 → 나머지 차례로 듣는다.
+ * 예상이 없으면 그대로
+ */
+function withPreview(issues: BriefingScriptInput['issues'], preview: BriefingInsight['preview'] | undefined): BriefingScriptInput['issues'] {
+  if (!preview?.call) return issues;
+  const one = { title: `오늘의 증시 예상: ${preview.call}`, claim: preview.claim, reasons: preview.reasons };
+  return [...issues.slice(0, 1), one, ...issues.slice(1)];
+}
+
 async function heardFunds(userId: string, date: string, slot: 'am' | 'pm'): Promise<Set<string>> {
   const { data, error } = await db.from('briefing_insights').select('date,slot,funds:data->anchor->funds').eq('user_id', userId).gte('date', addDays(date, -FUND_REPEAT_DAYS)).lte('date', date);
   if (error) {
@@ -196,15 +206,18 @@ export async function anchorInput(profile: Profile, date: string, slot: 'am' | '
     slotLabel: slotName(slot, date),
     ...(isMarketClosedDate(date) ? { marketClosed: true } : {}),
     headline: data.headline ?? '',
-    issues: data.flows.map((f) => ({
-      title: f.title,
-      claim: f.claim,
-      fact: f.fact,
-      effect: f.effect,
-      figure: f.figure,
-      watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
-      fund: fundOf(f),
-    })),
+    issues: withPreview(
+      data.flows.map((f) => ({
+        title: f.title,
+        claim: f.claim,
+        fact: f.fact,
+        effect: f.effect,
+        figure: f.figure,
+        watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
+        fund: fundOf(f),
+      })),
+      data.preview,
+    ),
     items: list.map((i) => ({ title: i.title, short: i.short, body: i.body })),
   };
 }
@@ -302,14 +315,17 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
         slotLabel: slotName(slot, date),
         ...(isMarketClosedDate(date) ? { marketClosed: true } : {}),
         headline: '',
-        issues: chosen.map((f) => ({
-          title: f.title,
-          claim: f.claim,
-          fact: f.fact,
-          reasons: f.reasons,
-          figure: f.figure,
-          watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
-        })),
+        issues: withPreview(
+          chosen.map((f) => ({
+            title: f.title,
+            claim: f.claim,
+            fact: f.fact,
+            reasons: f.reasons,
+            figure: f.figure,
+            watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
+          })),
+          row.preview,
+        ),
         items: items.map((i) => ({ title: i.title, short: i.short, body: i.body })),
       },
       topics: topicsOf(chosen),

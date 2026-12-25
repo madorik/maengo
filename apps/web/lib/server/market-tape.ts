@@ -8,6 +8,7 @@ import {
   krCloseLine,
   parseQuote,
   parseTrend,
+  previewQuotes,
   sectorLine,
   us10yLine,
   usCloseLine,
@@ -15,6 +16,7 @@ import {
   type NaverIndustry,
   type NaverQuote,
   type NaverTrend,
+  type TapeQuote,
 } from '../market-tape';
 import { db } from './db';
 
@@ -28,6 +30,8 @@ import { db } from './db';
 export interface Tape {
   lines: string[];
   flow: FlowDay | null;
+  /** 출근길만: 오늘의 증시 예상 칸에 보일 밤사이 숫자와 기준 줄(2026-12-25) */
+  preview?: { quotes: TapeQuote[]; basis: string } | null;
 }
 
 const TIMEOUT_MS = 3_000;
@@ -84,6 +88,18 @@ export async function overnightTape(date: string): Promise<Tape> {
     ],
     date,
   );
+  // 화면 칸은 우리 뉴스가 읽는 차례(다우·S&P500·나스닥 → 반도체 → 한국 ETF → 원/달러)
+  const preview = previewQuotes(
+    [
+      { name: '다우', q: parseQuote(dow) },
+      { name: 'S&P500', q: parseQuote(sp500) },
+      { name: '나스닥', q: parseQuote(nasdaq) },
+      { name: '필라델피아 반도체', q: parseQuote(sox) },
+    ],
+    parseQuote(ewy),
+    parseQuote(fx),
+    date,
+  );
   // 전 거래일 수급: 출근길엔 오늘 장이 아직 안 열려 마지막 거래일 값이 나온다
   const lastDay = lastTradingDay(date);
   const flow = parseTrend(trend);
@@ -92,6 +108,7 @@ export async function overnightTape(date: string): Promise<Tape> {
   return {
     lines: [us, ewyLine(parseQuote(ewy), date), us10yLine(parseQuote(us10y), date), fxLine(parseQuote(fx), date), flowLine('전 거래일 코스피', trend, lastDay), streak].filter((x): x is string => !!x),
     flow: today,
+    preview,
   };
 }
 

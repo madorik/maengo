@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ewyLine, flowLine, fxLine, krCloseLine, parseQuote, pctText, us10yLine, usCloseLine } from '../market-tape';
+import { ewyLine, flowLine, fxLine, krCloseLine, parseQuote, pctText, previewQuotes, us10yLine, usCloseLine } from '../market-tape';
 
 // 2026-12-24 네이버 증권 실제 답(필요한 칸만)
 const nasdaq = { closePrice: '25,028.96', compareToPreviousClosePrice: '282.98', fluctuationsRatio: '1.14', localTradedAt: '2026-12-23T17:15:59-05:00', marketStatus: 'CLOSE', compareToPreviousPrice: { code: '2', name: 'RISING' } };
@@ -37,6 +37,32 @@ test('출근길: 뉴욕 마감·한국 ETF·국채·환율 한 줄씩, 오래된
   assert.equal(fxLine(parseQuote(usdkrw), '2026-12-24'), '원/달러 1,335.40원(−3.10원, −0.23%), 12월 24일 17:05 기준');
   // 닷새 지난 미국 값은 '밤사이'가 아니다
   assert.equal(usCloseLine([{ name: '나스닥', q: parseQuote(nasdaq) }], '2026-12-29'), null);
+});
+
+test('오늘의 증시 예상 칸: 뉴욕 지수는 받은 차례대로, 한국 ETF·원/달러를 붙이고 기준은 뉴욕 마감일', () => {
+  const p = previewQuotes(
+    [
+      { name: '다우', q: parseQuote(dowDown) },
+      { name: '나스닥', q: parseQuote(nasdaq) },
+      { name: '필라델피아 반도체', q: parseQuote(sox) },
+    ],
+    parseQuote(ewy),
+    parseQuote(usdkrw),
+    '2026-12-24',
+  )!;
+  assert.deepEqual(
+    p.quotes.map((q) => [q.name, q.value, q.pct]),
+    [
+      ['다우', '49,100.10', -0.63],
+      ['나스닥', '25,028.96', 1.14],
+      ['필라델피아 반도체', '9,831.27', 1.75],
+      ['한국 ETF', '127.34달러', 2.19],
+      ['원/달러', '1,335.40원', -0.23],
+    ],
+  );
+  assert.equal(p.basis, '뉴욕 12월 23일 마감 기준');
+  // 뉴욕 값이 오래됐으면(연휴 지나 닷새째) 칸을 그리지 않는다
+  assert.equal(previewQuotes([{ name: '나스닥', q: parseQuote(nasdaq) }], parseQuote(ewy), parseQuote(usdkrw), '2026-12-29'), null);
 });
 
 test('퇴근길: 오늘 끝난 국내 지수와 오늘 수급만', () => {
