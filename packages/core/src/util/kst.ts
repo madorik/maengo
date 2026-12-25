@@ -109,9 +109,9 @@ export function isWeekendDate(date: string): boolean {
  * usClosed: 미국 증시도 쉬는 날. 2027년은 정부 달력(2026-06 발표: 설 2/7 일요일 → 2/9 대체) 기준이라 거래소 휴장일 공지(보통 12월 말)가 나오면 맞춰 본다.
  * 토·일에 걸친 공휴일(6/6·8/15·10/3·10/9 등)은 주말로 이미 쉬니 넣지 않는다. 임시공휴일·선거일은 정해지면 더한다
  */
-export const MARKET_HOLIDAYS: Readonly<Record<string, { name: string; usClosed?: boolean }>> = {
+export const MARKET_HOLIDAYS: Readonly<Record<string, { name: string; usClosed?: boolean; workday?: true }>> = {
   '2026-12-25': { name: '성탄절', usClosed: true },
-  '2026-12-31': { name: '연말 휴장' },
+  '2026-12-31': { name: '연말 휴장', workday: true },
   '2027-01-01': { name: '신정', usClosed: true },
   '2027-02-08': { name: '설 연휴' },
   '2027-02-09': { name: '설 대체 공휴일' },
@@ -125,7 +125,13 @@ export const MARKET_HOLIDAYS: Readonly<Record<string, { name: string; usClosed?:
   '2027-10-04': { name: '개천절 대체 공휴일' },
   '2027-10-11': { name: '한글날 대체 공휴일' },
   '2027-12-27': { name: '성탄절 대체 공휴일' },
-  '2027-12-31': { name: '연말 휴장' },
+  '2027-12-31': { name: '연말 휴장', workday: true },
+};
+
+/** 평일 공휴일인지(MARKET_HOLIDAYS 가운데 거래소만 쉬는 연말 휴장(workday)은 뺀다: 회사는 나가는 날) */
+export const isPublicHoliday = (date: string) => {
+  const h = MARKET_HOLIDAYS[date];
+  return !!h && !h.workday;
 };
 
 /** 국내 증시가 쉬는 날인지(토·일·휴장일) */
@@ -140,15 +146,19 @@ export function lastTradingDay(date: string): string {
 
 /**
  * 브리핑 알림(푸시)을 보내는 날인지. 토·일에는 보내지 않는다(2026-12-13 사용자 '토일 주말에는 경제 뉴스 기사가 거의 안올라와. 토, 일은 푸시알림 보내지마').
- * 브리핑은 주말에도 열리고 받은 알림 목록(종)에도 남는다. 출퇴근 브리핑은 그 브리핑 날짜로 본다(금요일 퇴근길 24:00 알림은 토요일 0시에 간다)
+ * 평일 공휴일도 보내지 않는다(2026-12-25 사용자 '공휴일 알림도 쉬자': 성탄절 아침에도 알림 25건이 평소처럼 나갔다). 연말 휴장(12-31)은 공휴일이 아니라 보낸다.
+ * 브리핑은 쉬는 날에도 열리고 받은 알림 목록(종)에도 남는다. 출퇴근 브리핑은 그 브리핑 날짜로 본다(금요일 퇴근길 24:00 알림은 토요일 0시에 간다)
  */
-export const isPushDay = (date: string) => !isWeekendDate(date);
+export const isPushDay = (date: string) => !isWeekendDate(date) && !isPublicHoliday(date);
 
-/** today 다음으로 알림이 가는 날과 그 이름('내일' 또는 '월요일'). 금·토에 '내일 알려 드릴까요?'라고 묻지 않게 */
-export function nextPushDay(today: string): { date: string; label: '내일' | '월요일' } {
+/**
+ * today 다음으로 알림이 가는 날과 그 이름('내일' 또는 그 요일 '월요일'·'목요일'). 금·토나 공휴일 전날에 '내일 알려 드릴까요?'라고 묻지 않게
+ * (12-31 목요일이면 1-1 신정·주말을 건너 '월요일')
+ */
+export function nextPushDay(today: string): { date: string; label: string } {
   let date = addDays(today, 1);
   while (!isPushDay(date)) date = addDays(date, 1);
-  return { date, label: date === addDays(today, 1) ? '내일' : '월요일' };
+  return { date, label: date === addDays(today, 1) ? '내일' : `${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]}요일` };
 }
 
 /** '10월 9일 목요일 아침' */

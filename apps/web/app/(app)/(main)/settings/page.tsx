@@ -151,7 +151,7 @@ export default async function SettingsPage() {
           {/* 출근길·퇴근길 알림 시각(2026-12-08 사용자: 브리핑은 모두 7:10·17:10에 열리고 알림만 고른 시각에, 알람처럼 시·분 바퀴).
               알림은 평일에만 가서(2026-12-13 사용자 '토, 일은 푸시알림 보내지마') 주말에도 출근길·퇴근길로 부른다 */}
           <PushTimeRows names={{ am: `${SLOT_LABEL.am} 브리핑`, pm: `${SLOT_LABEL.pm} 브리핑` }} pushAt={profile.pushAt} />
-          <p className="mt-1 text-[13px] font-semibold text-sub">토·일에는 알림을 보내지 않아요.</p>
+          <p className="mt-1 text-[13px] font-semibold text-sub">토·일·공휴일에는 알림을 보내지 않아요.</p>
           {/* 장중 급변 알림 스위치(2026-12-04 Premium, 켠 사람만)는 2026-12-12 없앴다(사용자 '장중급변알림 설정 제거해 그냥 알림 켠 옵션으로 대응하자'): 1분 긴급 브리핑은 위 '알림'을 켠 모두에게 간다 */}
         </Section>
 

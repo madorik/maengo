@@ -260,7 +260,7 @@ async function pushEventResult(
   const told = await recentResultNames(members.map((m) => m.id), now);
   const same = members.filter((m) => toldAlready(told, m.id, eventPushName(e))).length;
   let sent = 0;
-  // 토·일에는 푸시 없이 종에만(2026-12-13 사용자 '토, 일은 푸시알림 보내지마'. 금요일 밤 미국 지표 결과가 토요일 아침에 나와도)
+  // 토·일·공휴일에는 푸시 없이 종에만(2026-12-13 사용자 '토, 일은 푸시알림 보내지마', 12-25 '공휴일 알림도 쉬자'. 금요일 밤 미국 지표 결과가 토요일 아침에 나와도)
   const weekend = !isPushDay(kstDate(new Date()));
   await mapLimit(members, 5, async (m) => {
     if (toldAlready(told, m.id, eventPushName(e))) return;
@@ -275,7 +275,7 @@ async function pushEventResult(
   await mapLimit(free, 5, (id) => rememberNotification(id, freeMsg, { once: path }));
   const { deferred: _deferred, ...plain } = result;
   await saveResult(start, k, { watch, result: { ...plain, pushed: { count: sent, at: new Date().toISOString() } } });
-  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline}${result.call ? ` [${result.call}]` : ''} (알림 ${sent}/${users.length}${weekend ? '·주말이라 종에만' : ''}, 목록만 ${members.length - users.length}, 이미 받음 ${same}, Free 목록 ${free.length})`);
+  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline}${result.call ? ` [${result.call}]` : ''} (알림 ${sent}/${users.length}${weekend ? '·쉬는 날이라 종에만' : ''}, 목록만 ${members.length - users.length}, 이미 받음 ${same}, Free 목록 ${free.length})`);
   return sent;
 }
 
@@ -440,11 +440,11 @@ async function pushWatchResult(id: number, userId: string, text: string, result:
     return false;
   }
   const msg = { title: resultPushTitle(text), body: resultPushBody(result), path: `/today?follow=${id}&from=result`, ttlSeconds: RESULT_TTL_S };
-  // 토·일에는 푸시 없이 종에만(2026-12-13 사용자 '토, 일은 푸시알림 보내지마')
+  // 토·일·공휴일에는 푸시 없이 종에만(2026-12-13 사용자 '토, 일은 푸시알림 보내지마', 12-25 '공휴일 알림도 쉬자')
   if (!isPushDay(kstDate(now))) {
     await rememberNotification(userId, msg);
     await db.from('result_follows').update({ pushed_at: now.toISOString() }).eq('id', id);
-    console.log(`[report_result] 확인거리 #${id} 결과 알림: 주말이라 종에만`);
+    console.log(`[report_result] 확인거리 #${id} 결과 알림: 쉬는 날이라 종에만`);
     return false;
   }
   const sent = await pushToUser(userId, msg).catch(() => null);

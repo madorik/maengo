@@ -393,7 +393,7 @@ export async function runReportPushes(now = new Date(), deadline = now.getTime()
     for (const p of ps) enabled.add(p.id);
   }
   let unfinished = false;
-  // 토·일에는 푸시를 보내지 않는다(2026-12-13 사용자 '토, 일은 푸시알림 보내지마'). 리포트는 월~목에 만들어 그날 09:00에 보내니 대개 없고, 밀린 줄만 종에 남긴다
+  // 토·일·공휴일에는 푸시를 보내지 않는다(2026-12-13 사용자 '토, 일은 푸시알림 보내지마', 12-25 '공휴일 알림도 쉬자'). 리포트는 월~목에 만들어 그날 09:00에 보내니 대개 없고, 밀린 줄만 종에 남긴다
   const weekend = !isPushDay(kstDate(now));
   for (const [n, r] of rows.entries()) {
     if (deadline - Date.now() < PUSH_MS) {

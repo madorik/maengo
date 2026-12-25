@@ -32,7 +32,7 @@ const DELIVERY: Record<string, string> = {
   empty: '줄 소식이 없음',
   no_device: '알림 받을 기기가 없어 못 보냄',
   seen: '알림 시각 전에 브리핑을 이미 봐서 안 보냄',
-  weekend: '토·일이라 알림을 안 보냄(주말엔 브리핑만 열림)',
+  weekend: '토·일·공휴일이라 알림을 안 보냄(쉬는 날엔 브리핑만 열림)',
   muted: '알림을 꺼 둬서 안 보냄',
   had: '이미 받은 소식이 있어 안 보냄',
   failed: '보내기 실패',
