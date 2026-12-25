@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cleanUrgentBody, composeUrgent, haltNote, pickUrgentWhy, URGENT_CLOSE, URGENT_PREVIEW_TAIL, urgentFreePart, urgentMove, urgentPreviewSpeech, urgentPrompt, urgentTimeLabel, urgentWhy } from '../urgent';
+import { cleanUrgentBody, composeUrgent, haltNote, pickUrgentWhy, URGENT_CLOSE, URGENT_PREVIEW_TAIL, URGENT_TOP_LEVEL, urgentFreePart, urgentLevel, urgentMove, urgentPreviewSpeech, urgentPrompt, urgentTimeLabel, urgentWhy } from '../urgent';
 
 test('시각: KST 오전·오후(2026-12-09 1분 긴급 브리핑)', () => {
   assert.equal(urgentTimeLabel(new Date('2026-12-04T05:15:00Z')), '오후 2시 15분');
@@ -115,4 +115,18 @@ test('급변 방향: 제목으로 내림·오름, 둘 다거나 없으면 null',
   assert.equal(urgentMove('[속보] 코스피 매도 사이드카 발동'), 'down');
   assert.equal(urgentMove('코스닥 5% 급등, 매수 사이드카'), 'up');
   assert.equal(urgentMove('코스피 급락 딛고 반등'), null);
+});
+
+test('급변 세기: 지수 급변 1 < 사이드카 2 < 서킷브레이커 1·2·3단계 3·4·5(2026-12-25 번지면 한 번 더)', () => {
+  assert.equal(urgentLevel('코스피, 美 증시 급락에 3.95% 하락 출발…5,139'), 1);
+  assert.equal(urgentLevel('[속보] 코스피 매도 사이드카 발동'), 2);
+  assert.equal(urgentLevel('코스닥 매수사이드카 발동…5분간 프로그램매매 정지'), 2);
+  assert.equal(urgentLevel('코스피 8% 폭락에 서킷브레이커 발동…20분간 거래 중단'), 3);
+  assert.equal(urgentLevel('코스닥 서킷브레이커가 발동됐다'), 3);
+  assert.equal(urgentLevel('코스피 서킷브레이커 2단계 발동'), 4);
+  assert.equal(urgentLevel('코스피 3단계 서킷브레이커 발동…장 종료'), 5);
+  assert.equal(urgentLevel('코스피 사이드카 발동…서킷브레이커 우려도'), 2);
+  assert.equal(urgentLevel('코스피 5% 급락, 사이드카 발동 가능성'), 1);
+  assert.equal(urgentLevel('서킷브레이커 발동 기준은'), 1);
+  assert.ok(urgentLevel('코스피 서킷브레이커 1단계 발동') <= URGENT_TOP_LEVEL);
 });

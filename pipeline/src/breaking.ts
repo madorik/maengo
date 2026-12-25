@@ -6,11 +6,14 @@ import { openaiChatJson } from '@maengo/core/openai';
 import {
   cleanUrgentBody,
   composeUrgent,
+  HALT_FIRED,
   pickUrgentWhy,
   URGENT_NAME,
   URGENT_SCHEMA,
   URGENT_SYSTEM,
+  URGENT_TOP_LEVEL,
   URGENT_VERSION,
+  urgentLevel,
   urgentPrompt,
   urgentTimeLabel,
   type UrgentAnchor,
@@ -28,10 +31,11 @@ import { recordOpenAiUsage } from './lib/usage';
 
 // 장중 급변 알림(처음엔 Premium, 켠 사람만. 2026-12-04 사용자 '장중 속보알림은 따로 설정에 두자. 켜는 사람만 받을 수 있게' → '프리미엄 기능으로 하자').
 // 브리핑 알림은 하루 두 번 고정이라 12-04 코스피 -4.8%·매도 사이드카(14:15)가 17:10에야, 그것도 피드에 든 일부에게만 갔다.
-// 평일 장중(09:00~15:40 KST) 10분마다 통신사 최신 RSS 제목에서 국내 장중 급변(core/feed isKoreaMarketShock)을 찾아 하루 한 번까지 보낸다.
+// 평일 장중(09:00~15:40 KST) 10분마다 통신사 최신 RSS 제목에서 국내 장중 급변(core/feed isKoreaMarketShock)을 찾아 보낸다.
+// 같은 날 두 번째부터는 더 센 단계로 번졌을 때만(2026-12-25 사용자 '번지면 한 번 더 보내게': 지수 급변 → 사이드카 → 서킷브레이커 1·2·3단계, core/urgent.ts urgentLevel).
 // 2026-12-17부터 제목 뒤쪽 코스닥('…코스닥 3%대↑')도 잡고, 시세 줄·마감 기사·15:30 뒤 기사는 보내지 않는다(lib/breaking-time notUrgentTitle·afterClose).
 // AI를 부르지 않고 통신사 제목 그대로(숫자를 지어낼 일이 없다). 장이 아닌 때는 다음 평일 09:00까지 돌지 않는다(크론은 할 일 있을 때만 부른다).
-// 표: breaking_alerts(하루 한 줄), 작업 줄 scheduler_tasks 'breaking'(마이그레이션 20261204220000). profiles.breaking_push는 2026-12-12부터 쓰지 않는다(아래)
+// 표: breaking_alerts(하루 한 줄, 번지면 그 줄을 새 원고·단계로 바꾼다, level 칸은 마이그레이션 20261225190000), 작업 줄 scheduler_tasks 'breaking'(마이그레이션 20261204220000). profiles.breaking_push는 2026-12-12부터 쓰지 않는다(아래)
 // 2026-12-09 1분 긴급 브리핑(사용자 '1번 1분 긴급 브리핑, 2번 종 알림에만 추가(옆엔 프리미엄 아이콘), 3번 띄워', core/urgent.ts):
 // 급변을 찾으면 통신사 기사 셋까지 읽어 루나가 앵커 원고를 쓰고(breaking_alerts.anchor, 마이그레이션 20261209180000), 웹이 음성을 여·남 목소리로 만든 뒤(onUrgentSaved)
 // 켠 Premium에게 알림을 보낸다. 그 밖의 회원(Free, 안 켠 Premium)은 알림 없이 종(받은 알림 목록)에만 남긴다. 원고를 못 쓰면 예전처럼 제목 알림만(종도 켠 사람만).
@@ -70,8 +74,8 @@ const OVERSEAS = '(뉴욕\\s?증시|미\\s?증시|미국\\s?증시|美\\s?증시
 /** 그날 줄(원고 포함)을 두는 기간: 소식 보관과 같은 14일 */
 const KEEP_DAYS = 14;
 
-/** 급변 기사(가장 먼저 나온 것)와, 같이 읽을 최근 국내 증시 기사(related, 최신부터) */
-async function findShock(now: Date): Promise<(Found & { related: Found[] }) | null> {
+/** 급변 기사(가장 센 단계 중 가장 먼저 나온 것, accept가 있으면 그것을 넘는 것만: 오늘 보낸 것보다 센 단계)와, 같이 읽을 최근 국내 증시 기사(related, 최신부터) */
+async function findShock(now: Date, accept?: (title: string) => boolean): Promise<(Found & { related: Found[] }) | null> {
   const lists = await mapLimit(FEEDS, 3, async (f) => {
     try {
       return parseFeed(await fetchText(f.url, { timeoutMs: 10_000, attempts: 2 }), 'ko').map((e) => ({ e, outlet: f.outlet }));
@@ -82,9 +86,11 @@ async function findShock(now: Date): Promise<(Found & { related: Found[] }) | nu
   });
   const hits = lists
     .flat()
-    .filter(({ e }) => e.publishedAt && now.getTime() - e.publishedAt.getTime() <= FRESH_MS && isKoreaMarketShock(e.title) && !notUrgentTitle(e.title) && !afterClose(e.publishedAt))
+    .filter(({ e }) => e.publishedAt && now.getTime() - e.publishedAt.getTime() <= FRESH_MS && isKoreaMarketShock(e.title) && !notUrgentTitle(e.title) && !afterClose(e.publishedAt) && (!accept || accept(breakingTitle(e.title))))
     .sort((a, b) => a.e.publishedAt!.getTime() - b.e.publishedAt!.getTime());
-  const first = hits[0];
+  // 한 번에 여러 단계가 보이면 가장 센 것부터(지수 급변과 사이드카가 같이 보이면 사이드카로 한 번, 10분 뒤 또 보내지 않게)
+  const top = Math.max(0, ...hits.map(({ e }) => urgentLevel(breakingTitle(e.title))));
+  const first = hits.find(({ e }) => urgentLevel(breakingTitle(e.title)) === top);
   if (!first) return null;
   const seen = new Set([first.e.url]);
   const related = lists
@@ -96,9 +102,6 @@ async function findShock(now: Date): Promise<(Found & { related: Found[] }) | nu
     .map(({ e, outlet }) => ({ title: breakingTitle(e.title), url: e.url, outlet, at: e.publishedAt! }));
   return { title: breakingTitle(first.e.title), url: first.e.url, outlet: first.outlet, at: first.e.publishedAt!, related };
 }
-
-/** 사이드카·서킷브레이커 발동은 지수 숫자와 상관없이 급변이다 */
-const HALT_FIRED = /(사이드카|서킷\s?브레이커).{0,8}발동|발동.{0,8}(사이드카|서킷\s?브레이커)/;
 
 const num = (s: unknown) => Number(String(s ?? '').replaceAll(',', '').replace('+', ''));
 
@@ -230,19 +233,33 @@ const AUDIO_WAIT_MS = 150_000;
 /** 원고를 저장한 뒤 웹이 할 일(음성 미리 만들기, app/api/cron/scheduler). 파이프라인은 웹 코드를 가져오지 않는다 */
 export type OnUrgentSaved = (date: string, anchor: UrgentAnchor) => Promise<void>;
 
+/** 오늘 줄(breaking_alerts). level 칸은 마이그레이션 20261225190000 뒤에만 있다 */
+type SentRow = { date: string; title: string; url: string; outlet: string | null; anchor: UrgentAnchor | null; level?: number | null };
+
+/** 칸이 없다는 오류(마이그레이션 전): 그 칸 없이 다시 한다 */
+const missingColumn = (e: { message?: string; code?: string } | null, col: string) => !!e && (e.code === '42703' || e.code === 'PGRST204' || new RegExp(`\\b${col}\\b`).test(e.message ?? ''));
+
 /**
- * 서버 스케줄러 작업 breaking(장중 10분마다). 장이 아니거나 오늘 이미 보냈으면 다음 장 시작까지 쉰다(nextRunAt).
- * 급변 기사를 찾으면 오늘 줄(breaking_alerts)을 먼저 잡고(두 실행이 겹쳐도 한 번만) 켠 사람에게 보낸다
+ * 서버 스케줄러 작업 breaking(장중 10분마다). 장이 아니면 다음 장 시작까지 쉰다(nextRunAt).
+ * 급변 기사를 찾으면 오늘 줄(breaking_alerts)을 먼저 잡고(두 실행이 겹쳐도 한 번만) 켠 사람에게 보낸다.
+ * 2026-12-25부터 이미 보낸 날에도 계속 보다가, 그보다 센 단계로 번지면(지수 급변 → 사이드카 → 서킷브레이커 1·2·3단계, core/urgent.ts urgentLevel) 한 번 더 보낸다.
+ * 가장 센 단계(서킷브레이커 3단계)를 보냈으면 다음 장까지 쉰다
  */
 export async function runBreaking(now = new Date(), deadline = now.getTime() + 280_000, onUrgentSaved?: OnUrgentSaved): Promise<{ stats: Record<string, unknown>; nextRunAt?: Date }> {
   const stats: Record<string, unknown> = { open: marketOpen(now) };
   if (!marketOpen(now)) return { stats, nextRunAt: nextOpen(now) };
   const date = kstDate(now);
-  const { data: sentToday, error } = await db.from('breaking_alerts').select('date').eq('date', date).maybeSingle();
+  const { data: sentToday, error } = await db.from('breaking_alerts').select('*').eq('date', date).maybeSingle();
   if (error) throw new Error(`breaking_alerts: ${error.message}`);
-  if (sentToday) return { stats: { ...stats, already: true }, nextRunAt: nextOpen(now) };
-  const found = await findShock(now);
+  const prev = (sentToday as SentRow | null) ?? null;
+  // 오늘 이미 보낸 가장 센 단계(칸이 없으면 그 제목으로 어림)
+  const prevLevel = prev ? Number(prev.level) || urgentLevel(prev.title) : 0;
+  if (prev) stats.sentLevel = prevLevel;
+  if (prevLevel >= URGENT_TOP_LEVEL) return { stats: { ...stats, already: true }, nextRunAt: nextOpen(now) };
+  const found = await findShock(now, prev ? (title) => urgentLevel(title) > prevLevel : undefined);
   if (!found) return { stats: { ...stats, found: false } };
+  const level = urgentLevel(found.title);
+  stats.level = level;
   // 제목의 급변을 실제 지수로 확인(평소 변동성의 1.5배)
   const move = await confirmMove(found.title);
   stats.move = move.note;
@@ -250,16 +267,30 @@ export async function runBreaking(now = new Date(), deadline = now.getTime() + 2
     console.info(`[breaking] 평소 변동성 안이라 보내지 않음: ${found.title} / ${move.note}`);
     return { stats: { ...stats, found: true, small: true } };
   }
-  // 오늘 줄을 먼저 잡는다(이미 있으면 다른 실행이 보냈다)
-  const { data: claimed, error: claimError } = await db
-    .from('breaking_alerts')
-    .upsert({ date, title: found.title, url: found.url, outlet: found.outlet }, { onConflict: 'date', ignoreDuplicates: true })
-    .select('date');
-  if (claimError) throw new Error(`breaking_alerts 잡기: ${claimError.message}`);
-  if (!claimed?.length) return { stats: { ...stats, already: true }, nextRunAt: nextOpen(now) };
-  // 14일 지난 줄(원고 포함)을 지운다
-  const { error: pruneError } = await db.from('breaking_alerts').delete().lt('date', addDays(date, -KEEP_DAYS));
-  if (pruneError) console.warn(`[breaking] 지난 줄 지우기 실패: ${pruneError.message}`);
+  // 오늘 줄을 먼저 잡는다(이미 있으면 다른 실행이 보냈다). 번짐이면 단계만 먼저 올리고, 새 원고가 생기면 제목·원고를 바꾼다(그 사이엔 앞 원고가 그대로 보인다)
+  if (!prev) {
+    const row: Record<string, unknown> = { date, title: found.title, url: found.url, outlet: found.outlet };
+    const claim = (withLevel: boolean) =>
+      db
+        .from('breaking_alerts')
+        .upsert(withLevel ? { ...row, level } : row, { onConflict: 'date', ignoreDuplicates: true })
+        .select('date');
+    let { data: claimed, error: claimError } = await claim(true);
+    if (missingColumn(claimError, 'level')) ({ data: claimed, error: claimError } = await claim(false));
+    if (claimError) throw new Error(`breaking_alerts 잡기: ${claimError.message}`);
+    if (!claimed?.length) return { stats: { ...stats, already: true } };
+    // 14일 지난 줄(원고 포함)을 지운다
+    const { error: pruneError } = await db.from('breaking_alerts').delete().lt('date', addDays(date, -KEEP_DAYS));
+    if (pruneError) console.warn(`[breaking] 지난 줄 지우기 실패: ${pruneError.message}`);
+  } else {
+    const { data: claimed, error: claimError } = await db.from('breaking_alerts').update({ level }).eq('date', date).eq('level', prevLevel).select('date');
+    if (claimError) {
+      console.warn(`[breaking] 번짐 알림 잡기 실패(마이그레이션 20261225190000 전?): ${claimError.message}`);
+      return { stats: { ...stats, found: found.title, escalate: false } };
+    }
+    if (!claimed?.length) return { stats: { ...stats, already: true } };
+    console.info(`[breaking] ${date} 단계 ${prevLevel} → ${level}로 번짐: ${found.title}`);
+  }
   // 1분 긴급 브리핑: 원고 → 저장 → 음성(기다리는 데 한도) → 알림. 어디서 막혀도 알림은 보낸다
   const anchor = await writeUrgent(found, found.related).catch((e) => {
     console.warn(`[breaking] 원고 실패: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
@@ -267,7 +298,8 @@ export async function runBreaking(now = new Date(), deadline = now.getTime() + 2
   });
   let saved = false;
   if (anchor) {
-    const { error: saveError } = await db.from('breaking_alerts').update({ anchor }).eq('date', date);
+    const patch = prev ? { anchor, title: found.title, url: found.url, outlet: found.outlet } : { anchor };
+    const { error: saveError } = await db.from('breaking_alerts').update(patch).eq('date', date);
     if (saveError) console.warn(`[breaking] 원고 저장 실패(마이그레이션 20261209180000 전?): ${saveError.message}`);
     saved = !saveError;
   }
@@ -280,10 +312,16 @@ export async function runBreaking(now = new Date(), deadline = now.getTime() + 2
     ]).finally(() => clearTimeout(timer));
   }
   stats.urgent = saved;
-  // 잡은 뒤 보내다 실패하면(대상 읽기 실패·하나도 못 보냄) 오늘 줄을 놓아 다음 실행(10분 뒤)이 다시 하게 한다(2026-12-04 리뷰: 그날 알림이 영영 없었다)
+  // 잡은 뒤 보내다 실패하면(대상 읽기 실패·하나도 못 보냄) 오늘 줄을 놓아 다음 실행(10분 뒤)이 다시 하게 한다(2026-12-04 리뷰: 그날 알림이 영영 없었다).
+  // 번짐이면 줄을 지우지 않고 앞 단계·앞 원고로 되돌린다
   const release = async (why: string) => {
-    const { error: delError } = await db.from('breaking_alerts').delete().eq('date', date);
-    console.warn(`[breaking] ${date} 보내기 실패(${why}) → 다음 실행이 다시${delError ? `, 놓기도 실패: ${delError.message}` : ''}`);
+    const { error: undoError } = prev
+      ? await db
+          .from('breaking_alerts')
+          .update({ level: prevLevel, ...(saved ? { title: prev.title, url: prev.url, outlet: prev.outlet, anchor: prev.anchor } : {}) })
+          .eq('date', date)
+      : await db.from('breaking_alerts').delete().eq('date', date);
+    console.warn(`[breaking] ${date} 보내기 실패(${why}) → 다음 실행이 다시${undoError ? `, 놓기도 실패: ${undoError.message}` : ''}`);
   };
   let users: string[];
   try {
@@ -293,14 +331,18 @@ export async function runBreaking(now = new Date(), deadline = now.getTime() + 2
     throw e;
   }
   let sent = 0;
+  // 번짐 알림은 주소에 단계(n)를 붙인다: 종에 따로 남고(once), 오늘 화면 토스트가 한 번 더 뜬다(apps/web/components/app/UrgentToast.tsx)
+  const urgentPath = `/today?from=breaking&urgent=${date}${prev ? `&n=${level}` : ''}`;
   const msg = {
     title: found.title,
     body: saved ? `${URGENT_NAME} · ${found.outlet} ${urgentTimeLabel(found.at)}` : `${found.outlet} · ${urgentTimeLabel(found.at)}`,
     // 원고가 있으면 오늘 화면의 1분 긴급 브리핑 토스트로(urgent=날짜: 종에서 다른 날 눌러도 그날 것, apps/web/components/app/UrgentToast.tsx)
-    path: saved ? `/today?from=breaking&urgent=${date}` : '/today?from=breaking',
+    path: saved ? urgentPath : '/today?from=breaking',
   };
+  // 번짐 알림은 앞 알림을 덮지 않고 새로 뜬다
+  const collapse = prev ? `breaking-${date}-${level}` : `breaking-${date}`;
   await mapLimit(users, 5, async (id) => {
-    const r = await pushToUser(id, { ...msg, ttlSeconds: TTL_S, collapse: `breaking-${date}` }).catch(() => null);
+    const r = await pushToUser(id, { ...msg, ttlSeconds: TTL_S, collapse }).catch(() => null);
     if (r?.status === 'sent') sent++;
   });
   if (users.length && !sent) {
@@ -318,13 +360,14 @@ export async function runBreaking(now = new Date(), deadline = now.getTime() + 2
         return [] as string[];
       });
     await mapLimit(rest, 10, async (id) => {
-      await rememberNotification(id, msg, { once: `/today?from=breaking&urgent=${date}` });
+      await rememberNotification(id, msg, { once: urgentPath });
       inboxed++;
     });
   }
   stats.inboxed = inboxed;
   const { error: sentError } = await db.from('breaking_alerts').update({ sent }).eq('date', date);
   if (sentError) console.warn(`[breaking] 보낸 수 기록 실패: ${sentError.message}`);
-  console.log(`[breaking] ${date} ${found.title} (알림 ${sent}/${users.length})`);
-  return { stats: { ...stats, found: found.title, sent, users: users.length }, nextRunAt: nextOpen(now) };
+  console.log(`[breaking] ${date} ${found.title} (단계 ${level}, 알림 ${sent}/${users.length})`);
+  // 더 센 단계가 남았으면 10분 뒤에도 본다
+  return { stats: { ...stats, found: found.title, sent, users: users.length }, ...(level >= URGENT_TOP_LEVEL ? { nextRunAt: nextOpen(now) } : {}) };
 }

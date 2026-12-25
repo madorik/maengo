@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { kstDate } from "@maengo/core/kst";
 import { URGENT_NAME, URGENT_PREVIEW_TAIL, urgentMove } from "@maengo/core/urgent";
 import { noteUrgentPreviewDone } from "@/app/actions";
 import { Crown, IconChevronRight, IconClose, IconPause, IconPlay } from "@/components/icons";
@@ -22,7 +21,7 @@ import { IDLE_ITEM, itemAudio } from "@/lib/player/item-audio";
 
 // 1분 긴급 브리핑 토스트(2026-12-09 사용자 '상단에 영역을 추가하지 말고, toast 형태로 못보여줘?', core/urgent.ts).
 // 화면 위에 남색 알림으로 내려온다(같은 날 '상단에 띄워야 눈에 잘 띄지 않나?': 휴대폰 알림처럼 위, 아래는 플레이어 버튼·메뉴·되돌리기 알림이 있다).
-// 위로 밀면 닫힌다. 장중 급변을 찾은 날 퇴근길 브리핑이 열리기 전(17:10)까지 이 기기에서 하루 한 번,
+// 위로 밀면 닫힌다. 장중 급변을 찾은 날 퇴근길 브리핑이 열리기 전(17:10)까지 이 기기에서 하루 한 번(더 센 단계로 번지면 한 번 더, 2026-12-25),
 // 또는 알림·종을 눌러 왔을 때(?urgent=날짜) 그날 것을 늘. 1분 남짓이라 플레이어 창 없이 여기서 바로 튼다.
 // Premium은 끝까지, Free는 무슨 일까지(끝에 앵커가 '왜 그런지는 프리미엄에서…')를 듣고, 다 들으면 묻고 답하는 Premium 권유('왜 떨어졌는지 들어 보시겠어요?')와 핫부스터(까닭 urgent).
 // 2026-12-12 사용자 '푸시알림은 Free도 받게 하자. 그런데 이유는 프리미엄만 보게하고 프리미엄으로 유도하는 버튼 보여주자': 알림은 앱 알림을 켠 모두에게 가고, 원인 문장은 Premium만(core/urgent.ts urgentFreePart).
@@ -34,6 +33,8 @@ import { IDLE_ITEM, itemAudio } from "@/lib/player/item-audio";
 
 type Urgent = {
   date: string;
+  /** 그날 보낸 가장 센 단계(지수 급변 1·사이드카 2·서킷브레이커 3~5, core/urgent.ts urgentLevel). 번지면 올라가고 원고도 바뀐다 */
+  level: number;
   title: string;
   outlet: string | null;
   time: string;
@@ -46,7 +47,7 @@ type Urgent = {
 type Status = "idle" | "loading" | "playing" | "paused" | "done" | "error";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** 이 기기에서 저절로 띄운 날(하루 한 번) */
+/** 이 기기에서 저절로 띄운 날과 단계('날짜#단계'). 같은 날 더 센 단계로 번지면(2026-12-25) 한 번 더 띄운다 */
 const SEEN_KEY = "maengo_urgent_seen";
 /** 손대지 않으면 닫히기까지. 다 들은 Premium은 짧게 */
 const SHOW_MS = 10_000;
@@ -55,17 +56,21 @@ const DONE_MS = 3_000;
 const RECHECK_MS = 5 * 60_000;
 let checkedAt = 0;
 
-function seenToday(): boolean {
+const seenKey = (d: Pick<Urgent, "date" | "level">) => `${d.date}#${d.level}`;
+
+/** 이 단계를 이미 저절로 띄웠는지(예전 값은 날짜만: 첫 단계로 본다) */
+function seen(d: Pick<Urgent, "date" | "level">): boolean {
   try {
-    return localStorage.getItem(SEEN_KEY) === kstDate(new Date());
+    const v = localStorage.getItem(SEEN_KEY);
+    return v === seenKey(d) || (v === d.date && d.level <= 1);
   } catch {
     return false;
   }
 }
 
-function markSeen(date: string) {
+function markSeen(d: Pick<Urgent, "date" | "level">) {
   try {
-    localStorage.setItem(SEEN_KEY, date);
+    localStorage.setItem(SEEN_KEY, seenKey(d));
   } catch {}
 }
 
@@ -113,16 +118,16 @@ function UrgentToastHost() {
   /** 길이를 알기 전에 누른 문단(길이를 알면 거기로 옮긴다) */
   const pendingRef = useRef<number | null>(null);
   const on = status === "playing" || status === "loading";
-  // 지금 떠 있는 날(닫혀 있으면 null). 다시 물어 온 것이 같은 날이면 이어 간다
+  // 지금 떠 있는 날·단계(닫혀 있으면 null). 다시 물어 온 것이 같으면 이어 간다
   const shownRef = useRef<string | null>(null);
   useEffect(() => {
-    shownRef.current = open && data ? data.date : null;
+    shownRef.current = open && data ? seenKey(data) : null;
   }, [open, data]);
 
   useEffect(() => {
     if (!pick) return;
     if (pick === "now") {
-      if (seenToday() || Date.now() - checkedAt < RECHECK_MS) return;
+      if (Date.now() - checkedAt < RECHECK_MS) return;
       checkedAt = Date.now();
     }
     let live = true;
@@ -130,9 +135,12 @@ function UrgentToastHost() {
       .then((r) => (r.ok ? (r.json() as Promise<Urgent>) : null))
       .then((d) => {
         if (!live || !d) return;
-        if (pick === "now") markSeen(d.date);
-        // 떠 있는 같은 날 것은 그대로 잇는다. 아니면(닫혔다 다시 열면 <audio>도 새로 생긴다) 처음부터
-        if (!shownRef.current || shownRef.current !== d.date) {
+        if (pick === "now") {
+          if (seen(d)) return;
+          markSeen(d);
+        }
+        // 떠 있는 같은 것은 그대로 잇는다. 아니면(닫혔다 다시 열면 <audio>도 새로 생긴다) 처음부터
+        if (!shownRef.current || shownRef.current !== seenKey(d)) {
           startedRef.current = false;
           setStatus("idle");
           setPos(0);
@@ -253,7 +261,7 @@ function UrgentToastHost() {
   }, [player.status, anchor.status, item.status]);
 
   if (!open || !data) return null;
-  const src = withBase(`/api/urgent/audio?d=${data.date}&voice=${voice}`);
+  const src = withBase(`/api/urgent/audio?d=${data.date}&n=${data.level}&voice=${voice}`);
   const mode = data.preview ? "urgent_preview" : "urgent";
   // 원고 시트의 지금 읽는 문단: 음성이 파일 하나라 글자 수로 어림한다(lib/player/anchor-time.ts). Free 음성은 무슨 일까지 + 끝 한 마디
   const starts = paraStarts(data.preview ? [...data.paragraphs, URGENT_PREVIEW_TAIL] : data.paragraphs, durMs);

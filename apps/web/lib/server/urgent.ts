@@ -15,19 +15,22 @@ export interface UrgentAlert {
   title: string;
   outlet: string | null;
   anchor: UrgentAnchor;
+  /** 그날 보낸 가장 센 단계(core/urgent.ts urgentLevel). 번지면 줄의 제목·원고가 새것으로 바뀐다(2026-12-25) */
+  level: number;
 }
 
 /** 그날 1분 긴급 브리핑(원고가 있을 때만). 표에 칸이 없으면(마이그레이션 전) null */
 export async function readUrgent(date: string): Promise<UrgentAlert | null> {
-  const { data, error } = await db.from('breaking_alerts').select('date,title,outlet,anchor').eq('date', date).maybeSingle();
+  // level 칸은 마이그레이션 20261225190000 뒤에만 있어 칸을 고르지 않는다
+  const { data, error } = await db.from('breaking_alerts').select('*').eq('date', date).maybeSingle();
   if (error) {
     console.warn('[urgent] 읽기 실패', error.message);
     return null;
   }
-  const row = data as { date: string; title: string; outlet: string | null; anchor: UrgentAnchor | null } | null;
+  const row = data as { date: string; title: string; outlet: string | null; anchor: UrgentAnchor | null; level?: number | null } | null;
   const a = row?.anchor;
   if (!row || !a || a.v !== URGENT_VERSION || !Array.isArray(a.paragraphs) || !a.paragraphs.length) return null;
-  return { date: row.date, title: row.title, outlet: row.outlet, anchor: a };
+  return { date: row.date, title: row.title, outlet: row.outlet, anchor: a, level: Number(row.level) || 1 };
 }
 
 /** 듣는 글: Premium은 원고 전부, Free는 원인 문장 앞까지와 끝 한 마디('왜 그런지는 프리미엄에서 들으실 수 있습니다.', core/urgent.ts urgentFreePart) */

@@ -176,6 +176,28 @@ export function urgentMove(title: string): 'down' | 'up' | null {
   return down === up ? null : down ? 'down' : 'up';
 }
 
+/** 사이드카·서킷브레이커가 실제로 걸렸는지(제목). 걸렸으면 지수 숫자와 상관없이 급변이다 */
+export const HALT_FIRED = /(사이드카|서킷\s?브레이커).{0,8}발동|발동.{0,8}(사이드카|서킷\s?브레이커)/;
+
+/** 서킷브레이커 3단계(지수 20% 하락, 그날 장 끝)가 가장 센 단계 */
+export const URGENT_TOP_LEVEL = 5;
+
+/**
+ * 장중 급변의 세기(2026-12-25 사용자 '번지면 한 번 더 보내게'): 지수 급락·급등 1 < 사이드카 2 < 서킷브레이커 1단계 3 < 2단계 4 < 3단계 5.
+ * 같은 날 이미 보낸 것보다 센 단계로 번졌을 때만 1분 긴급 브리핑을 한 번 더 보낸다(pipeline/src/breaking.ts). 같은 세기(다른 시장 사이드카 등)는 다시 보내지 않는다
+ */
+export function urgentLevel(title: string): number {
+  if (CB_FIRED.test(title)) {
+    const stage = title.match(/([123])\s?단계/)?.[1];
+    return 2 + (stage ? Number(stage) : 1);
+  }
+  return SIDECAR_FIRED.test(title) ? 2 : 1;
+}
+/** 걸렸다는 말만 센다('발동 우려'·'발동 가능성'·'발동 기준'은 아니다). '사이드카 발동…서킷브레이커 우려'는 사이드카까지 */
+const NOT_YET = '(?!\\s?(우려|가능|임박|기준|요건|조건))';
+const CB_FIRED = new RegExp(`서킷\\s?브레이커(\\s?[123]\\s?단계)?.{0,4}발동${NOT_YET}`);
+const SIDECAR_FIRED = new RegExp(`사이드카.{0,4}발동${NOT_YET}`);
+
 /** Free 음성의 끝 한 마디(2026-12-12: 왜는 Premium만) */
 export const URGENT_PREVIEW_TAIL = '왜 그런지는 프리미엄에서 들으실 수 있습니다.';
 

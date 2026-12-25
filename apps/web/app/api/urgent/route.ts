@@ -10,7 +10,7 @@ import { readUrgent, urgentDateNow } from "@/lib/server/urgent";
 
 const noStore = { headers: { "cache-control": "no-store" } };
 
-/** GET ?d=YYYY-MM-DD|now → { date, title, outlet, time, paragraphs, hidden, preview, why } | 404. now: 오늘 것이 있고 퇴근길 브리핑(17:10) 전일 때만 */
+/** GET ?d=YYYY-MM-DD|now → { date, level, title, outlet, time, paragraphs, hidden, preview, why } | 404. level: 그날 보낸 가장 센 단계(번지면 올라감, 토스트가 단계마다 한 번 뜬다). now: 오늘 것이 있고 퇴근길 브리핑(17:10) 전일 때만 */
 export async function GET(request: NextRequest) {
   const profile = await currentProfile();
   if (!profile) return new NextResponse(null, { status: 401 });
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
   // 첫 문단을 원인 문장 앞에서 잘랐으면 그 문단도 다 못 본 것으로 센다(Free 권유가 늘 보이게)
   const hidden = all.length - paragraphs.filter((p, i) => p === all[i]).length;
   return NextResponse.json(
-    { date: alert.date, title: alert.title, outlet: alert.outlet, time: alert.anchor.time, paragraphs, hidden, preview, why },
+    { date: alert.date, level: alert.level, title: alert.title, outlet: alert.outlet, time: alert.anchor.time, paragraphs, hidden, preview, why },
     noStore,
   );
 }
