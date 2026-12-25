@@ -128,7 +128,6 @@ export function AccountMenu({ placement }: { placement: "up" | "down" }) {
             </div>
           )}
           <div className="border-t-2 border-line pt-2">
-            {/* 경제 능력치는 아래 메뉴에 있어 여기선 뺐다(2026-12-03 사용자) */}
             <Link
               href="/settings"
               onClick={() => setOpen(false)}

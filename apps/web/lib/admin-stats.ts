@@ -4,7 +4,6 @@
 // 시안: 캔버스 '맹고 관리자 개편 시안'(한눈에·회원·기능·매출·휴대폰).
 // 보기 컴포넌트(components/admin/*View.tsx)가 테스트에서 이 파일을 상대 경로로 읽으므로 '@/' 경로를 쓰지 않는다.
 
-import { ABILITY, ABILITY_IDS, type AbilityScores, TIERS, type TierId, tierOf } from '@maengo/core/abilities';
 import { addDays } from '@maengo/core/kst';
 
 /** 달러를 원으로 셀 때 환율(운영비와-가격.md 전제와 같다) */
@@ -109,14 +108,9 @@ export interface AdminMembers {
   states: { new: number; continuing: number; back: number; resting: number; gone: number };
   /** 길이 15. [i] = p_to까지 14일 중 i일 활동한 회원 수 */
   activeDays: number[];
-  /**
-   * 지금 등급별 회원 수를 세는 재료(2026-12-03 사용자 '등급도 볼 수 있게, 현재 등급별 인원 수'). 기간과 상관없이 지금 값.
-   * 회원마다 [listen, read, analyze, insight, foresee, endure, stampDays(최근 14일 도장 찍은 날 수), gold(0|1), started(0|1)].
-   * 등급은 DB에 없고 앱이 core tierOf로 그때그때 세므로 화면도 같은 함수로 센다(tierCounts)
-   */
-  abilities: number[][];
-  /** abilities 줄이 없는 회원(아무것도 안 한 새싹, 등급은 그린 맹고) */
-  abilityNone: number;
+  /** 등급 재료(DB 함수 admin_members가 아직 돌려준다). 2026-12-25 능력치·등급을 없애 화면은 쓰지 않는다 */
+  abilities?: number[][];
+  abilityNone?: number;
 }
 
 export type FeatureKey = 'listen' | 'read' | 'report' | 'stamp_pm' | 'stamp_am' | 'insight' | 'bookmark' | 'ask' | 'quiz' | 'follow' | 'notif';
@@ -478,7 +472,8 @@ export interface FeatureRow {
 
 /** 기능 줄. used = 쓴 사람이 있는 것(많은 순), unused = 0명, unknown = 기록이 지워져 셀 수 없는 것 */
 export function featureRows(f: AdminFeatures): { used: FeatureRow[]; unused: FeatureRow[]; unknown: FeatureRow[] } {
-  const rows = f.features.map((x): FeatureRow => {
+  // 출퇴근 도장은 2026-12-25에 없앴다(DB 함수 admin_features는 지난 기록을 아직 센다)
+  const rows = f.features.filter((x) => x.key !== 'stamp_pm' && x.key !== 'stamp_am').map((x): FeatureRow => {
     const meta = FEATURE[x.key] ?? { name: x.key, note: '' };
     let note = meta.note;
     let count = x.count === null ? '—' : x.key === 'bookmark' ? `${num(x.count)}개` : `${num(x.count)}번`;
@@ -516,35 +511,6 @@ export const MEMBER_STATES: { key: keyof AdminMembers['states']; label: string; 
   { key: 'resting', label: '쉬는 회원', rule: '7~30일째 안 옴' },
   { key: 'gone', label: '이탈 회원', rule: '30일 넘게 안 옴' },
 ];
-
-/**
- * 지금 등급별 회원 수(TIERS 순서, 0명인 등급도 줄로). 앱과 같은 core tierOf로 센다.
- * sprouts = 아직 아무것도 안 한 새싹(abilities 줄이 없거나 started 0), 모두 그린 맹고에 든다
- */
-const COUNT_KO = ['', '한', '두', '세', '네', '다섯', '여섯'];
-
-/** 등급 조건 한 줄(core TIERS need에서): '처음'·'3일 듣기, 또는 한 능력 45점'·'여섯 능력 75점, 예지력 80점' */
-export function tierRule(id: TierId): string {
-  const need: { count: number; min: number; days?: number; foresee?: number } = TIERS.find((t) => t.id === id)!.need;
-  if (!need.count) return '처음';
-  const score = `${COUNT_KO[need.count] ?? need.count} 능력 ${need.min}점`;
-  if (need.days) return `${need.days}일 듣기, 또는 ${score}`;
-  return need.foresee ? `${score}, ${ABILITY.foresee.label} ${need.foresee}점` : score;
-}
-
-export function tierCounts(rows: number[][], none: number): { tiers: { id: TierId; label: string; n: number }[]; sprouts: number; total: number } {
-  const n = Object.fromEntries(TIERS.map((t) => [t.id, 0])) as Record<TierId, number>;
-  n.green += none;
-  let sprouts = none;
-  for (const r of rows) {
-    const scores = Object.fromEntries(ABILITY_IDS.map((id, i) => [id, Number(r[i]) || 0])) as AbilityScores;
-    const stampDays = Number(r[ABILITY_IDS.length]) || 0;
-    const gold = r[ABILITY_IDS.length + 1] === 1;
-    if (!r[ABILITY_IDS.length + 2]) sprouts += 1;
-    n[tierOf(scores, stampDays, gold).id] += 1;
-  }
-  return { tiers: TIERS.map((t) => ({ id: t.id, label: t.label, n: n[t.id] })), sprouts, total: rows.length + none };
-}
 
 /** 플랫폼별 나눔(웹·iOS·Android 순서 고정, 색은 플랫폼을 따른다) */
 export function platformSplit(p: Record<Platform, number>): { id: Platform; label: string; n: number; share: number | null }[] {

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { IconClose, IconList, IconNext, IconPause, IconPlay, IconPrev } from "@/components/icons";
-import { MyMangoIcon } from "@/components/abilities/MyTier";
+import { BrandMango } from "@/components/BrandMango";
 import { Spinner } from "@/components/ui/Spinner";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
@@ -25,7 +25,7 @@ export function ListenScreen() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col items-center justify-center gap-5 px-6 text-center">
       {/* 맹고 캐릭터가 있던 자리에 새 앱 아이콘 (2026-11-26 사용자: 캐릭터 자리에 새 앱 아이콘) */}
-      <MyMangoIcon className="size-28" />
+      <BrandMango className="size-28" />
       <h1 className="text-[22px] font-black">플레이리스트를 듣고 있어요</h1>
       <div className="flex flex-wrap justify-center gap-2">
         <button type="button" onClick={p.exitPlaylist} className="btn btn-sky">
@@ -103,7 +103,7 @@ function TodayListenScreen() {
       <main className="mx-auto flex min-h-0 w-full max-w-[640px] flex-1 flex-col px-5">
         {p.status === "done" ? (
           <div className="flex flex-1 flex-col items-center justify-center text-center">
-            <MyMangoIcon className="pop size-32" />
+            <BrandMango className="pop size-32" />
             <h1 className="mt-4 text-[26px] font-black text-mango-deep">{game.allDone ? "오늘 완료!" : "다 들었어요!"}</h1>
             {game.allDone && (
               <p className="mt-3 text-[16px] font-semibold leading-relaxed text-sub">
@@ -218,7 +218,7 @@ function Script({ lines, current, intro }: { lines: { text: string }[]; current:
         <div className="max-w-[360px] rounded-2xl bg-snow px-5 py-4">
           <p className="text-[16px] font-bold leading-relaxed">{intro}</p>
         </div>
-        <MyMangoIcon className="mt-4 size-36" />
+        <BrandMango className="mt-4 size-36" />
       </section>
     );
   }
@@ -230,7 +230,7 @@ function Script({ lines, current, intro }: { lines: { text: string }[]; current:
         const isCurrent = i === current;
         return (
           <div key={i} className="flex items-end gap-2">
-            <span className="w-12 shrink-0">{i === 0 && <MyMangoIcon className="size-12" />}</span>
+            <span className="w-12 shrink-0">{i === 0 && <BrandMango className="size-12" />}</span>
             <div className="flex max-w-[80%] flex-col">
               <div
                 className={`rounded-2xl border-2 px-4 py-2.5 text-[17px] leading-[1.6] ${
@@ -245,7 +245,7 @@ function Script({ lines, current, intro }: { lines: { text: string }[]; current:
       })}
       {current < 0 && (
         <div className="flex items-end gap-2">
-          <MyMangoIcon className="size-12 shrink-0" />
+          <BrandMango className="size-12 shrink-0" />
           <div className="rounded-2xl border-2 border-line px-4 py-2.5 text-[17px] font-black tracking-[0.2em] text-faint" aria-label="곧 읽어요">
             ···
           </div>

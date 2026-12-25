@@ -24,8 +24,6 @@ import {
   platformSplit,
   ratio,
   storeLabel,
-  tierCounts,
-  tierRule,
   toKrw,
   trialRow,
   trialTimeline,
@@ -258,45 +256,10 @@ test('기능 줄: 쓴 것은 많은 순, 0명은 따로, 셀 수 없는 것도 �
     r.unused.map((x) => x.name),
     ['맹고 AI 질문'],
   );
-  assert.deepEqual(
-    r.unknown.map((x) => x.name),
-    ['출근 도장'],
-  );
+  // 출퇴근 도장은 2026-12-25에 없앴다(DB가 아직 세도 줄로 보이지 않는다)
+  assert.deepEqual(r.unknown, []);
 });
 
-test('등급별 회원: 앱과 같은 tierOf로, 0명 등급도 줄로, 새싹은 줄 없음 + started 0', () => {
-  // [listen, read, analyze, insight, foresee, endure, stampDays, gold, started]
-  const rows = [
-    [30, 30, 30, 30, 30, 30, 0, 0, 0], // 시작만(새싹) → 그린
-    [30, 30, 30, 30, 30, 31.6, 1, 0, 1], // 도장 하루 → 그린
-    [30, 30, 30, 30, 30, 34, 3, 0, 1], // 3일 들음 → 라이트
-    [46, 30, 30, 30, 30, 30, 0, 0, 1], // 한 능력 45점 → 라이트
-    [55, 52, 50, 30, 30, 30, 0, 0, 1], // 세 능력 50점 → 리치
-    [80, 80, 80, 80, 80, 80, 0, 0, 1], // 여섯 75점·예지력 80점 → 골드
-  ];
-  const c = tierCounts(rows, 38);
-  assert.deepEqual(
-    c.tiers.map((t) => [t.label, t.n]),
-    [
-      ['그린 맹고', 40],
-      ['라이트 맹고', 2],
-      ['리치 맹고', 1],
-      ['프라임 맹고', 0],
-      ['골드 맹고', 1],
-    ],
-  );
-  assert.equal(c.sprouts, 39);
-  assert.equal(c.total, 44);
-  assert.deepEqual(tierCounts([], 0).tiers.map((t) => t.n), [0, 0, 0, 0, 0]);
-});
-
-test('등급 조건 한 줄', () => {
-  assert.equal(tierRule('green'), '처음');
-  assert.equal(tierRule('light'), '3일 듣기, 또는 한 능력 45점');
-  assert.equal(tierRule('rich'), '세 능력 50점');
-  assert.equal(tierRule('prime'), '다섯 능력 65점');
-  assert.equal(tierRule('gold'), '여섯 능력 75점, 예지력 80점');
-});
 
 test('플랫폼 나눔은 웹·iOS·Android 순서 고정', () => {
   assert.deepEqual(

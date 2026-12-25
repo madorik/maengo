@@ -13,6 +13,10 @@ export const OFFER_AGAIN_MS = 3 * 24 * 60 * 60 * 1000;
 export const OFFER_MAX = 5;
 /** 가입하고 이 기간 안이면 날이 바뀔 때마다 다시 묻는다 */
 export const EARLY_MS = 3 * 24 * 60 * 60 * 1000;
+/** 가입하고 이 기간 안에 한 번도 안 물었으면 처음 묻기는 들은 직후로 미룬다(offerKind) */
+export const LISTEN_FIRST_MS = 24 * 60 * 60 * 1000;
+/** 이만큼 안에 물었으면 들은 직후에도 다시 묻지 않는다(recentlyAsked) */
+export const RECENT_ASK_MS = 30 * 60 * 1000;
 
 /** 물은 횟수와 마지막으로 물은 때(ms). 물었다 = 가려지지 않고 보였거나 답했다 */
 export interface OfferRecord {
@@ -38,11 +42,18 @@ export function parseOfferRecord(raw: string | null): OfferRecord | null {
 
 /** 지금 띄울지. null이면 띄우지 않는다. signedUpAt: 가입 시각(ms, 가입 7일 안일 때만 안다) */
 export function offerKind(rec: OfferRecord | null, now: number, signedUpAt: number | null = null): OfferKind | null {
-  if (!rec) return 'first';
+  // 가입 첫날 아직 한 번도 안 물었으면 들어 보기 전엔 묻지 않는다(2026-12-25 온보딩 점검 2번 '들어 본 뒤에 물어야 네가 나온다'):
+  // 기능 안내는 '지금 들어 보기'로 들은 사람에게만 묻고, 나머지는 처음 다 들은 순간 띠('listen')가 묻는다. 다음 날부터는 그대로 처음 묻기
+  if (!rec) return signedUpAt !== null && now - signedUpAt >= 0 && now - signedUpAt < LISTEN_FIRST_MS ? null : 'first';
   if (rec.n >= OFFER_MAX) return null;
   if (now - rec.at >= OFFER_AGAIN_MS) return 'again';
   const early = signedUpAt !== null && now - signedUpAt < EARLY_MS;
   return early && kstDate(new Date(now)) > kstDate(new Date(rec.at)) ? 'again' : null;
+}
+
+/** 방금(30분 안) 물었는지: 기능 안내에서 들은 뒤 물었는데 안내가 끝나자마자 들은 직후 띠가 또 묻지 않게 */
+export function recentlyAsked(rec: OfferRecord | null | undefined, now: number): boolean {
+  return !!rec && now - rec.at >= 0 && now - rec.at < RECENT_ASK_MS;
 }
 
 /** 한 번 물은 뒤의 기록 */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { BrandMango } from "@/components/abilities/MyTier";
+import { BrandMango } from "@/components/BrandMango";
 import { Confetti } from "@/components/ui/Confetti";
 import { PremiumWelcome } from "./PremiumWelcome";
 

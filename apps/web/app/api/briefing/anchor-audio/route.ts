@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { anchorFull } from "@maengo/core/briefing-script";
+import { anchorFull, firstDayOf } from "@maengo/core/briefing-script";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
 import { audioStore } from "@/lib/server/audio-store";
 import { db } from "@/lib/server/db";
@@ -23,7 +23,8 @@ export async function GET(request: NextRequest) {
   const date = request.nextUrl.searchParams.get("d") ?? "";
   const slot = request.nextUrl.searchParams.get("slot");
   if (!params || !/^\d{4}-\d{2}-\d{2}$/.test(date) || (slot !== "am" && slot !== "pm")) return new NextResponse(null, { status: 400 });
-  if (!anchorFull(entitlements(profile).audio, slot)) return new NextResponse(null, { status: 403 });
+  // 가입 24시간 안이면 퇴근길도 끝까지(2026-12-25 온보딩 점검 1번, core/briefing-script firstDayOf)
+  if (!anchorFull(entitlements(profile).audio, slot, firstDayOf(profile.createdAt))) return new NextResponse(null, { status: 403 });
   try {
     const script = await anchorScript(profile, date, slot);
     if (!script) return new NextResponse(null, { status: 404 });

@@ -12,15 +12,12 @@ import { useToday } from "@/components/providers/TodayProvider";
 import { Sheet } from "@/components/ui/Sheet";
 import { Signed } from "@/components/ui/Signed";
 import { useToast } from "@/components/ui/Toast";
-import { showGains, type GainShow } from "@/lib/gains";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { arrowSign, figureText, keepNumbers } from "@/lib/insight-card";
 import { DIR_TEXT, dDay, figureParts, followableWatch, marketTile, railDate, railItems, railResults, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
 import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
-import { noteTourWatch } from "@/lib/feature-tour-state";
-import { ISSUE_OPEN_WATCH_EVENT } from "../FeatureTour";
 import { CheckMark, SectionBand, WatchBell } from "./parts";
 import { IssueSheet, type IssueTab } from "./IssueSheet";
 
@@ -41,7 +38,7 @@ const OPEN_ISSUE_MS = 120_000;
 
 
 export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: BriefingInsight; week: WeekEvent[]; personalOff: boolean; headFlow?: number }) {
-  const { data, game } = useToday();
+  const { data } = useToday();
   const premium = useProfile().plan === "plus";
   const router = useRouter();
   // 시트 안 항목(두 번째)을 아직 받는 중이면 다 될 때까지 기다렸다가 화면을 새로 그린다(2026-12-06 두 번에 나눠 받기, api/insight/details)
@@ -68,27 +65,13 @@ export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: 
   const flows = insight.flows;
   const today = kstDate();
 
-  // 처음 온 회원(가입 선물이 있는 7일)의 기능 안내(../FeatureTour.tsx)에 다음에 확인할 것이 있는 이슈가 있는지 알린다. 없으면 이슈 시트(종) 단계를 뺀다(12-10부터 알림 묻기 다음 3단계).
-  // 안내 시작은 오늘 화면(TodayList)이 한다: 2026-12-08엔 이슈 분석 안의 '앵커 브리핑' 버튼이 첫 짚을 곳이라 이 판을 기다렸는데(짚을 곳 없이 어두운 화면),
-  // 12-19부터 첫 짚을 곳이 아래 막대라 분석(새 회원은 중앙값 33초)을 기다리지 않는다
-  const newMember = !!data.signupGift;
-  const hasWatch = flows.some((f) => !!f.watch?.length);
-  useEffect(() => {
-    if (newMember && game.total > 0 && flows.length > 0) noteTourWatch(hasWatch);
-  }, [newMember, game.total, flows.length, hasWatch]);
-
   const mark = (body: { kind: "open" | "follow" | "unfollow"; flow: number; text?: string }) =>
     fetch(withBase("/api/insight/mark"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ date: data.date, slot: data.slot ?? "am", ...body }),
     })
-      .then((r) => (r.ok ? (r.json() as Promise<{ marks?: BriefingInsight["marks"]; push?: "on" | "premium" | "limit" | "off"; gains?: GainShow["gains"] }>) : null))
-      .then((j) => {
-        // 상세를 처음 열면 경제 능력치가 올라 아래에서 올라온다(2026-12-03)
-        showGains(j?.gains);
-        return j;
-      })
+      .then((r) => (r.ok ? (r.json() as Promise<{ marks?: BriefingInsight["marks"]; push?: "on" | "premium" | "limit" | "off" }>) : null))
       .catch(() => null);
 
   // 연 것을 남긴다(흐름마다 한 번, 2026-11-28 상세를 여는지 몰랐다). GA4엔 열 때마다(where: 기능 안내·혜택 보기가 연 것은 tour, 2026-12-08)
@@ -186,19 +169,14 @@ export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: 
     };
     const onFollowAll = () => void followAll();
     const close = () => setOpen(null);
-    const onOpenWatch = () => {
-      if (firstWatch >= 0) openFlow(firstWatch, "next", "tour");
-    };
     openForTour();
     const off = subscribeTour(openForTour);
     window.addEventListener(TOUR_FOLLOW_EVENT, onFollowAll);
     window.addEventListener(TOUR_CLOSE_INSIGHT_EVENT, close);
-    window.addEventListener(ISSUE_OPEN_WATCH_EVENT, onOpenWatch);
     return () => {
       off();
       window.removeEventListener(TOUR_FOLLOW_EVENT, onFollowAll);
       window.removeEventListener(TOUR_CLOSE_INSIGHT_EVENT, close);
-      window.removeEventListener(ISSUE_OPEN_WATCH_EVENT, onOpenWatch);
     };
   });
 

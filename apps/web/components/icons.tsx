@@ -53,13 +53,6 @@ export const IconGear = (p: Props) => (
     <path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.3 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2.5l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.4 2.6h4l.3-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.3z" />
   </Line>
 );
-/** 능력치(아래 메뉴, 2026-12-03 사용자 '설정 메뉴를 하단에서 제거하고 능력치 메뉴를 그 위치로'): 육각형 안에 작은 능력치 모양 */
-export const IconAbility = (p: Props) => (
-  <Line {...p}>
-    <path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" />
-    <path d="M12 8.3l3.5 2.4-.7 4L12 16.2l-3-1.6-.4-3.9z" fill="currentColor" fillOpacity="0.28" />
-  </Line>
-);
 export const IconLogout = (p: Props) => (
   <Line {...p}><path d="M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4" /><path d="M15 8l4 4-4 4" /><path d="M19 12H9.5" /></Line>
 );

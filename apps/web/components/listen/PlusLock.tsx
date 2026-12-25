@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BrandMango } from "@/components/abilities/MyTier";
+import { BrandMango } from "@/components/BrandMango";
 
 /** Free 플랜에서 듣기 자리. 오디오는 Premium 전용이라 결제 페이지(/premium)로 보낸다 */
 export function PlusLock() {

@@ -5,12 +5,8 @@ import { kstDate, lastBriefingOpenMs, nextBriefingOpenMs } from "@maengo/core/ks
 import type { FeedbackKind } from "@maengo/core/types";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ScoreRiseHost } from "@/components/abilities/ScoreRise";
-import { StampToast, type Stamp } from "@/components/abilities/StampToast";
-import { showGains, type GainShow } from "@/lib/gains";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { withBase } from "@/lib/base-path";
-import { useTourPhase } from "@/lib/feature-tour-state";
 import { briefingFreeFor, groupOf } from "@/lib/listen-free";
 import type { TodayData } from "@/lib/types";
 
@@ -31,8 +27,6 @@ interface TodayApi {
   consumed: (clusterId: number) => boolean;
   game: Game;
   markRead: (clusterId: number) => void;
-  /** 글을 끝까지 내렸다: 독해력(소식마다 한 번) */
-  markReadEnd: (clusterId: number) => void;
   markListened: (clusterId: number) => void;
   setFeedback: (clusterId: number, kind: FeedbackKind | null) => void;
   /** 북마크했는지(서버 값에 이 화면에서 바꾼 것을 덮는다) */
@@ -140,70 +134,9 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
   const markRead = useCallback((id: number) => {
     setRead((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
     countReviewDay();
-    // 열면 읽음으로만 친다. 독해력은 끝까지 내렸을 때(markReadEnd, 2026-12-03 사용자 '클릭하자마자 나오는 게 아니라 스크롤 끝까지')
     fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, read: true }), keepalive: true }).catch(() => {});
   }, []);
-  // 이번 실행에서 이미 끝까지 내린 소식(서버도 한 번만 세지만 다시 묻지 않게)
-  const readEnds = useRef(new Set<number>());
-  const markReadEnd = useCallback((id: number) => {
-    if (readEnds.current.has(id)) return;
-    readEnds.current.add(id);
-    fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, readEnd: true }), keepalive: true })
-      .then((r) => (r.ok ? (r.json() as Promise<{ gains?: GainShow["gains"] }>) : null))
-      .then((j) => showGains(j?.gains))
-      .catch(() => {});
-  }, []);
 
-  // 그날 처음 들은 소식이고 오늘 도장이 없으면 서버가 출석 도장을 돌려준다(2026-12-02 경제 능력치, 2026-12-12부터 하루 한 번, components/abilities/StampToast.tsx)
-  const [stamp, setStamp] = useState<Stamp | null>(null);
-  const pendingStamp = useRef<Stamp | null>(null);
-  // 처음 온 회원(가입 7일 안)이 기능 안내를 아직 안 봤으면 도장은 받아 두고 안내가 끝난 뒤에 보인다(2026-12-19 온보딩 점검 4번 '첫 3초 비우기':
-  // 첫 화면에 도장·'지구력 +2'·'라이트 맹고' 줄이 리포트 알림·분석 칸과 같이 떠 눈 둘 곳이 다섯이었고, 낱말을 설명하는 카드 6보다 먼저 나왔다).
-  // 서버에는 바로 찍는다(출석은 그날로 남는다). 소식이 없으면 안내가 시작하지 않으니 기다리지 않는다
-  const tourAhead = useTourPhase() === "ahead" && !!initial.signupGift && initial.items.length > 0;
-  const holdStamp = useRef(tourAhead);
-  const tourStamp = useRef<Stamp | null>(null);
-  useEffect(() => {
-    holdStamp.current = tourAhead;
-    if (tourAhead || !tourStamp.current) return;
-    setStamp(tourStamp.current);
-    tourStamp.current = null;
-  }, [tourAhead]);
-  // 앱을 열면(다시 앞으로 오면) 그날 출석 도장(2026-12-05 사용자 '앱에 로그인돼 있을 때도 도장이 안 찍혀, 토요일하고 일요일도').
-  // 하루 한 번만 부른다(2026-12-12 '출석 도장은 하루 1회', 이 기기 기억, 서버도 하루 한 번만 찍는다). 요일은 가리지 않는다
-  useEffect(() => {
-    const tryStamp = () => {
-      if (document.visibilityState !== "visible") return;
-      const key = `maengo_stamp_${kstDate()}`;
-      try {
-        if (localStorage.getItem(key)) return;
-      } catch {}
-      fetch(withBase("/api/abilities/stamp"), { method: "POST" })
-        .then((r) => (r.ok ? (r.json() as Promise<{ stamp: Stamp | null }>) : null))
-        .then((j) => {
-          if (!j) return;
-          try {
-            localStorage.setItem(key, "1");
-          } catch {}
-          if (!j.stamp) return;
-          if (holdStamp.current) tourStamp.current = j.stamp;
-          else setStamp(j.stamp);
-        })
-        .catch(() => {});
-    };
-    tryStamp();
-    document.addEventListener("visibilitychange", tryStamp);
-    return () => document.removeEventListener("visibilitychange", tryStamp);
-  }, []);
-  useEffect(() => {
-    const onShow = () => {
-      if (document.visibilityState !== "visible" || !pendingStamp.current) return;
-      setStamp(pendingStamp.current);
-      pendingStamp.current = null;
-    };
-    document.addEventListener("visibilitychange", onShow);
-    return () => document.removeEventListener("visibilitychange", onShow);
-  }, []);
   const markListened = useCallback((id: number) => {
     // 오늘 브리핑 소식을 처음 들으면 그 브리핑이 오늘 무료 브리핑이 된다(Free 하루 한 번). 무료 브리핑 소식은 하루 몫('이 글 듣기')에 세지 않는다
     const g = groupOf(groupsRef.current, id);
@@ -216,16 +149,7 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
     if (!listenedRef.current.has(id) && !(g && g.key === free)) setListenedToday((prev) => new Set(prev).add(id));
     setListened((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
     countReviewDay();
-    fetch(withBase("/api/reads"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ clusterId: id, listened: true }), keepalive: true })
-      .then((r) => (r.ok ? (r.json() as Promise<{ stamp?: Stamp; gains?: GainShow["gains"] }>) : null))
-      .then((j) => {
-        // 도장이 아니어도 점수가 오르면(청취력은 소식 5개마다) 아래에서 올라온다
-        if (!j?.stamp) return showGains(j?.gains);
-        // 화면이 꺼져 있거나 앱이 뒤에 있으면 다시 볼 때 보인다(1.7초 만에 사라져서 못 보는 일이 없게)
-        if (document.visibilityState === "visible") setStamp(j.stamp);
-        else pendingStamp.current = j.stamp;
-      })
-      .catch(() => {});
+    post("/api/reads", { clusterId: id, listened: true });
   }, []);
 
   const setFeedback = useCallback((id: number, kind: FeedbackKind | null) => {
@@ -285,7 +209,6 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
       consumed,
       game: { done, total: ids.length, allDone },
       markRead,
-      markReadEnd,
       markListened,
       setFeedback,
       isBookmarked,
@@ -293,13 +216,11 @@ export function TodayProvider({ initial, children }: { initial: TodayData; child
       listenAccess,
       briefingFree,
     };
-  }, [initial, groups, freeKey, read, listened, listenedToday, feedback, bookmarkEdits, savedBookmarks, markRead, markReadEnd, markListened, setFeedback, setBookmark, profile.audio, profile.dailyListens]);
+  }, [initial, groups, freeKey, read, listened, listenedToday, feedback, bookmarkEdits, savedBookmarks, markRead, markListened, setFeedback, setBookmark, profile.audio, profile.dailyListens]);
 
   return (
     <TodayContext.Provider value={value}>
       {children}
-      {stamp && <StampToast stamp={stamp} onDone={() => setStamp(null)} />}
-      <ScoreRiseHost />
     </TodayContext.Provider>
   );
 }

@@ -10,8 +10,6 @@ import type { BriefingInsight, InsightTone } from './briefing-insight';
 import { db } from './db';
 import { findFeedItem } from './feed';
 import { openAiKey, openaiStream } from './openai';
-import type { Gain } from '@maengo/core/abilities';
-import { noteAsk } from './abilities';
 import { recordUse, usesToday } from './limits';
 import type { Profile } from './profile';
 
@@ -144,7 +142,7 @@ async function systemFor(profile: Profile, ref: AskRef): Promise<string | null> 
   return `${FLOW_SYSTEM}\n\n[보고 있는 분석]\n${flowContext(flow, items)}`;
 }
 /** ok면 stream으로 답 조각을 받는다. 다 받으면 하루 횟수를 하나 센다(끊기거나 실패한 답은 안 셈) */
-export type AskStart = { ok: true; stream: (signal: AbortSignal) => AsyncGenerator<string>; /** 답을 다 받은 뒤 오른 점수(경제 능력치) */ gains: () => Gain[] } | { ok: false; error: AskError };
+export type AskStart = { ok: true; stream: (signal: AbortSignal) => AsyncGenerator<string> } | { ok: false; error: AskError };
 
 /** 물을 수 있는지(질문·소식·하루 횟수·지출 상한) 먼저 보고, 되면 답을 흘려 줄 준비를 한다 */
 export async function startAsk(profile: Profile, ref: AskRef, question: string, history: AskTurn[]): Promise<AskStart> {
@@ -152,11 +150,10 @@ export async function startAsk(profile: Profile, ref: AskRef, question: string, 
   if (!q) return { ok: false, error: 'empty' };
   if (q.length > ASK_TEXT_MAX) return { ok: false, error: 'too_long' };
   // 특정 종목을 사고팔지·언제·얼마까지를 물으면 AI를 부르지 않고 정해진 답을 한다(core/market-call tradeQuestion, 2026-12-25 '모두 다 해' 보고서 제안 5).
-  // 유료·양방향인 AI 질문이 개별 매매 판단에 답하는 것이 가장 가까운 규제 위험이다. 하루 몫도 쓰지 않고 능력치도 주지 않는다
+  // 유료·양방향인 AI 질문이 개별 매매 판단에 답하는 것이 가장 가까운 규제 위험이다. 하루 몫도 쓰지 않는다
   if (tradeQuestion(q)) {
     return {
       ok: true,
-      gains: () => [],
       async *stream() {
         yield TRADE_ANSWER;
       },
@@ -173,10 +170,8 @@ export async function startAsk(profile: Profile, ref: AskRef, question: string, 
   const geminiOk = !!key && (openai ? true : await askBudgetLeft());
   if (!openai && !geminiOk) return { ok: false, error: 'busy' };
 
-  let gains: Gain[] = [];
   return {
     ok: true,
-    gains: () => gains,
     async *stream(signal) {
       let raw = '';
       try {
@@ -193,8 +188,6 @@ export async function startAsk(profile: Profile, ref: AskRef, question: string, 
         throw e;
       }
       await recordUse(profile.id, 'ask');
-      // 경제 능력치: 오늘 두 번째 질문까지 분석력 +2(2026-12-02)
-      gains = await noteAsk(profile, used + 1);
     },
   };
 }

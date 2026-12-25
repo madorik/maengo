@@ -129,26 +129,25 @@ const members: AdminMembers = {
   abilityNone: 43,
 };
 
-test('회원: 방문자·가입·재방문(기록 지워짐·아직)·상태·온 날 수·등급', () => {
+test('회원: 방문자·가입·재방문(기록 지워짐·아직)·상태·온 날 수', () => {
   const html = render(createElement(MembersView, { data: members, range, today, trend }));
-  for (const s of ['로그인 전 방문자', '회원 방문자', '82%', '구글 37', '42%', '6 / 9', '기록 지워짐', '아직', '회원 45명은 지금', '신규 회원', '계속 오는 회원', '돌아온 회원', '쉬는 회원', '이탈 회원', '19명은 14일 동안 한 번도 안 왔고', '5일 이상 온 사람은 4명', '등급별 회원(지금)', '그린 맹고', '라이트 맹고', '골드 맹고', '새싹 44명', '정산돼요']) {
+  for (const s of ['로그인 전 방문자', '회원 방문자', '82%', '구글 37', '42%', '6 / 9', '기록 지워짐', '아직', '회원 45명은 지금', '신규 회원', '계속 오는 회원', '돌아온 회원', '쉬는 회원', '이탈 회원', '19명은 14일 동안 한 번도 안 왔고', '5일 이상 온 사람은 4명']) {
     assert.ok(html.includes(s), `없음: ${s}`);
   }
   assert.ok(html.includes('class="outcome-mark"'), '30% 넘은 칸은 형광펜');
 });
 
-test('회원: 빈 값과 등급 아이콘', () => {
+test('회원: 빈 값', () => {
   const html = render(
     createElement(MembersView, {
       data: { ...members, daily: [], cohorts: [], abilities: [], abilityNone: 0, activeDays: Array(15).fill(0), guestPlatforms: { web: 0, ios: 0, android: 0 }, memberPlatforms: { web: 0, ios: 0, android: 0 } },
       range,
       today,
       trend,
-      tierIcon: (id) => createElement('i', { 'data-tier': id }),
     }),
   );
   assert.ok(html.includes('아직 가입한 회원이 없어요'));
-  assert.ok(html.includes('data-tier="gold"'));
+  assert.ok(!html.includes('등급별 회원'), '등급 칸은 2026-12-25에 없앴다');
 });
 
 const features: AdminFeatures = {

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { addDays, kstDate } from "@maengo/core/kst";
 import { URGENT_NAME } from "@maengo/core/urgent";
 import { Crown, IconBell, IconCalendar, IconFlag, IconMegaphone, IconPulse } from "@/components/icons";
-import { MyMangoIcon } from "@/components/abilities/MyTier";
+import { BrandMango } from "@/components/BrandMango";
 
 // 받은 알림 한 줄(위쪽 종 아래 목록과 /notifications 화면이 같이 쓴다, 2026-12-03 사용자 '종 누르면 밑에 드롭다운으로 목록').
 
@@ -71,7 +71,7 @@ function kindOf(path: string | null): { label: string; icon: React.ReactNode; ti
   if (p.startsWith("/premium")) return { label: "Premium", icon: <Crown className="size-[30px]" />, tile: "bg-[#1F2340]" };
   // 장중 급변 알림(?from=breaking)도 /today로 가지만 브리핑이 아니다(2026-12-07 사용자 '고쳐', 스토어 이미지 받은 알림 장). 급등·급락 모두라 출렁이는 선, 빨강 판
   if (/[?&]from=breaking\b/.test(p)) return { label: "장중 급변", icon: <IconPulse className={GLYPH} />, tile: "bg-cherry" };
-  if (p.startsWith("/today") || !p) return { label: "브리핑", icon: <MyMangoIcon className="size-10" />, tile: "" };
+  if (p.startsWith("/today") || !p) return { label: "브리핑", icon: <BrandMango className="size-10" />, tile: "" };
   return { label: "알림", icon: <IconBell className="size-[21px] text-[#1F2340] [stroke-width:2.1]" />, tile: "bg-mango" };
 }
 

@@ -12,10 +12,10 @@ import { MarketPreview } from "@/components/today/MarketPreview";
 import { TodayEventRow } from "@/components/today/TodayEventRow";
 import { TodayList } from "@/components/today/TodayList";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
-import { anchorFull, previewSpeech } from "@maengo/core/briefing-script";
+import { anchorFull, firstDayOf, previewSpeech } from "@maengo/core/briefing-script";
 import { PREVIEW_PUBLIC } from "@maengo/core/market-call";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
-import { weekRailEvents } from "@/lib/server/report";
+import { prebuildFirstReport, weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
 import { pickHead } from "@/lib/head-match";
 import { todayEvent } from "@/lib/today-event";
@@ -128,6 +128,12 @@ async function TodayHead() {
  */
 async function TodayEvent() {
   const [profile, week] = await Promise.all([requireProfile(), loadWeek()]);
+  // 가입 첫날이면 이번 주 리포트를 미리 만들어 둔다(기능 안내 마지막 카드가 빈 '만들기' 칸 대신 실제 일정을 짚게, lib/server/report.ts prebuildFirstReport)
+  if (firstDayOf(profile.createdAt)) {
+    after(() =>
+      prebuildFirstReport(profile).catch((e) => console.warn("[today] 첫 리포트 미리 만들기 실패", String((e as Error)?.message ?? e).slice(0, 160))),
+    );
+  }
   const event = todayEvent(week);
   return event && <TodayEventRow event={event} premium={profile.plan === "plus"} />;
 }
@@ -149,8 +155,8 @@ async function TodayFlows() {
     try {
       const script = await anchorScript(profile, date, slot);
       // Free 퇴근길은 미리 듣기 주소(api/briefing/anchor-preview)가 트는 글과 같아야 같은 파일이다(첫머리 + 끝 한 마디, 2026-12-08 전엔 첫머리만이라 듣지 않는 파일을 따로 만들었다).
-      // Free 출근길은 끝까지 듣는다(2026-12-25 core/briefing-script anchorFull)
-      if (script) await anchorAudioObject(anchorFull(profile.limits.audio, slot) ? script : previewSpeech(script), profile.voice, profile.id);
+      // Free 출근길은 끝까지 듣는다(2026-12-25 core/briefing-script anchorFull). 가입 24시간 안이면 퇴근길도 끝까지(firstDayOf)
+      if (script) await anchorAudioObject(anchorFull(profile.limits.audio, slot, firstDayOf(profile.createdAt)) ? script : previewSpeech(script), profile.voice, profile.id);
     } catch (e) {
       console.warn("[today] 앵커 미리 만들기 실패", String((e as Error)?.message ?? e).slice(0, 160));
     }

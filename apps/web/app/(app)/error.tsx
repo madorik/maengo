@@ -2,7 +2,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
-import { BrandMango } from "@/components/abilities/MyTier";
+import { BrandMango } from "@/components/BrandMango";
 
 /** 로그인한 화면에서 그리다 난 오류. 레이아웃(플레이어·위젯)은 그대로 두고 이 자리만 바꾼다 */
 export default function AppError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {

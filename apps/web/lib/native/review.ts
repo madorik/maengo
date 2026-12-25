@@ -18,8 +18,8 @@ interface MaengoReviewPlugin {
   request(): Promise<void>;
 }
 
-/** 별점이 잘 나올 순간: 출석 도장이 찍힘 · 브리핑을 끝까지 들음 · 오늘 소식을 다 봄 · Premium 혜택 보기를 다 봄 */
-export type ReviewMoment = "stamp" | "listened" | "all_done" | "premium_tour";
+/** 별점이 잘 나올 순간: 브리핑을 끝까지 들음 · 오늘 소식을 다 봄 · Premium 혜택 보기를 다 봄(출석 도장은 2026-12-25에 없앴다) */
+export type ReviewMoment = "listened" | "all_done" | "premium_tour";
 
 const plugin = registerPlugin<MaengoReviewPlugin>("MaengoReview");
 const DAYS_KEY = "maengo:review-days";
@@ -57,7 +57,7 @@ export function countReviewDay(): void {
 /** 별점이 잘 나올 순간에 부른다. 기준(서로 다른 날 2번 이상)을 채웠고 120일 안에 부탁한 적이 없으면 부탁한다 */
 export async function askReviewAt(moment: ReviewMoment): Promise<void> {
   if (!available()) return;
-  // 끝까지 들음·다 봄은 그 자체로 오늘 듣거나 읽은 것. 도장(앱을 열어도 찍힌다)·혜택 보기는 오늘을 세지 않고 지난 기록만 본다
+  // 끝까지 들음·다 봄은 그 자체로 오늘 듣거나 읽은 것. 혜택 보기는 오늘을 세지 않고 지난 기록만 본다
   const days = moment === "listened" || moment === "all_done" ? countDay(kstDate()) : readDays().length;
   if (days < MIN_DAYS) return;
   try {

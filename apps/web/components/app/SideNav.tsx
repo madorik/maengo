@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { AppQr } from "@/components/app-install/AppQr";
 import { IconClose } from "@/components/icons";
-import { BrandMango } from "@/components/abilities/MyTier";
+import { BrandMango } from "@/components/BrandMango";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { isAppUserAgent } from "@/lib/app-client";
 import { hiddenRecently, hideFor7Days } from "@/lib/app-install";

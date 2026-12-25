@@ -2,8 +2,6 @@
 // 관리자 회원 탭 보기(2026-12-03 개편, 시안 '회원'). 숫자는 admin_members(껍데기 MembersTab.tsx).
 // 방문자(로그인 전은 날마다 새 사람으로 센다), 가입, 가입한 주별 재방문, 회원 상태, 지난 14일 동안 온 날 수.
 
-import type { TierId } from "@maengo/core/abilities";
-import type { ReactNode } from "react";
 import type { AdminRange } from "../../lib/admin-range";
 import {
   type AdminMembers,
@@ -19,8 +17,6 @@ import {
   periodLabels,
   platformSplit,
   ratio,
-  tierCounts,
-  tierRule,
 } from "../../lib/admin-stats";
 import { BarChart, Block, Delta, Figure, Figures, Foot, Mark, RowBar, SplitBar } from "./view-parts";
 
@@ -52,18 +48,12 @@ export function MembersView({
   range,
   today,
   trend,
-  tierIcon,
 }: {
   data: AdminMembers;
   range: AdminRange;
   today: string;
   trend: AdminRange;
-  /** 등급 아이콘(앱의 TierBadge). 껍데기가 넘긴다(클라이언트 컴포넌트라 테스트에선 없이 그린다) */
-  tierIcon?: (id: TierId) => ReactNode;
 }) {
-  const tiers = tierCounts(data.abilities ?? [], data.abilityNone ?? 0);
-  const tierMax = Math.max(1, ...tiers.tiers.map((t) => t.n));
-  const greens = tiers.tiers[0]?.n ?? 0;
   const label = periodLabels(range, today);
   const sel = { from: range.from, to: range.to };
   const guestSeries = data.daily.map((d) => ({ date: d.date, v: d.guests }));
@@ -267,38 +257,6 @@ export function MembersView({
         </div>
       </div>
 
-      {/* 등급별 회원(2026-12-03 사용자 '등급도 볼 수 있게 하자, 현재 등급별 인원 수'). 기간과 상관없는 지금 값, 0명인 등급도 줄로(어디까지 올라왔는지 보이게) */}
-      <div className="flex flex-wrap gap-x-14 gap-y-6 border-t border-line pt-8">
-        <div className="min-w-0 flex-[1_1_420px]">
-          <Block id="tier-title" title="등급별 회원(지금)" first>
-            <div>
-              {tiers.tiers.map((t) => (
-                <RowBar
-                  key={t.id}
-                  label={
-                    <span className="flex items-center gap-2">
-                      {tierIcon?.(t.id)}
-                      {t.label}
-                    </span>
-                  }
-                  note={t.id === "green" ? `${tierRule(t.id)}, 그중 아직 아무것도 안 한 새싹 ${num(tiers.sprouts)}명` : tierRule(t.id)}
-                  share={t.n / tierMax}
-                  value={`${num(t.n)}명`}
-                  labelWidth="13rem"
-                />
-              ))}
-            </div>
-          </Block>
-        </div>
-        <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-2.5 sm:pt-10">
-          <p className="text-[14px] font-bold leading-relaxed">
-            그린 맹고 {num(greens)}명 중 {num(tiers.sprouts)}명은 아직 아무것도 안 한 새싹이에요.
-          </p>
-          <Foot>
-            앱과 같은 규칙(능력치 점수와 최근 14일 도장 찍은 날)으로 세요. 점수는 그 사람이 앱에서 무언가 할 때 정산돼요. 한동안 안 온 회원은 깎일 점수가 아직 덜 빠진 등급일 수 있어요.
-          </Foot>
-        </div>
-      </div>
     </>
   );
 }

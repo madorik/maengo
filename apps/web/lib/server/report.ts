@@ -12,7 +12,7 @@ import type { ScheduleInput } from '../today-empty';
 import type { WeekEvent } from '../issue-view';
 import { eventClock } from '../today-event';
 import { eventFollowState } from './result-follows';
-import type { Profile } from './profile';
+import { entitlements, type Profile } from './profile';
 
 // 리포트 읽기. 2026-11-29부터 '이번 주 리포트'(앞으로의 일정 미리 보기, reports.data v2 + report_outlooks), 그 전 '지난주 리포트'(v1)는 다시 보기만.
 // 만드는 쪽은 pipeline/src/reports.ts(스케줄러 05:00 KST 월~목, 알림은 09:00. 화면의 '지금 만들기'는 api/report).
@@ -151,6 +151,24 @@ export async function reportOf(profile: Profile, period: ReportPeriod, start: st
  */
 export function makeableStart(_period: ReportPeriod, today = kstDate()): string {
   return aheadStart(today);
+}
+
+/**
+ * 가입 첫날 Free 회원의 이번 주 리포트를 미리 만든다(2026-12-25 사용자 '모두 다 해' — 온보딩 점검 4번). 오늘 화면이 응답을 보낸 뒤(after) 부른다.
+ * 기능 안내 마지막 카드가 리포트를 짚는데, 아침 작업(월~목 05:00) 뒤에 가입한 회원은 '이번 주 리포트를 지금 만들 수 있어요' 빈 칸만 봤다.
+ * 그 주 일정·정리(report_outlooks, 모두에게 같다)가 이미 있을 때만 만든다: Free 리포트는 AI 없이 그 정리를 가리키는 한 줄이라 DB 쓰기 한 번이다.
+ * 정리가 없으면(AI로 만들어야 하면) 예전처럼 화면의 '만들기'에 맡긴다. 이미 있으면 아무것도 안 한다. 푸시는 보내지 않는다
+ */
+export async function prebuildFirstReport(profile: Profile): Promise<void> {
+  if (entitlements(profile).reports) return;
+  const start = makeableStart('week');
+  const [have, outlook] = await Promise.all([
+    db.from('reports').select('user_id').eq('user_id', profile.id).eq('period', 'week').eq('start_date', start).maybeSingle(),
+    outlookOf(start),
+  ]);
+  if (have.error || have.data || !outlook) return;
+  const { buildReport } = await import('@maengo/pipeline/reports');
+  await buildReport(profile.id, 'week', start, { premium: false });
 }
 
 /** 오늘 화면 안내: 아직 열어 보지 않은 리포트 중 이레 안에 만든 것(2026-11-19부터 Free도, Free는 요약까지 보인다) */

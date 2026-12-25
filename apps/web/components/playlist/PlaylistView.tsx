@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useOptimistic, useState, useTransition } from "react";
 import { playlistClear, playlistRemove, playlistReorder, playlistRestore } from "@/app/actions";
 import { IconCheck, IconClose, IconDoc, IconGrip, IconPlay, IconPlus } from "@/components/icons";
-import { BrandMango } from "@/components/abilities/MyTier";
+import { BrandMango } from "@/components/BrandMango";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { ReadBadge } from "@/components/library/ReadBadge";
 import { CategoryChip } from "@/components/ui/CategoryChip";

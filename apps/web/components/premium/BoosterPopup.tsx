@@ -36,8 +36,8 @@ const REVISIT_DELAY_MS = 2500;
 const LISTEN_OFFER_POLL_MS = 500;
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 /**
- * 다른 창·띠가 떠 있는지(2026-12-19 브리핑·리포트 점검: 재방문 말고 다른 까닭은 아무것도 보지 않아 가입 축하 팝업·알림 묻기 띠·출석 도장 위에 겹쳤다).
- * <dialog>(가입 축하·이슈 시트·큰 플레이어), 긴급 브리핑·알림 묻기·듣기 권유 띠, 아래쪽 알림(리포트·맞춤 질문. 출석 도장은 위쪽 막대 안 작은 도장이라 기다리지 않는다, 2026-12-19 시안 D2), 기능 안내
+ * 다른 창·띠가 떠 있는지(2026-12-19 브리핑·리포트 점검: 재방문 말고 다른 까닭은 아무것도 보지 않아 가입 축하 팝업·알림 묻기 띠 위에 겹쳤다).
+ * <dialog>(가입 축하·이슈 시트·큰 플레이어), 긴급 브리핑·알림 묻기·듣기 권유 띠, 아래쪽 알림(리포트·맞춤 질문), 기능 안내
  */
 const overlayOpen = () =>
   document.querySelector("dialog[open], [data-urgent-toast], [data-push-offer], [data-listen-offer], [data-bottom-toast], [data-feature-tour]") !== null;

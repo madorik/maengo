@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { track } from "@/lib/analytics";
 import { IconChevronDown, IconNext, IconPause, IconPlay, IconPrev } from "@/components/icons";
-import { MyMangoIcon } from "@/components/abilities/MyTier";
+import { BrandMango } from "@/components/BrandMango";
 import { PlayerMango } from "@/components/premium/PlayerMango";
 import { useAnchor } from "@/components/providers/AnchorProvider";
 import { usePlayer } from "@/components/providers/PlayerProvider";
@@ -464,7 +464,7 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
             ) : (
               <>
                 <div className="flex items-center gap-3 px-5 pb-1 pt-3">
-                  <MyMangoIcon round className="size-12 shrink-0" />
+                  <BrandMango round className="size-12 shrink-0" />
                   <p className="min-w-0 flex-1 truncate text-[13px] font-bold text-sub">{summary}</p>
                   {rateButton}
                 </div>
@@ -496,7 +496,7 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
             className="rise tile pointer-events-auto flex max-h-[min(660px,calc(100dvh-190px-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] w-[min(380px,calc(100vw-24px))] flex-col overflow-hidden shadow-[0_16px_48px_rgb(31_35_64/0.2)] outline-none"
           >
             <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-              {program === "anchor" ? <BarsMark className="size-10" /> : <MyMangoIcon round className="size-10 shrink-0" />}
+              {program === "anchor" ? <BarsMark className="size-10" /> : <BrandMango round className="size-10 shrink-0" />}
               <div className="min-w-0 flex-1">
                 <h2 id="listen-widget-title" className="text-[16px] font-bold">
                   {heading}

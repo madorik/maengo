@@ -34,6 +34,7 @@ export const ANALYTICS_EVENTS = [
   "bookmark",
   "ask",
   "issue_open",
+  // 2026-12-25 출석 도장을 없애 더 보내지 않는다(GTM 트리거·gtm-import.json엔 남아 있어 같이 둔다)
   "stamp",
   "booster",
   "upsell_click",

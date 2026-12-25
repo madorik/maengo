@@ -1,15 +1,13 @@
 "use client";
 
 import { useId, type CSSProperties } from "react";
-import type { TierId } from "@maengo/core/abilities";
-import { TierBadge } from "@/components/abilities/TierBadge";
 import { MangoIcon } from "@/components/MangoIcon";
 
 // Premium이 되는 순간 맹고가 금빛으로 바뀌는 그림(고마워요 화면 PremiumWelcome·플레이어 PlayerMango).
-// 금빛 맹고는 등급 아이콘 골드(components/abilities/TierBadge.tsx LOOK.gold)와 같은 막대·잎·반짝이를 남색 동그라미(TierMango round)에 그리되,
+// 금빛 맹고는 앱 안 맹고 자리의 금빛 맹고(components/BrandMango.tsx)와 같은 막대·잎·반짝이를 남색 동그라미에 그리되,
 // 막대·잎·반짝이를 하나씩 움직일 수 있게 따로 그린다. 등급 이름은 붙이지 않는다(2026-12-03 사용자: 골드 맹고가 된 게 아니라 Premium인 것).
 
-/** TierBadge 골드와 같은 수치(막대 굵기 3.8, 간격 5.7, 가운데 높이 24) */
+/** BrandMango 금빛 맹고와 같은 수치(막대 굵기 3.8, 간격 5.7, 가운데 높이 24) */
 const BARS: [number, number, number][] = [
   [6.7, 18, 12],
   [12.4, 13.25, 21.5],
@@ -96,12 +94,7 @@ export function GoldMangoSvg({
   );
 }
 
-/** 바뀌기 전 맹고: 내 등급 맹고(남색 동그라미), 등급을 모르면 원래 앱 아이콘 */
-export function FromMango({ tier, className = "" }: { tier: TierId | null; className?: string }) {
-  if (!tier) return <MangoIcon round className={className} />;
-  return (
-    <span aria-hidden="true" className={`inline-grid place-items-center overflow-hidden rounded-full bg-[#1B1F3B] ${className}`}>
-      <TierBadge tier={tier} className="size-[86%]" />
-    </span>
-  );
+/** 바뀌기 전 맹고: 원래 앱 아이콘(남색 동그라미). 2026-12-25 등급을 없애 등급 맹고에서 바뀌던 것을 앱 아이콘에서 바뀌게 했다 */
+export function FromMango({ className = "" }: { className?: string }) {
+  return <MangoIcon round className={className} />;
 }

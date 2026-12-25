@@ -13,7 +13,6 @@ import { useToast } from "@/components/ui/Toast";
 import { slotName } from "@maengo/core/sections";
 import { kstDate } from "@maengo/core/kst";
 import { withBase } from "@/lib/base-path";
-import { showGains, type GainShow } from "@/lib/gains";
 import { plainHeadline } from "@/lib/insight-rules";
 import { keepNumbers } from "@/lib/insight-card";
 import { PLAYLIST_MAX } from "@/lib/playlist";
@@ -123,11 +122,7 @@ function BriefingRow({ b }: { b: ArchivedBriefing }) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ date: b.date, slot: b.slot, ...body }),
     })
-      .then((r) => (r.ok ? (r.json() as Promise<{ marks?: Marks; push?: "on" | "premium" | "limit" | "off"; gains?: GainShow["gains"] }>) : null))
-      .then((j) => {
-        showGains(j?.gains);
-        return j;
-      })
+      .then((r) => (r.ok ? (r.json() as Promise<{ marks?: Marks; push?: "on" | "premium" | "limit" | "off" }>) : null))
       .catch(() => null);
   const openFlow = (k: number, known: Marks = marks) => {
     setTab("core");

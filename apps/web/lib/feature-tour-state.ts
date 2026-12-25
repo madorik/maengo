@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * 가입 직후 기능 안내(components/today/FeatureTour.tsx)의 진행 상태. 안내를 그리는 쪽 말고도 도장(TodayProvider)·리포트 알림(ReportToast)·
+ * 가입 직후 기능 안내(components/today/FeatureTour.tsx)의 진행 상태. 안내를 그리는 쪽 말고도 리포트 알림(ReportToast)·
  * 듣기 권유(ListenOffer)·웹 앱 권유 띠가 '안내 전·안내 중·막 끝남'을 본다(2026-12-19 온보딩 점검 '첫 3초 비우기'·'안내 직후 같은 말 되묻지 않기').
  * 컴포넌트 파일에 두면 TodayProvider → FeatureTour → AnchorProvider → TodayProvider로 돌아 이 모듈로 뗐다.
  * 화면을 옮겨도 이어지게 모듈에 두고, 새로 고침에 대비해 sessionStorage에도. 본 것은 이 기기(localStorage)에만 남긴다
@@ -11,10 +11,9 @@ const TOUR_KEY = "maengo_feature_tour_seen";
 const STATE_KEY = "maengo_feature_tour_state";
 
 /**
- * watch: 다음에 확인할 것이 있는 이슈가 있는지(false면 이슈 시트 단계를 뺀다). null은 아직 모름: 이슈 분석이 그려지기 전에 안내가 시작했다.
- * 그 단계에 닿을 때까지 모르면 빼고 넘어간다. listening: 첫 카드에서 '지금 들어 보기'를 눌러 듣는 동안(안내를 접어 둔다)
+ * heard: 첫 카드에서 '지금 들어 보기'를 눌렀는지(그때만 알림 묻기 카드가 들어간다, 2026-12-25). listening: 그걸 눌러 듣는 동안(안내를 접어 둔다)
  */
-export type TourState = { step: number; watch: boolean | null; listening?: boolean } | null;
+export type TourState = { step: number; heard?: boolean; listening?: boolean } | null;
 
 const listeners = new Set<() => void>();
 export const subscribeTour = (l: () => void) => {
@@ -28,8 +27,8 @@ function load(): TourState {
   if (typeof window === "undefined") return null;
   try {
     // 듣던 중 새로 고침하면 소리가 끊기니 듣기 대기는 잇지 않는다(다음 단계부터)
-    const v = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? "null") as { step?: unknown; watch?: unknown } | null;
-    return v && typeof v.step === "number" ? { step: v.step, watch: typeof v.watch === "boolean" ? v.watch : null } : null;
+    const v = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? "null") as { step?: unknown; heard?: unknown } | null;
+    return v && typeof v.step === "number" ? { step: v.step, ...(v.heard === true ? { heard: true } : {}) } : null;
   } catch {
     return null;
   }
@@ -72,13 +71,7 @@ export function endTour() {
  */
 export function startTour() {
   if (state || tourSeenHere()) return;
-  setTour({ step: 0, watch: null });
-}
-
-/** 이슈 분석이 그려지면 다음에 확인할 것이 있는지 알린다. 그 단계에 닿기 전에만 반영한다(닿은 뒤엔 이미 정해졌다) */
-export function noteTourWatch(watch: boolean) {
-  if (!state || state.watch !== null) return;
-  setTour({ ...state, watch });
+  setTour({ step: 0 });
 }
 
 /** 'ahead' 아직 안 봄(안내 전·안내 중) · 'ended' 이번 실행에서 막 끝냄 · 'seen' 전에 봄. 서버에서는 안 본 것으로 */

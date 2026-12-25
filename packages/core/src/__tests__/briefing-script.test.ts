@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { anchorFull, briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, spokenNumbers } from '../briefing-script';
+import { anchorFull, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, spokenNumbers } from '../briefing-script';
 
 test('앵커 브리핑 끝까지: Premium은 늘, Free는 출근길만(2026-12-25)', () => {
   assert.equal(anchorFull(true, 'pm'), true);
@@ -8,6 +8,17 @@ test('앵커 브리핑 끝까지: Premium은 늘, Free는 출근길만(2026-12-2
   assert.equal(anchorFull(false, 'am'), true);
   assert.equal(anchorFull(false, null), true);
   assert.equal(anchorFull(false, 'pm'), false);
+  // 가입 첫날은 Free 퇴근길도 끝까지(2026-12-25 온보딩 점검)
+  assert.equal(anchorFull(false, 'pm', true), true);
+});
+
+test('가입 첫날: 24시간 안만', () => {
+  const t = Date.parse('2026-12-25T10:00:00Z');
+  assert.equal(firstDayOf(t, t + 3600_000), true);
+  assert.equal(firstDayOf(t, t + 24 * 3600_000 - 1), true);
+  assert.equal(firstDayOf(t, t + 24 * 3600_000), false);
+  assert.equal(firstDayOf(t, t - 1000), false);
+  assert.equal(firstDayOf(Number.NaN, t), false);
 });
 
 test('미리 듣기: 첫머리를 문장 단위로 230자 안쪽까지(2026-12-05)', () => {

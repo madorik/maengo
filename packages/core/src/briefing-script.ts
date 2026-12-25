@@ -277,8 +277,19 @@ export const PREVIEW_TAIL = '끝까지는 프리미엄에서 들으실 수 있�
  * 브리핑이 공통(core/sections COMMON_BRIEFING)이라 원고는 브리핑마다 하나, 음성은 원고·목소리마다 하나 — Free에게 열어도 음성 수는 그대로다.
  * slot이 없으면 출근길로 본다(오늘 화면·배송이 쓰는 기본값과 같게)
  */
-export function anchorFull(audio: boolean, slot: 'am' | 'pm' | null | undefined): boolean {
-  return audio || (slot ?? 'am') === 'am';
+export function anchorFull(audio: boolean, slot: 'am' | 'pm' | null | undefined, firstDay = false): boolean {
+  return audio || firstDay || (slot ?? 'am') === 'am';
+}
+
+/** 가입하고 이만큼은 퇴근길 앵커 브리핑도 끝까지(firstDayOf) */
+export const FIRST_DAY_MS = 24 * 3600_000;
+
+/**
+ * 가입 24시간 안인지(2026-12-25 사용자 '모두 다 해' — 온보딩 점검 1번). 새 회원의 3분의 1이 16~23시에 가입해 첫 브리핑이 퇴근길이고,
+ * Free 퇴근길은 첫머리만이라 첫 경험이 '끝까지는 프리미엄에서'로 끝났다. 첫날은 어느 브리핑이든 끝까지 들려준다(음성은 Premium과 같은 파일이라 더 만들지 않는다)
+ */
+export function firstDayOf(createdAt: number, now = Date.now()): boolean {
+  return Number.isFinite(createdAt) && now - createdAt >= 0 && now - createdAt < FIRST_DAY_MS;
 }
 
 /** Free 미리 듣기 음성으로 읽을 글: 첫머리(previewOf) + 끝 한 마디 */

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { anchorFull, previewOf } from "@maengo/core/briefing-script";
+import { anchorFull, firstDayOf, previewOf } from "@maengo/core/briefing-script";
 import { scriptLinks } from "@/lib/script-links";
 import { anchorBriefing } from "@/lib/server/anchor";
 import { pastBriefingItems } from "@/lib/server/feed";
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   try {
     // 원고 문단마다 그 이야기의 기사(이 회원 그 브리핑 소식 중, lib/script-links.ts). 소식을 못 읽으면 기사 없이 원고만
     const [{ paragraphs: script, topics }, items] = await Promise.all([anchorBriefing(profile, date, slot), pastBriefingItems(profile, date, slot).catch(() => null)]);
-    const full = anchorFull(profile.limits.audio, slot);
+    const full = anchorFull(profile.limits.audio, slot, firstDayOf(profile.createdAt));
     if (!script) return NextResponse.json({ paragraphs: null, topics, preview: !full, hidden: 0, links: [] });
     const byId = new Map((items ?? []).map((i) => [i.clusterId, i]));
     const links = scriptLinks(script, items ?? []).map((ids) => ids.flatMap((id) => (byId.has(id) ? [{ token: byId.get(id)!.token, title: byId.get(id)!.title }] : [])));

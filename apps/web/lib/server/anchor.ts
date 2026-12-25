@@ -4,7 +4,7 @@ import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
 import { PREVIEW_PUBLIC } from '@maengo/core/market-call';
-import { anchorFull, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, slotWords, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { anchorFull, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, slotWords, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, isMarketClosedDate, kstDate } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
 import { COMMON_BRIEFING, slotName } from '@maengo/core/sections';
@@ -632,7 +632,7 @@ async function prewarmEach(targets: { user_id: string; slot: 'am' | 'pm' | null 
         const script = await anchorScript(profile, date, t.slot ?? 'am');
         if (!script) continue;
         // Premium과 Free 출근길은 전체, Free 퇴근길은 첫머리와 끝 한 마디(미리 듣기, api/briefing/anchor-preview와 같은 글)
-        await anchorAudioObject(anchorFull(profile.limits.audio, t.slot) ? script : previewSpeech(script), profile.voice, profile.id);
+        await anchorAudioObject(anchorFull(profile.limits.audio, t.slot, firstDayOf(profile.createdAt)) ? script : previewSpeech(script), profile.voice, profile.id);
         out.made++;
       } catch (e) {
         out.failed++;

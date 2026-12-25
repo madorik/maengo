@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nextOfferRecord, OFFER_AGAIN_MS, OFFER_MAX, offerKind, parseOfferRecord } from '../push-offer';
+import { nextOfferRecord, OFFER_AGAIN_MS, OFFER_MAX, offerKind, parseOfferRecord, recentlyAsked } from '../push-offer';
 
 const now = Date.parse('2026-12-02T00:00:00Z');
 
@@ -10,6 +10,16 @@ test('처음이면 묻고, 물은 지 3일이 안 됐으면 안 묻는다', () =
   assert.deepEqual(rec, { n: 1, at: now });
   assert.equal(offerKind(rec, now + OFFER_AGAIN_MS - 1), null);
   assert.equal(offerKind(rec, now + OFFER_AGAIN_MS), 'again');
+});
+
+test('가입 첫날 한 번도 안 물었으면 들은 직후로 미룬다(2026-12-25), 방금 물었으면 들은 직후에도 안 묻는다', () => {
+  const signup = Date.parse('2026-12-25T09:00:00Z');
+  assert.equal(offerKind(null, signup + 3600_000, signup), null);
+  assert.equal(offerKind(null, signup + 24 * 3600_000, signup), 'first');
+  assert.equal(offerKind(null, signup + 3600_000), 'first');
+  assert.equal(recentlyAsked({ n: 1, at: signup }, signup + 10 * 60_000), true);
+  assert.equal(recentlyAsked({ n: 1, at: signup }, signup + 31 * 60_000), false);
+  assert.equal(recentlyAsked(null, signup), false);
 });
 
 test('모두 다섯 번 물었으면 그만', () => {

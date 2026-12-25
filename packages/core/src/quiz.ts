@@ -2,7 +2,7 @@
 // - 딥리서치가 있는 일정마다 예·아니요 질문 하나(Outlook.quiz). 묻는 것은 딥리서치 첫째 갈래(예상보다 높거나 결정이 나오는 쪽)가 될지.
 //   딥리서치는 일정 전날 밤에 다시 만들어도 갈래 차례(첫째 = 높거나 결정, 둘째 = 낮거나 미뤄짐)는 그대로라 질문을 다시 만들지 않는다.
 // - 결과(Outlook.results)가 첫째 갈래면 O, 다른 갈래면 X, 어느 갈래도 아니면 점수 없이 넘어간다.
-// - 고르기는 일정 전날까지(일정 날 0시에 닫힌다. 그날 아침 발표가 있어서). 맞히면 예지력 +6, 틀리면 −6(core/abilities.ts GAIN).
+// - 고르기는 일정 전날까지(일정 날 0시에 닫힌다. 그날 아침 발표가 있어서). 결과가 나오면 맞혔는지만 보인다(예지력 점수는 2026-12-25 능력치와 함께 없앴다).
 import { PRICE_CALL, eventDateLabel, type OutlookEvent } from './outlook';
 import type { OutlookDeep } from './deep';
 import type { OutlookResult } from './result';

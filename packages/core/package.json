@@ -38,7 +38,6 @@
     "./money": "./src/money.ts",
     "./urgent": "./src/urgent.ts",
     "./issue": "./src/issue.ts",
-    "./abilities": "./src/abilities.ts",
     "./quiz": "./src/quiz.ts",
     "./same-story": "./src/same-story.ts",
     "./title": "./src/util/title.ts",

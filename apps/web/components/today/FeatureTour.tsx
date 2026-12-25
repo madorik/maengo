@@ -13,19 +13,19 @@ import { track } from "@/lib/analytics";
 import { isAppUserAgent } from "@/lib/app-client";
 import { withBase } from "@/lib/base-path";
 import { endTour, setTour, subscribeTour as subscribe, tourState } from "@/lib/feature-tour-state";
-import { TOUR_CLOSE_INSIGHT_EVENT } from "@/lib/premium-tour";
 import { nextOfferRecord, OFFER_KEY, parseOfferRecord } from "@/lib/push-offer";
 import type { TourLog } from "@/lib/tour-log";
 import { registerThisBrowser } from "@/lib/web-push";
 
 /**
  * 처음 온 회원(가입 선물이 있는 7일)에게 실제 화면을 옮겨 다니며 한 단계씩 짚어 준다(2026-11-06 처음, 2026-12-06 사용자 '페이지 이동하면서 알려 주는 방식으로' → 시안 6단계 '진행해').
- *   1 브리핑: 아래 고정 막대의 망고 재생 버튼(2026-12-19 시안 A2: 이슈 분석 옆 '앵커 브리핑' 버튼을 없애고 막대가 듣기의 유일한 입구가 됐다)
- *   2 브리핑: '브리핑이 오면 알려 드릴까요?' → 네, 받을게요(휴대폰 알림 허용) / 나중에, 어느 쪽이든 3으로. 알림을 이미 켰거나 물을 수 없는 기기면 이 단계 없음
- *   3 이슈 시트: 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열고 첫 결과 알림 종(Free는 왕관)
- *   4 브리핑: 플레이어 막대
- *   5 리포트: '이번 주 한 줄'과 한 주 달력
- *   6 능력치: 출퇴근 도장
+ * 2026-12-25 온보딩 점검(사용자 '모두 다 해. 그리고 출석체크 능력치 같은 강점과 거리가 먼 건 제거해')으로 6단계를 넷까지로 줄였다:
+ *   1 브리핑: 아래 고정 막대의 망고 재생 버튼('지금 들어 보기')
+ *   2 알림 묻기: '지금 들어 보기'로 들은 사람에게만(들어 본 뒤에 물어야 '네'가 나온다. 12-19~24 안내를 지난 Android 5명 가운데 4명이 '나중에').
+ *     안 들은 사람은 이 카드 없이 넘어가고, 처음 다 들은 뒤 오늘 화면 위 띠(AppPushOffer)가 묻는다. 알림을 이미 켰거나 물을 수 없는 기기도 이 단계 없음
+ *   3 1분 긴급 브리핑: 장이 크게 흔들리면 무슨 일인지(Free)·왜 그런지까지(Premium). 짚을 곳 없이 화면 가운데에 실제 12-11 예시
+ *   4 리포트: 이번 주 증시를 움직일 일정(Free 글에 결과 알림을 약속하지 않는다. 결과 알림은 Premium)
+ *   뺀 것: 이슈 시트 '다음에 확인할 것'(예시가 약했고 Free는 왕관만 봤다), 플레이어 막대(카드 1과 같은 곳), 출석체크·능력치(기능을 없앴다)
  * 2026-12-10 알림 묻기를 맨 끝(6)에서 2로 당겼다(사용자 '지금 고쳐도 되는 거 다 수정해' — 가입 흐름 점검): 끝까지 가기 전에 앱을 닫으면 휴대폰 권한 창을 한 번도 못 봤다.
  * 12-08~12-10 가입 6명 중 알림을 켠 사람은 1명, 끝난 가입일 39명 중 다음 날 들은 사람은 알림 켬 14명 중 7명·끔 25명 중 1명. 온보딩에서 바로 묻던 11-29 전엔 8명 중 6명이 켰다.
  * 같은 날 사용자 '온보딩 닫고 바로 써보기 버튼도 넣어줘, 온보딩 패스하게': 카드마다 '바로 써 보기'(예전 '건너뛰기'는 알림 묻기로 갔다)로 안내를 바로 닫는다.
@@ -47,14 +47,11 @@ import { registerThisBrowser } from "@/lib/web-push";
  * 2026-12-19 온보딩 점검(사용자 '온보딩도 개선해봐'):
  *   - 이슈 분석이 그려지기 전에도 시작한다. 이슈 시트 단계는 그 단계에 닿을 때 분석이 있으면 하고, 없으면 건너뛴다
  *   - 알림 묻기는 '내일 출근길에 알려 드릴까요?'(토·일·금요일 저녁엔 '월요일 출근길에')와 시각으로 언제 무엇이 오는지 말한다
- *   - 끝나면(어느 길이든) 그 브리핑의 듣기 권유는 건너뛰고(카드 1이 같은 말을 했다), 출석 도장은 끝난 뒤에 찍히고, 리포트 알림은 이번 실행엔 띄우지 않는다
+ *   - 끝나면(어느 길이든) 그 브리핑의 듣기 권유는 건너뛰고(카드 1이 같은 말을 했다), 리포트 알림은 이번 실행엔 띄우지 않는다
  */
 
-/** 기능 안내 이슈 시트 단계(12-10부터 3단계): 다음에 확인할 것이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열어 달라는 창 이벤트(issue/IssueBoard.tsx가 연다) */
-export const ISSUE_OPEN_WATCH_EVENT = "maengo:open-issue-watch";
-
-type Page = "today" | "report" | "abilities";
-type Step = { page: Page; target: string | null; title: string; body: string; open?: "watch"; ask?: true; listen?: true };
+type Page = "today" | "report";
+type Step = { page: Page; target: string | null; title: string; body: string; ask?: true; listen?: true; urgent?: true };
 
 /** 알림 묻기 자리: 첫 카드(막대의 재생 버튼) 바로 다음(2026-12-10, 맨 끝이던 것을 당겼다) */
 const ASK_AT = 1;
@@ -70,36 +67,35 @@ function askCopy(): { title: string; body: string } {
   return { title: `${next.label} 출근길에 알려 드릴까요?`, body: `밤사이 미국 증시 마감과 오늘 경제 핵심을 ${notifyTimeLabel(BRIEFING_TIMES.am)}에 3분으로 들려 드려요. 설정에서 언제든 끌 수 있어요.` };
 }
 
-/** watch: 다음에 확인할 것이 있는 이슈가 있는지. null(분석 전)이면 단계를 두고, 그 단계에 닿을 때 정한다 */
-function steps(audio: boolean, ask: boolean, watch: boolean | null, anchorPreview: boolean): Step[] {
-  const all: Step[] = [
+/** ask: 알림 묻기 카드를 넣는지('지금 들어 보기'로 들었고 이 기기에서 물을 수 있을 때) */
+function steps(audio: boolean, ask: boolean, anchorPreview: boolean): Step[] {
+  const list: Step[] = [
     {
       page: "today",
       target: '[data-tour="anchor"]',
       listen: true,
       title: "오늘 핵심을 앵커가 들려줘요",
-      // Free도 출근길은 끝까지 듣는다(2026-12-25 core/briefing-script anchorFull). 퇴근길만 앞부분
-      body: anchorPreview ? "아래 막대의 재생 버튼을 누르면 앵커가 오늘 이슈를 이어서 전해요. 앞부분은 무료로 들어 볼 수 있어요." : "아래 막대의 재생 버튼을 누르면 앵커가 오늘 이슈를 이어서 전해요.",
+      // Free도 출근길은 끝까지 듣는다(2026-12-25 core/briefing-script anchorFull). 퇴근길만 앞부분(가입 첫날은 퇴근길도 끝까지)
+      body: anchorPreview ? "아래 막대의 재생 버튼을 누르면 앵커가 오늘 이슈를 이어서 전해요. 앞부분은 무료로 들어 볼 수 있어요." : "아래 막대의 재생 버튼을 누르면 앵커가 밤사이 미국 증시와 오늘 이슈를 3분 안에 전해요.",
     },
     {
       page: "today",
-      target: '[data-tour="watch"]',
-      open: "watch",
-      title: "다음에 확인할 것, 결과까지 알려 드려요",
+      target: null,
+      urgent: true,
+      title: "장이 크게 흔들리면 1분 안에 알려 드려요",
       body: audio
-        ? "이슈를 열면 나에게 주는 영향과 다음에 볼 일정이 있어요. 종을 누르면 결과가 나오는 대로 알려 드려요."
-        : "이슈를 열면 나에게 주는 영향과 다음에 볼 일정이 있어요. Premium에서는 종을 누르면 결과가 나오는 대로 알려 드려요.",
+        ? "코스피·코스닥이 급락·급등하거나 사이드카가 걸리면 앵커가 무슨 일인지와 왜 그런지까지 1분으로 전해요."
+        : "코스피·코스닥이 급락·급등하거나 사이드카가 걸리면 앵커가 무슨 일인지 1분으로 전해요. 왜 그런지까지는 Premium에서 들어요.",
     },
     {
-      page: "today",
-      target: '[data-tour="player"]',
-      title: "출퇴근길엔 여기서 들어요",
-      body: "아침 7시 10분, 저녁 5시 10분에 새 브리핑이 오면 여기서 바로 들어요. 다른 화면으로 옮겨도 이어져요.",
+      page: "report",
+      target: '[data-tour="report-week"]',
+      title: "이번 주 증시를 움직일 일정",
+      body: audio
+        ? "리포트에서 이번 주 주요 일정과 결과에 따라 무엇이 달라지는지 미리 보고, 결과가 나오는 순간 알려 드려요."
+        : "리포트에서 이번 주 주요 일정과 결과에 따라 무엇이 달라지는지 미리 봐요. 결과가 나오는 순간 알림은 Premium에서 받아요.",
     },
-    { page: "report", target: '[data-tour="report-week"]', title: "이번 주 꼭 볼 일정", body: "리포트에서는 이번 주 경제 일정을 미리 보고, 결과가 나오면 바로 알려 드려요." },
-    { page: "abilities", target: '[data-tour="stamps"]', title: "출석체크가 쌓여요", body: "앱을 열거나 브리핑을 들은 날마다 출석이 체크되고 능력치가 자라요." },
   ];
-  const list = all.filter((x) => watch !== false || x.open !== "watch");
   if (ask) list.splice(ASK_AT, 0, { page: "today", target: null, ask: true, ...askCopy() });
   return list;
 }
@@ -175,7 +171,7 @@ function logTour(log: TourLog) {
   } catch {}
 }
 
-const PATHS: Record<Page, string> = { today: "/today", report: "/report", abilities: "/abilities" };
+const PATHS: Record<Page, string> = { today: "/today", report: "/report" };
 
 type Rect = { top: number; left: number; width: number; height: number };
 const PAD = 8;
@@ -203,8 +199,8 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   const toast = useToast();
   /** 알림을 물을 수 있는지(모르는 동안은 묻는 단계를 둔다) */
   const [askable, setAskable] = useState<boolean | null>(null);
-  const watch = tour ? tour.watch : null;
-  const list = useMemo(() => steps(audio, askable !== false, watch, anchor.preview), [audio, askable, watch, anchor.preview]);
+  const heard = !!tour?.heard;
+  const list = useMemo(() => steps(audio, heard && askable !== false, anchor.preview), [audio, heard, askable, anchor.preview]);
   const [rect, setRect] = useState<Rect | null>(null);
   // 짚을 곳을 찾고 자리를 잡은 단계(그 전에는 카드를 숨기고 화면만 어둡게)
   const [readyFor, setReadyFor] = useState<string | null>(null);
@@ -212,7 +208,6 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const navigatedFor = useRef<number | null>(null);
-  const openedFor = useRef<number | null>(null);
   /** 이번 안내에서 카드를 한 번이라도 보였는지(그 전에는 화면을 덮지 않는다) */
   const started = useRef(false);
   /** GA4·서버에 센 마지막 카드 */
@@ -236,7 +231,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
         if (!alive) return;
         // 알림 묻기 단계가 빠지면 그 뒤 단계 번호가 하나씩 당겨진다. 이미 그 뒤로 넘어갔으면(답이 늦게 온 기기) 보던 단계를 그대로 잇게 번호를 맞춘다
         const cur = tourState();
-        if (!v && cur && cur.step > ASK_AT) setTour({ ...cur, step: cur.step - 1 });
+        if (!v && cur?.heard && cur.step > ASK_AT) setTour({ ...cur, step: cur.step - 1 });
         setAskable(v);
       });
     return () => {
@@ -263,7 +258,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     return () => clearTimeout(t);
   }, [listening, anchorStatus]);
 
-  // 단계마다: 그 화면으로 옮기고(이슈 시트 단계는 시트를 열고), 짚을 곳이 그려질 때까지 기다렸다가 위쪽으로 스크롤하고 자리를 따라간다
+  // 단계마다: 그 화면으로 옮기고, 짚을 곳이 그려질 때까지 기다렸다가 위쪽으로 스크롤하고 자리를 따라간다
   useEffect(() => {
     if (!tour || tour.listening || !s || !want || !key) return;
     if (!here) {
@@ -271,21 +266,16 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
       if (step === 0 && !started.current) return setTour(null);
       if (navigatedFor.current !== step) {
         navigatedFor.current = step;
-        router.push(want);
+        // 리포트는 아래 메뉴가 오늘 화면을 열 때 미리 받아 둔 것(5분 기억)이 가입 직후 만든 리포트보다 먼저일 수 있어 새 주소로 받는다(2026-12-25 첫 리포트 미리 만들기)
+        router.push(s.page === "report" ? `${want}?tour=1` : want);
       } else setHeld(null); // 옮긴 뒤 뒤로 가기 등으로 다른 화면이면 앞 카드도 치운다(돌아오면 이어서)
       return;
     }
-    // 이슈 시트 단계에 닿았는데 이슈 분석이 아직이면(가입 직후 첫 분석은 10~40초) 기다리지 않고 건너뛴다: 같은 번호에 다음 카드가 온다
-    if (s.open === "watch" && tour.watch === null) return setTour({ ...tour, watch: false });
     // 카드마다 한 번(분석이 도착해 다시 그려져도 같은 카드를 두 번 세지 않게)
     if (counted.current !== step) {
       counted.current = step;
       track("tour_step", { step: step + 1 });
       logTour({ kind: "step", step: step + 1, steps: list.length });
-    }
-    if (s.open === "watch" && openedFor.current !== step) {
-      openedFor.current = step;
-      window.dispatchEvent(new Event(ISSUE_OPEN_WATCH_EVENT));
     }
     let raf = 0;
     let el: HTMLElement | null = null;
@@ -324,7 +314,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
         setReadyFor(key);
         setHeld(null);
         nextRef.current?.focus();
-      }, s.open ? 600 : 400);
+      }, 400);
     }, 100);
     window.addEventListener("scroll", follow, { passive: true, capture: true });
     window.addEventListener("resize", follow);
@@ -339,10 +329,6 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tour, s, want, here, key]);
 
-  const closeSheet = () => {
-    if (s?.open) window.dispatchEvent(new Event(TOUR_CLOSE_INSIGHT_EVENT));
-  };
-
   const finish = useCallback(
     (how: "done" | "skip") => {
       if (!tourState()) return;
@@ -353,17 +339,15 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
         refreshOnEnd.current = false;
         router.refresh();
       }
-      if (s?.open) window.dispatchEvent(new Event(TOUR_CLOSE_INSIGHT_EVENT));
       endTour();
       navigatedFor.current = null;
-      openedFor.current = null;
       started.current = false;
       setHeld(null);
       setReadyFor(null);
       setError(null);
       if (pathname !== "/today") router.push("/today");
     },
-    [step, s, pathname, router],
+    [step, pathname, router],
   );
 
   // Esc로 끝낸다(예전 <dialog>의 닫기와 같다)
@@ -379,18 +363,16 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   const go = (to: number) => {
     // 다음 카드가 준비될 때까지 지금 카드를 그 자리에 둔다
     setHeld({ step, pos: cardPosOf(rect, s?.target ?? null) });
-    closeSheet();
-    setTour({ step: to, watch: tourState()?.watch ?? watch });
+    setTour({ ...tourState(), step: to });
   };
   const next = () => (step >= list.length - 1 ? finish("done") : go(step + 1));
   /** '지금 들어 보기': 안내를 접고 앵커 브리핑을 튼다. 다 들으면 위 효과가 다음 단계부터 잇는다 */
   const listenNow = () => {
     track("tour_step", { step: step + 1, action: "listen" });
     logTour({ kind: "listen" });
-    heardFirst.current = true;
     setHeld(null);
     setReadyFor(null);
-    setTour({ step: step + 1, watch: tourState()?.watch ?? watch, listening: true });
+    setTour({ step: step + 1, heard: true, listening: true });
     anchor.start("feature_tour");
   };
   /** '바로 써 보기': 남은 안내 없이 바로 닫는다(2026-12-10 사용자 '온보딩 패스하게'). 알림은 오늘 화면 위 띠가 묻는다 */
@@ -399,12 +381,11 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   // push_fail은 까닭(reason)을 같이: denied 휴대폰이 거절·failed·update·unsupported·save(서버 저장 실패). 2026-12-17 개선 점검: 거절과 오류가 한 값이었다
   // via listen: '지금 들어 보기'로 듣고 나서 물은 것(2026-12-19 온보딩 점검 5번: 듣고 묻는 길과 바로 묻는 길의 켬 비율을 갈라 본다)
   const failReason = useRef<string | undefined>(undefined);
-  const heardFirst = useRef(false);
   const answered = (action: "push_on" | "push_later" | "push_fail") => {
     track("tour_step", {
       step: step + 1,
       action,
-      ...(heardFirst.current ? { via: "listen" } : {}),
+      ...(tourState()?.heard ? { via: "listen" } : {}),
       ...(action === "push_fail" && failReason.current ? { reason: failReason.current } : {}),
     });
     logTour({ kind: "push", value: action === "push_on" ? "on" : action === "push_later" ? "later" : "fail" });
@@ -479,6 +460,24 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
           <p id="feature-tour-body" className="mt-1.5 break-keep text-[15px] font-semibold leading-relaxed text-sub">
             {c.body}
           </p>
+          {/* 실제 2026-12-11 1분 긴급 브리핑(결제 페이지 '장이 크게 흔들리면'과 같은 예시). Free는 왜를 흐리게(긴급 브리핑 원고 시트와 같은 꼴) */}
+          {c.urgent && (
+            <div className="mt-4 border-t border-line pt-3.5">
+              <p className="text-[13px] font-bold text-sub">12월 11일 오전 9시 2분 · 1분 긴급 브리핑</p>
+              <p className="mt-0.5 text-[16px] font-extrabold tracking-[-0.02em]">
+                코스피 <span className="text-fall">−3.95%</span>로 출발
+              </p>
+              {audio ? (
+                <p className="mt-1 break-keep text-[14.5px] font-medium leading-[1.6] text-ink/80">
+                  <span className="outcome-mark font-bold text-ink">미국 증시가 급락한 영향</span>이 이어진 것으로 풀이됩니다.
+                </p>
+              ) : (
+                <p aria-hidden="true" className="mt-1 select-none text-[14.5px] font-medium leading-[1.6] text-faint blur-[4.5px]">
+                  미국 증시가 급락한 영향이 이어진 것으로 풀이됩니다.
+                </p>
+              )}
+            </div>
+          )}
           {c.ask ? (
             <>
               {error && (

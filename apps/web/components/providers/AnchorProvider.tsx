@@ -104,14 +104,14 @@ function postHeard(w: { date: string; slot: string }, pct: number, preview: bool
 export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const player = usePlayer();
-  const premium = useProfile().audio;
+  const { audio: premium, firstDay } = useProfile();
   const { data, briefingFree } = useToday();
   const firstToday = data.items[0]?.clusterId;
   const todayFree = firstToday != null && briefingFree(firstToday);
   const date = data.date;
   const slot = data.slot ?? "am";
-  // Free는 퇴근길(주말 오후)만 첫머리, 출근길은 끝까지(2026-12-25 core/briefing-script anchorFull)
-  const preview = !anchorFull(premium, slot);
+  // Free는 퇴근길(주말 오후)만 첫머리, 출근길은 끝까지(2026-12-25 core/briefing-script anchorFull). 가입 24시간 안이면 퇴근길도 끝까지(firstDayOf, 서버가 화면을 그릴 때 정한다)
+  const preview = !anchorFull(premium, slot, !!firstDay);
   const key = briefingKey(date, slot);
   const [status, setStatus] = useState<AnchorStatus>("idle");
   const [posMs, setPosMs] = useState(0);

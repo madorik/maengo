@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, type CSSProperties } from "react";
-import { useMyTier } from "@/components/abilities/MyTier";
 import { track } from "@/lib/analytics";
 import { startTour } from "@/lib/premium-tour";
 import { FromMango, GoldMangoSvg } from "./GoldMangoArt";
@@ -46,7 +45,6 @@ const PIECES: [number, number, number, string, boolean, number, number][] = [
 
 export function PremiumWelcome({ trialEnds, onDone }: { trialEnds: string | null; onDone: () => void }) {
   const router = useRouter();
-  const tier = useMyTier();
   const ref = useRef<HTMLDialogElement>(null);
   const leaving = useRef(false);
 
@@ -106,7 +104,7 @@ export function PremiumWelcome({ trialEnds, onDone }: { trialEnds: string | null
             <span aria-hidden="true" className={s.flash} />
             <span aria-hidden="true" className={s.wave} />
             <div className={s.shake}>
-              <FromMango tier={tier} className={`${s.from} size-[168px]`} />
+              <FromMango className={`${s.from} size-[168px]`} />
               <GoldMangoSvg className={`${s.gold} size-[168px]`} at={0.9} bar={s.bar} leaf={s.leaf} spk={s.spk} label="Premium 맹고" />
             </div>
           </div>

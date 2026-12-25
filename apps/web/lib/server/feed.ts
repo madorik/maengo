@@ -1,3 +1,4 @@
+import { firstDayOf } from '@maengo/core/briefing-script';
 import { freeBriefingKey, type BriefingGroup } from '../listen-free';
 import 'server-only';
 import { briefText } from '@maengo/core/josa';
@@ -18,8 +19,6 @@ import type { FeedbackKind } from '@maengo/core/types';
 import type { FeedItem, LibraryData, LibraryEntry, LibraryReadFilter, ProfileView, TodayData } from '../types';
 import { ai } from './ai';
 import { isAdmin } from './admin';
-import { noteListenRead, type StampResult } from './abilities';
-import type { Gain } from '@maengo/core/abilities';
 import { noteBoosterSignal } from './booster';
 import { db, must } from './db';
 import { instantBuilding } from './instant-lock';
@@ -1195,6 +1194,7 @@ export function toProfileView(p: Profile): ProfileView {
     playbackRate: p.playbackRate,
     aiProvider: ai.provider,
     admin: isAdmin(p),
+    firstDay: firstDayOf(p.createdAt),
   };
 }
 
@@ -1268,9 +1268,8 @@ async function nudgeSection(profile: Profile, clusterId: number, delta: number):
   }
 }
 
-/** 처음 들은 소식이 그날 그 때(오전·오후) 첫 소식이면 출퇴근 도장을 돌려준다(lib/server/abilities.ts) */
-/** readEnd: 글을 끝까지 내렸다(독해력은 이때만 오른다, 2026-12-03 사용자 '클릭하자마자가 아니라 스크롤 끝까지 내려야 점수') */
-export async function markRead(profile: Profile, clusterId: number, { read, listened, readEnd }: { read?: boolean; listened?: boolean; readEnd?: boolean }): Promise<{ stamp: StampResult | null; gains: Gain[] }> {
+/** 읽음·들음 기록 */
+export async function markRead(profile: Profile, clusterId: number, { read, listened }: { read?: boolean; listened?: boolean }): Promise<void> {
   const now = new Date().toISOString();
   const cur = must(
     await db.from('reads').select('read_at,listened_at').eq('user_id', profile.id).eq('cluster_id', clusterId).maybeSingle(),
@@ -1293,6 +1292,4 @@ export async function markRead(profile: Profile, clusterId: number, { read, list
   // 처음 연 것·처음 들은 것만 분야 비중을 올린다(같은 소식을 다시 열어도 한 번만)
   const delta = (read && !cur?.read_at ? NUDGE.read : 0) + (listened && !cur?.listened_at ? NUDGE.listen : 0);
   if (delta) await nudgeSection(profile, clusterId, delta);
-  // 경제 능력치(2026-12-02): 처음 들은 것만 청취력. 독해력은 연 것만으로는 오르지 않고 끝까지 내렸을 때(readEnd) 소식마다 한 번(ability_log 키 read:소식)
-  return noteListenRead(profile, clusterId, { listened: !!listened && !cur?.listened_at, read: !!readEnd });
 }

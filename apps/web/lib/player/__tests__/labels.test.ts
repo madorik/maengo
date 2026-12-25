@@ -9,7 +9,7 @@ describe('기다림 단계(화면과 안내 음성이 같은 때 같은 말)', (
     assert.equal(waitStageAt(0, false).title, '오늘의 뉴스를 음성으로 다듬고 있어요');
     assert.equal(waitStageAt(6000, false).title, '지금 이 목소리가 Premium이에요');
     assert.equal(waitStageAt(13_500, false, 0).title, '앱에서는 화면을 꺼도 계속 들려요');
-    assert.equal(waitStageAt(13_500, false, 2).title, '출퇴근길에 들으면 도장이 찍혀요');
+    assert.equal(waitStageAt(13_500, false, 2).title, '플레이어는 옆으로 밀어 접어요');
     assert.equal(waitStageAt(29_500, false).title, '기다려 주셔서 고마워요');
     for (const p of [false, true]) for (let t = 0; t < waitTips(p).length; t++) for (const s of waitStages(p, t)) assert.ok(!/\d+\s*초/.test(`${s.title}${s.note}${s.short}${s.say}`), s.say);
   });
@@ -17,9 +17,9 @@ describe('기다림 단계(화면과 안내 음성이 같은 때 같은 말)', (
     assert.equal(waitStages(true).some((s) => s.title === '지금 이 목소리가 Premium이에요'), false);
     assert.equal(waitStageAt(6000, true, 0).title, '앱에서는 화면을 꺼도 계속 들려요');
     assert.equal(waitTips(true).length, waitTips(false).length + 1);
-    assert.equal(waitStageAt(6000, true, 5).title, '딥리서치도 귀로 들을 수 있어요');
+    assert.equal(waitStageAt(6000, true, 3).title, '딥리서치도 귀로 들을 수 있어요');
     // Free는 딥리서치 팁이 없고 번호는 돌아간다
-    assert.equal(waitStageAt(13_500, false, 5).title, waitStageAt(13_500, false, 0).title);
+    assert.equal(waitStageAt(13_500, false, 3).title, waitStageAt(13_500, false, 0).title);
   });
   it('막대 한 줄은 좁은 자리용 짧은 말(15자 안)', () => {
     for (const p of [false, true]) for (let t = 0; t < waitTips(p).length; t++) for (const s of waitStages(p, t)) assert.ok(s.short.length <= 15, s.short);
@@ -34,12 +34,12 @@ describe('기다림 단계(화면과 안내 음성이 같은 때 같은 말)', (
       waitStages(false, 1).map((s) => Math.max(0, s.atMs - WAIT_DELAY_MS)),
     );
     assert.equal(cues[0]!.text, '오늘의 뉴스를 음성으로 다듬고 있어요. 조금만 기다려 주세요.');
-    assert.equal(cues[2]!.text, '소식을 들을수록 청취력이 올라요. 능력치에서 확인해 보세요.');
+    assert.equal(cues[2]!.text, '듣는 속도가 답답하면 플레이어에서 바꿀 수 있어요.');
     assert.equal(waitCues('gemini').length, 3);
-    assert.equal(waitTipCount('chirp'), 5);
-    assert.equal(waitTipCount('gemini'), 6);
+    assert.equal(waitTipCount('chirp'), 3);
+    assert.equal(waitTipCount('gemini'), 4);
     assert.equal(waitPath('chirp', 0), '/voice-samples/wait-tip1.mp3');
-    assert.equal(waitPath('gemini', 5), '/voice-samples/gemini-wait-tip6.mp3');
+    assert.equal(waitPath('gemini', 3), '/voice-samples/gemini-wait-tip4.mp3');
   });
   it('진행 막대는 끝까지 채우지 않는다', () => {
     assert.ok(waitFill(20_000, false) <= 0.9 + 1e-9);
