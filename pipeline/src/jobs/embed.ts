@@ -61,6 +61,9 @@ const EMBED_TEXT_CHARS = 300;
 export async function embedItems(ctx: Ctx, items: { id: number; title: string; excerpt: string | null }[]) {
   const vectors = await ctx.ai.embed(items.map((i) => `${i.title}\n${i.excerpt ?? ''}`.slice(0, EMBED_TEXT_CHARS)));
   const payload = items.map((i, k) => ({ id: i.id, v: toVector(vectors[k]!) }));
+  // 바로 뒤 묶기(jobs/cluster.ts)가 새 글 벡터를 DB에서 다시 읽지 않게 남겨 둔다(Supabase egress, 2026-12-25)
+  const kept = (ctx.vectors ??= new Map());
+  items.forEach((i, k) => kept.set(i.id, vectors[k]!));
   await inChunks(payload, 50, async (chunk) => {
     check(await db.rpc('set_item_embeddings', { p: chunk }), 'set_item_embeddings');
   });

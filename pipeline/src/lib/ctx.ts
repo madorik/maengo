@@ -13,6 +13,8 @@ export interface Ctx {
   force: boolean;
   /** 수집·묶기 창(시간) */
   windowHours: number;
+  /** 이번 실행에서 만든 글 임베딩(글 id → 벡터). 묶기가 새 글 벡터를 DB에서 다시 읽지 않게 embedItems가 채운다 */
+  vectors?: Map<number, number[]>;
   /** 이번 실행의 토픽 사전(사전 + 누군가 고른 직접 입력 관심사). dictionary()로 읽는다 */
   topics?: Topic[];
   /** 이번 실행의 예산(서버 스케줄러가 작업마다 준다). 없으면 환경 변수 기본값·제한 없음 */
