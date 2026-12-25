@@ -1,5 +1,5 @@
 import { archiveLabel, type PlanLimits } from "@maengo/core/plans";
-import { resultPushTitle } from "@maengo/core/result";
+import { resultPushMessage } from "@maengo/core/result";
 import type { Metadata } from "next";
 import { Crown, IconCheck, IconClose, IconPlay } from "@/components/icons";
 import { MangoIcon } from "@/components/MangoIcon";
@@ -35,6 +35,12 @@ export const metadata: Metadata = { title: "맹고 Premium" };
 
 /** 예시 일정(위 실제 기사). 리포트 일정 제목처럼 '무엇, 왜 중요한지' */
 const EXAMPLE_EVENT = "엔비디아 실적, 젠슨 황 없이 치르는 첫 시험대";
+/** 예시 결과 알림(위 실제 기사 11-18 매출 1,158억 달러): 실제 알림과 같은 함수로 만든다 */
+const EXAMPLE_PUSH = resultPushMessage("엔비디아 실적", {
+  headline: "엔비디아 3분기 매출 1,158억 달러, 예상보다 많이 기록",
+  push: "엔비디아 매출 1,158억 달러, 예상보다 많이",
+  meaning: "AI 반도체 수요가 이어진다는 쪽에 무게.",
+});
 
 type FreeCell = "part" | "none";
 
@@ -148,9 +154,9 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
                 <span className="font-bold text-ink">맹고</span>
                 <span className="ml-auto">지금</span>
               </div>
-              <p className="mt-1.5 text-[15.5px] font-extrabold">{resultPushTitle("엔비디아 실적", "예상보다 많이 벌었어요")}</p>
-              {/* 결과 알림 꼴(core/result: 제목 resultPushTitle '{일정 이름}, {예상보다 한마디}', 본문 resultPushBody 뜻 한 줄, 2026-12-09 사용자 ③ 나) */}
-              <p className="mt-0.5 text-[14px] font-medium leading-[1.5] text-ink/82">AI 반도체 수요가 이어진다는 쪽에 무게가 실려요</p>
+              {/* 결과 알림 꼴(core/result resultPushMessage, 2026-12-25): 제목은 숫자와 예상 대비가 든 알림 줄, 본문은 뜻 한 줄(알림은 평어) */}
+              <p className="mt-1.5 text-[15.5px] font-extrabold">{EXAMPLE_PUSH.title}</p>
+              <p className="mt-0.5 text-[14px] font-medium leading-[1.5] text-ink/82">{EXAMPLE_PUSH.body}</p>
             </figure>
           </div>
 

@@ -1,5 +1,5 @@
 import { ADVICE_TO } from './context';
-import { cleanExpect, cleanPrev, EXPECT_BASIS_RULE, EXPECT_PREV_RULE } from './expect';
+import { cleanExpect, cleanPrev, combinedEvent, EXPECT_BASIS_RULE, EXPECT_PREV_RULE } from './expect';
 import { eventDateLabel, markIn, OUTLOOK_SIGNALS, PRICE_CALL, type OutlookEvent, type OutlookPath, type OutlookSignal } from './outlook';
 
 // 이번 주 리포트의 '딥리서치'(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로).
@@ -315,7 +315,12 @@ export function deepPrompt(e: Pick<OutlookEvent, 'date' | 'title' | 'teaser'>, a
 export function eventWithDeep(e: OutlookEvent, deep: Pick<OutlookDeep, 'scenarios' | 'expect' | 'expectPrev'>): OutlookEvent {
   // 시장 예상도 딥리서치 값으로(원문을 읽었고, 일정 전날 저녁에 다시 만들어 더 새롭다). 딥리서치가 못 찾았으면 있던 값 그대로(2026-12-09).
   // 직전 값은 예상과 한 쌍(기준이 같아야 한다, 2026-12-24): 딥리서치 값, 없으면 예상 값이 그대로일 때만 있던 직전 값
+  // 지표 둘을 묶은 일정은 시장 예상 한 값으로 견줄 수 없어 넣지 않는다(core/expect combinedEvent, 2026-12-25)
   const { expectPrev: was, ...rest } = e;
+  if (combinedEvent(e.title)) {
+    const { expect: _x, ...bare } = rest;
+    return deep.scenarios.length < 2 ? bare : { ...bare, paths: deep.scenarios, detail: deep.scenarios.map((p) => `${p.when} ${p.then}`).join(' ') };
+  }
   const prev = deep.expectPrev ?? (deep.expect === e.expect ? was : undefined);
   const withExpect = deep.expect ? { ...rest, expect: deep.expect, ...(prev ? { expectPrev: prev } : {}) } : e;
   if (deep.scenarios.length < 2) return withExpect;

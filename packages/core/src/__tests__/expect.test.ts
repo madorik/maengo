@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { briefingScriptSystem } from '../briefing-script';
 import { cleanDeep, eventWithDeep, type DeepArticle } from '../deep';
-import { cleanCall, cleanExpect, cleanPrev, expectLine, expectNote, isExpectFigure, shownExpect, shownPrev } from '../expect';
+import { cleanCall, cleanExpect, cleanPrev, combinedEvent, expectLine, expectNote, isExpectFigure, shownExpect, shownPrev } from '../expect';
 import { aheadPreview, cleanOutlook, type Outlook, type OutlookCandidate } from '../outlook';
 import { cleanResult, cleanWatchResult, resultFreeBody, resultPrompt, resultPushBody, resultPushTitle, RESULT_FREE_BODY, type ResultArticle } from '../result';
 
@@ -223,4 +223,16 @@ test("앵커 원고: 시장 예상이 있으면 '시장 예상보다 높게 나�
   const s = briefingScriptSystem();
   assert.match(s, /시장 예상보다 높게 나왔습니다/);
   assert.match(s, /시장 예상이 없으면 견주지 않는다/);
+});
+
+test('지표 둘을 묶은 일정(2026-12-25 GDP·PCE에 시장 예상 0.0%): 이름에 ·가 있으면 묶음, 한·미처럼 한 글자 나라 이름은 한 일정', () => {
+  assert.equal(combinedEvent('미국 GDP·PCE, 성장과 물가에 출렁일 증시'), true);
+  assert.equal(combinedEvent('삼성전자·SK하이닉스 실적, 반도체 쌍끌이'), true);
+  assert.equal(combinedEvent('한·미 정상회담, 관세 담판'), false);
+  assert.equal(combinedEvent('미·중 무역협상, 반도체 규제 분수령'), false);
+  assert.equal(combinedEvent('미국 소비자물가, 2.8%·3.0% 갈림길'), false);
+  assert.equal(combinedEvent('미국 고용보고서, 5,000선 탈환이냐'), false);
+  // 딥리서치가 예상을 찾아도 묶은 일정엔 넣지 않는다
+  const e = { date: '2026-12-23', title: '미국 GDP·PCE, 성장과 물가에 출렁일 증시', teaser: '맛보기', detail: '', tags: [], ids: [], source: 'calendar' as const, expect: '0.0%' };
+  assert.equal(eventWithDeep(e, { scenarios: [], expect: '0.0%' }).expect, undefined);
 });

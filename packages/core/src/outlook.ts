@@ -4,7 +4,7 @@ import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, dueOf, majorEvent
 export { MARKET_EVENT, UNCHECKABLE_EVENT, majorEvent } from './calendar';
 import { ADVICE_TO } from './context';
 import type { OutlookDeep } from './deep';
-import { cleanExpect, cleanPrev, EXPECT_BASIS_RULE, EXPECT_PREV_RULE } from './expect';
+import { cleanExpect, cleanPrev, combinedEvent, EXPECT_BASIS_RULE, EXPECT_PREV_RULE } from './expect';
 import type { OutlookQuiz } from './quiz';
 import type { OutlookResult, ResultWatch } from './result';
 import type { Impact } from './feed/impact';
@@ -310,7 +310,7 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
     - then: 2~3줄, 70~140자, 개조식(명사로 끝내는 짧은 요약체). 줄마다 명사로 끝내고 마침표로 나눈다. ① 그 결과로 바로 생기는 일(무엇이 정해지거나 늦춰지는지, 금리 부담·대출 이자 부담·외국인 매매·예산 집행·업종 실적 기대 같은 것이 커지거나 줄어드는지) ② 그래서 시장이나 생활에서 어느 쪽이 될 가능성이 커지는지를 '~ 가능성 확대'·'~ 쪽에 무게'처럼 가능성으로 쓴다. 지수·주가·환율이 오른다·내린다고 단정하지 않는다('상승 전망'·'하락 확실'처럼 쓰지 않는다). ③ 왜 그런지 [지난주 소식]의 사건·숫자로 근거를 붙인다. '관심'·'쟁점'·'지켜볼 필요'처럼 흐리게 끝내지 않고, teaser의 줄을 되풀이하지 않는다. 같은 끝말('~ 가능성 확대')을 갈래마다 되풀이하지 말고 일정마다 말을 바꾼다(예: '금리 인하 기대 후퇴, 대출 이자 부담 지속. 11월 고용 둔화에도 물가가 발목.').
     - signal: 이 갈래가 시장·생활에 주는 신호 하나. green(청신호: 기대가 커지거나 부담이 줄어드는 쪽), neutral(보통: 큰 변화 없이 지금 흐름이 이어지는 쪽), yellow(황색 신호: 좋은 점과 부담이 엇갈리거나 주의할 쪽), red(적신호: 부담·불확실성이 커지는 쪽). then의 내용과 맞게 고른다. 부담·불확실성이 커진다고 쓴 갈래는 red, 기대가 커지거나 부담이 줄어든다고 쓴 갈래는 green이다. yellow는 한 갈래 안에 좋은 점과 부담이 함께 있을 때만 쓴다. 두 갈래는 되도록 서로 다른 신호로, 같은 색이면 then에 그 까닭이 드러나야 한다.
     - mark: then에서 가장 중요한 한 구절을 then 글자 그대로 옮긴다(10~28자, 화면 한 줄에 들어갈 만큼). 보통 ②의 어느 쪽이 될 가능성이 커지는지. 화면이 이 구절에 형광펜을 긋는다. 끊는 곳은 teaser의 mark와 같다.
-  - expect: 이 일정에 시장이 예상하는 결과. [지난주 소식]에 '시장 예상치'·'전망치'·'동결 전망'처럼 시장 예상이 나와 있을 때만, 값만 2~18자로 쓴다('전년 대비 2.8% 상승', '5만 명', '동결', '2.50%로 동결'). ${EXPECT_BASIS_RULE} 부호(+, −) 대신 '상승'·'하락'·'증가'·'감소'로 쓴다. 문장으로 쓰지 않고 '예상'·'전망'이라는 말을 넣지 않는다. 소식에 없으면 빈 말(짐작해 쓰지 않는다).
+  - expect: 이 일정에 시장이 예상하는 결과. [지난주 소식]에 '시장 예상치'·'전망치'·'동결 전망'처럼 시장 예상이 나와 있을 때만, 값만 2~18자로 쓴다('전년 대비 2.8% 상승', '5만 명', '동결', '2.50%로 동결'). ${EXPECT_BASIS_RULE} 부호(+, −) 대신 '상승'·'하락'·'증가'·'감소'로 쓴다. 문장으로 쓰지 않고 '예상'·'전망'이라는 말을 넣지 않는다. 소식에 없으면 빈 말(짐작해 쓰지 않는다). 일정 이름에 지표·회사 둘 이상을 묶었으면('미국 GDP·PCE') 빈 말(한 값으로 견줄 수 없다).
   - expectPrev: ${EXPECT_PREV_RULE}
   - watch: 이 일정에서 볼 숫자 하나. [지난주 소식]·[지난주 시장]에 나온 숫자만 쓴다. label 2~10자, 무엇의 숫자인지 주어를 넣는다('국고채 3년', '엔비디아 주가', 'CPI 시장 예상', '11월 수출'). '지난주 마감'·'시장 예상'·'주가 하락'처럼 무엇의 숫자인지 모르는 이름은 쓰지 않는다. value는 숫자가 든 2~14자('4.1%', '4,915.68', '5,000선'). 오르내림·변화는 부호로 쓰고('−7.81%', '+0.25%p') '하락'·'상승' 같은 말은 label에도 value에도 넣지 않는다. 알맞은 숫자가 없으면 label·value 모두 빈 말.
   - tags: 그 일정이 닿는 쪽 1~3개(국내 주식, 미국 주식, 반도체, AI·빅테크, 금리·대출, 환율, 코인, 물가·생활비, 고용·경기, 정책·규제).
@@ -532,7 +532,8 @@ export function cleanOutlook(
     const tags = [...new Set((Array.isArray(o.tags) ? o.tags : []).filter(isTag))].slice(0, 3);
     const ids = idsOf(o.ids, known, 3);
     const evIds = ids.length ? ids : c.ids.filter((id) => known.has(id)).slice(0, 3);
-    const expect = cleanExpect(o.expect, (s) => !isAdvice(s) && expectInNews(s, source, evIds));
+    // 지표 둘을 묶은 일정은 시장 예상 한 값으로 견줄 수 없다(core/expect combinedEvent, 2026-12-25 'GDP·PCE'에 '0.0%')
+    const expect = combinedEvent(title) ? undefined : cleanExpect(o.expect, (s) => !isAdvice(s) && expectInNews(s, source, evIds));
     // 직전 값은 숫자만 근거 소식 줄에서 본다(미국 지표는 만든 뒤 FRED 값으로 바꾼다, pipeline reports withExpectPrev)
     const expectPrev = expect ? cleanPrev(o.expectPrev, (s) => numbersInSource(s, newsLinesOf(source, evIds) || undefined)) : undefined;
     events.push({
@@ -763,11 +764,47 @@ export const REPORT_PUSH_TITLE = '이번 주 리포트 도착';
 const PUSH_BODY_MAX = 80;
 const clamp = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
-/** 알림 본문: Premium은 내 관심사에 닿는 첫 칸, Free는 맛보기 일정(날짜와 제목), 없으면 이번 주 한 줄 */
-export function aheadPushBody(o: Pick<Outlook, 'events' | 'headline'>, d: Pick<AheadData, 'teaser' | 'personal'>): string {
+/** 알림 제목(이번 주 승부처 한 줄)을 견줄 낱말: 두 글자 넘는 말과 영문·숫자 이름 */
+const titleWords = (s: string) =>
+  s
+    .split(/[\s,，·ㆍ・'"‘’“”…]+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 2 && !/^(이번|이번주|한주|운영|운명의|관문|숫자|향방|가를|가른다|증시)$/.test(w));
+
+/**
+ * 알림 제목(Outlook.pushTitle)이 말하는 일정: 제목 낱말이 가장 많이 든 일정(같으면 앞 차례). 하나도 안 들면 -1.
+ * 2026-12-25 점검: 12-21 제목은 '미국 GDP·물가, 증시 향방 가를 숫자'인데 Free 18명 본문은 맛보기 일정 '대신동 542가구 분양'이었다
+ */
+export function pushTitleEvent(events: readonly Pick<OutlookEvent, 'title'>[], pushTitle: string | undefined): number {
+  const words = pushTitle ? titleWords(pushTitle) : [];
+  let best = -1;
+  let top = 0;
+  events.forEach((e, i) => {
+    const t = e.title.replace(/\s+/g, '');
+    const score = words.filter((w) => t.includes(w)).length;
+    if (score > top) {
+      top = score;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/**
+ * 알림 본문: 제목(이번 주 승부처)과 같은 일정을 받친다(2026-12-25). Premium은 그 일정에 닿는 내 관심사 칸, 없으면 그 일정의 날짜와 제목.
+ * 제목이 어느 일정인지 모르면 예전처럼 Premium은 내 관심사 첫 칸, Free는 맛보기 일정, 없으면 이번 주 한 줄
+ */
+export function aheadPushBody(o: Pick<Outlook, 'events' | 'headline' | 'pushTitle'>, d: Pick<AheadData, 'teaser' | 'personal'>): string {
+  const key = pushTitleEvent(o.events, o.pushTitle);
+  const line = (e: Pick<OutlookEvent, 'date' | 'title'>) => clamp(`${eventDateLabel(e.date)} ${e.title}`, PUSH_BODY_MAX);
+  const mine = (p: AheadPersonal) => clamp(`${p.about} · ${p.title}`, PUSH_BODY_MAX);
+  if (key >= 0) {
+    const p = d.personal?.find((x) => x.events.includes(key));
+    return p ? mine(p) : line(o.events[key]!);
+  }
   const p = d.personal?.[0];
-  if (p) return clamp(`${p.about} · ${p.title}`, PUSH_BODY_MAX);
+  if (p) return mine(p);
   const e = o.events[d.teaser];
-  if (e) return clamp(`${eventDateLabel(e.date)} ${e.title}`, PUSH_BODY_MAX);
+  if (e) return line(e);
   return clamp(o.headline, PUSH_BODY_MAX);
 }

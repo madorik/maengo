@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, cleanPaths, cleanWatch, eventDateLabel, markIn, interestTags, outlookCandidates, outlookPrompt,
+  aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, pushTitleEvent, cleanAhead, cleanOutlook, cleanPaths, cleanWatch, eventDateLabel, markIn, interestTags, outlookCandidates, outlookPrompt,
   majorEvent, pickOutlookNews, pickTeaser, UNCHECKABLE_EVENT, type NewsLine, type Outlook,
 } from '../outlook';
 import { watchFollowable } from '../calendar';
@@ -309,4 +309,25 @@ test('리포트 알림 제목: 이번 주 승부처 한 줄은 24자 안쪽 평�
   assert.equal(cleanReportPushTitle('금리 오를까, 운명의 한 주?'), undefined);
   assert.equal(cleanReportPushTitle('가'.repeat(25)), undefined);
   assert.equal(cleanReportPushTitle(''), undefined);
+});
+
+test('알림 본문은 제목(이번 주 승부처)과 같은 일정(2026-12-25: 제목 GDP·물가인데 본문이 분양이었다)', () => {
+  const o = {
+    ...outlook,
+    pushTitle: '미국 GDP·물가, 증시 향방 가를 숫자',
+    events: [
+      { ...outlook.events[1]!, date: '2026-12-21', title: '대신동 542가구 분양, 청약 경쟁에 실수요 갈림' },
+      { ...outlook.events[0]!, date: '2026-12-23', title: '미국 GDP·PCE, 성장과 물가에 출렁일 증시' },
+    ],
+  };
+  assert.equal(pushTitleEvent(o.events, o.pushTitle), 1);
+  assert.equal(aheadPushBody(o, { teaser: 0 }), '12월 23일(수) 미국 GDP·PCE, 성장과 물가에 출렁일 증시');
+  // Premium은 그 일정에 닿는 관심사 칸이 있으면 그것, 없으면 그 일정
+  const near = { about: '미국 주식', title: '미 GDP·PCE 발표, 미국 증시 금리 부담 가늠', text: '', events: [1] };
+  const other = { about: '변동금리 대출', title: '분양 일정에 걸린 대출 금리', text: '', events: [0] };
+  assert.equal(aheadPushBody(o, { teaser: 0, personal: [other, near] }), '미국 주식 · 미 GDP·PCE 발표, 미국 증시 금리 부담 가늠');
+  assert.equal(aheadPushBody(o, { teaser: 0, personal: [other] }), '12월 23일(수) 미국 GDP·PCE, 성장과 물가에 출렁일 증시');
+  // 제목이 어느 일정도 가리키지 않으면 예전대로
+  assert.equal(pushTitleEvent(o.events, '운명의 한 주'), -1);
+  assert.equal(aheadPushBody({ ...o, pushTitle: '운명의 한 주' }, { teaser: 0 }), '12월 21일(월) 대신동 542가구 분양, 청약 경쟁에 실수요 갈림');
 });

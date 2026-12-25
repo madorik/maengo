@@ -1,6 +1,6 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
 import { cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, keywordPrompt, type OutlookDeep } from '@maengo/core/deep';
-import { shownExpect } from '@maengo/core/expect';
+import { combinedEvent, shownExpect } from '@maengo/core/expect';
 import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
 import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
 import type { Outlook } from '@maengo/core/outlook';
@@ -9,7 +9,7 @@ import { resultTitleName, sameStory } from '@maengo/core/same-story';
 import { reportPath } from '@maengo/core/sections';
 import { marketPromptLine } from '@maengo/core/markets';
 import {
-  cleanResult, cleanWatchResult, eventPushName, keywordOr, RESULT_SCHEMA, RESULT_SYSTEM, resultFreeBody, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, titleHits,
+  cleanResult, cleanWatchResult, eventPushName, keywordOr, RESULT_SCHEMA, RESULT_SYSTEM, resultFreeBody, resultPrompt, resultPushBody, resultPushMessage, resultPushTitle, resultScore, resultTargets, titleHits,
   watchKeywordPrompt, watchResultPrompt, WATCH_KEYWORD_SYSTEM, WATCH_RESULT_SCHEMA, WATCH_RESULT_SYSTEM,
   type OutlookResult, type ResultArticle, type ResultWatch,
   cleanWeekLine,
@@ -226,7 +226,7 @@ export async function findResult(
     if (opts.trace) opts.trace.prompt = prompt;
     const raw = await ask({ system: RESULT_SYSTEM, user: prompt, schema: RESULT_SCHEMA, name: 'week_result', timeoutMs: 60_000 }, onUsage);
     if (opts.trace) opts.trace.raw = raw;
-    const cleaned = cleanResult(raw, { source: prompt, articles, scenarios: deep.scenarios.length, model: OPENAI_MODELS.report, at: now.toISOString(), expect: e.expect });
+    const cleaned = cleanResult(raw, { source: prompt, articles, scenarios: deep.scenarios.length, model: OPENAI_MODELS.report, at: now.toISOString(), expect: e.expect, combined: combinedEvent(e.title) });
     // 일정에 예상이 없어 결과 기사에서 예상을 찾았으면 그 직전 값도(미국 지표면 FRED, 일정 하루 전 시점 값, 2026-12-24)
     const [fred] = cleaned?.expected && !e.expect ? await withExpectPrev([{ title: e.title, date: e.date, expect: cleaned.expected, expectPrev: cleaned.expectedPrev }], kstDate(now)) : [];
     let result = cleaned;
@@ -257,9 +257,9 @@ async function pushEventResult(
   now: Date,
 ): Promise<number> {
   const e = outlook.events[k]!;
-  // 결과 한마디가 있으면 제목에('미국 소비자물가, 예상보다 높게 나왔어요'), 본문은 뜻 한 줄(2026-12-09 사용자 ③ 나, core/expect)
-  const title = resultPushTitle(eventPushName(e), result.call);
-  const body = resultPushBody(result);
+  // 제목은 숫자와 예상 대비가 든 알림 줄('미국 생산자물가 0.1% 하락, 예상대로'), 본문은 뜻 한 줄(2026-12-25 점검, core/result resultPushMessage).
+  // 알림 줄이 없으면 예전처럼 제목 '{이름}, {한마디}', 본문은 숫자가 든 결과 한 줄
+  const { title, body } = resultPushMessage(eventPushName(e), result);
   const hasDeep = !!outlook.deep?.[String(k)];
   const members = (await premiumMembers(now)).filter((m) => !f?.off.has(m.id));
   const users = members.filter((m) => m.push);
@@ -281,7 +281,8 @@ async function pushEventResult(
   // Free는 딥리서치 일정만, 종에만(푸시 없음): 결과가 나왔다는 것과 그 일정 딥리서치로 가는 길. 결과 글은 거기서 Premium으로 가려져 있다.
   // 제목은 한마디 없이('…, 결과 나왔다'), 본문은 시장 예상을 알면 '시장 예상은 2.8%, 예상대로였는지는 Premium에서 확인'(2026-12-09 사용자 ④ 나, 12-19 평어)
   const free = hasDeep ? await freeMembers(now) : [];
-  const freeMsg = { title: resultPushTitle(eventPushName(e)), body: resultFreeBody(shownExpect(e, result)), path };
+  // 지표 둘을 묶은 일정은 시장 예상을 쓰지 않는다(2026-12-25: 'GDP·PCE'에 '시장 예상은 0.0%', core/expect combinedEvent)
+  const freeMsg = { title: resultPushTitle(eventPushName(e)), body: resultFreeBody(combinedEvent(e.title) ? undefined : shownExpect(e, result)), path };
   await mapLimit(free, 5, (id) => rememberNotification(id, freeMsg, { once: path }));
   const { deferred: _deferred, ...plain } = result;
   await saveResult(start, k, { watch, result: { ...plain, pushed: { count: sent, at: new Date().toISOString() } } });
@@ -449,7 +450,7 @@ async function pushWatchResult(id: number, userId: string, text: string, result:
     console.log(`[report_result] 확인거리 #${id} 결과 알림 건너뜀(같은 결과를 이미 알림)`);
     return false;
   }
-  const msg = { title: resultPushTitle(text), body: resultPushBody(result), path: `/today?follow=${id}&from=result`, ttlSeconds: RESULT_TTL_S };
+  const msg = { ...resultPushMessage(text, result), path: `/today?follow=${id}&from=result`, ttlSeconds: RESULT_TTL_S };
   // 토·일·공휴일에는 푸시 없이 종에만(2026-12-13 사용자 '토, 일은 푸시알림 보내지마', 12-25 '공휴일 알림도 쉬자')
   if (!isPushDay(kstDate(now))) {
     await rememberNotification(userId, msg);

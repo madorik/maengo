@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  cleanResult, cleanWatchResult, eventPushName, followable, keywordOr, nextResultLine, resultPrompt, resultPushBody, resultPushTitle, resultScore, resultTargets, resultTimeLabel, titleHits,
+  cleanResult, cleanWatchResult, eventPushName, followable, keywordOr, nextResultLine, resultPrompt, resultPushBody, resultPushMessage, resultPushTitle, resultScore, resultTargets, resultTimeLabel, titleHits,
   watchResultPrompt, watchWindow, WATCH_DAYS, type ResultArticle,
 } from '../result';
 
@@ -167,4 +167,27 @@ test('혜택 보기 마지막 카드의 다음 결과 알림 한 줄: 오늘·�
   assert.equal(nextResultLine({ title: '경상수지·GDP 발표, 사상 최대 수출', date: '2026-12-11' }, today), '12월 11일 경상수지·GDP 발표 결과가 나오면 바로 알려 드려요');
   // 이름 끝 '결과'는 겹치지 않게 뗀다
   assert.equal(nextResultLine({ title: '금통위 결과', date: '2026-12-10' }, today), '내일 금통위 결과가 나오면 바로 알려 드려요');
+});
+
+test('결과 알림 줄(2026-12-25 점검): 숫자와 예상 대비가 든 줄이면 제목, 본문은 뜻 한 줄. 숫자 없는 줄·해요체·자료에 없는 숫자는 버린다', () => {
+  const at = '2026-12-02T14:50:00Z';
+  const base = { source: SOURCE, articles, scenarios: 2, model: 'm', at };
+  const raw = { decided: true, headline: '국회, 818조 2천억 원 규모 2027년도 예산안 본회의 통과', scenario: 'S1', meaning: '집행 불확실성 감소 쪽에 무게. 기금은 150조 원으로 축소.', refs: ['N1'] };
+  assert.equal(cleanResult({ ...raw, push: '예산안 818조 원 국회 통과' }, base)!.push, '예산안 818조 원 국회 통과');
+  // 결과 한 줄에 숫자가 있는데 알림 줄에 없으면 버린다
+  assert.equal(cleanResult({ ...raw, push: '예산안 국회 본회의 통과' }, base)!.push, undefined);
+  assert.equal(cleanResult({ ...raw, push: '예산안 818조 원 통과됐어요' }, base)!.push, undefined);
+  assert.equal(cleanResult({ ...raw, push: '예산안 900조 원 국회 통과' }, base)!.push, undefined);
+  assert.equal(cleanResult({ ...raw, push: '예산안 818조 원 통과…' }, base)!.push, undefined);
+  // 지표 둘을 묶은 일정은 시장 예상을 두지 않는다
+  assert.equal(cleanResult({ ...raw, expected: '818조 원' }, { ...base, expect: '818조 원', combined: true })!.expected, undefined);
+
+  const msg = resultPushMessage('예산안 처리 시한', { headline: '국회, 818조 2천억 원 규모 2027년도 예산안 본회의 통과', push: '예산안 818조 원 국회 통과', meaning: '집행 불확실성 감소 쪽에 무게. 기금은 150조 원으로 축소.', mark: '집행 불확실성 감소' });
+  assert.deepEqual(msg, { title: '예산안 818조 원 국회 통과', body: '집행 불확실성 감소 쪽에 무게' });
+  // 알림 줄이 없으면 제목은 예전 꼴, 본문은 숫자가 든 결과 한 줄(한마디가 있어도)
+  assert.deepEqual(resultPushMessage('미국 생산자물가', { headline: '미국 11월 생산자물가 전월 대비 0.1% 하락, 예상대로', call: '예상대로 하락했어요', meaning: '물가 경계 완화 쪽에 무게.' }), {
+    title: '미국 생산자물가, 예상대로 하락했다',
+    body: '미국 11월 생산자물가 전월 대비 0.1% 하락, 예상대로',
+  });
+  assert.deepEqual(resultPushMessage('미국 GDP·PCE', { headline: '미국 3분기 GDP 확정치 4.3%로 시장 전망 부합', meaning: '' }), { title: '미국 GDP·PCE, 결과 나왔다', body: '미국 3분기 GDP 확정치 4.3%로 시장 전망 부합' });
 });

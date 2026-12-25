@@ -29,6 +29,15 @@ export function cleanExpect(v: unknown, numbersFine: (s: string) => boolean): st
 }
 
 /**
+ * 서로 다른 지표·회사 둘 이상을 한 일정으로 묶었는지(일정 이름은 첫 쉼표 앞, '미국 GDP·PCE', '삼성전자·SK하이닉스 실적'): 시장 예상 한 값으로 견줄 수 없다.
+ * 2026-12-25 점검: 'GDP·PCE' 일정의 예상이 '0.0%'로 들어가 Free 34명 종에 '시장 예상은 0.0%'가 나갔다. '한·미'·'미·중'처럼 한 글자씩 묶은 나라 이름은 한 일정이다
+ */
+export function combinedEvent(title: string): boolean {
+  const name = title.split(/[,，]/)[0]!.replace(/(^|[^가-힣])[가-힣][·ㆍ・][가-힣](?=[^가-힣]|$)/g, '$1');
+  return /[·ㆍ・]/.test(name);
+}
+
+/**
  * 결과가 나온 뒤 보여 줄 시장 예상: 결과가 견준 값(result.expected) 먼저, 없으면 일정에 적어 둔 값.
  * 일정에 값이 있으면 결과도 그 값을 그대로 쓴다(2026-12-09 사용자 'B', core/result cleanResult). 기사 값은 일정에 값이 없을 때만 들어와,
  * 일정 카드·딥리서치·Free 종·한마디('예상보다 높게')가 한 값으로 말한다
