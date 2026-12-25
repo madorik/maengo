@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { asOfLabel, type DeepPreview, type OutlookDeep } from "@maengo/core/deep";
 import type { OutlookResult } from "@maengo/core/result";
-import { isExpectFigure, shownExpect } from "@maengo/core/expect";
+import { isExpectFigure, shownExpect, shownPrev } from "@maengo/core/expect";
 import { ResultFollowButton } from "./ResultFollowButton";
 import { eventDateLabel, type OutlookEvent } from "@maengo/core/outlook";
 import { kstDate } from "@maengo/core/kst";
@@ -139,7 +139,7 @@ export function ReportDeep({
   return (
     <article className="flex flex-col gap-10">
       <DeepHead event={event} deep={deep} />
-      {expect && <ExpectLine value={expect} past={!!result} className="-mt-4" />}
+      {expect && <ExpectLine value={expect} prev={shownPrev(event, result)} past={!!result} className="-mt-4" />}
       {result && <ResultNote result={result} signal={result.scenario !== null ? deep.scenarios[result.scenario]?.signal : undefined} className="-mt-4" />}
       {follow !== undefined && <FollowRow start={start} index={index} on={follow} premium />}
       {/* 딥리서치 듣기(출근길 3분, 2026-12-01). 대본이 있을 때만 */}
@@ -217,7 +217,7 @@ export function ReportDeepFree({ start, event, preview, result, followOpen = fal
   return (
     <article className="flex flex-col gap-10">
       <DeepHead event={event} deep={preview} />
-      {expect && <ExpectLine value={expect} past={!!result} className="-mt-4" />}
+      {expect && <ExpectLine value={expect} prev={shownPrev(event, result)} past={!!result} className="-mt-4" />}
       {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): '결과 · 시각'과 왕관·빈 줄만 */}
       {result && <ResultLocked at={result.at} className="-mt-4" />}
       {followOpen && <FollowRow start={start} index={-1} on={false} premium={false} />}

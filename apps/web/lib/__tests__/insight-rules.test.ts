@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { contextFactItems } from '@maengo/core/context';
-import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules } from '../insight-rules';
+import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules, DOMESTIC_CALL, marketLinkRules } from '../insight-rules';
 
 // 2026-11-13 맞춤 인사이트 품질 검토에서 운영에 실제로 나간 문장들로 시험한다
 
@@ -354,4 +354,35 @@ test('출근길 큰 제목에 하루 지난 소식을 쓰지 않는다(2026-12-1
   assert.equal(staleHeadRules([...items, { clusterId: 5, publishedAt: '2026-12-19T05:00:00Z' }], '2026-12-19', true), '', '토요일 오후');
   // 새 소식이 하나도 없으면 붙이지 않는다(고를 게 없다)
   assert.equal(staleHeadRules([items[0]!], '2026-12-18', false), '');
+});
+
+test('지수 숫자 짝 대조: 이름 뒤 등락률이 숫자판과 다르면 그 이름, 반올림·%대는 맞음(2026-12-24 화인 에이전트에서 옮김)', async () => {
+  const { levelMismatch } = await import('../insight-rules');
+  const am = ['뉴욕 12월 23일(현지) 마감: 나스닥 25,028.96(+1.14%) · 다우 49,100.10(−0.63%) · 필라델피아 반도체 9,831.27(+1.75%)', '전 거래일 코스피 12월 23일 순매수(잠정): 외국인 −3,987억 원'];
+  assert.deepEqual(levelMismatch('나스닥 1.14% 상승, 반도체 훈풍', am), []);
+  assert.deepEqual(levelMismatch('나스닥 1.1% 올라 코스피 상승 출발 예상', am), []);
+  assert.deepEqual(levelMismatch('나스닥 1%대 상승·필라델피아 반도체 1.75%↑', am), []);
+  // 반도체 지수 등락률을 나스닥 자리에 썼다
+  assert.deepEqual(levelMismatch('나스닥 1.75% 급등, 코스피 강세 출발 예상', am), ['나스닥']);
+  // 숫자판에 없는 지수(출근길 코스피)는 보지 않는다
+  assert.deepEqual(levelMismatch('코스피 3% 급락', am), []);
+  const pm = ['코스피 5,246.43 마감(+0.44%, +22.99포인트), 12월 24일 15:30 기준'];
+  assert.deepEqual(levelMismatch('코스피 0.4% 상승 마감', pm), []);
+  assert.deepEqual(levelMismatch('코스피 장중 2.1% 급등', pm), ['코스피']);
+  assert.deepEqual(levelMismatch('코스피200 선물 1.2% 상승', pm), []);
+});
+
+test('오늘의 증시 예상(2026-12-25): 출근길 큰 제목에 남은 오늘 국내 장 예상 마디만 찾고, 예상은 흐름이 아닌 preview로 쓰게 한다', () => {
+  assert.ok(DOMESTIC_CALL.test('뉴욕 3대 지수 동반 상승, 국내 증시 안도'));
+  assert.ok(DOMESTIC_CALL.test('반도체 훈풍, 코스피 상승 출발 예상'));
+  assert.ok(!DOMESTIC_CALL.test('코스피 반등에도 외국인 13일 연속 매도'));
+  assert.ok(!DOMESTIC_CALL.test('국민연금 주식 허용폭 조정, 국내 증시 수급 완충 축소'));
+  assert.ok(!DOMESTIC_CALL.test('코스피 5000선 붕괴'));
+  const am = marketLinkRules('2026-12-23', false, { tape: true, morning: false });
+  assert.match(am, /preview/);
+  assert.match(am, /flows에 오늘 장 예상 흐름을 따로 만들지 않는다/);
+  assert.doesNotMatch(am, /첫 흐름\(flows\[0\]\)은 kind market/);
+  // 장이 쉬는 날·숫자판이 없으면 붙이지 않는다
+  assert.equal(marketLinkRules('2026-12-25', false, { tape: true, morning: false }), '');
+  assert.equal(marketLinkRules('2026-12-23', false, { tape: false, morning: false }), '');
 });

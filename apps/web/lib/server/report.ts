@@ -243,6 +243,7 @@ export async function weekRailEvents(profile: Profile, now = new Date()): Promis
         ...(e.watch?.value ? { watch: { label: e.watch.label, value: e.watch.value } } : {}),
         // 오늘 화면 '오늘 일정' 줄(2026-12-19 시안 C1)이 쓰는 시장 예상·발표 시각. 시각은 발표 일정 표에서 온 일정만 안다
         ...(e.expect ? { expect: e.expect } : {}),
+        ...(e.expect && e.expectPrev ? { expectPrev: e.expectPrev } : {}),
         ...(clock ? { clock } : {}),
         on: !!state[index],
         // 결과가 나왔거나 지난 일정은 종이 없다(Premium은 상태를 읽은 일정만)

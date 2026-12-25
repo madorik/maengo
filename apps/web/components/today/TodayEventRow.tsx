@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { expectLine } from "@maengo/core/expect";
 import { IconChevronRight } from "@/components/icons";
 import { ResultFollowButton } from "@/components/report/ResultFollowButton";
 import type { WeekEvent } from "@/lib/issue-view";
@@ -22,7 +23,8 @@ export function TodayEventRow({ event, premium }: { event: WeekEvent; premium: b
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-[15.5px] font-extrabold leading-[1.35] tracking-[-0.035em]">{event.title}</span>
-          {event.expect && <span className="truncate text-[13px] font-semibold leading-[1.4] text-sub">시장 예상 {event.expect}</span>}
+          {/* 직전 값은 예상 값 뒤에(2026-12-24, core/expect expectLine과 같은 꼴). 한 줄이라 길면 …로 */}
+          {event.expect && <span className="truncate text-[13px] font-semibold leading-[1.4] text-sub">{expectLine(event.expect, event.expectPrev)}</span>}
         </span>
       </Link>
       <ResultFollowButton start={event.start} index={event.index} initialOn={event.on} premium={premium} />

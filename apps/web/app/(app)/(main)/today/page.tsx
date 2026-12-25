@@ -6,6 +6,7 @@ import { ReportBanner } from "@/components/report/ReportBanner";
 import { InsightFallback, InsightFlows, InsightHead } from "@/components/today/BriefingInsight";
 import { EmptyToday } from "@/components/today/EmptyToday";
 import { FollowResultSheet } from "@/components/today/FollowResultSheet";
+import { MarketPreview } from "@/components/today/MarketPreview";
 import { TodayEventRow } from "@/components/today/TodayEventRow";
 import { TodayList } from "@/components/today/TodayList";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
@@ -151,7 +152,13 @@ async function TodayFlows() {
   // 머리가 짚은 이슈는 이슈 목록에서 뺀다(2026-12-19 점검 B2: 큰 제목·근거 줄·이슈 첫 줄이 같은 사실이라 첫 화면에 새 이슈가 둘뿐이었다).
   // 그 이슈는 머리(근거 줄)를 누르면 열린다. 근거 줄이 없는 머리면 열 곳이 없어 빼지 않는다. TodayHead와 같은 pickHead로 고른다(제목 글에 맞춰 다시 고른 흐름)
   const headFlow = insight.lead?.fact ? pickHead(insight.headline, insight.lead, insight.flows, items, (i) => !!(i.photo?.url ?? i.thumbnail)).flow : undefined;
-  return <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} headFlow={headFlow} />;
+  // 오늘의 증시 예상(출근길·장 여는 날)은 큰 제목 아래·이슈 분석 위에 따로(2026-12-25 사용자 '메인 텍스트에 예상을 넣지 말고, 밑에 따로 넣어')
+  return (
+    <>
+      {insight.preview && <MarketPreview preview={insight.preview} />}
+      <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} headFlow={headFlow} />
+    </>
+  );
 }
 
 /**
