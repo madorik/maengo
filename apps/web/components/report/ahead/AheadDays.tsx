@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CheckMark } from "@/components/today/issue/parts";
 import { Phrases } from "@/components/ui/Phrases";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { WeekStep, type WeekNav } from "../WeekStep";
-import { subscribeTour, tourState } from "@/lib/premium-tour";
 
 /**
  * 이번 주 리포트, 날짜별(2026-12-10 캔버스 '맹고 이번 주 리포트 구성 시안' 4차, 사용자 '이걸로 앱에 구현해줘').
@@ -257,45 +256,29 @@ export function AheadDays({
 }
 
 /**
- * 일정 하나의 탭(핵심·결과에 따라·수치로 보면, 2026-12-10 사용자 '일자별로 이거 나오는건 냅둬야지'). 내용은 서버가 그린 것, 여기서는 보이는 탭만 바꾼다.
- * 넷째 탭 '관련 소식'은 2026-12-12 없애고 핵심 아래 '관련 기사'로 옮겼다(AheadReport).
- * 내용이 없는 탭은 서버가 빼서 넘긴다. Premium 혜택 보기 1단계(가려졌던 일정이 풀리는 장면)엔 풀리는 칸(tourTab)부터
+ * 일정 하나의 칸(핵심·결과에 따라·수치로 보면·관련 기사)을 위에서 아래로 차례로(2026-12-25 사용자 '리포트에 핵심, 결과에 따라, 수치로 보면 이거 탭으로 분리하지말자').
+ * 예전(2026-12-10~12-25)엔 탭이라 첫 칸 '핵심'만 보이고 나머지는 눌러야 보였다. 첫 칸(핵심)은 이름 없이 바로, 다음 칸부터 가는 선 + 칸 이름.
+ * 내용은 서버가 그린 것, 내용이 없는 칸은 서버가 빼서 넘긴다
  */
-export function EventTabs({ name, tabs, tourTab }: { name: string; tabs: { key: string; label: string; content: ReactNode }[]; tourTab?: string }) {
-  const tour = useSyncExternalStore(
-    subscribeTour,
-    () => tourState()?.step === 1,
-    () => false,
-  );
-  const [chosen, setChosen] = useState<string | null>(null);
+export function EventSections({ parts }: { parts: { key: string; label: string; content: ReactNode }[] }) {
   const uid = useId();
-  const cur = chosen ?? (tour && tourTab && tabs.some((t) => t.key === tourTab) ? tourTab : tabs[0]?.key);
-  if (!tabs.length) return null;
+  if (!parts.length) return null;
   return (
     <>
-      {/* 탭은 칸 수대로 똑같이 나눈 줄(2026-12-19 사용자 시안 B2): 글 아래 3px 막대가 고른 칸은 남색, 나머지는 연한 선 */}
-      <div role="tablist" aria-label={`${name} 나눠 보기`} className="mt-4 grid gap-x-1" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            id={`${uid}-${t.key}`}
-            aria-selected={cur === t.key}
-            aria-controls={`${uid}-${t.key}-panel`}
-            onClick={() => setChosen(t.key)}
-            className="block min-w-0 text-left"
-          >
-            <span className={`flex h-11 items-center whitespace-nowrap text-[16px] tracking-[-0.02em] ${cur === t.key ? "font-extrabold text-ink" : "font-semibold text-sub"}`}>{t.label}</span>
-            <i className={`block h-[3px] rounded-sm ${cur === t.key ? "bg-ink" : "bg-line"}`} />
-          </button>
-        ))}
-      </div>
-      {tabs.map((t) => (
-        <div key={t.key} role="tabpanel" id={`${uid}-${t.key}-panel`} aria-labelledby={`${uid}-${t.key}`} hidden={cur !== t.key} className="pt-4">
-          {t.content}
-        </div>
-      ))}
+      {parts.map((t, i) =>
+        i === 0 ? (
+          <div key={t.key} className="pt-4">
+            {t.content}
+          </div>
+        ) : (
+          <section key={t.key} aria-labelledby={`${uid}-${t.key}`} className="mt-7 border-t border-line pt-5">
+            <h3 id={`${uid}-${t.key}`} className="text-[17px] font-extrabold tracking-[-0.03em] text-ink">
+              {t.label}
+            </h3>
+            <div className="pt-3">{t.content}</div>
+          </section>
+        ),
+      )}
     </>
   );
 }

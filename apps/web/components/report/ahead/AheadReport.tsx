@@ -18,13 +18,13 @@ import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
 import { Signed } from "@/components/ui/Signed";
 import { Phrases } from "@/components/ui/Phrases";
-import { AheadDays, EventTabs, type DayPage } from "./AheadDays";
+import { AheadDays, EventSections, type DayPage } from "./AheadDays";
 import type { WeekNav } from "../WeekStep";
 
 /**
  * 이번 주 리포트 한 편, 날짜별(2026-12-10 캔버스 '맹고 이번 주 리포트 구성 시안' 4차, 사용자 '이걸로 앱에 구현해줘'):
  * 이번 주 한 줄(AheadDays) → 일정 있는 날짜 칸 → 그날 페이지(좌우로 넘긴다).
- * 그날 페이지: 일정마다 머리(이름·관점·결과 알림 종) → 결과 맞히기 O/X 질문 → 탭(핵심·결과에 따라·수치로 보면, 관련 기사는 핵심 아래) → 이날 마감(ECOS) → 관심사별로 보면(그날 일정에 닿는 것)
+ * 그날 페이지: 일정마다 머리(이름·관점·결과 알림 종) → 결과 맞히기 O/X 질문 → 핵심·결과에 따라·수치로 보면·관련 기사를 차례로(2026-12-25 탭을 없앴다) → 이날 마감(ECOS) → 관심사별로 보면(그날 일정에 닿는 것)
  * → 마지막 날엔 다음 주 일정. 페이지 아래 늘 지난주 일정 결과.
  * 예전 탭 넷의 내용은 이렇게 옮겼다: 이번 주 일정 줄 → 줄기·날짜 칸, 일정 분석 → 그날 페이지, 일정마다 볼 수치 → 일정의 수치로 보면,
  * 다음 주에 나올 수치 → 마지막 날, 결과 기록의 월요일에 본 갈래 → 결과에 따라의 맞은 갈래 체크. 코스피 그래프·지난주 마감부터 칸은 뺐다(줄기·이날 마감으로).
@@ -120,12 +120,6 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
                 {expect && <ExpectLine value={expect} prev={prev} past={false} big />}
               </>
             )}
-            {news.length > 0 && (
-              <section className="mt-6">
-                <p className="text-[15px] font-extrabold tracking-[-0.02em] text-ink">관련 기사 {news.length}개</p>
-                <NewsLinks ids={news} items={outlook.items} className="mt-1.5" />
-              </section>
-            )}
           </>
         ),
       },
@@ -143,6 +137,8 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
           </>
         ),
       });
+    // 관련 기사는 탭을 없앤 뒤(2026-12-25) 핵심 바로 아래 대신 일정 끝에: 핵심·결과에 따라·수치를 읽은 뒤 기사로
+    if (news.length) tabs.push({ key: "news", label: `관련 기사 ${news.length}개`, content: <NewsLinks ids={news} items={outlook.items} className="-mt-1.5" /> });
     return (
       <EventBlock
         key={e.k}
@@ -280,8 +276,8 @@ function EventBlock({ k, title, first, unlock = false, quiz, bell, tabs }: { k: 
       </div>
       {/* 결과 맞히기 O/X 질문은 제목 바로 아래(2026-12-19 사용자 시안 B2: 예전엔 핵심 탭 맨 아래라 거의 안 눌렸다) */}
       {quiz}
-      {/* 혜택 보기 1단계엔 가려졌던 '결과에 따라'가 풀리는 칸부터 */}
-      <EventTabs name={t.name} tabs={tabs} tourTab={unlock ? "paths" : undefined} />
+      {/* 핵심·결과에 따라·수치로 보면·관련 기사를 차례로(2026-12-25 사용자 '탭으로 분리하지말자'). 혜택 보기 1단계엔 '결과에 따라'가 그 자리에서 풀린다 */}
+      <EventSections parts={tabs} />
     </article>
   );
 }
