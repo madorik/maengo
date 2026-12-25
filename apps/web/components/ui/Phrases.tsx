@@ -1,7 +1,7 @@
 import { Fragment } from "react";
-import { phrases, phraseWidth } from "@/lib/phrase";
+import { phrases, phraseWidth, segments } from "@/lib/phrase";
 
-/** 한 덩어리를 붙여 둘 수 있는 폭(한글 자 수 어림). 이보다 길면 한 줄에 다 못 들어갈 수 있어 덩어리 안에서도 줄을 바꾸게 둔다 */
+/** 한 덩어리를 붙여 둘 수 있는 폭(한글 자 수 어림). 이보다 길면 한 줄에 다 못 들어갈 수 있어 덩어리 안에서 고르게 한 번 더 나눈다(lib/phrase.ts segments) */
 const KEEP_MAX = 12;
 
 /**
@@ -15,7 +15,12 @@ export function Phrases({ text }: { text: string }) {
       {phrases(text).map((p, i) => (
         <Fragment key={i}>
           {i > 0 && (p.sep === " " ? " " : <wbr />)}
-          {phraseWidth(p.text) <= KEEP_MAX ? <span className="whitespace-nowrap">{p.text}</span> : p.text}
+          {segments(p.text, KEEP_MAX).map((seg, j) => (
+            <Fragment key={j}>
+              {j > 0 && " "}
+              {phraseWidth(seg) <= KEEP_MAX ? <span className="whitespace-nowrap">{seg}</span> : seg}
+            </Fragment>
+          ))}
         </Fragment>
       ))}
     </>
