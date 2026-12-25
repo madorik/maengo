@@ -61,11 +61,13 @@ const ASK_AT = 1;
 
 /**
  * 알림 묻기 카드 글(2026-12-19 온보딩 점검 5번): '브리핑이 오면…'에는 언제 무엇이 오는지가 없었다. 앱 안 들은 직후 띠(AppPushOffer)처럼 다음 출근길을 짚는다.
- * 토·일엔 알림이 없어(2026-12-13) 금·토는 '월요일 출근길에'(nextPushDay)
+ * 토·일·공휴일엔 알림이 없어(2026-12-13·12-25) 그 전날엔 '월요일 출근길에'처럼 다음 알림 날(nextPushDay).
+ * 본문은 받으면 무엇이 오는지(2026-12-25 방향 '국장 열기 전 밤사이 미장·오늘 장을 3분에 귀로'): 12-19~24 안내를 지난 Android 5명 가운데 4명이 '나중에'였고
+ * 아무도 알림을 켜지 않았다(다음 날 다시 오는 것을 가르는 게 24시간 안 알림 켜기다). '새 브리핑이 오면'은 무엇을 받는지 말하지 않았다
  */
 function askCopy(): { title: string; body: string } {
   const next = nextPushDay(kstDate());
-  return { title: `${next.label} 출근길에 알려 드릴까요?`, body: `${notifyTimeLabel(BRIEFING_TIMES.am)}에 새 브리핑이 오면 알려 드려요. 설정에서 언제든 끌 수 있어요.` };
+  return { title: `${next.label} 출근길에 알려 드릴까요?`, body: `밤사이 미국 증시 마감과 오늘 경제 핵심을 ${notifyTimeLabel(BRIEFING_TIMES.am)}에 3분으로 들려 드려요. 설정에서 언제든 끌 수 있어요.` };
 }
 
 /** watch: 다음에 확인할 것이 있는 이슈가 있는지. null(분석 전)이면 단계를 두고, 그 단계에 닿을 때 정한다 */
