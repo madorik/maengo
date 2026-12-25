@@ -6,11 +6,14 @@ import { ReportBanner } from "@/components/report/ReportBanner";
 import { InsightFallback, InsightFlows, InsightHead } from "@/components/today/BriefingInsight";
 import { EmptyToday } from "@/components/today/EmptyToday";
 import { FollowResultSheet } from "@/components/today/FollowResultSheet";
+import { MarketClose } from "@/components/today/MarketClose";
+import { MarketOps } from "@/components/today/MarketOps";
 import { MarketPreview } from "@/components/today/MarketPreview";
 import { TodayEventRow } from "@/components/today/TodayEventRow";
 import { TodayList } from "@/components/today/TodayList";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
 import { previewSpeech } from "@maengo/core/briefing-script";
+import { PREVIEW_PUBLIC } from "@maengo/core/market-call";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
@@ -152,11 +155,17 @@ async function TodayFlows() {
   // 머리가 짚은 이슈는 이슈 목록에서 뺀다(2026-12-19 점검 B2: 큰 제목·근거 줄·이슈 첫 줄이 같은 사실이라 첫 화면에 새 이슈가 둘뿐이었다).
   // 그 이슈는 머리(근거 줄)를 누르면 열린다. 근거 줄이 없는 머리면 열 곳이 없어 빼지 않는다. TodayHead와 같은 pickHead로 고른다(제목 글에 맞춰 다시 고른 흐름)
   const headFlow = insight.lead?.fact ? pickHead(insight.headline, insight.lead, insight.flows, items, (i) => !!(i.photo?.url ?? i.thumbnail)).flow : undefined;
-  // 오늘의 증시 예상(출근길·장 여는 날)은 큰 제목 아래·이슈 분석 위에 따로(2026-12-25 사용자 '메인 텍스트에 예상을 넣지 말고, 밑에 따로 넣어')
+  // 오늘의 증시 예상(출근길·장 여는 날)은 큰 제목 아래·이슈 분석 위에 따로(2026-12-25 사용자 '메인 텍스트에 예상을 넣지 말고, 밑에 따로 넣어').
+  // 같은 날 '모두 다 해'(보고서 제안 1)로 약 20거래일 숨긴 채 기록·채점한 뒤 연다(core/market-call PREVIEW_PUBLIC): 그때까지 예상 칸과 퇴근길 아침 예상 점검은 화면에 보내지 않는다.
+  // 퇴근길은 오늘 장 마감 세 칸(누가·무엇이·어디가), 둘 다 해당하는 날엔 그 위에 시장 운영 소식 한 줄
+  const shown = PREVIEW_PUBLIC ? insight : { ...insight, preview: undefined, ...(insight.close ? { close: { ...insight.close, check: undefined } } : {}) };
   return (
     <>
-      {insight.preview && <MarketPreview preview={insight.preview} />}
-      <InsightFlows insight={insightForScreen(insight)} week={week} personalOff={personalOff} headFlow={headFlow} />
+      {shown.ops && <MarketOps ops={shown.ops} />}
+      {shown.preview && <MarketPreview preview={shown.preview} />}
+      {shown.close && <MarketClose close={shown.close} />}
+      <InsightFlows insight={insightForScreen(shown)} week={week} personalOff={personalOff} headFlow={headFlow} />
+      <p className="mt-8 px-1.5 text-[12.5px] font-medium leading-[1.55] text-sub break-keep">맹고 AI가 기사와 시세를 요약·분석한 브리핑이에요. 오류가 있을 수 있고 투자 권유가 아니에요.</p>
     </>
   );
 }

@@ -1,0 +1,19 @@
+import { IconCalendar } from "@/components/icons";
+
+/**
+ * 시장 운영 소식 한 줄(2026-12-25 사용자 '모두 다 해', 보고서 제안 3): 미국 휴장·단축장, 미국 서머타임 전환, 선물·옵션 동시만기, 새해 첫 거래일 늦은 개장.
+ * 해당하는 날에만(core/calendar marketOps). 큰 제목 아래·장 칸 위. 설명 꼬리표 대신 달력 아이콘 하나, 상자 없이
+ */
+export function MarketOps({ ops }: { ops: readonly string[] }) {
+  if (!ops.length) return null;
+  return (
+    <ul aria-label="시장 운영 소식" className="mt-5 space-y-1.5 px-1.5">
+      {ops.map((o) => (
+        <li key={o} className="flex items-baseline gap-2 break-keep text-[14px] font-semibold leading-[1.5] text-ink/80">
+          <IconCalendar className="size-4 shrink-0 translate-y-[3px] text-sub" />
+          <span>{o}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

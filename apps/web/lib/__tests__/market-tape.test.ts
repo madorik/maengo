@@ -103,3 +103,23 @@ test('업종 등락: 종목 적은 업종·기타·몇 종목만 튄 업종은 �
     '업종 평균 등락(네이버 업종, 업종 안 종목 평균): 오른 업종 전자제품 +5.27%(16종목 중 9개 상승) · 자동차 +2.46%(13종목 중 10개 상승) · 자동차부품 +2.02%(148종목 중 90개 상승) / 내린 업종 건강관리기술 −10.94%(13종목 중 12개 하락) · 화장품 −2.58%(65종목 중 45개 하락) · 화학 −0.98%(121종목 중 70개 하락)',
   );
 });
+
+test('오늘 장 마감 칸: 숫자 셋·누가(외국인 며칠째)·어디가(지수 방향 업종 둘), 오늘 마감이 아니면 그리지 않는다', async () => {
+  const { closeBoard, foreignStreak, parseDaily } = await import('../market-tape');
+  const fx = { closePrice: '1,446.20', fluctuations: '-3.30', fluctuationsRatio: '-0.23', localTradedAt: '2026-12-24T15:30:00+09:00', marketStatus: 'CLOSE' };
+  const days = ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-22', '2026-12-23', '2026-12-24'];
+  const f = (day: string, foreign: number) => ({ day, foreign, institution: 15421, personal: -11889 });
+  const history = [f('2026-12-17', 500), f('2026-12-18', -1200), f('2026-12-19', -800), f('2026-12-22', -3000), f('2026-12-23', -9000), f('2026-12-24', -3987)];
+  const g = (name: string, changeRate: string, totalCount: number, riseCount: number, fallCount: number) => ({ name, changeRate, totalCount, riseCount, fallCount });
+  const sectors = [g('반도체와반도체장비', '-2.10', 180, 30, 140), g('화장품', '-1.20', 65, 16, 45), g('조선', '1.80', 40, 30, 8), g('기타', '-5.00', 1500, 100, 1300)];
+  const down = { ...kospi, fluctuationsRatio: '-1.80', compareToPreviousPrice: { code: '5', name: 'FALLING' } };
+  const board = closeBoard({ kospi: parseQuote(down), kosdaq: null, fx: parseQuote(fx), flow: history.at(-1)!, streak: foreignStreak(history, days), sectors }, '2026-12-24')!;
+  assert.deepEqual(board.quotes.map((q) => q.name), ['코스피', '원/달러']);
+  assert.equal(board.who, '외국인 −3,987억 원(5거래일 연속 순매도) · 기관 +1조 5,421억 원 · 개인 −1조 1,889억 원');
+  assert.equal(board.where, '반도체와반도체장비 −2.10% · 화장품 −1.20%');
+  assert.equal(board.basis, '12월 24일 15:30 마감 기준');
+  // 오른 날은 오른 업종, 오늘 마감 값이 아니면 null
+  assert.equal(closeBoard({ kospi: parseQuote(kospi), kosdaq: null, fx: null, flow: null, streak: null, sectors }, '2026-12-24')!.where, '조선 +1.80%');
+  assert.equal(closeBoard({ kospi: parseQuote(kospi), kosdaq: null, fx: null, flow: null, streak: null, sectors }, '2026-12-26'), null);
+  assert.deepEqual(parseDaily([{ localTradedAt: '2026-12-24', openPrice: '5,293.32', closePrice: '5,246.43' }, { localTradedAt: '', openPrice: '1', closePrice: '1' }]), [{ day: '2026-12-24', open: 5293.32, close: 5246.43 }]);
+});

@@ -200,22 +200,10 @@ export function parseTrend(t: NaverTrend | null | undefined): FlowDay | null {
 export function flowStreakLine(market: string, history: readonly FlowDay[], days: readonly string[]): string | null {
   const byDay = new Map(history.map((h) => [h.day, h]));
   const last = days.at(-1);
-  const head = last ? byDay.get(last) : undefined;
-  if (!last || !head || head.foreign === 0) return null;
-  const sign = Math.sign(head.foreign);
-  let run = 0;
-  let bounded = false;
-  for (let i = days.length - 1; i >= 0; i--) {
-    const d = byDay.get(days[i]!);
-    if (!d) break;
-    if (Math.sign(d.foreign) === sign) run++;
-    else {
-      bounded = true;
-      break;
-    }
-  }
+  const streak = foreignStreak(history, days);
+  if (!last || !streak) return null;
   const parts: string[] = [];
-  if (bounded && run >= 2) parts.push(`외국인 ${run}거래일 연속 순${sign > 0 ? '매수' : '매도'}`);
+  if (streak.run >= 2) parts.push(`외국인 ${streak.run}거래일 연속 순${streak.sign > 0 ? '매수' : '매도'}`);
   const five = days.slice(-5).map((d) => byDay.get(d));
   if (five.length === 5 && five.every(Boolean)) {
     const sum = five.reduce((a, d) => a + d!.foreign, 0);
@@ -230,6 +218,30 @@ export interface NaverIndustry {
   totalCount?: number;
   riseCount?: number;
   fallCount?: number;
+}
+
+/**
+ * 마지막 거래일 외국인 순매수 방향(sign)과 그 방향이 이어진 거래일 수(run). 반대 방향 날을 만나 끝이 확인되지 않았으면 run은 1(모자란 기록으로 '연속'을 늘려 말하지 않게).
+ * 마지막 날 기록이 없거나 0이면 null
+ */
+export function foreignStreak(history: readonly FlowDay[], days: readonly string[]): { sign: number; run: number } | null {
+  const byDay = new Map(history.map((h) => [h.day, h]));
+  const last = days.at(-1);
+  const head = last ? byDay.get(last) : undefined;
+  if (!last || !head || head.foreign === 0) return null;
+  const sign = Math.sign(head.foreign);
+  let run = 0;
+  let bounded = false;
+  for (let i = days.length - 1; i >= 0; i--) {
+    const d = byDay.get(days[i]!);
+    if (!d) break;
+    if (Math.sign(d.foreign) === sign) run++;
+    else {
+      bounded = true;
+      break;
+    }
+  }
+  return { sign, run: bounded ? run : 1 };
 }
 
 /** 업종으로 보기엔 종목이 너무 적거나 묶음이 아닌 것 */
@@ -250,4 +262,67 @@ export function sectorLine(groups: readonly NaverIndustry[] | null | undefined, 
   const show = (g: (typeof list)[number]) => `${g.name.replaceAll(',', '·')} ${pctText(g.rate)}(${g.total}종목 중 ${g.rate > 0 ? `${g.rise}개 상승` : `${g.fall}개 하락`})`;
   if (!up.length && !down.length) return null;
   return `업종 평균 등락(네이버 업종, 업종 안 종목 평균): ${[up.length ? `오른 업종 ${up.map(show).join(' · ')}` : '', down.length ? `내린 업종 ${down.map(show).join(' · ')}` : ''].filter(Boolean).join(' / ')}`;
+}
+
+// ── 퇴근길 '오늘 장 마감' 세 칸(2026-12-25 사용자 '모두 다 해', 보고서 제안 2) ──
+// 누가 팔았나(외국인·기관·개인 순매수 금액, 외국인 며칠째) · 무엇이 팔게 했나(AI, 가장 많이 꼽힌 이유 하나) · 어디가 아팠나(업종). 한국 마감 기사의 표준 차례다.
+// 누가·어디가는 서버가 네이버 증권 숫자로 채우고 무엇이만 AI가 쓴다(lib/server/briefing-insight.ts closeOf, 화면 components/today/MarketClose.tsx)
+
+/** 네이버 일별 시세 한 줄(m.stock.naver.com/api/index/KOSPI/price) */
+export interface NaverDaily {
+  localTradedAt?: string;
+  openPrice?: string;
+  closePrice?: string;
+}
+
+/** 일별 시세 → 시초가·종가(못 읽은 줄은 뺀다) */
+export function parseDaily(rows: readonly NaverDaily[] | null | undefined): { day: string; open: number; close: number }[] {
+  return (rows ?? [])
+    .map((r) => ({ day: /^\d{4}-\d{2}-\d{2}/.exec(r.localTradedAt ?? '')?.[0] ?? '', open: num(r.openPrice), close: num(r.closePrice) }))
+    .filter((b) => b.day && Number.isFinite(b.open) && Number.isFinite(b.close) && b.open > 0 && b.close > 0);
+}
+
+/** 서버가 채우는 마감 칸: 숫자(코스피·코스닥·원/달러), 누가, 어디가, 기준 줄 */
+export interface CloseBoard {
+  quotes: TapeQuote[];
+  basis: string;
+  /** '외국인 −3,987억 원(3거래일 연속 순매도) · 기관 +1조 5,421억 원 · 개인 −1조 1,889억 원' */
+  who: string;
+  /** '반도체 −2.10% · 2차전지 −1.85%' (내린 날은 내린 업종, 오른 날은 오른 업종, 보합이면 하나씩) */
+  where: string;
+}
+
+/** 억 원 수 → '+1조 5,421억 원' */
+export const wonText = (n: number) => won(String(n)) ?? '';
+
+/**
+ * 오늘 마감 칸. 코스피가 오늘 마감 값이 아니면 null(장중이나 쉬는 날엔 그리지 않는다). 수급·업종을 못 받으면 그 칸만 빈 글
+ */
+export function closeBoard(
+  input: { kospi: Quote | null; kosdaq: Quote | null; fx: Quote | null; flow: FlowDay | null; streak: { sign: number; run: number } | null; sectors: readonly NaverIndustry[] | null },
+  date: string,
+): CloseBoard | null {
+  const { kospi, kosdaq, fx, flow, streak, sectors } = input;
+  if (!kospi?.closed || kospi.day !== date) return null;
+  const quotes: TapeQuote[] = [{ name: '코스피', value: comma(kospi.value, 2), pct: kospi.pct }];
+  if (kosdaq?.closed && kosdaq.day === date) quotes.push({ name: '코스닥', value: comma(kosdaq.value, 2), pct: kosdaq.pct });
+  if (fx && fx.day === date) quotes.push({ name: '원/달러', value: `${comma(fx.value, 2)}원`, pct: fx.pct });
+  let who = '';
+  if (flow?.day === date) {
+    const foreignNote = streak && streak.run >= 2 ? `(${streak.run}거래일 연속 순${streak.sign > 0 ? '매수' : '매도'})` : '';
+    who = [`외국인 ${wonText(flow.foreign)}${foreignNote}`, `기관 ${wonText(flow.institution)}`, `개인 ${wonText(flow.personal)}`].join(' · ');
+  }
+  return { quotes, basis: `${dayText(date)} 15:30 마감 기준`, who, where: sectorWhere(sectors, kospi.pct) };
+}
+
+/** 어디가: 지수 방향과 같은 쪽으로 움직인 업종 둘(업종 안 절반 넘는 종목이 같은 쪽). 보합(±0.3% 안)이면 오른 것·내린 것 하나씩 */
+function sectorWhere(groups: readonly NaverIndustry[] | null | undefined, indexPct: number): string {
+  const list = (groups ?? [])
+    .map((g) => ({ name: (g.name ?? '').replaceAll(',', '·'), rate: num(g.changeRate), total: g.totalCount ?? 0, rise: g.riseCount ?? 0, fall: g.fallCount ?? 0 }))
+    .filter((g) => g.name && g.name !== '기타' && g.total >= SECTOR_MIN && Number.isFinite(g.rate));
+  const up = [...list].sort((a, b) => b.rate - a.rate).filter((g) => g.rate > 0 && g.rise * 2 > g.total);
+  const down = [...list].sort((a, b) => a.rate - b.rate).filter((g) => g.rate < 0 && g.fall * 2 > g.total);
+  const show = (g: (typeof list)[number]) => `${g.name} ${pctText(g.rate)}`;
+  const pick = indexPct <= -0.3 ? down.slice(0, 2) : indexPct >= 0.3 ? up.slice(0, 2) : [...up.slice(0, 1), ...down.slice(0, 1)];
+  return pick.map(show).join(' · ');
 }

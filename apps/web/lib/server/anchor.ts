@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
+import { PREVIEW_PUBLIC } from '@maengo/core/market-call';
 import { BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, slotWords, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { addDays, isMarketClosedDate, kstDate } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
@@ -165,7 +166,8 @@ const FUND_REPEAT_DAYS = 14;
  * 예상이 없으면 그대로
  */
 function withPreview(issues: BriefingScriptInput['issues'], preview: BriefingInsight['preview'] | undefined): BriefingScriptInput['issues'] {
-  if (!preview?.call) return issues;
+  // 숨긴 채 기록·채점하는 동안(core/market-call PREVIEW_PUBLIC, 2026-12-25 '모두 다 해')은 앵커도 읽지 않는다
+  if (!PREVIEW_PUBLIC || !preview?.call) return issues;
   const one = { title: `오늘의 증시 예상: ${preview.call}`, claim: preview.claim, reasons: preview.reasons };
   return [...issues.slice(0, 1), one, ...issues.slice(1)];
 }

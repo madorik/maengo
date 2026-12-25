@@ -1,18 +1,24 @@
 import 'server-only';
 import { isMarketClosedDate, lastTradingDay } from '@maengo/core/kst';
+import type { DailyBar } from '@maengo/core/market-call';
 import {
+  closeBoard,
   ewyLine,
   flowLine,
   flowStreakLine,
+  foreignStreak,
   fxLine,
   krCloseLine,
+  parseDaily,
   parseQuote,
   parseTrend,
   previewQuotes,
   sectorLine,
   us10yLine,
   usCloseLine,
+  type CloseBoard,
   type FlowDay,
+  type NaverDaily,
   type NaverIndustry,
   type NaverQuote,
   type NaverTrend,
@@ -32,6 +38,10 @@ export interface Tape {
   flow: FlowDay | null;
   /** 출근길만: 오늘의 증시 예상 칸에 보일 밤사이 숫자와 기준 줄(2026-12-25) */
   preview?: { quotes: TapeQuote[]; basis: string } | null;
+  /** 퇴근길만: 오늘 장 마감 칸(숫자·누가·어디가, 2026-12-25) */
+  close?: CloseBoard | null;
+  /** 퇴근길만: 코스피 일별 시세(아침 예상 채점, 최근 것 25거래일쯤) */
+  bars?: DailyBar[];
 }
 
 const TIMEOUT_MS = 3_000;
@@ -60,6 +70,8 @@ async function getJson<T>(url: string): Promise<T | null> {
 const usIndex = (code: string) => getJson<NaverQuote>(`https://api.stock.naver.com/index/${code}/basic`);
 const krIndex = (code: 'KOSPI' | 'KOSDAQ') => getJson<NaverQuote>(`https://m.stock.naver.com/api/index/${code}/basic`);
 const krTrend = (code: 'KOSPI' | 'KOSDAQ') => getJson<NaverTrend>(`https://m.stock.naver.com/api/index/${code}/trend`);
+/** 지수 일별 시세(시초가·종가). 아침 예상 채점과 급변 알림 기준(pipeline/src/breaking.ts도 같은 주소)이 쓴다 */
+export const krDaily = async (code: 'KOSPI' | 'KOSDAQ', n = 25) => parseDaily(await getJson<NaverDaily[]>(`https://m.stock.naver.com/api/index/${code}/price?pageSize=${n}&page=1`));
 const industries = async () => (await getJson<{ groups?: NaverIndustry[] }>('https://m.stock.naver.com/api/stocks/industry?page=1&pageSize=100'))?.groups ?? null;
 const marketIndex = async (category: 'exchange' | 'bond', code: string) =>
   (await getJson<{ result?: NaverQuote }>(`https://m.stock.naver.com/front-api/marketIndex/productDetail?category=${category}&reutersCode=${encodeURIComponent(code)}`))?.result ?? null;
@@ -115,7 +127,7 @@ export async function overnightTape(date: string): Promise<Tape> {
 /** 퇴근길(장 마감) 숫자: 오늘 코스피·코스닥 종가, 투자자별 순매수(잠정)와 외국인 연속 일수, 업종 등락 위·아래, 원/달러. 장이 쉬는 날은 비어 있다 */
 export async function closeTape(date: string): Promise<Tape> {
   if (isMarketClosedDate(date)) return { lines: [], flow: null };
-  const [kospi, kosdaq, kospiTrend, kosdaqTrend, fx, sectors, history] = await Promise.all([
+  const [kospi, kosdaq, kospiTrend, kosdaqTrend, fx, sectors, history, bars] = await Promise.all([
     krIndex('KOSPI'),
     krIndex('KOSDAQ'),
     krTrend('KOSPI'),
@@ -123,12 +135,20 @@ export async function closeTape(date: string): Promise<Tape> {
     marketIndex('exchange', 'FX_USDKRW'),
     industries(),
     flowHistory(date),
+    krDaily('KOSPI'),
   ]);
   const flow = parseTrend(kospiTrend);
   const today = flow?.day === date ? flow : null;
   // 업종 등락은 장이 끝난 뒤 값만(장중이면 마감 시황이 아니다)
   const closed = parseQuote(kospi)?.closed && parseQuote(kospi)?.day === date;
+  const days = tradingDays(date, 6);
+  const close = closeBoard(
+    { kospi: parseQuote(kospi), kosdaq: parseQuote(kosdaq), fx: parseQuote(fx), flow: today, streak: today ? foreignStreak([...history, today], days) : null, sectors: closed ? sectors : null },
+    date,
+  );
   return {
+    close,
+    bars,
     lines: [
       krCloseLine('코스피', parseQuote(kospi), date),
       krCloseLine('코스닥', parseQuote(kosdaq), date),

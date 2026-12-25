@@ -176,3 +176,139 @@ const NOT_EVENT = /일수|흐름|추이|분위기|심리|변동성/;
 export function watchFollowable(text: string, due: string | null | undefined): boolean {
   return !!due && /^\d{4}-\d{2}-\d{2}$/.test(due) && !UNCHECKABLE_EVENT.test(text) && !NOT_EVENT.test(text);
 }
+
+// ── 시장 운영 달력(2026-12-25 사용자 '모두 다 해', 보고서 제안 3) ──
+// 미국 휴장·단축장, 미국 서머타임 전환, 선물·옵션 동시만기, 새해 첫 거래일 늦은 개장. '이유 없이 움직인 날'과 휴장일에 '뉴욕 마감' 꼭지가 틀리는 일을 줄인다.
+// 미국 휴장은 NYSE 규칙(정해진 요일·토요일이면 금요일·일요일이면 월요일, 1월 1일이 토요일이면 쉬지 않음, 부활절 앞 금요일)으로 셈한다.
+// MSCI 정기변경·한국 ETF 분배금은 날짜를 미리 못 박지 못해 소식 후보(MARKET_EVENT의 MSCI)로 둔다
+
+/** 그 달 n번째 요일(0=일요일)의 날짜. n이 -1이면 마지막 */
+function nthWeekday(y: number, m: number, weekday: number, n: number): string {
+  if (n < 0) {
+    const last = new Date(Date.UTC(y, m, 0));
+    const back = (last.getUTCDay() - weekday + 7) % 7;
+    return iso(y, m, last.getUTCDate() - back);
+  }
+  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+  return iso(y, m, 1 + ((weekday - first + 7) % 7) + (n - 1) * 7);
+}
+
+/** 부활절(그레고리력, 익명 알고리즘) */
+function easter(y: number): string {
+  const a = y % 19;
+  const b = Math.floor(y / 100);
+  const c = y % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return iso(y, month, day);
+}
+
+/** 정해진 날짜 공휴일을 주말이면 옮긴다(토요일 → 금요일, 일요일 → 월요일) */
+function observed(date: string): string {
+  const w = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return w === 6 ? plusDays(date, -1) : w === 0 ? plusDays(date, 1) : date;
+}
+
+/** 그해 미국 증시(NYSE) 휴장일과 이름 */
+export function usMarketHolidays(y: number): { date: string; name: string }[] {
+  const out = [
+    { date: nthWeekday(y, 1, 1, 3), name: "마틴 루서 킹 데이" },
+    { date: nthWeekday(y, 2, 1, 3), name: "대통령의 날" },
+    { date: plusDays(easter(y), -2), name: "성금요일" },
+    { date: nthWeekday(y, 5, 1, -1), name: "메모리얼 데이" },
+    { date: observed(iso(y, 6, 19)), name: "준틴스" },
+    { date: observed(iso(y, 7, 4)), name: "독립기념일" },
+    { date: nthWeekday(y, 9, 1, 1), name: "노동절" },
+    { date: nthWeekday(y, 11, 4, 4), name: "추수감사절" },
+    { date: observed(iso(y, 12, 25)), name: "성탄절" },
+  ];
+  // 새해 첫날이 토요일이면 앞 금요일(지난해 12-31)에 쉬지 않는다(NYSE)
+  const ny = iso(y, 1, 1);
+  if (new Date(`${ny}T00:00:00Z`).getUTCDay() !== 6) out.unshift({ date: observed(ny), name: "새해 첫날" });
+  return out;
+}
+
+/** 그해 미국 증시 단축 거래일(오후 1시 마감): 추수감사절 다음 날, 성탄 전날이 평일이면 그날 */
+function usEarlyCloses(y: number): string[] {
+  const out = [plusDays(nthWeekday(y, 11, 4, 4), 1)];
+  const eve = iso(y, 12, 24);
+  const w = new Date(`${eve}T00:00:00Z`).getUTCDay();
+  if (w >= 1 && w <= 4) out.push(eve);
+  return out;
+}
+
+/** 선물·옵션 동시만기(3·6·9·12월 둘째 목요일, 그날 국내 증시가 쉬면 앞 거래일) */
+function quarterlyExpiries(y: number, isClosed: (d: string) => boolean): string[] {
+  return [3, 6, 9, 12].map((m) => {
+    let d = nthWeekday(y, m, 4, 2);
+    while (isClosed(d)) d = plusDays(d, -1);
+    return d;
+  });
+}
+
+const weekdayKo = (d: string) => "일월화수목금토"[new Date(`${d}T00:00:00Z`).getUTCDay()]!;
+
+/**
+ * 브리핑에 넣을 시장 운영 소식 줄(그날 해당하는 것만, 없으면 빈 배열). isClosed는 국내 증시가 쉬는 날인지(core/kst isMarketClosedDate).
+ * - 출근길(date): 어젯밤 미국 휴장(그래서 뉴욕 마감 숫자가 그 전 거래일 것), 이번 주 미국 서머타임 전환, 오늘 동시만기, 새해 첫 거래일 늦은 개장
+ * - 퇴근길(date): 오늘 밤 미국 휴장·단축장, 내일(다음 거래일) 동시만기·늦은 개장, 이번 주말 서머타임 전환
+ */
+export function marketOps(date: string, slot: "am" | "pm", isClosed: (d: string) => boolean): string[] {
+  const y = Number(date.slice(0, 4));
+  const years = [y - 1, y, y + 1];
+  const usHoliday = new Map(years.flatMap(usMarketHolidays).map((h) => [h.date, h.name]));
+  const early = new Set(years.flatMap(usEarlyCloses));
+  const expiries = new Set(years.flatMap((yy) => quarterlyExpiries(yy, isClosed)));
+  const dstStart = new Set(years.map((yy) => nthWeekday(yy, 3, 0, 2)));
+  const dstEnd = new Set(years.map((yy) => nthWeekday(yy, 11, 0, 1)));
+  const nextTrading = (d: string) => {
+    let x = plusDays(d, 1);
+    while (isClosed(x)) x = plusDays(x, 1);
+    return x;
+  };
+  // 그해 첫 거래일(1월 1일 뒤 처음 여는 날): 한국거래소는 오전 10시에 연다
+  const firstDay = (d: string) => d.slice(5) <= "01-10" && nextTrading(`${Number(d.slice(0, 4)) - 1}-12-31`) === d;
+  const out: string[] = [];
+  if (slot === "am") {
+    // 어젯밤(미국 날짜로 어제) 미국 휴장
+    const usDay = plusDays(date, -1);
+    const name = usHoliday.get(usDay);
+    if (name) out.push(`어젯밤 미국 증시 휴장(${name}), 뉴욕 마감 숫자는 그 전 거래일 기준`);
+    // 서머타임이 바뀐(일요일) 뒤 첫 거래일 아침
+    const lastSunday = plusDays(date, -(new Date(`${date}T00:00:00Z`).getUTCDay() || 7));
+    if (!isClosed(date) && nextTrading(lastSunday) === date) {
+      if (dstStart.has(lastSunday)) out.push("미국 서머타임 시작, 이번 주부터 뉴욕 정규장 마감이 한국 시각 오전 5시로 한 시간 당겨짐");
+      if (dstEnd.has(lastSunday)) out.push("미국 서머타임 끝, 이번 주부터 뉴욕 정규장 마감이 한국 시각 오전 6시로 한 시간 늦어짐");
+    }
+    if (!isClosed(date) && expiries.has(date)) out.push("오늘 선물·옵션 동시만기, 장 막판 수급 변동 주의");
+    if (!isClosed(date) && firstDay(date)) out.push("새해 첫 거래일, 국내 증시 오전 10시 개장");
+  } else {
+    const name = usHoliday.get(date);
+    if (name) out.push(`오늘 밤 미국 증시 휴장(${name})`);
+    else if (early.has(date)) out.push("오늘 밤 미국 증시 단축 거래(현지 오후 1시 마감)");
+    // 다음 거래일 일은 오늘이 거래일이거나 바로 앞날일 때만(쉬는 날마다 되풀이하지 않게)
+    const next = nextTrading(date);
+    const tomorrow = next === plusDays(date, 1);
+    const ahead = tomorrow ? "내일" : `${weekdayKo(next)}요일`;
+    if (!isClosed(date) || tomorrow) {
+      if (expiries.has(next)) out.push(`${ahead} 선물·옵션 동시만기`);
+      if (firstDay(next)) out.push(`${ahead} 새해 첫 거래일, 국내 증시 오전 10시 개장`);
+    }
+    // 서머타임이 바뀌는 일요일 앞 마지막 거래일 퇴근길
+    const sunday = plusDays(date, 7 - new Date(`${date}T00:00:00Z`).getUTCDay());
+    if (!isClosed(date) && next > sunday) {
+      if (dstStart.has(sunday)) out.push("이번 일요일 미국 서머타임 시작, 다음 주부터 뉴욕 정규장 마감이 한국 시각 오전 5시");
+      if (dstEnd.has(sunday)) out.push("이번 일요일 미국 서머타임 끝, 다음 주부터 뉴욕 정규장 마감이 한국 시각 오전 6시");
+    }
+  }
+  return out;
+}
