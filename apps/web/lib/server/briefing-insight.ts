@@ -1673,8 +1673,10 @@ function issueOf(f: RawFlow, source: string, fix: (t: string) => string, politic
 function previewOf(raw: unknown, tape: NonNullable<Tape['preview']>, source: string, lines: readonly string[]): MarketPreview | null {
   const x = (raw ?? {}) as { call?: unknown; dir?: unknown; claim?: unknown; reasons?: unknown; counter?: unknown };
   const ok = (t: string) => !!t && !advises(t) && !unknownNumber(t, source) && !levelMismatch(t, lines).length;
+  // 숫자 칸 이름과 같게: 'EWY'·'미국 상장 한국 ETF(EWY)' → '한국 ETF'
+  const etf = (t: string) => t.replace(/(?:미국\s?상장\s?)?(?:MSCI\s?)?한국\s?ETF\s?\((?:MSCI\s?한국,\s?)?EWY\)/g, '한국 ETF').replace(/\bEWY\b/g, '한국 ETF');
   const line = (v: unknown, max: number) => {
-    const t = plainWords(str(v, max));
+    const t = etf(plainWords(str(v, max)));
     return ok(t) ? t : '';
   };
   let call = plainWords(str(x.call, 24)).replace(/[.。]$/, '');
