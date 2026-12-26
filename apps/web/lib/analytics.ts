@@ -64,6 +64,8 @@ export const ANALYTICS_EVENTS = [
   "push_offer",
   // 결제 페이지 할인 코드 적용(components/coupon/PromoCodeForm.tsx, 2026-12-03 만들고 보류, 2026-12-19 살림): via code, kind 혜택, action first·extend
   "coupon_redeem",
+  // 기존 회원에게 한 번 뜨는 '업데이트 소식' 팝업(components/app/UpdateNews.tsx, 2026-12-26): action show·open(증시로 가는 버튼)·close(확인·바깥·Esc). 본 사람 수는 DB update_notices
+  "update_news",
 ] as const;
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
 

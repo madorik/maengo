@@ -7,6 +7,7 @@ import { useAnchor } from "@/components/providers/AnchorProvider";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
+import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { useTourPhase } from "@/lib/feature-tour-state";
 import { tourState as premiumTourState } from "@/lib/premium-tour";
@@ -40,6 +41,8 @@ export function UpdateNews({ due }: { due: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const shown = useRef(false);
+  /** 증시로 가는 버튼을 눌러 닫혔는지(GA4 update_news의 action) */
+  const opened = useRef(false);
   const sounding = player.status === "playing" || anchor.status === "playing" || anchor.status === "loading";
   const soundingRef = useRef(sounding);
   useEffect(() => {
@@ -62,6 +65,7 @@ export function UpdateNews({ due }: { due: boolean }) {
       }
       shown.current = true;
       d.showModal();
+      track("update_news", { action: "show" });
       // 첫 포커스는 글에(버튼에 주면 열자마자 테두리가 보인다). 화면 읽기는 제목부터 읽는다
       panelRef.current?.focus({ preventScroll: true });
       setUpdateNewsPhase("open");
@@ -76,7 +80,10 @@ export function UpdateNews({ due }: { due: boolean }) {
     <dialog
       ref={ref}
       aria-labelledby="update-news-title"
-      onClose={() => setUpdateNewsPhase("done")}
+      onClose={() => {
+        setUpdateNewsPhase("done");
+        track("update_news", { action: opened.current ? "open" : "close" });
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) ref.current?.close();
       }}
@@ -115,7 +122,13 @@ export function UpdateNews({ due }: { due: boolean }) {
           <button type="button" onClick={() => ref.current?.close()} className="min-h-[52px] shrink-0 rounded-full bg-snow px-5 text-[15.5px] font-bold text-ink active:scale-[0.97]">
             확인
           </button>
-          <Link href={premium ? "/market/kospi" : "/market"} onClick={() => ref.current?.close()} className="btn min-h-[52px] min-w-0 flex-1 px-3 text-[16px] no-underline">
+          <Link
+            href={premium ? "/market/kospi" : "/market"}
+            onClick={() => {
+              opened.current = true;
+              ref.current?.close();
+            }}
+            className="btn min-h-[52px] min-w-0 flex-1 px-3 text-[16px] no-underline">
             {premium ? "증시 분석 읽어 보기" : "새 증시 메뉴 보기"}
           </Link>
         </div>

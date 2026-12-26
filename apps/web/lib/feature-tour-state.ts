@@ -11,7 +11,7 @@ const TOUR_KEY = "maengo_feature_tour_seen";
 const STATE_KEY = "maengo_feature_tour_state";
 
 /**
- * heard: 첫 카드에서 '지금 들어 보기'를 눌렀는지(그때만 알림 묻기 카드가 들어간다, 2026-12-25). listening: 그걸 눌러 듣는 동안(안내를 접어 둔다)
+ * heard: 첫 카드에서 '지금 들어 보기'를 눌렀는지(눌렀으면 알림 묻기 카드가 그 바로 다음, 아니면 맨 끝, 2026-12-26). listening: 그걸 눌러 듣는 동안(안내를 접어 둔다)
  */
 export type TourState = { step: number; heard?: boolean; listening?: boolean } | null;
 

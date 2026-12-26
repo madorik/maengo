@@ -12,6 +12,7 @@
 > 2026-12-12: GTM 버전 8 '앱을 열 때 듣기 권유 이벤트' 게시(트리거 '맹고 이벤트' 정규식에 `listen_offer`, 병합 가져오기 미리보기 '트리거 1 수정됨'만 확인하고 게시, 공개 `gtm.js` 정규식에서 확인). 값 `action`·`kind`·`slot`·`where`는 기존 태그 매개변수·맞춤 정의라 GA4는 바꾸지 않았다. 전용 크롬 창(포트 9333)으로 함.
 > 2026-12-12: GTM 버전 9 '오늘 소식 목록 노출 이벤트' 게시(트리거 '맹고 이벤트' 정규식에 `news_view`, 병합 가져오기 미리보기 '트리거 1 수정됨'만 확인하고 게시). 값 `slot`·`count`는 기존 태그 매개변수라 GA4는 바꾸지 않았다. 같은 날 `item_open`의 `where`(듣기에서 넘어온 글)·`listen_start` mode `item_next`도 기존 매개변수로 간다. 전용 크롬 창(포트 9333)으로 함.
 > 2026-12-17: GTM 버전 10 '앱 알림 권유 띠 이벤트' 게시(트리거 '맹고 이벤트' 정규식에 `push_offer`, 병합 가져오기 미리보기 '트리거 1 수정됨'만 확인하고 게시). 값 `action`·`kind`·`reason`·`via`는 기존 태그 매개변수·맞춤 정의라 GA4는 바꾸지 않았다. 같은 날 `tour_step`의 알림 묻기 `push_fail`에 `reason`, 첫 카드 '지금 들어 보기'는 `action` `listen`. 전용 크롬 창(포트 9333)으로 함.
+> 2026-12-26: GTM 버전 12 게시(버전 이름은 비어 있음, 트리거 '맹고 이벤트' 정규식에 `update_news`만 더함, 공개 `gtm.js`에서 확인). 앞선 버전 11은 같은 날 `report_day`·`report_paths`·`report_news`·`coupon_redeem`. GA4 '주요 이벤트'에 `sign_up`을 켰다(그전엔 11-29에 없앤 `onboarding_complete`·`try_start`와 `purchase_complete`뿐이라 채널별 성과가 0이었다). 옛 둘은 끄면 연결된 데이터가 사라진다는 경고가 떠서 그대로 둠(더 들어오지 않는다). 12-09~12-25 `sign_up` 21건 = 운영 DB 가입 21명.
 > 개인정보: 이름·이메일·직접 적은 관심사는 보내지 않는다. 사용자 ID는 회원 id의 SHA-256 앞 24자리. 처리방침에 Google 애널리틱스를 넣었다(2026-10-11).
 
 ## 처음 설정(2026-10~11 끝남)
@@ -31,7 +32,7 @@
   - 이벤트 매개변수: `user_id`와 위 이벤트 값 모두 ← 같은 이름의 변수
   - 사용자 속성: `plan` ← `{{dlv - plan}}`, `platform` ← `{{dlv - platform}}`
   - 트리거 '맹고 이벤트': 맞춤 이벤트, 이벤트 이름 정규식 일치
-    `^(identify|login_start|sign_up|login|today_build|today_fill|today_more|item_open|source_open|listen_start|listen_complete|player_tab|script_tab_open|feedback|topic_edit|link_edit|notify_toggle|breaking_toggle|push_time|push_open|widget_open|review_ask|voice_change|share|bookmark|ask|issue_open|stamp|booster|upsell_click|purchase_start|purchase_complete|premium_welcome|premium_tour|tour_step|tour_end|report_open|report_make|report_day|report_paths|report_news|app_install_click|listen_offer|news_view|push_offer)$`
+    `^(identify|login_start|sign_up|login|today_build|today_fill|today_more|item_open|source_open|listen_start|listen_complete|player_tab|script_tab_open|feedback|topic_edit|link_edit|notify_toggle|breaking_toggle|push_time|push_open|widget_open|review_ask|voice_change|share|bookmark|ask|issue_open|stamp|booster|upsell_click|purchase_start|purchase_complete|premium_welcome|premium_tour|tour_step|tour_end|report_open|report_make|report_day|report_paths|report_news|app_install_click|listen_offer|news_view|push_offer|coupon_redeem|update_news)$`
 - **이벤트·값을 새로 넣으면**: `lib/analytics.ts`의 `ANALYTICS_EVENTS`·`EVENT_PARAMS`, 이 문서, `gtm-import.json`(정규식·변수·태그 매개변수)을 같이 고치고(`pnpm test`의 analytics 테스트가 코드와 `gtm-import.json`이 같은지 본다) GTM에 병합 가져오기 → 게시, 새 값은 GA4 맞춤 정의에도 넣는다. `EVENT_PARAMS`에 없는 값 이름은 타입 오류가 난다(GA4로 안 가는 값을 못 보내게)
 - `track()`은 이벤트마다 이벤트 값을 모두 비우고(`undefined`) 이번 값만 넣는다. GTM 데이터 영역 변수가 앞 값을 기억해서다. `user_id`·`plan`·`platform`은 비우지 않아 뒤 이벤트에도 실린다
 
@@ -72,7 +73,7 @@
 | `purchase_complete` | 결제 끝남 | `product` |
 | `premium_welcome` | Premium 고마워요 화면이 뜸 | `kind`(trial·paid) |
 | `premium_tour` | Premium 혜택 보기 단계에 들어섬 | `step`(1 리포트·2 이슈 분석·3 브리핑 듣기·done), `where`(welcome·settings) |
-| `tour_step` | 가입 직후 기능 안내 단계를 보임(2026-12-06). 같은 이벤트에 `action`이 붙으면 그 단계에서 누른 것: 알림 묻기 `push_on`·`push_later`·`push_fail`(2026-12-10), 첫 카드 '지금 들어 보기' `listen`(2026-12-17, 다 듣거나 멈추면 다음 단계부터 잇는다) | `step`, `action`, `reason`(push_fail일 때 denied·failed·update·unsupported·save, 2026-12-17), `via`(`listen`: '지금 들어 보기'로 듣고 나서 알림 묻기에 답함, 2026-12-19). 같은 때 DB `tour_logs`에도 회원마다 한 줄(시작·기기·카드 수·가장 멀리 본 카드·들어 보기·알림 답·끝낸 방법, 처음 본 안내만, 14일 보관, app/api/tour) |
+| `tour_step` | 가입 직후 기능 안내 단계를 보임(2026-12-06). 같은 이벤트에 `action`이 붙으면 그 단계에서 누른 것: 알림 묻기 `push_on`·`push_later`·`push_fail`(2026-12-10), 첫 카드 '지금 들어 보기' `listen`(2026-12-17, 다 듣거나 멈추면 다음 단계부터 잇는다). 알림 묻기는 들은 사람은 2단계, 안 들은 사람은 맨 끝 4단계(2026-12-26) | `step`, `action`, `reason`(push_fail일 때 denied·failed·update·unsupported·save, 2026-12-17), `via`(`listen`: '지금 들어 보기'로 듣고 나서 알림 묻기에 답함, 2026-12-19). 같은 때 DB `tour_logs`에도 회원마다 한 줄(시작·기기·카드 수·가장 멀리 본 카드·들어 보기·알림 답·끝낸 방법, 처음 본 안내만, 14일 보관, app/api/tour) |
 | `tour_end` | 기능 안내가 끝남 | `step`, `action`(done·skip·push_on·push_later·push_fail) |
 | `report_open` | 리포트를 열 때(리포트마다 한 번) | `kind`(week·month) |
 | `report_make` | 리포트 '지금 만들기' | `kind` |
@@ -81,6 +82,7 @@
 | `report_news` | 일정의 관련 기사를 눌렀을 때(2026-12-26) | `kind`(result 결과 기사 원문·news 맹고 소식) |
 | `listen_offer` | 앱을 열 때 오늘 화면 플레이어 줄이 "…앵커가 읽어 드릴까요?"를 묻는 것(`components/listen/ListenOffer.tsx`, 2026-12-12). 그 브리핑에 한 번, 3초 넘게 보였을 때 show | `action`(show·accept '네, 들을게요'·dismiss '괜찮아요'·idle 15초 손대지 않아 닫힘), `kind`(new 처음 듣기·resume 이어 듣기), `slot`(am·pm) |
 | `push_offer` | 앱 알림 권유 띠(오늘 화면 위, `components/app/AppPushOffer.tsx`, 2026-12-17 개선 점검: 켰을 때만 `notify_toggle`이 남아 iPhone 알림 켬이 어디서 새는지 몰랐다). 기능 안내의 알림 묻기는 `tour_step`(action push_on·push_later·push_fail, push_fail에 `reason`) | `action`(show 가려지지 않고 3초 보임·dismiss ✕·accept '네, 받을게요'·on 켜짐·denied 휴대폰이 거절·fail 그 밖), `kind`(first 처음·again 다시 묻기·listen 들은 직후·device 계정은 켰는데 이 휴대폰만 빠짐), `reason`(fail일 때 failed·update·unsupported, 서버 저장 실패는 save) 2026-12-26부터 듣고 난 뒤 권유(kind listen)는 소식 둘을 읽고 오늘 화면에 돌아온 때도 포함하고, 7일마다 네 번까지 다시 묻는다 |
+| `update_news` | 기존 회원에게 한 번 뜨는 '업데이트 소식' 팝업(2026-12-26, `components/app/UpdateNews.tsx`). 본 사람 수는 DB `update_notices` | `action`(show 뜸·open 증시로 가는 버튼·close 확인·바깥·Esc) |
 | `news_view` | 오늘 화면 '오늘 소식' 목록 첫 줄이 반 넘게 화면에 들어왔을 때(`components/today/TodayList.tsx`, 2026-12-12 듣기·읽기 점검: 목록이 첫 화면에서 두 화면쯤 아래라 본 사람 중 몇이 글을 여는지 몰랐다). 그 브리핑에 한 번(화면을 열 때마다). 목록을 본 사람 대비 `item_open` | `slot`(am·pm), `count`(그 목록 소식 수) |
 | `app_install_click` | 웹에서 앱 받기·앱으로 보기를 누를 때(`lib/app-install.ts`). PC QR·소개 첫 화면 스토어 버튼·커뮤니티 글에 바로 건 앱 받기는 GA4를 거치지 않아 운영 DB `app_link_clicks`(2026-12-09, 출처·자리·기기, iPhone 포함)와 Play 획득 보고서로 센다 | `where`(banner_*·push_settings·listen_stopped·return_next_day·after_listen·report_end 등), `kind`(휴대폰에서: app 앱을 엶·store 스토어로) |
 | `coupon_redeem` | 결제 페이지에서 할인 코드를 적용했을 때(2026-12-03 만들고 보류, 2026-12-19 살림, `components/coupon/PromoCodeForm.tsx`) | `via`(code), `kind`(first_month_half·first_month_free), `action`(first 첫 결제에 씀·extend 구독 중이라 다음 결제일을 미룸) |

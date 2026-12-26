@@ -21,8 +21,8 @@ import { registerThisBrowser } from "@/lib/web-push";
  * 처음 온 회원(가입 선물이 있는 7일)에게 실제 화면을 옮겨 다니며 한 단계씩 짚어 준다(2026-11-06 처음, 2026-12-06 사용자 '페이지 이동하면서 알려 주는 방식으로' → 시안 6단계 '진행해').
  * 2026-12-25 온보딩 점검(사용자 '모두 다 해. 그리고 출석체크 능력치 같은 강점과 거리가 먼 건 제거해')으로 6단계를 넷까지로 줄였다:
  *   1 브리핑: 아래 고정 막대의 망고 재생 버튼('지금 들어 보기')
- *   2 알림 묻기: '지금 들어 보기'로 들은 사람에게만(들어 본 뒤에 물어야 '네'가 나온다. 12-19~24 안내를 지난 Android 5명 가운데 4명이 '나중에').
- *     안 들은 사람은 이 카드 없이 넘어가고, 처음 다 들은 뒤 오늘 화면 위 띠(AppPushOffer)가 묻는다. 알림을 이미 켰거나 물을 수 없는 기기도 이 단계 없음
+ *   2 알림 묻기: '지금 들어 보기'로 들은 사람에게(들어 본 뒤에 물어야 '네'가 나온다. 12-19~24 안내를 지난 Android 5명 가운데 4명이 '나중에').
+ *     안 들은 사람에게는 맨 끝(리포트 다음)에 한 번(2026-12-26). 알림을 이미 켰거나 물을 수 없는 기기는 이 단계 없음
  *   3 1분 긴급 브리핑: 장이 크게 흔들리면 무슨 일인지(Free)·왜 그런지까지(Premium). 짚을 곳 없이 화면 가운데에 실제 12-11 예시
  *   4 리포트: 이번 주 증시를 움직일 일정(Free 글에 결과 알림을 약속하지 않는다. 결과 알림은 Premium)
  *   뺀 것: 이슈 시트 '다음에 확인할 것'(예시가 약했고 Free는 왕관만 봤다), 플레이어 막대(카드 1과 같은 곳), 출석체크·능력치(기능을 없앴다)
@@ -48,12 +48,14 @@ import { registerThisBrowser } from "@/lib/web-push";
  *   - 이슈 분석이 그려지기 전에도 시작한다. 이슈 시트 단계는 그 단계에 닿을 때 분석이 있으면 하고, 없으면 건너뛴다
  *   - 알림 묻기는 '내일 출근길에 알려 드릴까요?'(토·일·금요일 저녁엔 '월요일 출근길에')와 시각으로 언제 무엇이 오는지 말한다
  *   - 끝나면(어느 길이든) 그 브리핑의 듣기 권유는 건너뛰고(카드 1이 같은 말을 했다), 리포트 알림은 이번 실행엔 띄우지 않는다
+ * 2026-12-26 사용자 모으기 전에(사용자 '진행해'): 안 들은 사람은 안내에서 알림을 한 번도 못 받아 봤다(12-25부터). 11-29 뒤 가입자 가운데 24시간 안에 알림을 켠 12명은 7명이,
+ * 안 켠 39명은 6명이 7일 뒤에도 왔다. 최근 안내 기록 7명 가운데 '바로 써 보기'로 닫은 사람은 없고 4명이 끝까지 봐서 맨 끝에 둔다. '바로 써 보기'는 그대로 묻지 않고 닫는다
  */
 
 type Page = "today" | "report";
 type Step = { page: Page; target: string | null; title: string; body: string; ask?: true; listen?: true; urgent?: true };
 
-/** 알림 묻기 자리: 첫 카드(막대의 재생 버튼) 바로 다음(2026-12-10, 맨 끝이던 것을 당겼다) */
+/** 들은 사람의 알림 묻기 자리: 첫 카드(막대의 재생 버튼) 바로 다음(2026-12-10, 맨 끝이던 것을 당겼다). 안 들은 사람은 맨 끝(2026-12-26) */
 const ASK_AT = 1;
 
 /**
@@ -64,11 +66,11 @@ const ASK_AT = 1;
  */
 function askCopy(): { title: string; body: string } {
   const next = nextPushDay(kstDate());
-  return { title: `${next.label} 출근길에 알려 드릴까요?`, body: `밤사이 미국 증시 마감과 오늘 경제 핵심을 ${notifyTimeLabel(BRIEFING_TIMES.am)}에 3분으로 들려 드려요. 설정에서 언제든 끌 수 있어요.` };
+  return { title: `${next.label} 출근길에 알려 드릴까요?`, body: `밤사이 미국 증시 마감과 오늘 경제 핵심을 ${notifyTimeLabel(BRIEFING_TIMES.am).replaceAll(" ", "\u00a0")}에 3분으로 들려 드려요.\n설정에서 언제든 끌 수 있어요.` };
 }
 
-/** ask: 알림 묻기 카드를 넣는지('지금 들어 보기'로 들었고 이 기기에서 물을 수 있을 때) */
-function steps(audio: boolean, ask: boolean, anchorPreview: boolean): Step[] {
+/** ask: 알림 묻기 카드 자리('heard' '지금 들어 보기'로 들은 사람은 그 바로 다음, 'end' 안 들은 사람은 맨 끝, null 이 기기에서 물을 수 없음) */
+function steps(audio: boolean, ask: "heard" | "end" | null, anchorPreview: boolean): Step[] {
   const list: Step[] = [
     {
       page: "today",
@@ -96,7 +98,9 @@ function steps(audio: boolean, ask: boolean, anchorPreview: boolean): Step[] {
         : "'일정'에서 이번 주 주요 발표와 결과에 따라 무엇이 달라지는지 미리 봐요. 결과가 나오는 순간 알림은 Premium에서 받아요.",
     },
   ];
-  if (ask) list.splice(ASK_AT, 0, { page: "today", target: null, ask: true, ...askCopy() });
+  if (ask === "heard") list.splice(ASK_AT, 0, { page: "today", target: null, ask: true, ...askCopy() });
+  // 맨 끝은 리포트 화면 그대로 묻는다(오늘 화면으로 되돌아가느라 기다리지 않게. 답하면 finish가 오늘 화면으로 보낸다)
+  if (ask === "end") list.push({ page: "report", target: null, ask: true, ...askCopy() });
   return list;
 }
 
@@ -200,7 +204,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   /** 알림을 물을 수 있는지(모르는 동안은 묻는 단계를 둔다) */
   const [askable, setAskable] = useState<boolean | null>(null);
   const heard = !!tour?.heard;
-  const list = useMemo(() => steps(audio, heard && askable !== false, anchor.preview), [audio, heard, askable, anchor.preview]);
+  const list = useMemo(() => steps(audio, askable === false ? null : heard ? "heard" : "end", anchor.preview), [audio, heard, askable, anchor.preview]);
   const [rect, setRect] = useState<Rect | null>(null);
   // 짚을 곳을 찾고 자리를 잡은 단계(그 전에는 카드를 숨기고 화면만 어둡게)
   const [readyFor, setReadyFor] = useState<string | null>(null);
@@ -457,7 +461,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
           <h2 id="feature-tour-title" className="break-keep text-[19px] font-black leading-snug tracking-[-0.03em]">
             {c.title}
           </h2>
-          <p id="feature-tour-body" className="mt-1.5 break-keep text-[15px] font-semibold leading-relaxed text-sub">
+          <p id="feature-tour-body" className="mt-1.5 whitespace-pre-line break-keep text-[15px] font-semibold leading-relaxed text-sub">
             {c.body}
           </p>
           {/* 실제 2026-12-11 1분 긴급 브리핑(결제 페이지 '장이 크게 흔들리면'과 같은 예시). Free는 왜를 흐리게(긴급 브리핑 원고 시트와 같은 꼴) */}
