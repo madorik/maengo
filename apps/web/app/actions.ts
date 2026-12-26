@@ -14,6 +14,7 @@ import { addToPlaylist, clearPlaylist, isInUserFeed, rebuildFeed, removeFromPlay
 import { sharePath } from "@/lib/server/share-token";
 import { demoLoginEnabled, demoToolsEnabled, isDemoAccount } from "@/lib/server/demo";
 import { entitlements } from "@/lib/server/profile";
+import { isMarketKey } from "@/lib/market-board";
 import { noteBoosterSignal } from "@/lib/server/booster";
 import { currentProfile, demoUserId, requireProfile } from "@/lib/server/session";
 import { addLink, releaseLinks, removeLink } from "@/lib/server/links";
@@ -24,6 +25,7 @@ import { signSession } from "@/lib/session-token";
 import { supabaseAuth } from "@/lib/supabase/server";
 import { isReportPeriod } from "@maengo/core/report";
 import { isPushDay, isPushTime, kstDate, nextPushDay, notifyTimeMs } from "@maengo/core/kst";
+import { marketOpenKey } from "@maengo/core/plans";
 import type { TopicResult } from "@/lib/types";
 
 const cookieOpts = { sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 } as const;
@@ -211,6 +213,17 @@ export async function noteReportVisit(): Promise<void> {
   const profile = await requireProfile();
   if (entitlements(profile).reports) return;
   await noteBoosterSignal(profile, "report");
+}
+
+/**
+ * Free가 증시에서 가려진 지난 날 분석을 열었다: 핫부스터 신호 'market'(2026-12-26 사용자 '증시 메뉴에도 넣어', lib/server/booster.ts).
+ * 화면에 뜬 뒤 부른다(components/market/MarketVisit.tsx). 화면이 보낸 값은 시장 이름·날짜 꼴만 받는다
+ */
+export async function noteMarketLocked(market: string, day: string): Promise<void> {
+  if (!isMarketKey(market) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+  const profile = await requireProfile();
+  if (entitlements(profile).reports) return;
+  await noteBoosterSignal(profile, "market", marketOpenKey(market, day, Date.now()));
 }
 
 // ---- 플레이리스트(Premium). 담기는 보관함 '골라 듣기', 고치기는 /playlist ----

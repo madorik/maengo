@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { IconBack } from "@/components/icons";
 import { Move, WhyDetail } from "@/components/market/MarketParts";
+import { MarketVisit } from "@/components/market/MarketVisit";
 import { isMarketKey, MARKET_NAME, slashDay } from "@/lib/market-board";
 import { marketDay } from "@/lib/server/market-board";
 import { entitlements } from "@/lib/server/profile";
@@ -39,6 +40,8 @@ export default async function MarketDayPage({ params }: Props) {
         </p>
       </section>
       <WhyDetail data={data} showWhy />
+      {/* 까닭까지 가려진 지난 날만 센다(가장 최근 날은 까닭 한 줄이 보인다) */}
+      {data.locked && !data.why && <MarketVisit market={key} day={day} />}
     </div>
   );
 }

@@ -75,7 +75,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <ItemAudioHost />
             {/* 1분 긴급 브리핑: 장중 급변이 있던 날 오늘 화면 아래쪽에 토스트로 한 번, 바로 듣기(2026-12-09, components/app/UrgentToast.tsx) */}
             <UrgentToast />
-            {/* 핫부스터: 구독한 적 없는 Free에게 뜬 까닭에 맞춘 '2시간 동안 67% 할인' 팝업 한 번(2026-12-01, lib/server/booster.ts) */}
+            {/* 핫부스터: 구독한 적 없는 Free에게 뜬 까닭에 맞춘 '3시간 동안 67% 할인' 팝업 한 번(2026-12-01, lib/server/booster.ts) */}
             {profile.plan === "free" && <BoosterPopup />}
             {/* 처음 온 회원의 기능 안내: 오늘 → 소식 → 설정으로 화면을 옮겨 가며 이어진다(오늘 화면이 시작한다) */}
             <TourHost pushOn={profile.pushEnabled} />

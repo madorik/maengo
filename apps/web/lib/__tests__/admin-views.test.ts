@@ -212,7 +212,7 @@ const sales: AdminSales = {
 
 test('매출: 숫자·타임라인·빈 매출·핫부스터·비용', () => {
   const html = render(createElement(SalesView, { data: sales, range, today, trend, nowIso: NOW }));
-  for (const s of ['유료 구독자(지금)', '체험이 취소 예약되기까지', '12분 만에', '직접 취소 2건', '가운데 값 23시간', '아직 실제 결제가 없어요', '핫부스터', '듣기 3명, 리포트 4명', '2,348원', '12월 항목별', 'Gemini 음성', '기록상 1,288원', '3%']) {
+  for (const s of ['유료 구독자(지금)', '체험이 취소 예약되기까지', '12분 만에', '직접 취소 2건', '가운데 값 23시간', '아직 실제 결제가 없어요', '핫부스터', '듣기 3명, 일정 4명', '2,348원', '12월 항목별', 'Gemini 음성', '기록상 1,288원', '3%']) {
     assert.ok(html.includes(s), `없음: ${s}`);
   }
 });

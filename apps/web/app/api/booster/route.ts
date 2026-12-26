@@ -5,7 +5,7 @@ import { getPlans } from "@/lib/server/plans";
 import { currentProfile } from "@/lib/server/session";
 
 // 핫부스터(2026-12-01, lib/server/booster.ts). 아래 팝업(components/premium/BoosterPopup.tsx)이 먼저 GET으로 묻고,
-// 앱 스토어가 핫부스터 상품을 판다고 확인한 뒤에만 POST로 2시간 타이머를 건다(못 보여 줄 때 타이머만 흘러가지 않게)
+// 앱 스토어가 핫부스터 상품을 판다고 확인한 뒤에만 POST로 3시간 타이머를 건다(못 보여 줄 때 타이머만 흘러가지 않게)
 
 const noStore = { headers: { "cache-control": "no-store" } };
 

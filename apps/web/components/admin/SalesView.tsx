@@ -3,6 +3,7 @@
 // 매출·구독·체험·취소 예약 숫자, 체험이 취소 예약되기까지(타임라인), 매출(없으면 안내), 핫부스터, API 비용.
 // 비용은 기록 비용(google:tts 뺌) + Google TTS 무료 100만 자를 넘은 만큼(넘은 만큼은 달 단위라 이번 달 항목에만 넣는다).
 
+import { BOOST_HOURS } from "@maengo/core/plans";
 import type { AdminRange } from "../../lib/admin-range";
 import {
   type AdminSales,
@@ -26,7 +27,7 @@ import {
 } from "../../lib/admin-stats";
 import { BarChart, Block, Figure, Figures, Foot, Mark, RowBar } from "./view-parts";
 
-const BOOST_REASON: Record<string, string> = { listen: "듣기", report: "리포트", premium_visit: "결제 페이지", trial_ended: "체험 끝난 뒤", revisit: "다시 옴" };
+const BOOST_REASON: Record<string, string> = { listen: "듣기", report: "일정", premium_visit: "결제 페이지", trial_ended: "체험 끝난 뒤", revisit: "다시 옴", urgent: "긴급 브리핑", market: "증시" };
 
 /** 타임라인에 그리는 체험 줄 수. 체험이 수백 건이면 화면이 1MB 가까이 커져서(합성 데이터 500건에 950KB) 최근 것만 그리고, 가운데 값·이유는 전체로 센다 */
 const TRIAL_ROWS = 20;
@@ -202,7 +203,7 @@ export function SalesView({ data, range, today, trend, nowIso }: { data: AdminSa
           <Block id="boost-title" title="핫부스터" desc={`${label.cur} 동안 생긴 것. iOS는 심사가 끝난 버전부터 떠요`} first>
             <div>
               <RowBar label="띄울 까닭이 생김" note={byReason || "없음"} share={boost.made / boostMax} value={`${num(boost.made)}명`} />
-              <RowBar label="화면에 뜸" note="2시간 67% 할인" share={boost.shown / boostMax} value={`${num(boost.shown)}명`} />
+              <RowBar label="화면에 뜸" note={`${BOOST_HOURS}시간 67% 할인`} share={boost.shown / boostMax} value={`${num(boost.shown)}명`} />
               <RowBar label="결제" note={boost.shown ? `뜬 사람의 ${pct(boost.paid / boost.shown)}` : undefined} share={boost.paid / boostMax} value={`${num(boost.paid)}명`} />
             </div>
           </Block>

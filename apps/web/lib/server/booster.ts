@@ -2,6 +2,7 @@ import 'server-only';
 import {
   BOOST_HOURS,
   BOOST_LISTEN_TIMES,
+  BOOST_MARKET_OPENS,
   BOOST_PREMIUM_VISITS,
   BOOST_PRICE_KRW,
   BOOST_REPORT_VISITS,
@@ -20,14 +21,15 @@ import { isInternalAccount } from './admin';
 import { db } from './db';
 import type { Profile } from './profile';
 
-// 핫부스터(2026-12-01 사용자: '원가에 50% 할인 핫부스터 기능 넣자 … 타이머도 보여 줘', 뒤에 2시간·67%로).
+// 핫부스터(2026-12-01 사용자: '원가에 50% 할인 핫부스터 기능 넣자 … 타이머도 보여 줘', 뒤에 2시간·67%로, 2026-12-26 사용자 '3시간으로 늘려').
 // 구독한 적 없는 Free에게. 띄우는 때: 브리핑을 3번 들었을 때(markRead), 결제 페이지에 두 번 왔을 때(/premium), 리포트에 두 번 들어왔을 때(/report, 2026-12-03 사용자 '처음 들어온 순간 뜨면 어리둥절').
 // 무료 체험만 하고 결제 없이 끝난 사람도 받는다(2026-12-07 사용자 '결제 취소 예약 걸어둔 사람들한테 … 혜택줄테니까'): 앱에 다시 오면 바로 띄운다(까닭 trial_ended, core/plans boostAudience).
 // 구독한 적 없는 Free가 가입한 날 뒤 다른 날 앱을 다시 열면 오늘 화면에서 한 번(2026-12-09 사용자 '재방문한 사람에게 부스터 띄우는건?', 까닭 revisit, noteRevisit).
 // 1분 긴급 브리핑 미리 듣기(Free 앞부분)를 끝까지 들으면 그 자리에서(2026-12-09 사용자 '3번 띄워', 까닭 urgent, app/actions.ts noteUrgentPreviewDone).
+// 증시에서 가려진 지난 날 분석을 두 번째 열었을 때(2026-12-26 사용자 '증시 메뉴에도 넣어', 까닭 market, app/actions.ts noteMarketLocked).
 // 12-09까지 구독한 적 없는 앱 사용자 49명 중 다른 날 다시 온 24명의 14명이 위 셋에 안 걸려 한 번도 못 받았다(열어서 훑어보는 사람). 다시 띄우는 건 아래 3일 규칙 그대로(쓸 때만).
-// 2시간 안에 결제하지 않고 계속 쓰면 3일(core/plans BOOST_AGAIN_DAYS, 처음 7일에서 같은 날 사용자가 3일로) 뒤 다시 쓸 때(위 셋 중 하나) 한 번 더 띄운다(2026-12-03 사용자 '결제 안 하고 계속 쓸 때도 가끔씩'). 몇 번째인지는 boosters.offers.
-// 처음 보여 줄 때 2시간 타이머(core/plans BOOST_HOURS)가 시작되고, 그 안에 핫부스터 상품(체험 없음, 첫 달 ₩1,900 = 정가 대비 67%, 다음 달부터 기본 가격 — 2026-12-08부터)으로 결제할 수 있다. 표 boosters·booster_signals(마이그레이션 20261201210000).
+// 그 시간 안에 결제하지 않고 계속 쓰면 3일(core/plans BOOST_AGAIN_DAYS, 처음 7일에서 같은 날 사용자가 3일로) 뒤 다시 쓸 때(위 셋 중 하나) 한 번 더 띄운다(2026-12-03 사용자 '결제 안 하고 계속 쓸 때도 가끔씩'). 몇 번째인지는 boosters.offers.
+// 처음 보여 줄 때 3시간 타이머(core/plans BOOST_HOURS)가 시작되고, 그 안에 핫부스터 상품(체험 없음, 첫 달 ₩1,900 = 정가 대비 67%, 다음 달부터 기본 가격 — 2026-12-08부터)으로 결제할 수 있다. 표 boosters·booster_signals(마이그레이션 20261201210000).
 // 팝업(components/premium/BoosterPopup.tsx)은 앱 안에서, 스토어가 핫부스터 상품을 팔 때만 뜬다(iOS는 애플 승인 전엔 상품을 안 준다, 심사 환경은 준다).
 // 그래서 타이머는 읽을 때(GET) 걸지 않고, 팝업이 뜰 수 있다고 확인한 뒤 따로 건다(startBooster).
 
@@ -90,9 +92,10 @@ async function settle(userId: string, row: Row | null, who: BoostAudience): Prom
 
 /**
  * 핫부스터를 띄울 까닭이 생겼는지 본다(실패해도 화면을 막지 않는다).
- * 이미 줄이 있으면: 아직 안 보여 줬거나 2시간이 남았거나 산 사람은 그대로, 2시간이 끝나고 3일이 지났으면 지금 까닭으로 다시 띄운다
+ * 이미 줄이 있으면: 아직 안 보여 줬거나 시간이 남았거나 산 사람은 그대로, 시간이 끝나고 3일이 지났으면 지금 까닭으로 다시 띄운다.
+ * key: 무엇을 열었는지(증시, core/plans marketOpenKey). 마지막에 센 것과 같으면 세지 않는다
  */
-export async function noteBoosterSignal(profile: Profile, kind: BoostSignal): Promise<void> {
+export async function noteBoosterSignal(profile: Profile, kind: BoostSignal, key?: string): Promise<void> {
   // 끈 까닭(듣기)은 새로 넣지도, 끝난 권유를 다시 띄우지도 않는다(2026-12-19, core/plans BOOST_OFF_REASONS)
   if (!boosterOn(profile) || profile.plan !== 'free' || BOOST_OFF_REASONS.has(kind)) return;
   try {
@@ -127,6 +130,14 @@ export async function noteBoosterSignal(profile: Profile, kind: BoostSignal): Pr
       const visits = ((data as { premium_visits: number } | null)?.premium_visits ?? 0) + 1;
       await db.from('booster_signals').upsert({ user_id: profile.id, premium_visits: visits, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
       due = visits >= BOOST_PREMIUM_VISITS;
+    }
+    if (kind === 'market' && key) {
+      const { data } = await db.from('booster_signals').select('market_opens,market_key').eq('user_id', profile.id).maybeSingle();
+      const row = data as { market_opens: number; market_key: string | null } | null;
+      if (row?.market_key === key) return; // 같은 날 화면을 다시 연 건 세지 않는다
+      const opens = (row?.market_opens ?? 0) + 1;
+      await db.from('booster_signals').upsert({ user_id: profile.id, market_opens: opens, market_key: key, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+      due = opens >= BOOST_MARKET_OPENS;
     }
     // 1분 긴급 브리핑 미리 듣기를 끝까지 들음(2026-12-09): 그 순간 바로
     if (kind === 'urgent') due = true;
@@ -170,7 +181,7 @@ async function boosterRow(profile: Profile, opts: { revisit?: boolean } = {}): P
   if (!who) return null;
   let row = await settle(profile.id, found, who);
   if (!row && who.kind === 'new' && opts.revisit && !BOOST_OFF_REASONS.has('revisit')) row = await noteRevisit(profile.id);
-  // 끈 까닭(듣기·재방문)으로 들어 있지만 아직 보이지 않은(타이머 없는) 줄은 띄우지 않는다. 2시간이 흐르는 줄은 그대로(2026-12-19)
+  // 끈 까닭(듣기·재방문)으로 들어 있지만 아직 보이지 않은(타이머 없는) 줄은 띄우지 않는다. 타이머가 흐르는 줄은 그대로(2026-12-19)
   if (row && !row.expires_at && BOOST_OFF_REASONS.has(row.reason)) return null;
   return row && !row.purchased_at ? row : null;
 }
@@ -190,7 +201,7 @@ export async function boosterOffer(profile: Profile, opts: { inApp?: boolean } =
   return { expiresAt: row.expires_at, priceKrw: BOOST_PRICE_KRW, reason: row.reason };
 }
 
-/** 팝업을 처음 보여 줄 때 BOOST_HOURS(2시간) 타이머를 건다. 이미 걸려 있으면 그대로(두 화면이 동시에 불러도 먼저 건 것 하나만) */
+/** 팝업을 처음 보여 줄 때 BOOST_HOURS(3시간) 타이머를 건다. 이미 걸려 있으면 그대로(두 화면이 동시에 불러도 먼저 건 것 하나만) */
 export async function startBooster(profile: Profile): Promise<ActiveBooster | null> {
   const row = await boosterRow(profile);
   if (!row) return null;

@@ -667,7 +667,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
       track("listen_complete", { mode: playlistRef.current ? "playlist" : "today" });
       // 끝까지 들었다: 막 맞아떨어진 핫부스터 까닭(브리핑 여러 번 들음)이 있으면 지금 띄운다(예전엔 화면을 옮겨야 떴다, 2026-12-12 그로스 점검).
       // 핫부스터가 안 뜨면 별점이 잘 나올 순간(lib/native/review.ts). 두 창이 한꺼번에 뜨지 않게 핫부스터가 뜨면 별점은 다음 순간으로 미룬다.
-      // 화면을 끈 채 다 들었으면 다시 볼 때 묻는다(안 보는 사이 2시간 타이머가 흐르지 않게)
+      // 화면을 끈 채 다 들었으면 다시 볼 때 묻는다(안 보는 사이 타이머가 흐르지 않게)
       whenVisible(() => {
         void checkBooster().then((opened) => {
           if (!opened) void import("@/lib/native/review").then((m) => m.askReviewAt("listened"));

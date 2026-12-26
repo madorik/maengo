@@ -59,6 +59,21 @@ test('핫부스터: 리포트·듣기는 오전/오후마다 한 번, 결제 안
   assert.equal(boostAgainDue(end, Date.parse(end) + BOOST_AGAIN_DAYS * 86_400_000), true);
 });
 
+// 2026-12-26 사용자 '증시 메뉴에도 넣어', '3시간으로 늘려'
+test('핫부스터: 증시의 가려진 날은 같은 화면을 다시 연 걸 세지 않고, 시간은 3시간', async () => {
+  const { BOOST_HOURS, BOOST_MARKET_OPENS, BOOST_OFF_REASONS, marketOpenKey } = await import('../plans');
+  const pm = Date.parse('2026-12-26T06:00:00Z');
+  const next = Date.parse('2026-12-26T22:30:00Z');
+  assert.equal(marketOpenKey('kospi', '2026-12-22', pm), '2026-12-26pm:kospi/2026-12-22');
+  assert.equal(marketOpenKey('kospi', '2026-12-22', pm + 60_000), marketOpenKey('kospi', '2026-12-22', pm));
+  assert.notEqual(marketOpenKey('kospi', '2026-12-18', pm), marketOpenKey('kospi', '2026-12-22', pm));
+  assert.notEqual(marketOpenKey('nasdaq', '2026-12-22', pm), marketOpenKey('kospi', '2026-12-22', pm));
+  assert.notEqual(marketOpenKey('kospi', '2026-12-22', next), marketOpenKey('kospi', '2026-12-22', pm));
+  assert.equal(BOOST_MARKET_OPENS, 2);
+  assert.equal(BOOST_HOURS, 3);
+  assert.equal(BOOST_OFF_REASONS.has('market'), false);
+});
+
 // 2026-12-07: 무료 체험만 하고 결제 없이 끝난 사람도 핫부스터를 받는다. 체험 중(해지 예약 포함)·결제한 적 있으면 안 받는다
 test('핫부스터: 받을 수 있는 사람(구독한 적 없음·체험만 하고 끝남)', async () => {
   const { boostAudience, offeredAfterTrial } = await import('../plans');
