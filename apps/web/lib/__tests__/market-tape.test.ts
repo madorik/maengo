@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ewyLine, flowLine, fxLine, krCloseLine, parseCloses, parseQuote, pctText, previewQuotes, quoteNote, quoteStats, recordLine, scriptBoard, us10yLine, usCloseLine, withNotes, type DailyClose } from '../market-tape';
+import { ewyLine, flowLine, fxLine, krCloseLine, parseCloses, parseOfficialCloses, parseQuote, pctText, previewQuotes, quoteNote, quoteStats, recordLine, scriptBoard, us10yLine, usCloseLine, withNotes, type DailyClose } from '../market-tape';
 
 // 2026-12-24 네이버 증권 실제 답(필요한 칸만)
 const nasdaq = { closePrice: '25,028.96', compareToPreviousClosePrice: '282.98', fluctuationsRatio: '1.14', localTradedAt: '2026-12-23T17:15:59-05:00', marketStatus: 'CLOSE', compareToPreviousPrice: { code: '2', name: 'RISING' } };
@@ -204,4 +204,19 @@ test('원고에 넘기는 우리 장 앞 숫자: 미국 3대 지수는 빼고 �
   ]);
   assert.deepEqual(scriptBoard(null, flow), []);
   assert.deepEqual(scriptBoard({ ...board, quotes: board.quotes.slice(0, 1) }, flow), []);
+});
+
+test('공식 지수(공공데이터포털): 이름이 같은 줄만 오래된 날부터, 깨진 답은 빈 목록', () => {
+  const item = [
+    { basDt: '20261223', idxNm: '코스피', clpr: '5223.44', fltRt: '.97' },
+    { basDt: '20261222', idxNm: '코스피', clpr: '5173.41', fltRt: '-2.21' },
+    { basDt: '20261222', idxNm: '코스피 200', clpr: '700.1' },
+    { basDt: '20261221', idxNm: '코스피', clpr: '' },
+  ];
+  assert.deepEqual(parseOfficialCloses({ response: { body: { items: { item } } } }, '코스피'), [
+    { day: '2026-12-22', close: 5173.41 },
+    { day: '2026-12-23', close: 5223.44 },
+  ]);
+  assert.deepEqual(parseOfficialCloses({ OpenAPI_ServiceResponse: {} }, '코스피'), []);
+  assert.deepEqual(parseOfficialCloses(null, '코스피'), []);
 });

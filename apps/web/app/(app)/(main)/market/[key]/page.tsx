@@ -49,6 +49,7 @@ export default async function MarketDetailPage({ params }: Props) {
                 <MarketChart geo={data.focus.chart} name={name} />
               </div>
             )}
+            {data.focus.source && <p className="mt-1 text-[12px] text-sub">{data.focus.source}</p>}
           </section>
           {/* 위에서 까닭을 이미 말했으면 되풀이하지 않는다(장중엔 위에 까닭이 없다) */}
           {data.why && <WhyDetail data={data.why} showWhy={data.focus.why !== data.why.why} />}

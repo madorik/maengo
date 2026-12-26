@@ -4,11 +4,11 @@ import { bigDays, chartGeo, headText, latestNote, MARKET_KEYS, moveText, noteFor
 import type { MarketDetail } from '../market-review';
 import type { DailyClose, Quote } from '../market-tape';
 import { db } from './db';
-import { marketCloses, marketQuote } from './market-tape';
+import { marketCloses, marketQuote, officialCloses } from './market-tape';
 import { articleToken } from './share-token';
 
 // 증시 화면(/market, /market/[key])이 읽는 값. 숫자는 네이버(10분 캐시), 까닭은 market_notes.
-// 네이버가 막히면 마지막으로 적어 둔 마감 값(market_notes.value)으로 보인다(화면이 비지 않게).
+// 네이버가 막히면 적어 둔 마감 값(market_notes.value)과 공식 종가(금융위원회, 코스피·코스닥만) 가운데 새것으로 보인다(화면이 비지 않게).
 // Free에게는 지난 날 까닭·기사와 모든 날의 분석을 보내지 않는다(locked). 마지막 날의 까닭 한 줄과 기사는 모두에게
 
 /** 그래프에 보이는 거래일 수(약 한 달) */
@@ -28,7 +28,11 @@ export interface MarketFocus extends MarketRow {
   head: string;
   chart: ChartGeo | null;
   big: BigDay[];
+  /** 공식 종가를 썼을 때만 적는 출처 */
+  source?: string;
 }
+
+const OFFICIAL_SOURCE = '자료: 금융위원회 지수시세정보(공공데이터포털)';
 
 export interface MarketArticle {
   title: string;
@@ -61,23 +65,31 @@ async function readNotes(key?: MarketKey): Promise<MarketNote[]> {
   return ((data ?? []) as unknown as MarketNote[]).map((n) => ({ ...n, value: Number(n.value), pct: Number(n.pct), change: n.change == null ? null : Number(n.change) }));
 }
 
-/** 네이버 값, 없으면 적어 둔 마지막 마감 값. 유가는 장이 닫힌 동안 등락이 안 와서 적어 둔 것으로 채운다 */
-function quoteOr(q: Quote | null, notes: readonly MarketNote[], key: MarketKey): Quote | null {
+/** 네이버 값, 없으면 적어 둔 마감 값과 공식 종가 가운데 새것. 유가는 장이 닫힌 동안 등락이 안 와서 적어 둔 것으로 채운다 */
+function quoteOr(q: Quote | null, notes: readonly MarketNote[], key: MarketKey, backup: readonly DailyClose[] = []): Quote | null {
   const last = notes.filter((n) => n.key === key).sort((a, b) => b.day.localeCompare(a.day))[0];
   if (q) return q.change == null && last?.change != null && last.value === q.value ? { ...q, pct: last.pct, change: last.change } : q;
+  const [prev, now] = backup.slice(-2);
+  if (prev && now && (!last || now.day > last.day)) {
+    const change = now.close - prev.close;
+    return { value: now.close, change, pct: Math.round((change / prev.close) * 10_000) / 100, day: now.day, time: '', closed: true };
+  }
   return last ? { value: last.value, pct: last.pct, change: last.change, day: last.day, time: '', closed: true } : null;
 }
+
+/** 네이버에서 지금 값이나 일별 종가를 못 받은 코스피·코스닥만 공식 종가를 받는다 */
+const backupOf = async (key: MarketKey, missing: boolean) => (missing ? officialCloses(key) : []);
 
 function rowOf(key: MarketKey, q: Quote, notes: readonly MarketNote[]): MarketRow {
   return { key, value: valueText(key, q.value), move: moveText(key, q), sign: signOf(q), when: whenText(key, q), why: noteFor(notes, key, q)?.why ?? '' };
 }
 
-function focusOf(key: MarketKey, q: Quote, notes: readonly MarketNote[], closes: readonly DailyClose[], premium: boolean, n: number): MarketFocus {
+function focusOf(key: MarketKey, q: Quote, notes: readonly MarketNote[], closes: readonly DailyClose[], premium: boolean, n: number, source?: string): MarketFocus {
   const row = rowOf(key, q, notes);
   const big = bigDays(notes, key, latestNote(notes, key, q.day)?.day ?? q.day, premium, n);
   // 오늘 값이 기록에 아직 없으면(장중·마감 직후) 이어 붙인다
   const line = closes.length ? [...closes.filter((c) => c.day < q.day), { day: q.day, close: q.value }].slice(-CHART_DAYS) : [];
-  return { ...row, head: headText(key, q, row.why), big, chart: chartGeo(line, big) };
+  return { ...row, head: headText(key, q, row.why), big, chart: chartGeo(line, big), ...(source ? { source } : {}) };
 }
 
 /** 증시 화면: 코스피 머리(그래프·크게 움직인 날)와 나머지 시장 줄 */
@@ -85,10 +97,12 @@ export async function marketBoard(premium: boolean): Promise<{ focus: MarketFocu
   const [quotes, closes, notes] = await Promise.all([Promise.all(MARKET_KEYS.map(marketQuote)), marketCloses('kospi'), readNotes()]);
   const rows: Partial<Record<MarketKey, MarketRow>> = {};
   let focus: MarketFocus | null = null;
+  const backups = await Promise.all(MARKET_KEYS.map((key, i) => backupOf(key, !quotes[i] || (key === 'kospi' && !closes.length))));
+  const source = backups.some((b) => b.length) ? OFFICIAL_SOURCE : undefined;
   MARKET_KEYS.forEach((key, i) => {
-    const q = quoteOr(quotes[i]!, notes, key);
+    const q = quoteOr(quotes[i]!, notes, key, backups[i]);
     if (!q) return;
-    if (key === 'kospi') focus = focusOf(key, q, notes, closes, premium, 4);
+    if (key === 'kospi') focus = focusOf(key, q, notes, closes.length ? closes : backups[i]!, premium, 4, source);
     else rows[key] = rowOf(key, q, notes);
   });
   return { focus, rows };
@@ -115,10 +129,11 @@ async function whyOf(n: MarketNote, premium: boolean, open: boolean): Promise<Ma
 /** 시장 하나: 그래프, 마지막 날의 까닭·분석·기사, 크게 움직인 날 */
 export async function marketDetail(key: MarketKey, premium: boolean): Promise<{ focus: MarketFocus; why: MarketWhy | null } | null> {
   const [quote, closes, notes] = await Promise.all([marketQuote(key), marketCloses(key), readNotes(key)]);
-  const q = quoteOr(quote, notes, key);
+  const backup = await backupOf(key, !quote || !closes.length);
+  const q = quoteOr(quote, notes, key, backup);
   if (!q) return null;
   const last = latestNote(notes, key, q.day);
-  return { focus: focusOf(key, q, notes, closes, premium, 6), why: last && (await whyOf(last, premium, true)) };
+  return { focus: focusOf(key, q, notes, closes.length ? closes : backup, premium, 6, backup.length ? OFFICIAL_SOURCE : undefined), why: last && (await whyOf(last, premium, true)) };
 }
 
 /** 지난 하루. 까닭이 적힌 날이 아니면 null */

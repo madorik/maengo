@@ -43,6 +43,7 @@ export default async function MarketPage() {
               <Move row={focus} navy className="text-[19px]" />
             </p>
             {focus.chart && <MarketChart geo={focus.chart} name={MARKET_NAME.kospi} navy />}
+            {focus.source && <p className="mt-1 text-[12px] text-[#B9BED4]">{focus.source}</p>}
           </Link>
           {(kosdaq || fx) && (
             <div className="mt-3.5 flex justify-between gap-3 border-t border-white/15 pt-3.5 text-[14px] text-[#B9BED4]">

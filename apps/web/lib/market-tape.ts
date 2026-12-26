@@ -492,3 +492,20 @@ export function scriptBoard(board: OvernightBoard | null | undefined, flow: Flow
   if (flow) lines.push(`전 거래일(${dayText(flow.day)}) 코스피 ${side('외국인', flow.foreign)}, ${side('기관', flow.institution)}`);
   return lines;
 }
+
+/** 공공데이터포털 지수시세정보(금융위원회) 한 줄. 숫자가 글로 오고 1보다 작으면 '.97'처럼 앞 0이 없다 */
+export interface OfficialIndexRow {
+  basDt?: string;
+  idxNm?: string;
+  clpr?: string;
+}
+
+/** 공식 지수 일별 종가를 오래된 날부터. 이름이 다르거나 값이 이상한 줄은 뺀다 */
+export function parseOfficialCloses(json: unknown, name: string): DailyClose[] {
+  const item = (json as { response?: { body?: { items?: { item?: unknown } } } } | null)?.response?.body?.items?.item;
+  const rows = (Array.isArray(item) ? item : item ? [item] : []) as OfficialIndexRow[];
+  return rows
+    .filter((r) => r.idxNm === name && /^\d{8}$/.test(r.basDt ?? "") && Number(r.clpr) > 0)
+    .map((r) => ({ day: r.basDt!.replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3"), close: Number(r.clpr) }))
+    .sort((a, b) => a.day.localeCompare(b.day));
+}

@@ -11,6 +11,7 @@ import {
   krCloseLine,
   parseCloses,
   parseDaily,
+  parseOfficialCloses,
   parseQuote,
   parseTrend,
   previewQuotes,
@@ -125,6 +126,34 @@ export async function marketCloses(key: MarketKey): Promise<DailyClose[]> {
     return `https://api.stock.naver.com/index/${US_CODE[key]}/price?page=${p}&pageSize=60`;
   };
   return closes(page, 1);
+}
+
+const OFFICIAL_MS = 60 * 60 * 1000;
+const official = new Map<string, { at: number; value: DailyClose[] }>();
+
+/**
+ * 네이버가 막혔을 때 쓰는 코스피·코스닥 공식 종가(금융위원회 지수시세정보, 공공데이터포털 15094807, 키 DATA_GO_KR_API_KEY, 하루 1만 번 무료, 2026-12-26).
+ * 다음 영업일 오후 1시 뒤에야 올라와 평소엔 쓰지 않는다. 공공누리 1유형이라 쓴 화면엔 출처를 적는다(OFFICIAL_SOURCE).
+ * 주소에 키가 들어 있으니 주소를 기록에 남기지 않는다
+ */
+export async function officialCloses(key: MarketKey): Promise<DailyClose[]> {
+  const apiKey = process.env.DATA_GO_KR_API_KEY?.trim();
+  if (!apiKey || (key !== 'kospi' && key !== 'kosdaq')) return [];
+  const hit = official.get(key);
+  if (hit && Date.now() - hit.at < OFFICIAL_MS) return hit.value;
+  const name = key === 'kospi' ? '코스피' : '코스닥';
+  const begin = new Date(Date.now() - 95 * 86_400_000).toISOString().slice(0, 10).replaceAll('-', '');
+  const query = new URLSearchParams({ serviceKey: apiKey, resultType: 'json', numOfRows: '80', pageNo: '1', idxNm: name, beginBasDt: begin });
+  try {
+    const res = await fetch(`https://apis.data.go.kr/1160100/GetMarketIndexInfoService_V3/getStockMarketIndex_V3?${query}`, { signal: AbortSignal.timeout(6_000), cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const value = parseOfficialCloses(await res.json(), name);
+    if (value.length) official.set(key, { at: Date.now(), value });
+    return value;
+  } catch (e) {
+    console.warn('[market-tape] 공식 지수 받기 실패', key, String((e as Error)?.name ?? ''), String((e as Error)?.message ?? '').replaceAll(apiKey, '***').slice(0, 80));
+    return [];
+  }
 }
 
 /**
