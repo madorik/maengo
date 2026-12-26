@@ -373,9 +373,14 @@ function badPush(text: string, source: string): boolean {
  */
 export function cleanRowTitle(raw: string, source: string, fallbacks: readonly string[], bad?: boolean): string {
   const text = tidyEllipsis(raw.replace(/[!！"“”‘’']/g, "").replace(/\s+/g, " ").trim(), bad).replace(/[.。]+$/, "");
-  if (text && !/[?？]/.test(text) && !PUSH_ADVICE.test(text) && !BAIT.test(text) && !unknownNumber(text, source)) return text;
+  if (rowTitleOk(text, source)) return text;
   // 대신 쓰는 대표 소식 제목도 기사 버릇('회복…ETF 유입')이면 같은 기준으로
   return tidyEllipsis(fallbacks.find((t) => t.trim()) ?? text, bad);
+}
+
+/** 줄 제목으로 쓸 수 있는지: 물음·권유·낚시 말·소식에 없는 숫자가 없어야 한다(cleanRowTitle의 거르기, 브리핑 검수가 고친 줄 제목도 이것을 넘어야 넣는다) */
+export function rowTitleOk(text: string, source: string): boolean {
+  return !!text && !/[?？]/.test(text) && !PUSH_ADVICE.test(text) && !BAIT.test(text) && !unknownNumber(text, source);
 }
 
 /**

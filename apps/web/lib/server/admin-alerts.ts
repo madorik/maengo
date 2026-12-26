@@ -1,5 +1,7 @@
 import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
+import { slotName } from '@maengo/core/sections';
+import { reviewSummary, type BriefingReview } from '../briefing-review';
 import { type AdminAlert, opsAlerts, type TaskState } from '../admin-ops';
 import { paymentNotice, NOTICE_EVENT_TYPES } from '../billing/admin-notice';
 import type { RcEvent } from '../billing/revenuecat';
@@ -71,7 +73,40 @@ export async function adminAlerts(now = new Date()): Promise<AdminAlert[]> {
     });
   }
   out.push(...(await opsState(now)));
+  out.push(...(await reviewNotices(now).catch(() => [])));
   out.push(...(await billingNotices(now)));
+  return out;
+}
+
+/**
+ * 오늘 공통 브리핑 검수(2026-12-26, lib/briefing-review.ts): 고친 곳·뺀 곳은 알려만 주고, 그대로 둔 곳(못 고침)·검수 못 함은 확인하라고 띄운다.
+ * 공통 브리핑은 회원 줄마다 같은 글이라 브리핑마다 한 줄만 읽는다
+ */
+async function reviewNotices(now: Date): Promise<AdminAlert[]> {
+  const today = kstDate(now);
+  const rows = must(
+    await db.from('briefing_insights').select('slot,review:data->review').eq('date', today).like('ids', '%|common').order('created_at', { ascending: true }).limit(40),
+    'briefing_insights review',
+  ) as { slot: 'am' | 'pm'; review: BriefingReview | null }[];
+  const out: AdminAlert[] = [];
+  for (const slot of ['am', 'pm'] as const) {
+    const r = rows.find((x) => x.slot === slot && x.review)?.review;
+    if (!r) continue;
+    const name = slotName(slot, today);
+    if (r.error) {
+      out.push({ title: `오늘 ${name} 브리핑을 검수하지 못했어요`, detail: `${r.error}. 글은 만든 그대로 나갔어요.` });
+      continue;
+    }
+    const sum = reviewSummary(r);
+    if (!sum) continue;
+    const line = (n: BriefingReview['notes'][number]) => `${n.key} ${n.problem}: '${n.before}'${n.after ? ` → '${n.after}'` : n.action === 'dropped' ? ' 뺌' : ''}`;
+    if (sum.kept) {
+      out.push({ title: `오늘 ${name} 브리핑에 못 고친 곳이 ${sum.kept}곳 있어요`, detail: r.notes.filter((n) => n.action === 'kept').map(line).join(' / ') });
+    }
+    if (sum.fixed + sum.dropped) {
+      out.push({ title: `오늘 ${name} 브리핑 검수가 ${sum.fixed + sum.dropped}곳을 고쳤어요`, detail: r.notes.filter((n) => n.action !== 'kept').map(line).join(' / ') });
+    }
+  }
   return out;
 }
 

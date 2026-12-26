@@ -71,6 +71,8 @@ import { overnightBoard, type CloseBoard, type FlowDay, type OvernightBoard, typ
 import { articleToken } from './share-token';
 import { usReleaseDates } from './us-releases';
 import { openAiKey, openaiJson } from './openai';
+import { reviewBriefing } from './briefing-review';
+import type { BriefingReview } from '../briefing-review';
 import { db } from './db';
 
 // 오늘의 흐름(2026-11-11 사용자: 기사를 나열만 해서는 읽을 이유가 없다. 받은 소식을 전체로 보고 인사이트를 줘야 한다).
@@ -222,6 +224,8 @@ export interface BriefingInsight {
   followups?: { watch: string; result: string; id: number; asked?: boolean }[];
   /** 화면에서 한 일(insight_mark 함수가 남긴다): 연 흐름 차례, '결과 알림'을 누른 확인거리 */
   marks?: { opened?: number[]; follow?: { flow: number; text: string }[] };
+  /** 만든 직후 검수(2026-12-26, lib/briefing-review.ts): 고친 곳·뺀 곳·그대로 둔 곳. 공통 브리핑에만, 관리자 종이 읽는다 */
+  review?: BriefingReview;
 }
 
 // 4: 회원을 부르지 않는다(2026-11-11 사용자: 맞춤 체크에 이름 빼자, 이름이 너무 많다)
@@ -1513,19 +1517,30 @@ async function make(
     // 아침 예상 점검: 숨긴 동안에도 채점해 남긴다(core/market-call, apps/web/scripts/preview-score.ts)
     const check = pm && extra?.morningCall && extra.bars.length ? morningCheck(extra.morningCall, extra.bars, date) : null;
     if (check) console.info('[insight] 아침 예상 점검', JSON.stringify(check));
-    return (
-      made && {
-        ...(await enrich(made, items, date, prefetch, own)),
-        v: VERSION,
-        ...detail,
-        ...tapeFlow,
-        ...(preview ? { preview } : {}),
-        ...(overnight ? { overnight } : {}),
-        ...(close ? { close: { ...close, ...(check ? { check } : {}) } } : {}),
-        ...(ops.length ? { ops } : {}),
-        basis: { sections: personal.sections, recent: personal.recentCount, seen: personal.seen },
-      }
-    );
+    if (!made) return null;
+    const result: BriefingInsight = {
+      ...(await enrich(made, items, date, prefetch, own)),
+      v: VERSION,
+      ...detail,
+      ...tapeFlow,
+      ...(preview ? { preview } : {}),
+      ...(overnight ? { overnight } : {}),
+      ...(close ? { close: { ...close, ...(check ? { check } : {}) } } : {}),
+      ...(ops.length ? { ops } : {}),
+      basis: { sections: personal.sections, recent: personal.recentCount, seen: personal.seen },
+    };
+    // 만든 직후 검수(2026-12-26 사용자 '한번 만들어지면 한 번 검증하는게 필요하지 않나?', lib/briefing-review.ts): 공통 브리핑만(모두가 같은 글을 받는다).
+    // 저장·알림 전이라 알림 제목·앵커 원고도 고친 글로 나간다. 견줘 보는 시험(generate)은 건너뛴다
+    if (!extra?.common || generate) return result;
+    return reviewBriefing(result, {
+      items,
+      known: [...facts, ...(extra.schedule ?? []), ...(extra.results ?? []), ...(extra.tape ?? []), extra.morning ?? '', ...ops, extra.close ? `${extra.close.who} ${extra.close.where}` : ''],
+      date,
+      pm,
+      dayLine: dayLine(date, pm),
+      ...(pm && extra.amFlows.length ? { amFlows: extra.amFlows } : {}),
+      advises,
+    });
   } catch (e) {
     console.error('[insight] 만들기 실패', `${Date.now() - started}ms`, String((e as Error)?.message ?? e).slice(0, 200));
     return null;
@@ -1625,7 +1640,7 @@ function linksOf(
 const MARKET_TRADE =
   /공매도|매도세|매수세|순매도|순매수|매도 사이드카|매수 사이드카|저가 매수세|매도 (?:행렬|폭탄|공포|공세|비상|물량)|투매|팔아치|\d[\d,.]*\s?(?:만|억|조)?\s?(?:달러|원|주)?\s?(?:어치\s?)?(?:매도|매수)|(?:외국인|기관|개인|연기금|개미)(?:들)?(?:의|이|가|은|는|도)?\s?(?:대량\s?|집중\s?)?(?:매도|매수)|비중이 (?:큰|높은|작은|낮은)/g;
 /** 사고팔기를 권하는 말인지: 권하는 꼴(ADVICE_TO)이거나, 사실 낱말을 떼고도 권유 낱말이 남으면 */
-const advises = (t: string) => ADVICE_TO.test(t) || INVESTING.test(t.replace(MARKET_TRADE, ''));
+export const advises = (t: string) => ADVICE_TO.test(t) || INVESTING.test(t.replace(MARKET_TRADE, ''));
 
 /**
  * 흐름의 핵심 사실·나에게 갖는 의미·성격(11). 의미 문장이 결과를 말하지 않거나(막연한 끝맺음) 투자 권유면 버린다
@@ -2140,8 +2155,11 @@ export async function storedBriefingInsight(userId: string, date: string, slot: 
 
 /** 화면에 보낼 때: 앞서 나온 관련 소식에 글 화면 토큰을 붙인다(토큰은 서버에서만 만든다) */
 export function insightForScreen(insight: BriefingInsight): BriefingInsight {
-  if (!insight.flows.some((f) => f.story?.length)) return insight;
-  return { ...insight, flows: insight.flows.map((f) => (f.story?.length ? { ...f, story: f.story.map((x) => ({ ...x, token: articleToken(x.id) })) } : f)) };
+  // 검수 기록(고치기 전 글)은 관리자만 본다(화면에 보내지 않는다)
+  const shown = { ...insight };
+  delete shown.review;
+  if (!shown.flows.some((f) => f.story?.length)) return shown;
+  return { ...shown, flows: shown.flows.map((f) => (f.story?.length ? { ...f, story: f.story.map((x) => ({ ...x, token: articleToken(x.id) })) } : f)) };
 }
 
 /**
