@@ -8,6 +8,7 @@ import { currentTab, NAV } from "./nav";
  * 모바일 아래 메뉴(2026-11-26 사용자 '메뉴를 밑으로 내리자', 6안): 윗모서리가 둥근 흰 막대에 브리핑·리포트·보관함(nav.ts NAV 순서, 2026-12-25 능력치 칸을 없애 세 칸).
  * 지금 칸은 망고 알약 위 남색 아이콘 + 굵은 글자, 나머지는 회색. 데스크톱은 왼쪽 메뉴(SideNav)라 숨긴다.
  * 리포트 칸의 왕관은 뺐다(2026-12-01 사용자: 리포트 메뉴명에 왕관 아이콘 없애 줘. Free도 이번 주 리포트를 받는다. 화면 제목 앞 왕관은 그대로)
+ * 2026-12-26 증시 칸을 더해 네 칸.
  * data-tabbar가 있으면 globals.css가 --tabbar-h를 잡아 떠 있는 플레이어·알림·고르기 막대가 그 위로 올라간다
  * 리포트·보관함은 내용까지 미리 받아 둔다(prefetch, 5분). 2026-12-09 사용자 '리포트는 이미 만들어놓은거 아냐? 로딩 왜케 느려?' →
  * '그럼 보관함도 마찬가지아냐? 하루에 2번 바뀌잖아': 서버는 평균 0.2초대인데 기본 미리 받기는 뼈대(loading.tsx)까지만이라
@@ -27,7 +28,7 @@ export function BottomNav() {
       aria-label="주 메뉴"
       className="fixed inset-x-0 bottom-0 z-30 rounded-t-[24px] border-t border-line bg-paper pb-[max(10px,env(safe-area-inset-bottom))] pt-2 shadow-[0_-6px_24px_rgb(31_35_64/0.06)] lg:hidden dark:shadow-[0_-6px_24px_rgb(0_0_0/0.4)]"
     >
-      <div className="mx-auto grid max-w-[640px] grid-cols-3 px-3">
+      <div className="mx-auto grid max-w-[640px] grid-cols-4 px-3">
         {NAV.map(({ href, label, Icon }) => {
           const on = tab === href;
           return (

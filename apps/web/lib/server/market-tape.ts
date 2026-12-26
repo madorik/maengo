@@ -31,6 +31,7 @@ import {
   type Quote,
   type TapeQuote,
 } from '../market-tape';
+import type { MarketKey } from '../market-board';
 import { db } from './db';
 
 // 장 앞뒤 숫자판(lib/market-tape.ts 머리말). 이슈 분석을 만들 때 한 번 받아 AI에게 데이터 줄로 준다.
@@ -84,8 +85,8 @@ const industries = async () => (await getJson<{ groups?: NaverIndustry[] }>('htt
  * 일별 종가 1년치 남짓(한 쪽 60개가 상한이라 다섯 쪽, 약 14개월). 칸 아래 작은 줄과 AI 기록 줄(lib/market-tape quoteStats, 2026-12-26)에 쓴다.
  * 몇 쪽 못 받으면 받은 것만(최근 쪽이 없거나 1년이 안 차면 계산하는 쪽이 말하지 않는다)
  */
-async function closes(url: (page: number) => string): Promise<DailyClose[]> {
-  const pages = await Promise.all([1, 2, 3, 4, 5].map((p) => getJson<unknown>(url(p))));
+async function closes(url: (page: number) => string, count = 5): Promise<DailyClose[]> {
+  const pages = await Promise.all(Array.from({ length: count }, (_, i) => i + 1).map((p) => getJson<unknown>(url(p))));
   const rows = pages.flatMap((p) => (Array.isArray(p) ? p : Array.isArray((p as { result?: unknown } | null)?.result) ? (p as { result: unknown[] }).result : []));
   return parseCloses(rows as { localTradedAt?: string; closePrice?: string }[]);
 }
@@ -100,8 +101,31 @@ function records(list: readonly { name: string; q: Quote | null; h: DailyClose[]
   return { notes: new Map(stats.map((x) => [x.name, quoteNote(x.s, x.kind)])), line: recordLine(stats) };
 }
 
-const marketIndex = async (category: 'exchange' | 'bond', code: string) =>
+const marketIndex = async (category: 'exchange' | 'bond' | 'energy', code: string) =>
   (await getJson<{ result?: NaverQuote }>(`https://m.stock.naver.com/front-api/marketIndex/productDetail?category=${category}&reutersCode=${encodeURIComponent(code)}`))?.result ?? null;
+
+const US_CODE: Partial<Record<MarketKey, string>> = { nasdaq: '.IXIC', sp500: '.INX', dow: '.DJI', sox: '.SOX' };
+
+/** 증시 화면(2026-12-26)의 지금 값. 위 숫자판과 같은 곳·같은 10분 캐시. 못 받으면 null */
+export async function marketQuote(key: MarketKey): Promise<Quote | null> {
+  if (key === 'kospi' || key === 'kosdaq') return parseQuote(await krIndex(key === 'kospi' ? 'KOSPI' : 'KOSDAQ'));
+  if (key === 'usdkrw') return parseQuote(await marketIndex('exchange', 'FX_USDKRW'));
+  if (key === 'us10y') return parseQuote(await marketIndex('bond', 'US10YT=RR'));
+  if (key === 'wti') return parseQuote(await marketIndex('energy', 'CLcv1'));
+  return parseQuote(await usIndex(US_CODE[key]!));
+}
+
+/** 증시 화면 그래프의 최근 일별 종가(60거래일). WTI는 네이버가 로그인을 요구해 없다 */
+export async function marketCloses(key: MarketKey): Promise<DailyClose[]> {
+  if (key === 'wti') return [];
+  const page = (p: number) => {
+    if (key === 'kospi' || key === 'kosdaq') return `https://m.stock.naver.com/api/index/${key.toUpperCase()}/price?pageSize=60&page=${p}`;
+    if (key === 'usdkrw') return `https://m.stock.naver.com/front-api/marketIndex/prices?category=exchange&reutersCode=FX_USDKRW&page=${p}&pageSize=60`;
+    if (key === 'us10y') return `https://m.stock.naver.com/front-api/marketIndex/prices?category=bond&reutersCode=US10YT%3DRR&page=${p}&pageSize=60`;
+    return `https://api.stock.naver.com/index/${US_CODE[key]}/price?page=${p}&pageSize=60`;
+  };
+  return closes(page, 1);
+}
 
 /**
  * 출근길(장 전) 숫자: 밤사이 뉴욕 3대 지수·필라델피아 반도체, 미국 상장 한국 ETF, 미 국채 10년, 원/달러, 전 거래일 코스피 외국인·기관·개인 순매수.

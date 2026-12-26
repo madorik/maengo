@@ -108,6 +108,8 @@ export const IconMegaphone = (p: Props) => (
 /** 출렁이는 선: 장중 급변(오르내림 둘 다, 받은 알림 목록 2026-12-09) */
 export const IconPulse = (p: Props) => <Line {...p}><path d="M3 12h3.5l2.5-6 4.5 12 3-8 1.5 2H21" /></Line>;
 export const IconTrendUp = (p: Props) => <Line {...p}><path d="M4 4v16h16" /><path d="M7.5 15l3.5-4 3 3 5-6" /><path d="M15.5 8h3.5v3.5" /></Line>;
+/** 증시 메뉴: 막대 셋(리포트의 오르는 선과 헷갈리지 않게) */
+export const IconBars = (p: Props) => <Line {...p}><path d="M3.5 20.5h17" /><path d="M7 17v-5" /><path d="M12 17V4.5" /><path d="M17 17V9" /></Line>;
 export const IconCoin = (p: Props) => (
   <Line {...p}>
     <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />

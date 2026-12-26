@@ -7,7 +7,7 @@ import { appUrl, siteUrl } from "@/lib/site";
 // 이 파일은 /maengo/robots.txt로 나간다. 검색엔진이 읽는 도메인 루트의 robots.txt는 회사 사이트(apps/company)에 같은 규칙으로 있다.
 // AI 검색 크롤러(GPTBot·OAI-SearchBot·ClaudeBot·PerplexityBot·Google-Extended 등)도 '*' 규칙으로 일부러 연다: 맹고가 AI 답변에 맞게 인용되게(2026-12-01 SEO·GEO 점검).
 // 2026-12-01 로그인 화면 전부(리포트·플레이리스트·결제·온보딩·로그인 돌아오기)를 막는 목록에 더했다. 두 파일을 같이 고친다.
-const PRIVATE_PATHS = ["/api/", "/today", "/article/", "/listen", "/library", "/playlist", "/report", "/premium", "/settings", "/keywords", "/onboarding", "/auth/", "/admin", "/go/"];
+const PRIVATE_PATHS = ["/api/", "/today", "/article/", "/listen", "/library", "/playlist", "/report", "/market", "/premium", "/settings", "/keywords", "/onboarding", "/auth/", "/admin", "/go/"];
 
 export default function robots(): MetadataRoute.Robots {
   const base = siteUrl();

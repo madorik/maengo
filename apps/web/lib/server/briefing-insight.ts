@@ -76,6 +76,7 @@ import { articleToken } from './share-token';
 import { usReleaseDates } from './us-releases';
 import { openAiKey, openaiJson } from './openai';
 import { reviewBriefing } from './briefing-review';
+import { writeMarketNotes } from './market-notes';
 import type { BriefingReview } from '../briefing-review';
 import { db } from './db';
 
@@ -938,6 +939,8 @@ async function commonInsight(profile: Profile, data: TodayData, ctx: UserContext
     making.set(key, job);
   }
   const made = await job;
+  // 증시 화면의 움직인 까닭(2026-12-26): 공통 브리핑을 만든 그 요청이 화면을 보낸 뒤 한 번 적는다(이미 적은 날은 건너뛴다)
+  if (made) later(() => writeMarketNotes(slot));
   return made ? save(made) : previous;
 }
 

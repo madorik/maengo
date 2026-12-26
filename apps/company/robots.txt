@@ -10,6 +10,7 @@ Disallow: /maengo/listen
 Disallow: /maengo/library
 Disallow: /maengo/playlist
 Disallow: /maengo/report
+Disallow: /maengo/market
 Disallow: /maengo/premium
 Disallow: /maengo/settings
 Disallow: /maengo/keywords
