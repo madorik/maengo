@@ -133,3 +133,12 @@ test('첫 문단의 주제만 내거는 문장은 빼고 날짜 문장 다음에
   // 첫 문단 말고는 그대로(뒤 문단의 '관건입니다'·'관심이 쏠립니다'는 뜻이 있다)
   assert.match(briefingScriptSystem(), /주제만 내거는 말로 열지 않는다/);
 });
+
+test('우리 장 앞 숫자: 자료에 넣고, 규칙은 장이 열리는 날만 붙인다(2026-12-26)', () => {
+  const input = { dateLabel: '12월 24일 목요일', slotLabel: '출근길', headline: '', issues: [], items: [], board: ['미국에 상장된 한국 증시 ETF(+2.19%), 뉴욕 12월 23일 마감 기준'] };
+  assert.match(briefingScriptPrompt(input), /\[우리 장 앞 숫자\]\n- 미국에 상장된 한국 증시 ETF\(\+2\.19%\)/);
+  assert.doesNotMatch(briefingScriptPrompt({ ...input, board: [] }), /우리 장 앞 숫자/);
+  assert.match(briefingScriptSystem({ board: true }), /\[우리 장 앞 숫자\]/);
+  assert.doesNotMatch(briefingScriptSystem({ board: true, marketClosed: true }), /\[우리 장 앞 숫자\]/);
+  assert.doesNotMatch(briefingScriptSystem(), /\[우리 장 앞 숫자\]/);
+});

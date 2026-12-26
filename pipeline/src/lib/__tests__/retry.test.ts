@@ -114,3 +114,11 @@ test("이미 있는 오늘 피드: 'pipeline'(열 기본값)은 이 줄을 전�
   assert.equal(existingFeedResult('pipeline', 0), 'had');
   assert.equal(existingFeedResult('pipeline', 2), 'built');
 });
+
+test('수집이 실패하면 5분 뒤 다시: 16:40 수집이 퇴근길(17:10) 앞에 끝나게(2026-12-26)', () => {
+  const now = kst('2026-12-28T16:40:30');
+  const at = kst('2026-12-28T16:40:00').toISOString();
+  const task = { every_minutes: 1440, next_run_at: at, last_status: null, last_stats: null };
+  assert.equal(afterTaskFailure({ ...task, name: 'ingest_pm' }, now).nextRunAt.getTime() - now.getTime(), 5 * 60_000);
+  assert.equal(afterTaskFailure({ ...task, name: 'reports' }, now).nextRunAt.getTime() - now.getTime(), 30 * 60_000);
+});

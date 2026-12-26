@@ -224,7 +224,7 @@ async function finishOk(task: Task, stats: Record<string, unknown>, nextRunAt?: 
 }
 
 /**
- * 실패: 30분 뒤 다시(하루 세 번까지), 그 뒤엔 원래 차례. 실패 횟수와 원래 시각은 last_stats에 남겨 이어 센다.
+ * 실패: 30분(수집은 5분) 뒤 다시(하루 세 번까지), 그 뒤엔 원래 차례. 실패 횟수와 원래 시각은 last_stats에 남겨 이어 센다.
  * 다시 할 시각을 돌려준다(더 하지 않으면 null)
  */
 async function finishFailed(task: Task, msg: string): Promise<Date | null> {

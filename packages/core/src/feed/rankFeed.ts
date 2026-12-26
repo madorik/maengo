@@ -29,6 +29,8 @@ export interface RankCandidate {
   impact?: Impact | null;
   /** 묶음 중심 벡터. 있으면 이미 고른 소식과 같은 사건인지 본다(similar.ts). 없으면 견주지 않는다 */
   centroid?: number[] | null;
+  /** 부르는 쪽이 더하는 점수 배수(공통 브리핑의 증시 영향 순위, driver.ts). 없으면 1 */
+  boost?: number;
 }
 
 export interface RankOptions {
@@ -96,7 +98,7 @@ const FRESHNESS_HOURS = 18;
 
 export function baseScore(c: RankCandidate): number {
   const freshness = Math.exp(-Math.max(0, c.ageHours) / FRESHNESS_HOURS);
-  return freshness * c.sourceWeight * langBoost(c.lang) * impactBoost(impactOf(c)) * (c.popularity ?? 1) * (1 + 0.3 * Math.log(Math.max(1, c.size)));
+  return freshness * c.sourceWeight * langBoost(c.lang) * impactBoost(impactOf(c)) * (c.popularity ?? 1) * (c.boost ?? 1) * (1 + 0.3 * Math.log(Math.max(1, c.size)));
 }
 
 /**
@@ -148,7 +150,7 @@ export function rankFeed(
     for (const t of topicsFor(c.topics, weights)) if (t.relevance >= MIN_RELEVANCE) relevance += (weights[t.topicId] ?? 0) * t.relevance;
     const topicId = bestTopic(c.topics, weights);
     if (relevance <= 0 || !topicId) continue;
-    const major = impactOf(c) === 'major' && c.ageHours <= MAJOR_FIRST_HOURS;
+    const major = impactOf(c) === 'major' && c.ageHours <= MAJOR_FIRST_HOURS && (c.boost ?? 1) >= 1;
     scored.push({ clusterId: c.id, topicId, score: relevance * baseScore(c), isVideo: c.isVideo, major, centroid: c.centroid, ageHours: c.ageHours });
   }
   scored.sort((a, b) => b.score - a.score || a.clusterId - b.clusterId);

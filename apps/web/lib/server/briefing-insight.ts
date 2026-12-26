@@ -2,7 +2,7 @@ import 'server-only';
 import { after } from 'next/server';
 import { pastBriefingItems } from './feed';
 import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
-import { isMarketShock, isMinorCoinTick, MIN_RELEVANCE } from '@maengo/core/feed';
+import { isMarketShock, isMinorCoinTick, MIN_RELEVANCE, priorityRules } from '@maengo/core/feed';
 import type { InsightMarket, MarketKey } from '@maengo/core/markets';
 import { marketKeysFor } from '@maengo/core/markets';
 import { OWN_MARKET, isIssueKind, marketFactLine, ownCells, ownKeysOf, type CheckState, type IssueKind, type OwnCell, type OwnKey } from '@maengo/core/issue';
@@ -1435,7 +1435,7 @@ async function make(
   // 퇴근길 오늘 장 마감 칸(누가·무엇이·어디가, 2026-12-25)은 장 규칙이 붙고 서버 마감 칸을 받았을 때만 '무엇이'를 받는다
   const wantClose = pm && !!linkRules && !!extra?.close;
   const ops = extra?.ops ?? [];
-  const system = [systemFor(date, pm), usShockRules(items, date, pm), pm ? '' : overnightResultRules(extra?.overnight ?? []), staleHeadRules(items, date, pm), extra?.common ? sideStoryRules(items, date, pm) : '', linkRules, opsRules(ops), wantClose ? closeRules() : '', pm && extra?.amFlows.length ? amRepeatRules() : '']
+  const system = [systemFor(date, pm), usShockRules(items, date, pm), pm ? '' : overnightResultRules(extra?.overnight ?? []), staleHeadRules(items, date, pm), extra?.common ? sideStoryRules(items, date, pm) : '', extra?.common && !isMarketClosedDate(date) ? priorityRules(items, pm ? 'pm' : 'am') : '', linkRules, opsRules(ops), wantClose ? closeRules() : '', pm && extra?.amFlows.length ? amRepeatRules() : '']
     .filter(Boolean)
     .join('\n\n');
   const user = [

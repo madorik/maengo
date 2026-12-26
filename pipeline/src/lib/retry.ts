@@ -41,6 +41,12 @@ export function isInactive(lastSeenAt: string | null | undefined, createdAt: str
 
 /** 실패한 작업을 다시 해 볼 간격 */
 export const TASK_RETRY_MS = 30 * 60_000;
+/**
+ * 수집은 5분 뒤 다시(2026-12-26): 오후 수집을 16:40으로 옮겨, 30분 뒤면 퇴근길 브리핑(17:10)이 새 소식 없이 만들어진다.
+ * 같은 날 아침 06:40 수집도 한 번 실패해 07:15(출근길 07:10 뒤)에야 다시 돌았다
+ */
+export const COLLECT_RETRY_MS = 5 * 60_000;
+const COLLECT_TASKS = new Set(['ingest', 'ingest_late', 'ingest_pm']);
 /** 하루(KST)에 다시 해 보는 횟수. 넘으면 원래 차례(다음 날 같은 시각)로 */
 export const TASK_RETRIES = 3;
 
@@ -58,6 +64,8 @@ export interface TaskFailState {
 
 /** claim_scheduler_tasks가 돌려주는 줄 중 여기서 쓰는 칸 */
 export interface TaskRow {
+  /** 작업 이름(수집은 다시 해 볼 간격이 짧다) */
+  name?: string;
   every_minutes: number;
   next_run_at: string;
   last_status: string | null;
@@ -79,7 +87,7 @@ export function prevFailure(t: TaskRow): TaskFailState | null {
 }
 
 /**
- * 작업이 실패했다: 다음 차례와 남길 실패 기록. 30분 뒤 다시, 하루 세 번까지.
+ * 작업이 실패했다: 다음 차례와 남길 실패 기록. 30분(수집은 5분) 뒤 다시, 하루 세 번까지.
  * 주기가 그보다 짧은 작업(다시 시도가 원래 차례보다 늦는 것)은 원래 차례로 둔다
  */
 export function afterTaskFailure(t: TaskRow, now: Date): { nextRunAt: Date; state: TaskFailState } {
@@ -88,7 +96,7 @@ export function afterTaskFailure(t: TaskRow, now: Date): { nextRunAt: Date; stat
   const anchor = prev?.anchor ?? t.next_run_at;
   const fails = prev && prev.failDate === today ? prev.fails + 1 : 1;
   const regular = anchoredNext(anchor, t.every_minutes, now);
-  const retry = new Date(now.getTime() + TASK_RETRY_MS);
+  const retry = new Date(now.getTime() + (COLLECT_TASKS.has(t.name ?? '') ? COLLECT_RETRY_MS : TASK_RETRY_MS));
   const again = fails <= TASK_RETRIES && retry < regular;
   return { nextRunAt: again ? retry : regular, state: { failDate: today, fails, anchor, retryAt: again ? retry.toISOString() : null } };
 }

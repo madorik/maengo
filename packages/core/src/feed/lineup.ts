@@ -1,3 +1,4 @@
+import { marketDriver } from './driver';
 import { KR_INDEX, US_INDEX } from './impact';
 import { baseScore, type RankCandidate } from './rankFeed';
 
@@ -87,7 +88,8 @@ export function isUsClose(c: Pick<LineupCandidate, 'title' | 'ageHours'>): boole
  */
 export function isKrClose(c: Pick<LineupCandidate, 'title' | 'ageHours'>, date: string, now: Date): boolean {
   const t = c.title ?? '';
-  if (!KR_INDEX.test(t) || NOT_KR_CLOSE.test(t)) return false;
+  // 등락 말이 있어야 마감 기사다('코스닥 체질 바꾸고 주가 누르기 막는다'가 퇴근길 첫 자리였다, 2026-12-26)
+  if (!KR_INDEX.test(t) || NOT_KR_CLOSE.test(t) || !(MOVE.test(t) || /(붕괴|회복|돌파|사수|턱걸이|\d\s?%)/.test(t))) return false;
   const firstSeen = now.getTime() - c.ageHours * 3_600_000;
   return firstSeen >= Date.parse(`${date}T15:20:00+09:00`);
 }
@@ -123,11 +125,12 @@ function fits(kind: SpineKind, c: LineupCandidate, date: string, now: Date): boo
     case 'kr-close':
       return isKrClose(c, date, now);
     case 'macro':
-      return c.ageHours <= 24 && isMacro(c) && !isUsClose(c);
+      // 지표·정책 말이 있어도 증시 갈래가 아니면 앞자리에 두지 않는다('한은→세종 지방이전', 2026-12-26)
+      return c.ageHours <= 24 && isMacro(c) && !isUsClose(c) && !!marketDriver(c.title);
     case 'fx-rates':
       return c.ageHours <= 12 && !!c.title && FX_RATES.test(c.title) && !KR_INDEX.test(c.title);
     case 'kr-today':
-      return isKrToday(c) && !isUsClose(c);
+      return isKrToday(c) && !isUsClose(c) && !!marketDriver(c.title);
   }
 }
 

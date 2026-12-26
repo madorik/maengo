@@ -5,3 +5,4 @@ export * from './impact';
 export * from './similar';
 export * from './tidy';
 export * from './lineup';
+export * from './driver';

@@ -1,4 +1,4 @@
-import { bestTopic, COIN_CAP, cosine, isCoin, isMarketQuote, isMarketShock, isPromo, isSideStory, linkCap, rankDistinct, rankFeed, SIDE_CAP, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
+import { bestTopic, COIN_CAP, cosine, DRIVER_CAP, driverBoost, marketDriver, isBoardItem, isCoin, isMarketQuote, isMarketShock, isPromo, isSideStory, linkCap, rankDistinct, rankFeed, SIDE_CAP, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
 import { addDays, isMarketClosedDate, isPushDay, kstDate } from '@maengo/core/kst';
 import { weekStart } from '@maengo/core/report';
@@ -416,7 +416,7 @@ async function nightResultItems(ctx: Ctx, seen: Map<number, Candidate>, exclude:
  * 빼는 것은 지난 14일 공통 목록(오후면 그날 오전 것도)과 지난 사흘 받은 것과 같은 사건. 회원마다 읽은 것·알아요·맞춤 정보는 보지 않는다.
  * 시간 안에 하루 소식만큼 못 모으면 적지 않고 'later'(다음 실행이 이어서, 이미 요약한 것은 그대로 쓴다). 표가 없으면 undefined
  */
-async function commonFeed(
+export async function commonFeed(
   ctx: Ctx,
   slot: Slot,
   audience: Audience[],
@@ -424,8 +424,10 @@ async function commonFeed(
   seen: Map<number, Candidate>,
   ensureSummary: (id: number) => Promise<boolean>,
   blocked: () => boolean,
+  /** 시험: 저장된 목록을 보지 않고 저장도 하지 않는다. boost=false면 증시 영향 순위 없이(예전 방식) */
+  trial?: { boost: boolean },
 ): Promise<RankedItem[] | 'later' | 'blocked' | 'empty' | undefined> {
-  const saved = await readCommonFeed(ctx.date, slot);
+  const saved = trial ? null : await readCommonFeed(ctx.date, slot);
   if (saved === undefined) return undefined;
   const asRanked = (items: CommonItem[]): RankedItem[] => items.map((x) => ({ clusterId: x.clusterId, topicId: x.topicId, score: 0 }));
   if (saved) return asRanked(saved);
@@ -442,8 +444,12 @@ async function commonFeed(
   const mine = (await recentFrom(rows, ctx, new Map()).catch(() => new Map<string, RecentOf>())).get(a.id) ?? { today: [], past: [] };
   const usable = () => [...seen.values()].filter((c) => summarizable(c) && (c.summarized || !blocked()));
   // 홍보 글(기부·수상·인증·협약)은 고르지 않는다(core/feed/lineup.ts isPromo)
+  // 증시를 움직이는 힘의 순위를 점수에 곱한다(core/feed/driver.ts, 2026-12-26)
   const dropPromo = () => {
-    for (const c of seen.values()) if (isPromo(c.title)) exclude.add(c.id);
+    for (const c of seen.values()) {
+      if (isPromo(c.title) || (trial?.boost !== false && isBoardItem(c.title, slot))) exclude.add(c.id);
+      if (trial?.boost !== false) c.boost = driverBoost(c.title);
+    }
   };
   dropPromo();
   // 지난 사흘 받은 것과 거의 같은 소식은 뺀다(후보가 늘 때마다 다시 본다)
@@ -500,6 +506,9 @@ async function commonFeed(
   const got: RankedItem[] = [];
   /** 증시와 먼 소식(생활 제도·보안 사고·읽을거리, core/feed/lineup isSideStory): 따로 모아 SIDE_CAP개까지 맨 뒤에 */
   const side: RankedItem[] = [];
+  /** 한 갈래가 DRIVER_CAP을 넘은 소식(반도체 기사 넷째부터). 자리가 남을 때만 */
+  const over: RankedItem[] = [];
+  const kinds = new Map<string, number>();
   let coins = 0;
   let i = 0;
   while (i < ranked.length && got.length < rest) {
@@ -519,10 +528,19 @@ async function commonFeed(
         side.push({ ...r, topicId });
         return;
       }
+      const kind = trial?.boost === false ? null : marketDriver(c?.title);
+      if (kind) {
+        if ((kinds.get(kind) ?? 0) >= DRIVER_CAP) {
+          over.push({ ...r, topicId });
+          return;
+        }
+        kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+      }
       got.push({ ...r, topicId });
     });
     if (Date.now() > deadline) break;
   }
+  got.push(...over.slice(0, Math.max(0, rest - got.length)));
   if (!got.length && !side.length && !spine.length) return Date.now() > deadline ? 'later' : blocked() ? 'blocked' : 'empty';
   // 시간이 모자라 덜 모았으면 적지 않는다(모두가 덜 받은 목록으로 굳지 않게). 후보가 더 없어서 모자란 것은 그대로 적는다
   if (got.length < rest && i < ranked.length && Date.now() > deadline) return 'later';
@@ -531,6 +549,7 @@ async function commonFeed(
   const tail = side.slice(0, Math.max(SIDE_CAP, rest - got.length));
   const market = got.slice(0, Math.max(0, rest - Math.min(tail.length, SIDE_CAP)));
   const ordered = [...spine, ...(market.length ? reorder(market, a, { ...opts, visible: rest }, seen) : []), ...tail].slice(0, want);
+  if (trial) return ordered;
   const stored = await saveCommonFeed(ctx.date, slot, ordered.map((r) => ({ clusterId: r.clusterId, topicId: r.topicId })));
   ctx.log(`공통 목록 ${ctx.date} ${slot} ${stored.length}개(앞자리 ${spine.length}개·밤사이 결과 ${night.length}개·코인 ${coins}개·먼 소식 ${Math.min(side.length, tail.length)}개, 회원 ${audience.length}명)`);
   return asRanked(stored);

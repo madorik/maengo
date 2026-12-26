@@ -476,3 +476,19 @@ export function withNotes(quotes: readonly TapeQuote[], notes: ReadonlyMap<strin
     return note ? { ...q, note } : q;
   });
 }
+
+/** 앵커 원고에 넘기는 '우리 장 앞 숫자'에 쓰는 칸(미국 3대 지수는 뉴욕 마감 이슈가 이미 말한다) */
+const BOARD_NAMES = new Set(['필라델피아 반도체', '한국 ETF', '원/달러']);
+
+/**
+ * 출근길 앵커 원고의 우리 장 앞 숫자(core/briefing-script BriefingScriptInput.board, 2026-12-26): 화면에 보이는 밤사이 숫자 칸과 전 거래일 코스피 외국인·기관 수급.
+ * 둘 다 이슈 분석에 저장된 값이라 화면과 원고가 같은 숫자를 말한다. 이름 붙은 칸이 없으면 빈 배열
+ */
+export function scriptBoard(board: OvernightBoard | null | undefined, flow: FlowDay | null | undefined): string[] {
+  const quotes = (board?.quotes ?? []).filter((q) => BOARD_NAMES.has(q.name));
+  if (!board || !quotes.length) return [];
+  const lines = quotes.map((q) => `${q.name === '한국 ETF' ? '미국에 상장된 한국 증시 ETF' : q.name}${q.value ? ` ${q.value}` : ''}(${pctText(q.pct)})${q.note ? `, ${q.note}` : ''}, ${board.basis}`);
+  const side = (name: string, n: number) => `${name} ${n < 0 ? '순매도' : '순매수'} ${wonText(Math.abs(n)).replace(/^\+/, '')}`;
+  if (flow) lines.push(`전 거래일(${dayText(flow.day)}) 코스피 ${side('외국인', flow.foreign)}, ${side('기관', flow.institution)}`);
+  return lines;
+}

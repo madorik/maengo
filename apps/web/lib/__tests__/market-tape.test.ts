@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ewyLine, flowLine, fxLine, krCloseLine, parseCloses, parseQuote, pctText, previewQuotes, quoteNote, quoteStats, recordLine, us10yLine, usCloseLine, withNotes, type DailyClose } from '../market-tape';
+import { ewyLine, flowLine, fxLine, krCloseLine, parseCloses, parseQuote, pctText, previewQuotes, quoteNote, quoteStats, recordLine, scriptBoard, us10yLine, usCloseLine, withNotes, type DailyClose } from '../market-tape';
 
 // 2026-12-24 네이버 증권 실제 답(필요한 칸만)
 const nasdaq = { closePrice: '25,028.96', compareToPreviousClosePrice: '282.98', fluctuationsRatio: '1.14', localTradedAt: '2026-12-23T17:15:59-05:00', marketStatus: 'CLOSE', compareToPreviousPrice: { code: '2', name: 'RISING' } };
@@ -192,4 +192,16 @@ test('일별 종가 읽기: 오래된 것부터, 같은 날은 하나만', () =>
 test('최근 쪽 기록이 없으면(마지막 기록이 일주일 넘게 앞서면) 계산하지 않는다', () => {
   const h = year(3).slice(0, -1).filter((d) => d.day < '2026-12-10');
   assert.equal(quoteStats(h, { day: '2026-12-24', value: 200 }), null);
+});
+
+test('원고에 넘기는 우리 장 앞 숫자: 미국 3대 지수는 빼고 한국 ETF·수급을 말로(2026-12-26)', () => {
+  const board = { title: '밤사이 미국 증시', basis: '뉴욕 12월 23일 마감 기준', quotes: [{ name: '다우', value: '50,106.50', pct: 0.65 }, { name: '필라델피아 반도체', value: '9,831.27', pct: 1.75 }, { name: '한국 ETF', value: '', pct: 2.19 }] };
+  const flow = { day: '2026-12-23', foreign: -30, institution: 9596, personal: -9839 };
+  assert.deepEqual(scriptBoard(board, flow), [
+    '필라델피아 반도체 9,831.27(+1.75%), 뉴욕 12월 23일 마감 기준',
+    '미국에 상장된 한국 증시 ETF(+2.19%), 뉴욕 12월 23일 마감 기준',
+    '전 거래일(12월 23일) 코스피 외국인 순매도 30억 원, 기관 순매수 9,596억 원',
+  ]);
+  assert.deepEqual(scriptBoard(null, flow), []);
+  assert.deepEqual(scriptBoard({ ...board, quotes: board.quotes.slice(0, 1) }, flow), []);
 });

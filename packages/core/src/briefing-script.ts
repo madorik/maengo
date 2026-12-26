@@ -25,6 +25,11 @@ export interface BriefingScriptInput {
   issues: { title: string; claim?: string; fact?: string; effect?: string; reasons?: string[]; figure?: { label: string; value: string }; watch?: { text: string; date?: string }[]; fund?: string }[];
   /** 그 브리핑의 소식(차례대로): 제목·요약·본문 */
   items: { title: string; short: string; body: string[] }[];
+  /**
+   * 출근길, 장이 열리는 날만: 우리 장을 앞두고 볼 숫자(밤사이 필라델피아 반도체·한국 ETF·원/달러, 전 거래일 외국인 수급). 사실만, 예상은 넣지 않는다.
+   * 2026-12-26 원고 견본이 미국 소식으로만 끝나 '그래서 우리 장은'이 없었다
+   */
+  board?: string[];
   /** 토·일 브리핑이라 국내·미국 증시가 쉰다(2026-12-13 주말 브리핑: 금요일 급락을 일요일에도 지금 일처럼 말했다) */
   marketClosed?: boolean;
 }
@@ -57,12 +62,22 @@ const WEEKEND_SCRIPT_RULE = `
 [장 쉬는 날] 오늘은 국내 증시가 쉬는 날(토·일 또는 휴장일)이다. 지난 거래일의 지수·주가·환율 움직임은 그 요일('금요일')이나 '이번 주'를 붙여 지난 일로 말하고, 지금 벌어지는 일처럼(공포가 번지고 있다·흔들리고 있다) 말하지 않는다. 시장 이야기는 돌아보는 꼴로 짧게, 새로 나온 정책·생활 경제·다가오는 일정을 앞세운다.
 토·일에 '이번 주'는 방금 끝난 월~금 거래 주다. 그 주의 지수·수급 움직임을 '지난주'라고 하지 않는다('지난주'는 그 앞 주에만). 한 주 등락은 '코스닥은 이번 주 0.8% 내렸습니다'처럼 말하고, 견준 날짜('12월 17일보다')는 말하지 않는다.`;
 
+/** 우리 장 앞 숫자(BriefingScriptInput.board)를 한 문단으로 읽는 규칙 */
+const BOARD_SCRIPT_RULE = `
+
+[우리 장 앞 숫자] 이 자료가 있으면 [이슈] 문단들 뒤, '이 밖에' 문단 앞에 우리 증시 이야기 한 문단을 꼭 넣는다. 듣는 사람은 곧 열릴 우리 장이 궁금하다.
+- 두세 문장: 밤사이 국내 증시와 가까운 숫자(한국 ETF·필라델피아 반도체·원/달러 가운데 가장 크게 움직인 것 하나)와 전 거래일 수급(외국인·기관 가운데 금액이 큰 쪽)을 사실로 전한다. 숫자는 둘까지, 이 문단의 숫자도 전체 수에 센다.
+- 뉴욕 기준 날짜가 브리핑 전날이 아니면 '밤사이'라고 하지 않고 그 날짜의 요일로 말한다.
+- '미국에 상장된 한국 증시 ETF'처럼 처음 듣는 사람도 알게 말한다. '엇갈렸습니다'는 오른 것과 내린 것(산 쪽과 판 쪽)이 실제로 섞였을 때만 쓴다.
+- [이슈]에 우리 기업·업종에 닿는 소식이 있으면 이 문단이 그 소식을 받아 잇는다.
+- 오늘 우리 장이 오를지 내릴지, 강세·약세 출발인지는 말하지 않는다. 숫자에 없는 까닭을 붙이지 않는다.`;
+
 /**
  * 원고 지시문. slotLabel은 그 브리핑 이름('출근길'·'퇴근길', 토·일은 '오전'·'오후', core/kst slotName).
  * 2026-12-19 사용자 '12월19일은 주말인데 무슨 출근길이야': 여는 말 예시가 '출근길'로 박혀 있어 토요일 원고가 '토요일 출근길 경제 브리핑입니다'로 나갔다
  */
-export function briefingScriptSystem(opts: { marketClosed?: boolean; slotLabel?: string } = {}): string {
-  return `${scriptSystem(opts.slotLabel || '출근길')}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}`;
+export function briefingScriptSystem(opts: { marketClosed?: boolean; slotLabel?: string; board?: boolean } = {}): string {
+  return `${scriptSystem(opts.slotLabel || '출근길')}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}${opts.board && !opts.marketClosed ? BOARD_SCRIPT_RULE : ''}`;
 }
 
 /**
@@ -217,6 +232,7 @@ export function briefingScriptPrompt(input: BriefingScriptInput): string {
     if (watch.length) lines.push(`다음에 볼 것: ${watch.map((w) => (w.date ? `${w.date} ${w.text}` : w.text)).join(' / ')}`);
     if (f.fund) lines.push(`자금 한 줄: ${f.fund}`);
   });
+  if (input.board?.length) lines.push('[우리 장 앞 숫자]', ...input.board.map((x) => `- ${x}`));
   lines.push('[소식]');
   for (const it of input.items) {
     const body = it.body.join(' ').slice(0, ITEM_BODY_MAX);

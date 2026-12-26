@@ -11,6 +11,7 @@ import { COMMON_BRIEFING, slotName } from '@maengo/core/sections';
 import { isLinkTopicId } from '@maengo/core/topics';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
+import { scriptBoard } from '../market-tape';
 import { basicTts, logUsage, premiumTts, ttsEngineFor, type TtsEngine } from './ai';
 import { audioStore } from './audio-store';
 import type { BriefingInsight } from './briefing-insight';
@@ -99,7 +100,7 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
   if (!apiKey) return run;
   const source = briefingScriptPrompt(input);
   let t = Date.now();
-  const draft = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel }), user: source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
+  const draft = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length }), user: source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
   run.ms.draft = Date.now() - t;
   run.draft = ((draft as { paragraphs?: unknown }).paragraphs as unknown[] | undefined)?.filter((p): p is string => typeof p === 'string') ?? [];
   if (!run.draft.length) return run;
@@ -172,6 +173,12 @@ function withPreview(issues: BriefingScriptInput['issues'], preview: BriefingIns
   return [...issues.slice(0, 1), one, ...issues.slice(1)];
 }
 
+/** 출근길 원고에 넘기는 우리 장 앞 숫자(2026-12-26, lib/market-tape scriptBoard). 숫자 칸을 못 받은 날은 넣지 않는다 */
+function boardOf(slot: 'am' | 'pm', row: Pick<BriefingInsight, 'overnight' | 'tapeFlow'>): { board?: string[] } {
+  const board = slot === 'am' ? scriptBoard(row.overnight, row.tapeFlow) : [];
+  return board.length ? { board } : {};
+}
+
 async function heardFunds(userId: string, date: string, slot: 'am' | 'pm'): Promise<Set<string>> {
   const { data, error } = await db.from('briefing_insights').select('date,slot,funds:data->anchor->funds').eq('user_id', userId).gte('date', addDays(date, -FUND_REPEAT_DAYS)).lte('date', date);
   if (error) {
@@ -206,7 +213,7 @@ export async function anchorInput(profile: Profile, date: string, slot: 'am' | '
   return {
     dateLabel: dateLabel(date),
     slotLabel: slotName(slot, date),
-    ...(isMarketClosedDate(date) ? { marketClosed: true } : {}),
+    ...(isMarketClosedDate(date) ? { marketClosed: true } : boardOf(slot, data)),
     headline: data.headline ?? '',
     issues: withPreview(
       data.flows.map((f) => ({
@@ -315,7 +322,7 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
       input: {
         dateLabel: dateLabel(date),
         slotLabel: slotName(slot, date),
-        ...(isMarketClosedDate(date) ? { marketClosed: true } : {}),
+        ...(isMarketClosedDate(date) ? { marketClosed: true } : boardOf(slot, row)),
         headline: '',
         issues: withPreview(
           chosen.map((f) => ({
