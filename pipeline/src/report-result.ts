@@ -1,6 +1,7 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
 import { fetchUsReleases, nextGate, releaseAt } from '@maengo/core/calendar';
 import { cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, keywordPrompt, type OutlookDeep } from '@maengo/core/deep';
+import { earningsCorp, prelimText } from '@maengo/core/dart';
 import { combinedEvent } from '@maengo/core/expect';
 import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
 import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
@@ -19,6 +20,7 @@ import {
   weekLinePrompt,
 } from '@maengo/core/result';
 import { check, db, selectAll } from './lib/db';
+import { prelimResult } from './lib/dart';
 import { env } from './lib/env';
 import { extractArticle } from './lib/extract';
 import { parseFeed } from './lib/feed';
@@ -216,13 +218,17 @@ export async function findResult(
     if (opts.trace) opts.trace.candidates = found;
     const fresh = found.filter((c) => !seen.has(c.url));
     // 처음 보는 기사가 없거나, 결과를 알리는 제목이 하나도 없으면 AI를 부르지 않는다
-    if (!fresh.length || !found.some((c) => resultScore(c.title) > 0)) return { result: null, watch: watch(fresh.map((c) => c.url)) };
+    // 큰 기업 실적이면 회사가 전자공시에 낸 숫자를 첫 근거로(2026-12-26). 처음 보는 공시면 기사가 없어도 묻는다
+    const corp = earningsCorp(e.title);
+    const filing = corp && (await prelimResult(env.dartKey, corp, e.date, addDays(e.date, 1)));
+    const newFiling = !!filing && !seen.has(filing.url);
+    if (!newFiling && (!fresh.length || !found.some((c) => resultScore(c.title) > 0))) return { result: null, watch: watch(fresh.map((c) => c.url)) };
 
     const read = await mapLimit(found.slice(0, ARTICLES_MAX + 2), 4, async (c) => ({ c, text: (await extractArticle(c.url, 6000)).slice(0, ARTICLE_CHARS) }));
-    const articles: ResultArticle[] = read
-      .filter((x) => x.text.length >= 200)
+    const own = corp && filing ? [{ outlet: '전자공시', title: `${corp.name} ${filing.prelim.period} 잠정실적 발표`, url: filing.url, at: now.toISOString(), text: prelimText(corp.name, filing.prelim) }] : [];
+    const articles: ResultArticle[] = [...own, ...read.filter((x) => x.text.length >= 200).map(({ c, text }) => ({ outlet: c.outlet, title: c.title, url: c.url, at: c.at, text }))]
       .slice(0, ARTICLES_MAX)
-      .map(({ c, text }, i) => ({ ref: `N${i + 1}`, outlet: c.outlet, title: c.title, url: c.url, at: c.at, text }));
+      .map((a, i) => ({ ref: `N${i + 1}`, ...a }));
     if (!articles.length) return { result: null, watch: watch(fresh.map((c) => c.url)) };
     // 화면 '수치로 보면'의 숫자: 결과로 바뀐 것을 돌려받는다(2026-12-26: 금리를 올린 뒤에도 '한미 금리 차 2.50~2.75%p'가 그대로였다)
     const figures = shownFigures(e, outlook.deep?.[String(k)] as OutlookDeep | undefined);
@@ -242,7 +248,7 @@ export async function findResult(
       result = fred.expect ? { ...bare, expected: fred.expect, ...(fred.expectPrev ? { expectedPrev: fred.expectPrev } : {}) } : bare;
     }
     // 묶은 일정에서 아직 다른 지표뿐이라 비었으면 본 기사를 남기지 않는다(기다림이 끝난 뒤 새 기사가 없어도 다시 묻게)
-    return { result, watch: watch(splitBy && !result ? [] : found.map((c) => c.url)) };
+    return { result, watch: watch(splitBy && !result ? [] : [...own, ...found].map((c) => c.url)) };
   } finally {
     await Promise.all(logs);
   }

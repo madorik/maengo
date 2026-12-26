@@ -17,6 +17,7 @@ import { reportPath } from '@maengo/core/sections';
 import { REPORT_OPENAI_FROM } from '@maengo/core/site';
 import { isLinkTopicId, TOPIC_BY_ID } from '@maengo/core/topics';
 import { check, db, selectAll } from './lib/db';
+import { earningsDates } from './lib/dart';
 import { env } from './lib/env';
 import { marketsFor } from './lib/markets';
 import { pushToUser, rememberNotification } from './lib/push';
@@ -106,14 +107,14 @@ type SummaryRow = { cluster_id: number; title: string; short: string; category: 
 
 /**
  * 그 주 일정·정리를 만든다(저장하지 않는다. 시험할 때도 이것만 부른다). 자료: 지난주(월~일) 요약된 소식, 지난주 모든 회원 브리핑의 확인거리,
- * 이번 주 미국 지표 발표일(FRED), 금통위·FOMC 표, 지난주 시장(ECOS), 지난 리포트에서 미리 본 일정(결과를 짚는다). 후보가 없거나 정리를 못 만들면 던진다
+ * 이번 주 미국 지표 발표일(FRED), 금통위·FOMC 표, 큰 기업 실적 발표 예고(전자공시), 지난주 시장(ECOS), 지난 리포트에서 미리 본 일정(결과를 짚는다). 후보가 없거나 정리를 못 만들면 던진다
  */
 export async function composeOutlook(
   start: string,
   opts: { onRaw?: (raw: unknown, model: string) => void; /** AI에게 준 자료(시험·비교용) */ onPrompt?: (prompt: string) => void } = {},
 ): Promise<Outlook> {
   const from = addDays(start, -7);
-  const [summaries, insightRows, us, markets, prevOutlook] = await Promise.all([
+  const [summaries, insightRows, us, markets, prevOutlook, earnings] = await Promise.all([
     selectAll<SummaryRow>((f, t) =>
       db
         .from('summaries')
@@ -136,6 +137,8 @@ export async function composeOutlook(
     // 지난주 시장: 앞앞 주부터 받아 지난주 한 주 등락을 견준다. 키가 없거나 못 받으면 빈 배열(지표 칸 없이 만든다)
     marketsFor(addDays(start, -14), from, addDays(start, -1)),
     outlookOf(from),
+    // 큰 기업 실적 발표 예고(전자공시, 2026-12-26)
+    earningsDates(env.dartKey, start, addDays(start, 6), kstDate()),
   ]);
   const sizes = new Map(
     (await inIds<{ id: number; size: number | null }>(summaries.map((s) => s.cluster_id), (c) => db.from('clusters').select('id,size').in('id', c), 'clusters size')).map((c) => [c.id, c.size ?? 1]),
@@ -152,7 +155,7 @@ export async function composeOutlook(
   const watches: WatchMention[] = insightRows.flatMap((r) =>
     (r.flows ?? []).flatMap((f) => (f.watch ?? []).map((text, j) => ({ date: r.date, text, ...(f.watchDates?.[j] ? { due: f.watchDates[j] } : {}) }))),
   );
-  const candidates = outlookCandidates(start, { us, watches, news });
+  const candidates = outlookCandidates(start, { us, watches, news, earnings });
   if (!candidates.length) throw new Error('이번 주 일정 후보가 없음');
   const picked = pickOutlookNews(news, candidates);
   const marketLines = markets.map((m) => marketPromptLine(m, from)).filter((l): l is string => !!l);

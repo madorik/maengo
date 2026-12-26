@@ -35,6 +35,8 @@ export const env = {
   ecosKey: process.env.ECOS_API_KEY?.trim() ?? '',
   /** 세인트루이스 연준 FRED 키(이번 주 리포트 일정 후보의 미국 지표 발표일, 2026-11-29). 없으면 발표 일정 없이 브리핑·소식에 나온 날짜로만 */
   fredKey: process.env.FRED_API_KEY?.trim() ?? '',
+  /** 금융감독원 OpenDART 키(큰 기업 실적 발표 예고·잠정실적, 2026-12-26, lib/dart.ts). 없으면 실적 일정·결과는 기사로만 */
+  dartKey: process.env.DART_API_KEY?.trim() ?? '',
   /** 알림을 눌렀을 때 열 맹고 주소(웹 푸시 링크). 도메인 + /maengo, 끝에 / 없음 */
   siteUrl: new URL(process.env.NEXT_PUBLIC_SITE_URL?.trim() || DEFAULT_SITE_ORIGIN).origin + MAENGO_BASE_PATH,
 };

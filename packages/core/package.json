@@ -40,7 +40,8 @@
     "./issue": "./src/issue.ts",
     "./same-story": "./src/same-story.ts",
     "./title": "./src/util/title.ts",
-    "./market-call": "./src/market-call.ts"
+    "./market-call": "./src/market-call.ts",
+    "./dart": "./src/dart.ts"
   },
   "dependencies": {
     "@google/genai": "^2.28.0"

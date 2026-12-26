@@ -1,4 +1,5 @@
 import type { CategoryId } from './categories';
+import { EARNINGS_WEEK_MAX, type EarningsDate } from './dart';
 import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, dueOf, majorEvent, plusDays, eventPlainName, eventShortName, gateText, type Gate, fomcMinutesDays, krReleasesOn, releaseAt } from './calendar';
 
 export { MARKET_EVENT, UNCHECKABLE_EVENT, majorEvent } from './calendar';
@@ -246,7 +247,7 @@ const sameKey = (date: string, text: string) => `${date}|${text.replace(/^(?:\d{
  * 이번 주(start 월요일~일요일) 일정 후보: ① 발표 일정(FRED 미국 지표·금통위·FOMC 표) ② 지난주 브리핑 확인거리 가운데 이번 주 날짜인 것(같은 일정은 하나로, 나온 횟수)
  * ③ 지난주 소식 글에 이번 주 날짜가 나온 것. 발표 일정 먼저, 그다음 나온 횟수 많은 차례. 번호는 C1부터
  */
-export function outlookCandidates(start: string, input: { us: readonly { id: number; date: string }[]; watches: readonly WatchMention[]; news: readonly NewsLine[] }): OutlookCandidate[] {
+export function outlookCandidates(start: string, input: { us: readonly { id: number; date: string }[]; watches: readonly WatchMention[]; news: readonly NewsLine[]; /** 큰 기업이 전자공시로 알린 실적 발표일(중요한 회사부터, 2026-12-26) */ earnings?: readonly EarningsDate[] }): OutlookCandidate[] {
   const end = plusDays(start, 6);
   const inWeek = (d: string | null | undefined): d is string => !!d && d >= start && d <= end;
   const list: Omit<OutlookCandidate, 'ref'>[] = [];
@@ -276,6 +277,9 @@ export function outlookCandidates(start: string, input: { us: readonly { id: num
   }
   const minutes = fomcMinutesDays().find(inWeek);
   if (minutes) put({ date: minutes, text: '미국 FOMC 의사록 공개(한국 시간 새벽)', source: 'calendar', mentions: 0, ids: [] });
+  for (const e of (input.earnings ?? []).filter((x) => inWeek(x.date)).slice(0, EARNINGS_WEEK_MAX)) {
+    put({ date: e.date, text: `${e.name} ${e.quarter ? `${e.quarter} ` : ''}실적 발표(회사가 전자공시로 알림)`, source: 'calendar', mentions: 0, ids: [] });
+  }
   for (const w of input.watches) {
     const due = w.due || dueOf(w.text, w.date);
     // 의사록은 위에서 한국 날짜로 넣었다(소식은 미국 날짜로 말해 하루 어긋난다)

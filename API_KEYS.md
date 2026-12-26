@@ -172,3 +172,11 @@ pnpm setup:auth     # 구글·애플 로그인을 Supabase에 켠다(애플 시�
 1. https://www.data.go.kr/data/15094807/openapi.do 에서 활용신청(자동 승인, 개발계정 하루 1만 번)
 2. `apps/web/.env.local`과 Vercel 운영 환경 변수에 `DATA_GO_KR_API_KEY=일반 인증키(Decoding)`
 - 다음 영업일 오후 1시 뒤에 올라온다. 공공누리 1유형(출처표시)이라 이 값을 쓴 화면에는 출처가 나온다
+
+## 금융감독원 OpenDART(큰 기업 실적 발표 예고·잠정실적, 무료)
+
+이번 주 경제 일정의 후보에 큰 기업 20곳의 실적 발표일을 넣고, 발표되면 회사가 낸 매출·영업이익을 결과의 근거로 쓴다(`packages/core/src/dart.ts`, `pipeline/src/lib/dart.ts`). 없으면 기사로만 간다.
+
+1. https://opendart.fss.or.kr 에서 인증키 신청(개인은 바로, 기업은 1~2영업일)
+2. `apps/web/.env.local`과 Vercel 운영 환경 변수에 `DART_API_KEY=인증키`
+- 삼성전자가 분기 초에 먼저 내는 어림 실적은 날짜를 미리 공시하지 않는다(그날 기사로 안다)
