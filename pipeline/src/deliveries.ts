@@ -1,6 +1,7 @@
 import { bestTopic, COIN_CAP, cosine, isCoin, isMarketQuote, isMarketShock, isPromo, linkCap, rankDistinct, rankFeed, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
 import { addDays, isMarketClosedDate, isPushDay, kstDate } from '@maengo/core/kst';
+import { weekStart } from '@maengo/core/report';
 import { briefingPushPath, COMMON_BRIEFING, COMMON_WEIGHTS, slotName } from '@maengo/core/sections';
 import { summarizeCluster } from './jobs/summarize';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
@@ -15,7 +16,9 @@ import { pushToUser, rememberNotification } from './lib/push';
 import { gatherInsights, insightKey, pushCopy, pushTitle, sameDayShock, type InsightFetcher, type PushInsight, type Slot } from './lib/push-copy';
 import { DELIVERY_BUILT_BY, existingFeedResult, isInactive, pushDeadline, SEND_RETRY_MINUTES, sendRetryAt } from './lib/retry';
 import { hadTimeToSee, seenJobKeys, seenKey, type SeenFeed, type SeenListen, type SeenRead } from './lib/seen';
+import { overnightResults, tellsResult } from './lib/result-news';
 import { flushUsage, recordUsage } from './lib/usage';
+import { outlookOf } from './reports';
 
 // 알림 시각에 소식을 지급하고 알린다(2026-10-15 사용자 결정: 소식 만들기와 따로, 요약은 이때 만든다).
 // Supabase pg_cron이 5분마다 보고 할 일이 있을 때와 매시 정각에만 /api/cron/deliveries를 부른다(runDeliveryTick,
@@ -382,6 +385,32 @@ export async function buildFeedsFor(
 }
 
 /**
+ * 출근길: 밤사이 결과가 나온 리포트 일정마다 그 결과 기사(묶음) 하나(많아야 둘, 2026-12-26, lib/result-news).
+ * 결과 알림이 근거로 쓴 기사가 든 묶음 → 없으면 검색어와 결과 말이 제목에 든 후보. 같은 결과를 알리는 다른 후보는 exclude에 넣어 되풀이하지 않는다. 읽지 못하면 빈 목록
+ */
+async function nightResultItems(ctx: Ctx, seen: Map<number, Candidate>, exclude: Set<number>, weights: Audience['weights'], usable: () => Candidate[], ensureSummary: (id: number) => Promise<boolean>, deadline: number): Promise<RankedItem[]> {
+  const week = weekStart(ctx.date);
+  const outlooks = (await Promise.all([week, addDays(week, -7)].map((w) => outlookOf(w)))).filter((o) => !!o);
+  const out: RankedItem[] = [];
+  for (const r of overnightResults(outlooks, ctx.date, ctx.now).slice(0, 2)) {
+    const rows = r.urls.length ? (check(await db.from('items').select('cluster_id').in('canonical_url', r.urls), 'result items') as { cluster_id: number | null }[]) : [];
+    const cited = new Set(rows.map((x) => x.cluster_id));
+    const same = usable().filter((c) => !exclude.has(c.id) && (cited.has(c.id) || tellsResult(r, c.title, c.ageHours)));
+    same.sort((a, b) => Number(cited.has(b.id)) - Number(cited.has(a.id)) || b.size - a.size);
+    for (const c of same) {
+      if (Date.now() > deadline || !(await ensureSummary(c.id))) continue;
+      const topicId = bestTopic(seen.get(c.id)?.topics ?? [], weights);
+      if (!topicId) continue;
+      out.push({ clusterId: c.id, topicId, score: 0 });
+      break;
+    }
+    for (const c of same) exclude.add(c.id);
+    if (!same.length) ctx.log(`밤사이 결과 '${r.title}'의 기사를 소식에서 못 찾음`);
+  }
+  return out;
+}
+
+/**
  * 공통 브리핑의 그날 그 브리핑 소식 목록(core/sections COMMON_BRIEFING). 이미 적어 둔 것이 있으면 그것, 없으면 지금 골라 적는다.
  * 고르기는 회원 한 사람 몫과 같은 규칙(관심사에 맞는 것만·같은 사건은 뒤로·요약하며 '소식 아님'이면 다음 것)인데, 관심사는 COMMON_WEIGHTS,
  * 빼는 것은 지난 14일 공통 목록(오후면 그날 오전 것도)과 지난 사흘 받은 것과 같은 사건. 회원마다 읽은 것·알아요·맞춤 정보는 보지 않는다.
@@ -426,6 +455,14 @@ async function commonFeed(
   await dropPast(usable());
   // 앞자리(줄기, core/feed/lineup.ts): 출근길 ① 밤사이 뉴욕 마감 ② 큰 지표 ③ 오늘 우리 장, 퇴근길(장이 열린 날) ① 오늘 코스피·코스닥 마감 ② 환율·금리.
   // 자리마다 좋은 후보부터 요약해 되는 것 하나만. 없으면 그 자리는 비우고 점수로 채운다
+  // 출근길엔 밤사이 나온 리포트 일정 결과를 먼저 챙긴다(뉴욕 마감 다음 자리)
+  const night =
+    slot === 'am'
+      ? await nightResultItems(ctx, seen, exclude, a.weights, usable, ensureSummary, deadline).catch((e: unknown) => {
+          ctx.log(`밤사이 결과 소식 고르기 실패: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+          return [];
+        })
+      : [];
   const spine: RankedItem[] = [];
   for (const { picks } of spineCandidates(usable(), slot, { date: ctx.date, now: ctx.now, marketOpen: !isMarketClosedDate(ctx.date), exclude })) {
     for (const c of picks) {
@@ -437,6 +474,7 @@ async function commonFeed(
       break;
     }
   }
+  spine.splice(1, 0, ...night);
   await fillCentroids(spine.map((r) => seen.get(r.clusterId)).filter((c): c is Candidate => !!c));
   const rest = want - spine.length;
   // 코인을 하나만 넣으니(COIN_CAP) 빠질 몫까지 넉넉히 고른다
@@ -485,7 +523,7 @@ async function commonFeed(
   // 줄기는 앞에 그대로, 나머지만 점수·큰 소식 차례로
   const ordered = [...spine, ...(got.length ? reorder(got, a, { ...opts, visible: rest }, seen) : [])];
   const stored = await saveCommonFeed(ctx.date, slot, ordered.map((r) => ({ clusterId: r.clusterId, topicId: r.topicId })));
-  ctx.log(`공통 목록 ${ctx.date} ${slot} ${stored.length}개(앞자리 ${spine.length}개·코인 ${coins}개, 회원 ${audience.length}명)`);
+  ctx.log(`공통 목록 ${ctx.date} ${slot} ${stored.length}개(앞자리 ${spine.length}개·밤사이 결과 ${night.length}개·코인 ${coins}개, 회원 ${audience.length}명)`);
   return asRanked(stored);
 }
 

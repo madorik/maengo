@@ -1,10 +1,10 @@
 import type { CategoryId } from './categories';
-import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, dueOf, majorEvent, plusDays } from './calendar';
+import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, dueOf, majorEvent, plusDays, eventPlainName, eventShortName, gateText, type Gate, fomcMinutesDays, krReleasesOn, releaseAt } from './calendar';
 
 export { MARKET_EVENT, UNCHECKABLE_EVENT, majorEvent } from './calendar';
 import { ADVICE_TO } from './context';
 import type { OutlookDeep } from './deep';
-import { cleanExpect, cleanPrev, combinedEvent, EXPECT_BASIS_RULE, EXPECT_PREV_RULE } from './expect';
+import { cleanExpect, cleanPrev, combinedEvent, EXPECT_BASIS_RULE, EXPECT_PREV_RULE, rateNow } from './expect';
 import type { OutlookResult, ResultWatch } from './result';
 import type { Impact } from './feed/impact';
 import { isMarketKey, type MarketKey, type ReportMarket } from './markets';
@@ -71,6 +71,19 @@ export interface OutlookPath {
   signal?: OutlookSignal;
   /** then 안의 핵심 한 구절(글자 그대로, 화면이 신호 색 형광펜으로 긋는다. 2026-12-07 사용자 '분석 내용에 핵심이 되는 중요한 문장에는 형광펜 밑줄(핵심 한줄정도만)'). 예전 정리·못 찾았으면 없다 */
   mark?: string;
+  /** 딥리서치 갈래의 한 줄 뜻(18~45자, 2026-12-26). 리포트 화면의 '결과에 따라'는 조건과 이 한 줄만 보인다(eventWithDeep이 일정 갈래의 then으로 옮긴다). 예전 정리면 없다 */
+  line?: string;
+}
+
+/**
+ * 리포트 화면의 갈래 뜻 한 줄(2026-12-26 리포트 점검: 조건을 풀어 되풀이하고 같은 숫자가 세 번 나왔다 → 조건 + 뜻 한 줄).
+ * 새 글은 then이 이미 한 줄이다. 예전 긴 글(2~3문장)은 형광펜 구절이 든 문장, 없으면 첫 문장만
+ */
+export function pathLine(p: Pick<OutlookPath, 'then' | 'mark' | 'line'>): string {
+  const text = p.line || p.then;
+  if (text.length <= 60) return text.replace(/\.$/, '');
+  const sentences = text.split(/(?<=[.?!])\s+/).filter(Boolean);
+  return ((p.mark && sentences.find((s) => s.includes(p.mark!))) || sentences[0] || text).replace(/\.$/, '');
 }
 
 /**
@@ -256,8 +269,17 @@ export function outlookCandidates(start: string, input: { us: readonly { id: num
   for (const d of BOK_RATE_DECISIONS) if (inWeek(d)) put({ date: d, text: '한국은행 기준금리 결정(금융통화위원회)', source: 'calendar', mentions: 0, ids: [] });
   // FOMC 결정은 미국 날짜 오후 2시 → 한국 시각 다음 날 새벽 4시
   for (const d of FOMC_DECISIONS) if (inWeek(plusDays(d, 1))) put({ date: plusDays(d, 1), text: '미국 FOMC 기준금리 결정 발표(한국 시간 새벽 4시)', source: 'calendar', mentions: 0, ids: [] });
+  // 국내 큰 지표와 FOMC 의사록(2026-12-26: 미국 큰 지표가 없는 주에도 볼 일정이 있게)
+  for (let k = 0; k < 7; k++) {
+    const day = plusDays(start, k);
+    for (const r of krReleasesOn(day)) put({ date: day, text: `${r.label} 발표(오전 ${r.min / 60}시)`, source: 'calendar', mentions: 0, ids: [] });
+  }
+  const minutes = fomcMinutesDays().find(inWeek);
+  if (minutes) put({ date: minutes, text: '미국 FOMC 의사록 공개(한국 시간 새벽)', source: 'calendar', mentions: 0, ids: [] });
   for (const w of input.watches) {
     const due = w.due || dueOf(w.text, w.date);
+    // 의사록은 위에서 한국 날짜로 넣었다(소식은 미국 날짜로 말해 하루 어긋난다)
+    if (minutes && /의사록/.test(w.text)) continue;
     if (inWeek(due) && majorEvent(w.text)) put({ date: due, text: w.text, source: 'briefing', mentions: 1, ids: [] });
   }
   for (const n of input.news) {
@@ -293,7 +315,7 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
 출력은 JSON {headline, pushTitle, events, recap, economy}
 
 - events: [일정 후보]에서 이번 주 증시(코스피·코스닥·뉴욕 증시)를 크게 움직일 만한 주요 일정 3~7개, 중요한 차례로. 고르는 것: 중앙은행 금리 결정(연준·한국은행·일본은행·유럽중앙은행), 미국·한국의 물가·고용·성장·소비·제조업 지표, 수출입 동향, 시가총액 상위·업종 대표 기업의 실적(엔비디아·애플·삼성전자·SK하이닉스 같은), 선물·옵션 동시 만기, 관세·세제·예산·신용등급처럼 시장 전체에 닿는 결정. 개별 중소형 기업의 상장·공모·공시·행사, 생활 정책, 산업 행사, 스포츠·연예·재판은 고르지 않는다.
-  · 결과가 그날 숫자·결정·발표로 공개돼 다음 날 기사로 확인되는 일정만 고른다: 지표 발표, 금리 결정, 실적 발표, 법안·예산 표결, 정부가 날짜를 정해 수치와 함께 내놓는 발표. 이런 일정은 고르지 않는다: 결과가 공개되지 않는 회의(사내 전략회의·간담회·비공개 회의), 날짜 전에 이미 정해진 일(지수 편입·편출·지수 산정 중단·리밸런싱), 결과를 숫자나 결정 한 줄로 말하기 어려운 방향·논의, 부동산 일정(분양·청약·입주·부동산 대책, 맹고는 부동산을 다루지 않는다). 고를 일정이 3개가 안 되면 적게 고른다.
+  · 결과가 그날 숫자·결정·발표로 공개돼 다음 날 기사로 확인되는 일정만 고른다: 지표 발표, 금리 결정, 실적 발표, 법안·예산 표결, 정부가 날짜를 정해 수치와 함께 내놓는 발표. 이런 일정은 고르지 않는다: 결과가 공개되지 않는 회의(사내 전략회의·간담회·비공개 회의), 날짜 전에 이미 정해진 일(지수 편입·편출·지수 산정 중단·리밸런싱), 결과를 숫자나 결정 한 줄로 말하기 어려운 방향·논의, 부동산 일정(분양·청약·입주·부동산 대책, 맹고는 부동산을 다루지 않는다). 고를 일정이 3개가 안 되면 적게 고른다. 다만 비워 두지 않는다: 딱 맞는 것이 없는 주면 후보 가운데 증시에 가장 가까운 것 1~2개를 고른다. 후보의 '발표 일정'(지표 발표·금리 결정·의사록)은 이 기준에 맞는 것이다.
   - ref: [일정 후보]의 번호 하나(C1 같은). 같은 일정이 여러 줄이면 하나만 고른다. 후보에 없는 일정은 만들지 않는다(날짜는 후보의 날짜를 그대로 쓴다).
   - title: 18~32자. 경제 신문 헤드라인처럼 세게 써서 보자마자 열어 보고 싶게 한다. 명사나 '~다'로 끝내고 해요체로 쓰지 않는다. 꼴: '[일정 이름], [걸린 것 + 파장 한마디]'. 일정 이름을 맨 앞에 쓰고, 쉼표 뒤에 이번 주 그 일정에 걸린 숫자(지수 선·확률·금액·등락률)나 회사 이름과 결과가 몰고 올 파장을 붙인다(예: '미국 고용보고서, 5,000선 탈환이냐 추락이냐', '한국은행 금통위, 환율 1,480원 비상 속 결정', '엔비디아 실적, 8% 급락 뒤 반전 카드'). 파장에는 누가 맞는지(대출 이자·집값·수출 기업·반도체주)를 넣어도 된다.
     · 센 말은 그 일의 방향과 크기에 맞춘다. 부담 쪽: 공포·쇼크·비상·직격탄·급락·추락, 기대 쪽: 탈환·돌파·반전·껑충. 폭락·폭등·붕괴는 지수가 4% 넘게, 종목이 10% 넘게 움직였거나 상징적인 선이 깨졌을 때만. 공포·비상은 [지난주 소식]에 급락·불안·피해 같은 실제 반응이 있거나, 금리·대출 이자·집값처럼 많은 사람에게 바로 닿는 일일 때만.
@@ -302,18 +324,19 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
     · 같은 주 일정 제목끼리 분위기 말·끝말을 겹쳐 쓰지 않는다(일곱 제목이 모두 '긴장'으로 끝나면 하나도 눈에 띄지 않는다). '긴장'은 쓰지 않는다.
     · 아직 나오지 않은 결과를 나온 것처럼 쓰지 않는다('인상 쇼크'가 아니라 '인상 확률 95%, 긴축 공포'). 날짜·요일은 쓰지 않는다(화면이 날짜 칸에 따로 적는다). 물음표로 끝내지 않는다.
     · '~ 선택'·'~ 확인'·'~ 가늠'·'~ 흐름'·'~ 주목'·'~ 변수'·'~ 가늠자'·'~ 지표'·'~ 정리'처럼 무엇이 걸렸는지 없이 끝나는 밋밋한 제목은 쓰지 않는다(나쁜 예: '미국 CPI, 2.7%로 낮아진 물가 흐름 확인', '미국 FOMC, 최근 0.25%p 인상 뒤 선택').
-  - teaser: 2~3줄, 80~140자, 개조식(명사로 끝내는 짧은 요약체). 줄마다 명사로 끝내고 마침표로 나눈다. '~요'·'~니다'·'~했다'로 끝내지 않는다. 누구나 먼저 보는 글이라 이것만 읽어도 이번 주에 왜 챙겨야 하는지 알게 쓴다. 첫 줄은 무엇이 나오는지, 다음 줄은 [지난주 소식]의 사건·숫자로 왜 이번 주에 중요해졌는지. 마지막 줄은 결과에 따라 무엇이 갈리는지를 지난주 숫자로 구체적으로 짚는다(예: '12월 18일 미국 11월 소비자물가 발표. 연준 0.25%p 인상 뒤 첫 물가 지표. 코스피 5,000선 회복 여부가 걸린 숫자.'). 어느 쪽이면 어떻게 되는지는 쓰지 않는다(그건 paths). '영향 가능'·'주목'처럼 막연한 끝맺음은 쓰지 않는다.
-  - mark: teaser에서 가장 중요한 한 구절을 teaser 글자 그대로 옮긴다(10~28자, 화면 한 줄에 들어갈 만큼). 보통 마지막 문장의 결과에 따라 갈리는 것. 화면이 이 구절에 형광펜을 긋는다. 문장 전체나 두 구절을 잇지 않는다. 구절은 뜻이 끝나는 곳에서 끊는다('~ 회복 여부'·'~ 부담 확대' 같은 명사로 끝나게, '커지는'처럼 꾸밈말에서나 숫자 바로 앞에서 끊지 않는다). 형광펜만 읽어도 무엇이 어떻게 되는지 알게.
+  - teaser: 2줄, 45~85자, 개조식(명사로 끝내는 짧은 요약체). 줄마다 명사로 끝내고 마침표로 나눈다. '~요'·'~니다'·'~했다'로 끝내지 않는다. 무엇이 언제 발표되는지는 쓰지 않는다(화면이 일정 이름·발표 시각·시장 예상·직전 값을 따로 보인다). 첫 줄은 지금 어디에 있는지를 보여 주는 [지난주 소식]의 사실 하나와 숫자 하나, 둘째 줄은 결과에 따라 무엇의 방향이 갈리는지(예: '미·일 금리 차 2.75~3.00%p. 일본은행이 올리면 좁혀져 엔화·원화 환율의 방향이 갈림.'). 어느 쪽이면 어떻게 되는지 전부는 쓰지 않는다(그건 paths). '영향 가능'·'주목'처럼 막연한 끝맺음은 쓰지 않는다.
+  - 같은 숫자는 한 일정의 글(title·teaser·paths·watch) 안에서 한 번만 쓴다. 지난주 지수 등락률처럼 이 일정과 바로 이어지지 않는 숫자는 쓰지 않는다.
+  - mark: teaser에서 결과에 따라 갈리는 것을 teaser 글자 그대로 옮긴다(6~20자, 예: '엔화·원화 환율'). 화면이 이 구절을 굵게 보인다. 문장 전체나 두 구절을 잇지 않고, 뜻이 끝나는 명사에서 끊는다.
   - paths: 결과에 따른 두 갈래, 꼭 2개. 앞은 예상보다 높을 때·결정이 나올 때, 뒤는 낮을 때·안 나올 때.
-    - when: 4~16자, 조건만(예: '예상보다 강하면', '집행안이 나오면', '동결하면'). 일정 이름은 넣지 않는다.
-    - then: 2~3줄, 70~140자, 개조식(명사로 끝내는 짧은 요약체). 줄마다 명사로 끝내고 마침표로 나눈다. ① 그 결과로 바로 생기는 일(무엇이 정해지거나 늦춰지는지, 금리 부담·대출 이자 부담·외국인 매매·예산 집행·업종 실적 기대 같은 것이 커지거나 줄어드는지) ② 그래서 시장이나 생활에서 어느 쪽이 될 가능성이 커지는지를 '~ 가능성 확대'·'~ 쪽에 무게'처럼 가능성으로 쓴다. 지수·주가·환율이 오른다·내린다고 단정하지 않는다('상승 전망'·'하락 확실'처럼 쓰지 않는다). ③ 왜 그런지 [지난주 소식]의 사건·숫자로 근거를 붙인다. '관심'·'쟁점'·'지켜볼 필요'처럼 흐리게 끝내지 않고, teaser의 줄을 되풀이하지 않는다. 같은 끝말('~ 가능성 확대')을 갈래마다 되풀이하지 말고 일정마다 말을 바꾼다(예: '금리 인하 기대 후퇴, 대출 이자 부담 지속. 11월 고용 둔화에도 물가가 발목.').
+    - when: 4~16자, 조건만(예: '예상보다 강하면', '집행안이 나오면', '1.5%로 인상하면'). 일정 이름은 넣지 않는다. 다만 지표 둘을 묶은 일정(이름에 '·')이면 어느 지표로 가르는지 넣는다('물가가 예상보다 높으면').
+    - then: 뜻 한 줄, 18~45자, 개조식(명사로 끝내는 짧은 요약체, 마침표 없이). 그 결과로 무엇이 커지거나 줄어드는지만 쓴다(금리 부담·대출 이자·수입물가·외국인 매매·업종 실적 기대 같은 것). 조건(when)을 풀어 다시 쓰지 않는다(나쁜 예: '1.5%로 인상하면' 아래 '기준금리가 1.5%로 정해져'). 근거 숫자와 teaser의 말도 되풀이하지 않는다. 지수·주가·환율이 오른다·내린다고 단정하지 않는다('상승 전망'·'하락 확실'처럼 쓰지 않는다). '관심'·'쟁점'·'지켜볼 필요'처럼 흐리게 끝내지 않고, 두 갈래의 끝말은 서로 다르게(예: '수입물가 압력 완화, 위축된 소비엔 부담', '금리 인하 기대 후퇴, 대출 이자 부담 지속').
     - signal: 이 갈래가 시장·생활에 주는 신호 하나. green(청신호: 기대가 커지거나 부담이 줄어드는 쪽), neutral(보통: 큰 변화 없이 지금 흐름이 이어지는 쪽), yellow(황색 신호: 좋은 점과 부담이 엇갈리거나 주의할 쪽), red(적신호: 부담·불확실성이 커지는 쪽). then의 내용과 맞게 고른다. 부담·불확실성이 커진다고 쓴 갈래는 red, 기대가 커지거나 부담이 줄어든다고 쓴 갈래는 green이다. yellow는 한 갈래 안에 좋은 점과 부담이 함께 있을 때만 쓴다. 두 갈래는 되도록 서로 다른 신호로, 같은 색이면 then에 그 까닭이 드러나야 한다.
-    - mark: then에서 가장 중요한 한 구절을 then 글자 그대로 옮긴다(10~28자, 화면 한 줄에 들어갈 만큼). 보통 ②의 어느 쪽이 될 가능성이 커지는지. 화면이 이 구절에 형광펜을 긋는다. 끊는 곳은 teaser의 mark와 같다.
+    - mark: 빈 말(형광펜은 조건에만 긋는다).
   - expect: 이 일정에 시장이 예상하는 결과. [지난주 소식]에 '시장 예상치'·'전망치'·'동결 전망'처럼 시장 예상이 나와 있을 때만, 값만 2~18자로 쓴다('전년 대비 2.8% 상승', '5만 명', '동결', '2.50%로 동결'). ${EXPECT_BASIS_RULE} 부호(+, −) 대신 '상승'·'하락'·'증가'·'감소'로 쓴다. 문장으로 쓰지 않고 '예상'·'전망'이라는 말을 넣지 않는다. 소식에 없으면 빈 말(짐작해 쓰지 않는다). 일정 이름에 지표·회사 둘 이상을 묶었으면('미국 GDP·PCE') 빈 말(한 값으로 견줄 수 없다).
   - expectPrev: ${EXPECT_PREV_RULE}
   - watch: 이 일정에서 볼 숫자 하나. [지난주 소식]·[지난주 시장]에 나온 숫자만 쓴다. label 2~10자, 무엇의 숫자인지 주어를 넣는다('국고채 3년', '엔비디아 주가', 'CPI 시장 예상', '11월 수출'). '지난주 마감'·'시장 예상'·'주가 하락'처럼 무엇의 숫자인지 모르는 이름은 쓰지 않는다. value는 숫자가 든 2~14자('4.1%', '4,915.68', '5,000선'). 오르내림·변화는 부호로 쓰고('−7.81%', '+0.25%p') '하락'·'상승' 같은 말은 label에도 value에도 넣지 않는다. 알맞은 숫자가 없으면 label·value 모두 빈 말.
   - tags: 그 일정이 닿는 쪽 1~3개(국내 주식, 미국 주식, 반도체, AI·빅테크, 금리·대출, 환율, 코인, 물가·생활비, 고용·경기, 정책·규제).
-  - ids: 그 일정이 나온 [지난주 소식] 번호(맨 앞 [번호]의 숫자) 0~3개.
+  - ids: 그 일정 자체를 다룬 [지난주 소식] 번호(맨 앞 [번호]의 숫자) 0~2개. 다른 일정의 결과나 배경 소식(일본은행 일정에 연준 금리 인상 소식, 물가 일정에 코스피 급락 소식)은 넣지 않는다. 없으면 빈 배열.
 - headline: 리포트 맨 위 큰 제목. 이번 주 가장 큰 일정에 걸린 것을 경제 신문 헤드라인처럼 세게, 20~40자. 꼴: '[걸린 숫자·일정], [파장 한마디]'처럼 쉼표로 이은 두 마디. 명사나 센 동사로 끝내고 해요체로 쓰지 않는다(예: '금리 인상 확률 95%, 긴축 공포 속 운명의 한 주', '5,000선 무너진 뒤 첫 관문, 금요일 미국 고용'). 센 말·아직 나오지 않은 결과·물음표는 title과 같은 규칙을 지킨다.
 ${HEADLINE_MOOD}
 - pushTitle: 리포트가 나왔다고 알리는 휴대폰 알림의 굵은 첫 줄. 이번 주 가장 큰 승부처를 한 줄로(14~24자, 아이폰 잠금 화면은 앞 18자 안팎만 보이니 핵심을 앞에). headline과 같은 뜻을 더 짧게 써도 된다. 명사나 '~다'로 끝내고 해요체로 쓰지 않는다(예: '급락 뒤 한 주, 물가·소비·엔화가 가른다', '금리 인상 확률 95%, 운명의 한 주'). '리포트'·'나왔다'·'도착' 같은 알림 안내 말, 물음표·느낌표는 쓰지 않는다. 센 말·아직 나오지 않은 결과는 title과 같은 규칙을 지킨다.
@@ -440,7 +463,7 @@ export function cleanPaths(v: unknown): OutlookPath[] {
     const o = (x ?? {}) as Record<string, unknown>;
     const when = str(o.when);
     const then = str(o.then);
-    if (when.length < 2 || when.length > 20 || then.length < 20 || then.length > 230 || isAdvice(`${when} ${then}`) || PRICE_CALL.test(then)) return [];
+    if (when.length < 2 || when.length > 20 || then.length < 10 || then.length > 230 || isAdvice(`${when} ${then}`) || PRICE_CALL.test(then)) return [];
     const signal = OUTLOOK_SIGNALS.includes(o.signal as OutlookSignal) ? (o.signal as OutlookSignal) : undefined;
     const mark = markIn(o.mark, then);
     out.push({ when, then, ...(signal ? { signal } : {}), ...(mark ? { mark } : {}) });
@@ -519,7 +542,7 @@ export function cleanOutlook(
     // 첫 구분은 쉼표(일정 이름을 결과 알림·결과 찾기가 첫 쉼표 앞으로 쓴다)
     const title = nameFirst(tidyEllipsis(str(o.title)));
     const teaser = str(o.teaser);
-    if (!c || used.has(c.ref) || title.length < 6 || title.length > 45 || teaser.length < 30 || teaser.length > 240) continue;
+    if (!c || used.has(c.ref) || title.length < 6 || title.length > 45 || teaser.length < 25 || teaser.length > 240) continue;
     if (isAdvice(`${title} ${teaser}`) || events.some((e) => norm(e.title) === norm(title))) continue;
     // 갈래(paths)가 있으면 그것으로, 예전 모양(detail 글)이면 그 글로
     const paths = cleanPaths(o.paths);
@@ -590,7 +613,8 @@ export const AHEAD_SYSTEM = `'이번 주 리포트'의 '내 관심사에 닿는 
 
 출력은 JSON {personal}
 
-- personal: 0~3개. 사정마다 이번 주에 가장 크게 닿는 일정으로 하나씩. 경제 쪽 사정(주식·코인·집·청약·대출·예금·환율·해외 결제)을 먼저, 그다음 하는 일·관심 분야·읽던 소식.
+- personal: 0~2개. 사정마다 이번 주에 가장 크게 닿는 일정으로 하나씩. 경제 쪽 사정(주식·코인·대출·예금·환율·해외 결제)을 먼저, 그다음 하는 일·관심 분야·읽던 소식.
+  · 모두가 보는 [이번 주 일정] 글에 이미 있는 말을 되풀이하면 넣지 않는다. 그 일정이 이 사정에만 다르게 닿는 것(이자를 내는 때, 환전·결제, 가진 업종)이 있을 때만 쓴다. 새로 말할 것이 없으면 빈 배열이 맞다.
   - about: 근거의 짧은 이름(사정이면 '국내 주식'·'변동금리 대출', 관심 분야면 '반도체', 읽은 소식이면 '읽던 금리 소식'). 20자 안.
   - title: 16~28자. 경제 신문 헤드라인처럼, 이번 주 일정이 그 사정에 몰고 올 파장을 세게 쓴다. 일정 이름과 사정을 함께 넣는다(예: '연준 또 올리면 변동금리 이자 직격탄', '환율 1,480원 비상, 해외 결제 부담 커진다'). 센 말은 일의 크기에 맞추고, 아직 나오지 않은 결과를 나온 것처럼 쓰지 않으며, 지수·가격이 오른다·내린다고 단정하지 않는다. '맞춤'·'나에게' 같은 꼬리표는 붙이지 않는다. 연예 기사 같은 말(경악·대박·역대급), 물음표·느낌표는 쓰지 않는다. 말줄임표(…)는 나쁜 일(부담이 커지는 일)에만 쓸 수 있고, 좋은 일·엇갈리는 일·그저 알리는 일엔 쓰지 않는다(좋은 소식에 붙이면 아쉬운 뜻처럼 읽힌다).
   - text: 2줄, 80~130자, 개조식(명사로 끝내는 짧은 요약체). 줄마다 명사로 끝내고 마침표로 나눈다. 어느 일정이 어떤 길(이자·환율·실적·규제·요금)로 이 사정에 닿는지, 결과를 무엇으로 보면 되는지(예: '연준 추가 인상 시 시장금리 상승, 변동금리 대출 이자 부담 확대. 확인할 숫자는 점도표의 내년 금리 전망.').
@@ -664,11 +688,11 @@ export function pickTeaser(events: readonly Pick<OutlookEvent, 'tags'>[], tags: 
  * Free가 보는 일정 하나: 날짜·제목은 전부, 2~3줄(teaser)은 앞부분 두 줄쯤만(PEEK_MAX자까지, 2026-12-01 사용자: 일정 전체 정보가 나오네, 이것도 2줄까지만),
  * '결과에 따라'는 갈래 수만(가린 줄을 그 수만큼 그린다)
  */
-export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'mark' | 'tags' | 'watch' | 'expect' | 'expectPrev'> {
+export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'mark' | 'tags' | 'watch' | 'expect' | 'expectPrev' | 'source'> {
   /** 이 일정의 차례 번호(Outlook.events, 결과 맞히기가 쓴다) */
   index: number;
-  /** 결과가 나왔으면 그 결과(모두에게 보인다, 알림만 Premium) */
-  result?: Pick<OutlookResult, 'at' | 'headline' | 'meaning' | 'mark' | 'expected' | 'expectedPrev'>;
+  /** 결과가 나왔으면 나온 때와 견준 시장 예상만(결과 글은 Premium이라 보내지 않는다, 2026-12-26) */
+  result?: Pick<OutlookResult, 'at' | 'expected' | 'expectedPrev'>;
   /** 딥리서치가 있으면 그 일정의 차례 번호(Outlook.events, 딥리서치 화면 주소 ?e=) */
   deep?: number;
   /** '결과에 따라' 칸의 갈래 수. 갈래 없는 예전 정리는 1, 결과 글이 없으면 0(칸을 그리지 않는다) */
@@ -691,7 +715,7 @@ export interface AheadPreview {
 }
 
 // expected(결과 때 견준 시장 예상)는 Free 일정 카드의 '시장 예상은 …였어요'에 쓴다(예상은 Free도 본다, 결과 글은 화면이 가린다)
-const pickResult = (r: OutlookResult) => ({ at: r.at, headline: r.headline, meaning: r.meaning, ...(r.mark ? { mark: r.mark } : {}), ...(r.expected ? { expected: r.expected } : {}), ...(r.expectedPrev ? { expectedPrev: r.expectedPrev } : {}) });
+const pickResult = (r: OutlookResult) => ({ at: r.at, ...(r.expected ? { expected: r.expected } : {}), ...(r.expectedPrev ? { expectedPrev: r.expectedPrev } : {}) });
 
 /** '결과에 따라' 앞부분으로 보낼 글의 최대 길이(15px 글자로 모바일 두 줄쯤, 화면은 두 줄에서 자르고 흐리게) */
 const PEEK_MAX = 60;
@@ -708,19 +732,37 @@ function peekText(s: string): string {
 }
 
 /**
- * Free에게 내려보낼 것만 추린다: 이번 주 한 줄, 일정 전부(날짜·제목·볼 숫자, 2~3줄은 앞부분만), '결과에 따라'는 첫 일정의 앞부분만.
- * 이어 읽는 글(detail)·다른 갈래의 조건과 글·관심사별로 보면·지난주 정리는 보내지 않는다
+ * Free가 보는 맨 위 한 줄(2026-12-26 사용자 'Free 제목은 결과 가려줘'): 결과가 하나라도 나왔으면 Premium 한 줄(결과가 든 글) 대신
+ * '일본은행 결과 나왔다, 다음은 23일 미국 GDP·물가'처럼 무엇이 나왔는지와 다음 관문만. AI가 쓰면 결과가 샐 수 있어 일정 이름으로 코드가 짓는다.
+ * 남은 관문이 없으면(지난 주를 다시 볼 때) 결과가 나온 일정 이름을 셋까지
  */
-export function aheadPreview(o: Outlook): AheadPreview {
+export function freeHeadline(o: Pick<Outlook, 'headline' | 'events' | 'results'>, today: string, gate: Gate | null): string {
+  const done = o.events
+    .map((e, k) => ({ e, at: o.results?.[String(k)]?.at }))
+    .filter((x): x is { e: OutlookEvent; at: string } => !!x.at)
+    .sort((a, b) => a.at.localeCompare(b.at));
+  if (!done.length) return o.headline;
+  if (gate) return `${eventPlainName(done.at(-1)!.e.title)} 결과 나왔다, 다음은 ${gateText(gate, today)}`;
+  const names = [...new Set(done.map((x) => eventShortName(x.e.title)))].slice(-3);
+  return `${names.join('·')}, 결과 나왔다`;
+}
+
+/**
+ * Free에게 내려보낼 것만 추린다: 이번 주 한 줄, 일정 전부(날짜·제목·볼 숫자, 2~3줄은 앞부분만), '결과에 따라'는 첫 일정의 앞부분만.
+ * 이어 읽는 글(detail)·다른 갈래의 조건과 글·결과 글·관심사별로 보면·지난주 정리는 보내지 않는다.
+ * now(오늘과 다음 관문)를 주면 맨 위 한 줄도 결과를 가린 것으로(freeHeadline)
+ */
+export function aheadPreview(o: Outlook, now?: { today: string; gate: Gate | null }): AheadPreview {
   const withIndex = o.events.map((e, k) => ({ e, k })).sort((a, b) => a.e.date.localeCompare(b.e.date) || a.k - b.k);
   const ordered = withIndex.map((x) => x.e);
   const outcomesOf = (e: OutlookEvent) => (e.paths?.length ? e.paths.length : e.detail ? 1 : 0);
-  const peekAt = ordered.findIndex((e) => outcomesOf(e) > 0);
+  // 결과가 나온 일정은 갈래 앞부분도 가린다(맞은 갈래를 짐작하게 하지 않게, 2026-12-26 시안). 앞부분은 결과가 아직인 첫 일정에
+  const peekAt = withIndex.findIndex(({ e, k }) => outcomesOf(e) > 0 && !o.results?.[String(k)]);
   const events = ordered.map((e, k): AheadPreviewEvent => {
     const first = e.paths?.[0];
     // 형광펜 구절은 보내는 앞부분 안에 있을 때만(가린 글이 구절로 새지 않게)
     const within = (text: string, mark?: string) => (mark && text.includes(mark) ? { mark } : {});
-    const firstThen = first ? peekText(first.then) : '';
+    const firstThen = first ? peekText(pathLine(first)) : '';
     const peek =
       k !== peekAt
         ? undefined
@@ -732,13 +774,14 @@ export function aheadPreview(o: Outlook): AheadPreview {
       index: withIndex[k]!.k,
       date: e.date,
       title: e.title,
+      source: e.source,
       teaser,
       ...within(teaser, e.mark),
       tags: e.tags,
       ...(e.watch ? { watch: e.watch } : {}),
       // 시장 예상은 Free도 본다(결과가 나오면 '시장 예상은 …였어요' 뒤로 결과만 가린다, 2026-12-09)
       ...(e.expect ? { expect: e.expect } : {}),
-      ...(e.expectPrev ? { expectPrev: e.expectPrev } : {}),
+      ...((e.expectPrev ?? deepRateNow(e, o.deep?.[withIndex[k]!.k], !!o.results?.[withIndex[k]!.k])) ? { expectPrev: e.expectPrev ?? deepRateNow(e, o.deep?.[withIndex[k]!.k], !!o.results?.[withIndex[k]!.k]) } : {}),
       ...(o.deep?.[withIndex[k]!.k] ? { deep: withIndex[k]!.k } : {}),
       ...(o.results?.[withIndex[k]!.k] ? { result: pickResult(o.results[withIndex[k]!.k]!) } : {}),
       outcomes: outcomesOf(e),
@@ -748,10 +791,19 @@ export function aheadPreview(o: Outlook): AheadPreview {
   const locked: AheadPreview['locked'] = [];
   const outcomes = ordered.filter((e) => outcomesOf(e) > 0).length;
   if (outcomes) locked.push({ label: '결과에 따라 달라지는 것', count: outcomes });
-  locked.push({ label: '관심사별로 보면', count: null });
   if (o.recap.length) locked.push({ label: '지난주 일정의 결과', count: o.recap.length });
   if (o.markets?.length) locked.push({ label: '지난주 시장', count: o.markets.length });
-  return { start: o.start, headline: o.headline, events, locked };
+  return { start: o.start, headline: now ? freeHeadline(o, now.today, now.gate) : o.headline, events, locked };
+}
+
+/**
+ * 금리 결정의 직전 값을 딥리서치 '현재 기준금리'에서. 발표 뒤에 만든 딥리서치의 '현재'는 새 금리라 쓰지 않는다
+ * (2026-12-26 검토: 발표 뒤 처음 만들어지면 Free에게 결정 금리가 '직전'으로 새고 Premium엔 틀린 직전 값이 보인다)
+ */
+export function deepRateNow(e: Pick<OutlookEvent, 'title' | 'date' | 'source'>, deep: { asOf: string; figures: readonly { label: string; value: string }[] } | undefined, done: boolean): string | undefined {
+  if (!deep) return undefined;
+  const released = releaseAt(e)?.getTime() ?? (done ? Date.parse(`${e.date}T00:00:00+09:00`) : Infinity);
+  return Date.parse(deep.asOf) < released ? rateNow(e.title, deep.figures) : undefined;
 }
 
 // ---- 알림 ----

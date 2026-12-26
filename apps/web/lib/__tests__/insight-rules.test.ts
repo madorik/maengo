@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { contextFactItems } from '@maengo/core/context';
-import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules, DOMESTIC_CALL, marketLinkRules } from '../insight-rules';
+import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules, DOMESTIC_CALL, marketLinkRules, overnightResultRules } from '../insight-rules';
 
 // 2026-11-13 맞춤 인사이트 품질 검토에서 운영에 실제로 나간 문장들로 시험한다
 
@@ -385,4 +385,11 @@ test('오늘의 증시 예상(2026-12-25): 출근길 큰 제목에 남은 오늘
   // 장이 쉬는 날·숫자판이 없으면 붙이지 않는다
   assert.equal(marketLinkRules('2026-12-25', false, { tape: true, morning: false }), '');
   assert.equal(marketLinkRules('2026-12-23', false, { tape: false, morning: false }), '');
+});
+
+test('밤사이 나온 일정 결과: 있을 때만 규칙을 붙이고 이름을 모두 적는다(2026-12-26)', () => {
+  assert.equal(overnightResultRules([]), '');
+  const rules = overnightResultRules(['FOMC 기준금리 결정', '미국 소비자물가']);
+  assert.match(rules, /FOMC 기준금리 결정 \/ 미국 소비자물가/);
+  assert.match(rules, /흐름 하나를 꼭/);
 });

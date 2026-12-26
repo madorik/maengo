@@ -28,7 +28,7 @@ export function ReportTeaser() {
     <div>
       <ul className="flex flex-col gap-2 text-[16px] font-bold leading-relaxed">
         <li>매주 월요일 아침, 이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 미리 정리해 드려요</li>
-        <li className="text-sub">Free는 이번 주 한 줄과 일정 하나를 먼저 보여 드려요. 일정 전부와 결과에 따라 달라지는 것, 관심사별로 보면, 지난주 일정의 결과는 Premium에서 한 장에</li>
+        <li className="text-sub">Free는 이번 주 한 줄과 일정 하나를 먼저 보여 드려요. 일정 전부와 결과에 따라 달라지는 것, 지난주 일정의 결과는 Premium에서 한 장에</li>
       </ul>
 
       {/* 예시. 화면 읽기 프로그램에는 숨기고 위 설명으로 대신한다 */}

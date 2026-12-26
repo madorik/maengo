@@ -118,3 +118,13 @@ export function cleanCall(v: unknown, headline: string, fine: (s: string) => boo
     k === 'same' ? kinds.size === 1 && kinds.has('same') : !kinds.has('same') && !(k === 'up' && kinds.has('down')) && !(k === 'down' && kinds.has('up'));
   return agrees ? s : undefined;
 }
+
+/** 기준금리를 정하는 일정인지(이름만) */
+export const isRateDecision = (title: string): boolean => !/의사록/.test(title.split(/[,，]/)[0]!) && /FOMC|금통위|금융정책|통화정책|일본은행|한국은행.*금리|금리 결정|ECB|유럽중앙은행/.test(title.split(/[,，]/)[0]!);
+
+/** 금리 결정의 직전 값이 따로 없으면 볼 숫자의 '현재 기준금리'로('지금 1.25%', 2026-12-26). 금리 결정이 아니거나 숫자가 없으면 없음 */
+export function rateNow(title: string, figures: readonly { label: string; value: string }[] | undefined): string | undefined {
+  if (!isRateDecision(title)) return undefined;
+  const f = figures?.find((x) => /^현재\s?(?:기준|정책)?금리$/.test(x.label.trim()));
+  return f && /^\d+(?:\.\d+)?(?:\s?[~–-]\s?\d+(?:\.\d+)?)?%$/.test(f.value.trim()) ? f.value.trim() : undefined;
+}

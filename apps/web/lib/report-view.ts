@@ -1,10 +1,12 @@
 import { addDays } from "@maengo/core/kst";
 import { tidyAmount } from "./insight-card";
-import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween } from "@maengo/core/calendar";
+import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween, eventPlainName, fomcMinutesDays, krReleasesOn, shortTitle } from "@maengo/core/calendar";
+import { isRateDecision } from "@maengo/core/expect";
 import { MARKET_SERIES, formatMarket, type InsightMarket, type MarketKey } from "@maengo/core/markets";
 import type { OutlookEvent } from "@maengo/core/outlook";
 import { dayName } from "@maengo/core/report";
 import { monthEdge } from "@maengo/core/issue";
+import { josa } from "@maengo/core/josa";
 import { moveText, SHORT_NAME, type Dir } from "./issue-view";
 
 // 이번 주 리포트 탭(2026-12-04 시안 report2: 이번 주 / 일정 분석 / 수치로 보면 / 결과 기록)의 계산. 그리기 없이 글과 숫자만(테스트한다).
@@ -44,14 +46,7 @@ export function weekDays(start: string, today: string, events: Pick<OutlookEvent
   });
 }
 
-/**
- * 날짜 칸·줄기에 쓰는 짧은 이름: 쉼표·가운뎃점 앞 이름만('증안펀드 논의, 코스피 5,000선 …' → '증안펀드 논의'), 앞의 나라·달은 뗀다. 9자까지
- */
-export function shortTitle(title: string): string {
-  const head = title.split(/,\s|·|…|:/)[0] ?? title;
-  const t = head.replace(/^(미국|한국|국내)\s+/, "").replace(/^\d{1,2}월\s+/, "").trim();
-  return t.length > 9 ? t.slice(0, 9).trimEnd() : t;
-}
+export { shortTitle } from "@maengo/core/calendar";
 
 /** 머리 줄기(요일 칸 폭이 좁다)에 쓰는 더 짧은 이름: 짧은 이름의 첫 낱말('엔비디아 보고서' → '엔비디아', '경상수지·GDP 발표' → '경상수지') */
 export const tinyTitle = (title: string) => shortTitle(title).split(/\s+/)[0] ?? "";
@@ -217,10 +212,86 @@ export function nextWeekNumbers(start: string, releases: readonly { id: number; 
     if (inside(kst)) out.push({ date: kst, time: "새벽 4시", label: "FOMC 금리 결정" });
   }
   for (const date of BOK_RATE_DECISIONS) if (inside(date)) out.push({ date, time: "오전", label: "한국은행 금리 결정" });
+  for (const date of fomcMinutesDays()) if (inside(date)) out.push({ date, time: "새벽", label: "FOMC 의사록" });
+  for (let k = 0; k < 7; k++) {
+    const date = addDays(from, k);
+    for (const r of krReleasesOn(date)) out.push({ date, time: `오전 ${r.min / 60}시`, label: r.label });
+  }
   for (const r of releases) {
     const label = US_RELEASE_LABEL[r.id];
     if (label && inside(r.date)) out.push({ date: r.date, time: "밤 10:30", label });
   }
   const seen = new Set<string>();
   return out.sort((a, b) => a.date.localeCompare(b.date)).filter((x) => (seen.has(`${x.date}${x.label}`) ? false : (seen.add(`${x.date}${x.label}`), true)));
+}
+
+// ---- 일정 칸(2026-12-26 리포트 점검 → 사용자 '위에 고칠것 모두 작업해서 이대로 만들고') ----
+
+/** 값과 기준을 나눈다: '전월 대비 0.1% 하락' → 0.1% 하락 + 전월 대비, '1.5%로 인상' → 1.5% + 인상 */
+export function splitValue(text: string): { value: string; sub?: string } {
+  const t = text.trim();
+  const basis = /^((?:전년|전월|전분기|작년|지난해|연율|1년 전)[^\d−+-]*?)\s+(?=[\d−+-])(.+)$/.exec(t);
+  if (basis) return { value: basis[2]!, sub: basis[1]! };
+  const move = /^([\d.,]+%)로\s+(\S+)$/.exec(t);
+  return move ? { value: move[1]!, sub: move[2]! } : { value: t };
+}
+
+/** 예전 결과(실제 값을 따로 적지 않은 것)의 실제 값: 결과 한 줄에 %가 하나뿐일 때만 그 값과 움직임('0.1% 하락') */
+export function actualFrom(headline: string): string | undefined {
+  const all = [...headline.matchAll(/(\d[\d.,]*%)(?!p)(?:로|를|을|가)?\s*(인상|인하|동결|상승|하락|증가|감소|보합)?/g)];
+  if (all.length !== 1) return undefined;
+  return [all[0]![1], all[0]![2]].filter(Boolean).join(" ");
+}
+
+/** 같은 이야기로 보는 말 묶음(관련 기사를 일정과 견준다) */
+const STORY: RegExp[] = [/물가|PPI|CPI|PCE|인플레/, /금리|연준|FOMC|금통위|긴축/, /소비(?!자물가)|소매/, /고용|실업|일자리/, /GDP|성장률/, /엔화|일본|엔·/, /환율|원·달러/, /반도체|HBM|D램|메모리/];
+/** 어느 기사에나 나와 견줄 수 없는 말 */
+const COMMON = /^(?:미국|한국|국내|정부|증시|시장|코스피|코스닥|긴장|기대|부담|전망|발표|결정|숫자|투자|향방|갈림|이번|다음|내년|올해|주요|커질|가를|지난주|마감)/;
+const squashed = (s: string) => s.replace(/[\s·,]/g, "");
+
+/**
+ * 이 기사가 이 일정 이야기인지: 일정 이름·관점·볼 숫자 이름과 같은 말 묶음이거나 같은 낱말(두 글자부터, 흔한 말 빼고)이 있으면.
+ * 2026-12-26 점검: 일본은행 일정에 '미 연준 인상'과 미국 물가 일정에 '코스피 5.36% 급락'이 붙었다
+ */
+export function sameTopic(event: Pick<OutlookEvent, "title" | "watch">, news: string): boolean {
+  const mine = `${event.title} ${event.watch?.label ?? ""}`;
+  if (STORY.some((re) => re.test(mine) && re.test(news))) return true;
+  const flat = squashed(news);
+  return mine.split(/[\s,·]+/).some((w) => w.length >= 2 && !COMMON.test(w) && flat.includes(squashed(w)));
+}
+
+/** 앞 글(일정)에 이미 나온 말이 절반을 넘는지: 관심사별 글이 같은 일정을 되풀이하면 빼려고 */
+export function repeats(text: string, before: string): boolean {
+  // 조사가 달라도 같은 말로 보게 앞 두세 글자만
+  const stems = [...new Set(text.split(/[\s,.·'"()]+/).filter((w) => w.length >= 2).map((w) => w.slice(0, w.length > 3 ? 3 : 2)))];
+  if (stems.length < 4) return false;
+  return stems.filter((w) => before.includes(w)).length / stems.length >= 0.5;
+}
+
+/** Free 권유 물음에 쓰는 말: 일정이 닿는 쪽 */
+const TAG_ASK: Record<OutlookEvent["tags"][number], string> = {
+  "국내 주식": "국내 증시",
+  "미국 주식": "뉴욕 증시",
+  반도체: "반도체",
+  "AI·빅테크": "빅테크",
+  "금리·대출": "금리",
+  환율: "환율",
+  부동산: "부동산",
+  코인: "코인",
+  "물가·생활비": "물가",
+  "고용·경기": "경기",
+  "정책·규제": "정책",
+};
+
+/**
+ * Free 그날 끝의 물음(2026-12-26 시안): '일본은행 결정 뒤, 환율과 국내 증시는 어느 쪽일까요?'. 일정 이름과 같은 말(물가 발표에 '물가', 금리 결정에 '금리')은 묻지 않는다
+ */
+export function askAbout(event: Pick<OutlookEvent, "title" | "tags">): [string, string] {
+  const name = eventPlainName(event.title);
+  const rate = isRateDecision(event.title);
+  const known = rate || /물가|고용|소매판매|GDP|산업활동|수출/.test(name);
+  const topics = event.tags.map((t) => TAG_ASK[t]).filter((t) => !name.includes(t) && !(rate && t === "금리") && t !== "부동산");
+  const two = [...new Set([...topics, "국내 증시", "환율"])].slice(0, 2) as [string, string];
+  const after = known ? `${name} ${rate ? "결정" : "발표"} 뒤,` : `${name.replace(/\s*(?:발표|결과)$/, "")} 결과 뒤,`;
+  return [after, `${josa(two[0], "과", "와")} ${josa(two[1], "은", "는")} 어느 쪽일까요?`];
 }

@@ -164,14 +164,13 @@ export async function composeOutlook(
   const cleaned =
     process.env.NODE_ENV !== 'production' && process.env.REPORT_LOCAL_DIGEST === '1'
       ? { value: localOutlook(candidates), model: 'local' }
-      : await generate(
-          { system: OUTLOOK_SYSTEM, user: prompt, schema: OUTLOOK_SCHEMA, name: 'week_outlook' },
-          (raw, model) => {
+      : await tryOutlook((nudge) =>
+          generate({ system: OUTLOOK_SYSTEM, user: nudge ? `${prompt}\n\n${nudge}` : prompt, schema: OUTLOOK_SCHEMA, name: 'week_outlook' }, (raw, model) => {
             opts.onRaw?.(raw, model);
             const out = cleanOutlook(raw, candidates, picked.map((n) => n.id), markets.map((m) => m.key), prev, prompt);
             if (!out) throw new Error(`이번 주 정리 모양이 맞지 않음(${model})`);
             return out;
-          },
+          }),
         );
   const events = await withExpectPrev(cleaned.value.events, kstDate());
   const byId = new Map(news.map((n) => [n.id, n]));
@@ -181,6 +180,18 @@ export async function composeOutlook(
     if (n) items[id] = { title: n.title, category: n.category };
   }
   return { v: 1, start, ...cleaned.value, events, ...(markets.length ? { markets } : {}), items, model: cleaned.model };
+}
+
+/** 정리 만들기를 세 번까지(2026-12-26 점검: 일정이 적은 12-28 주는 AI가 일정을 하나도 고르지 않아 세 번 중 두 번 실패했다). 다시 할 땐 비우지 말라고 덧붙인다 */
+async function tryOutlook<T>(make: (nudge?: string) => Promise<T>): Promise<T> {
+  for (let n = 1; ; n++) {
+    try {
+      return await make(n > 1 ? '[다시] 지난 답은 고른 일정이 없거나 모양이 맞지 않았다. headline과 events를 비우지 않는다. 후보 가운데 증시에 가장 가까운 일정을 하나 이상 고른다.' : undefined);
+    } catch (e) {
+      console.warn(`[reports] 정리 만들기 ${n}번째 실패`, String((e as Error)?.message ?? e).slice(0, 160));
+      if (n >= 3) throw e;
+    }
+  }
 }
 
 /**
@@ -295,7 +306,8 @@ export async function buildReport(userId: string, period: ReportPeriod, start: s
   // 맞춤 인사이트를 껐으면 맞춤 정보 문장은 고르는 데도 쓰지 않는다(관심사 이름만)
   const teaser = old?.teaser ?? pickTeaser(outlook.events, interestTags(on ? [...facts, ...interests] : interests));
   const personal = mine ? await makePersonal(outlook, on ? facts : [], interests, on ? await readTitles(userId, addDays(start, -7), start) : []) : undefined;
-  const data: AheadData = { v: 2, headline: outlook.headline, teaser, ...(personal ? { personal } : {}), personalized: on };
+  // 앱 안 배너에 쓰는 한 줄은 월요일에 쓴 것(주중에 고쳐 쓴 한 줄엔 결과가 들어 있어 Free에게 샌다, 2026-12-26)
+  const data: AheadData = { v: 2, headline: outlook.headlineFirst ?? outlook.headline, teaser, ...(personal ? { personal } : {}), personalized: on };
   const body = aheadPushBody(outlook, data);
   if (row) {
     check(await db.from('reports').update({ data }).match(key), 'reports personal');
@@ -350,13 +362,12 @@ export async function runReports(now = new Date(), deadline = now.getTime() + 24
   const todo = users.filter((u) => !have.has(u.id) || (mineOn && isPremium(u) && lacking.has(u.id)));
   if (!todo.length) return { stats, unfinished: false };
 
-  // 일정·정리(모두 같은 것)를 먼저. 못 만들면 회원 몫도 못 만드니 오늘은 그만둔다
+  // 일정·정리(모두 같은 것)를 먼저. 못 만들면 실패로 던진다: 스케줄러가 30분 뒤 다시(하루 세 번까지) 하고 관리자에게 알린다.
+  // 2026-12-26 전엔 '그만둠'으로 성공 처리돼 그 주 리포트가 통째로 없을 수 있었다
   try {
     await buildOutlook(start);
   } catch (e) {
-    stats.failed++;
-    console.error('[reports] 이번 주 일정·정리를 못 만들어 오늘은 그만둠', String((e as Error)?.message ?? e).slice(0, 200));
-    return { stats, unfinished: false };
+    throw new Error(`이번 주 일정·정리를 못 만듦: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
   }
 
   let unfinished = false;

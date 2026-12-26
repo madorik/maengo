@@ -1,22 +1,22 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { addDays } from "@maengo/core/kst";
-import { isExpectFigure, shownExpect, shownPrev } from "@maengo/core/expect";
+import { deepRateNow } from "@maengo/core/outlook";
+import { eventShortName, type Gate } from "@maengo/core/calendar";
 import type { InsightMarket } from "@maengo/core/markets";
 import type { AheadData, AheadPreview, Outlook, OutlookEvent } from "@maengo/core/outlook";
 import { followable } from "@maengo/core/result";
 import { dayName } from "@maengo/core/report";
-import { IconChevronRight } from "@/components/icons";
-import { DIR_TEXT, figureParts } from "@/lib/issue-view";
-import { figureText, keepNumbers } from "@/lib/insight-card";
-import { dayClose, eventDays, firstDay, nextWeekNumbers, slashDate, splitTitle, type DayCloseCell, type EventDay } from "@/lib/report-view";
-import { articleToken } from "@/lib/server/share-token";
-import { deepHref, ExpectLine, Fuzz, Marked, Outcome, OutcomeLocked, OutcomePeek, ResultLocked, ResultNote } from "../Outcome";
+import { DIR_TEXT } from "@/lib/issue-view";
+import { keepNumbers } from "@/lib/insight-card";
+import { askAbout, dayClose, eventDays, firstDay, nextWeekNumbers, repeats, sameTopic, slashDate, splitTitle, type DayCloseCell, type EventDay } from "@/lib/report-view";
+import { deepHref, Fuzz, Marked } from "../Outcome";
 import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
 import { Signed } from "@/components/ui/Signed";
 import { Phrases } from "@/components/ui/Phrases";
-import { AheadDays, EventSections, type DayPage } from "./AheadDays";
+import { BODY, Bold, eventCells, Figures, NewsLinks, NextGate, Paths, PathsLocked, ResultHead, ResultHeadLocked, shownFigures, Trio } from "./EventParts";
+import { AheadDays, EventSections, type DayPage, type EventPart } from "./AheadDays";
 import type { WeekNav } from "../WeekStep";
 
 /**
@@ -39,6 +39,8 @@ type Common = {
   markets: InsightMarket[];
   /** FRED 미국 지표 발표일(다음 주 일정) */
   releases: { id: number; date: string }[];
+  /** 다음 관문(결과가 아직인 다음 승부처, core/calendar nextGate). 지난 주를 다시 볼 때는 없다 */
+  gate?: Gate | null;
   /** 주소(?e=)로 고른 일정 차례: 그 일정의 날짜를 펼친다(오늘 화면 '이번 주 일정' 줄, 2026-12-09) */
   openEvent?: number;
   /** 주 넘기기(기간과 이전·다음 주, 한 주 일정 줄 위에 그린다) */
@@ -53,20 +55,12 @@ const kstMinutes = () => {
   return d.getUTCHours() * 60 + d.getUTCMinutes();
 };
 
-/** 볼 숫자 값: 증감이면 부호와 숫자를 같이 빨강·파랑 */
-function WatchValue({ value }: { value: string }) {
-  return (
-    <span className={DIR_TEXT[figureParts(value).dir]}>
-      <Signed text={keepNumbers(figureText(value))} tone="inherit" />
-    </span>
-  );
-}
-
 /** 날짜 칸 하나의 머리(내용은 따로) */
 const pageHead = (d: EventDay, today: string, events: Ev[], hasResult: (k: number) => boolean): Omit<DayPage, "content"> => ({
   date: d.date,
   label: slashDate(d.date),
   weekday: dayName(d.date),
+  name: eventShortName(events.find((e) => e.k === d.ks[0])!.title),
   today: d.date === today,
   // 그날 일정 중 결과가 나온 게 하나라도 있으면 날짜 칸에 체크(예전 줄기는 모두 나와야 체크였다. 둘째 일정만 나온 날도 결과를 읽으러 오게)
   done: d.ks.some(hasResult),
@@ -78,64 +72,54 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
   const hasResult = (k: number) => !!resultOf(k);
   const personal = data.personal ?? [];
   const days = eventDays(events);
+  /** 그날 결과가 나온 마지막 일정('다음 관문' 줄은 하루에 하나) */
+  const lastDone = (date: string) => days.find((d) => d.date === date)?.ks.filter(hasResult).at(-1);
   const initial = firstDay(days, c.today, c.openEvent);
   // 혜택 보기 1단계에 풀리는 일정: 처음 펼치는 날의 첫 일정(components/premium/PremiumTour.tsx가 [data-unlock-event]로 내려 준다)
   const tourAt = days[initial]?.ks[0];
   const block = (e: Ev, first: boolean) => {
-    const full = outlook.events[e.k]!;
     const deep = outlook.deep?.[String(e.k)];
+    const raw = outlook.events[e.k]!;
+    // 금리 결정인데 직전 값이 없으면 딥리서치의 '현재 기준금리'로('지금 1.25%')
+    const full = raw.expectPrev ? raw : { ...raw, expectPrev: deepRateNow(raw, deep, !!resultOf(e.k)) };
     const result = resultOf(e.k);
-    const expect = shownExpect(full, result);
-    const prev = shownPrev(full, result);
     const seen = result?.scenario != null ? (deep?.scenarios ?? full.paths)?.[result.scenario] : undefined;
-    const figures = shownFigures(deep?.figures?.length ? deep.figures : e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : [], e.date, expect);
-    const watch = e.watch?.value && !figures.some((f) => f.value === e.watch!.value) ? e.watch : undefined;
-    // 관련 기사: 예전 넷째 탭 '관련 소식'을 핵심 아래로(2026-12-12 브리핑 이슈 시트와 같이, 사용자 '관련 소식 탭을 없애고, 핵심으로' → 리포트도 '응')
-    const news = full.ids.filter((id) => outlook.items[id]);
-    const teaser = (
-      // 혜택 보기 때는 Free처럼 두 줄에서 전부로 펼쳐진다(globals.css .pu-teaser)
-      <p className={`pu-teaser break-keep text-[17px] font-medium leading-[1.75] tracking-[-0.01em] text-ink text-pretty ${result ? "mt-[18px] border-t border-line pt-4" : ""}`}>
-        <Marked text={e.teaser} mark={full.mark} />
-      </p>
-    );
-    const tabs: { key: string; label: string; content: ReactNode }[] = [
+    const figures = shownFigures([...(e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value }] : []), ...(deep?.figures ?? [])], full, result);
+    const news = full.ids.filter((id) => outlook.items[id] && sameTopic(full, outlook.items[id]!.title));
+    const sources = result?.sources.slice(0, 1) ?? [];
+    const tabs: EventPart[] = [
       {
         key: "core",
         label: "핵심",
-        content: (
+        // 결과가 나왔으면 결과부터(사용자 2026-12-09 '사람들은 핵심만 알고싶어하잖아'), 미리 쓴 소개 글은 뺀다(2026-12-26 시안: 결과 뒤에도 '금리를 결정'이 남았다)
+        content: result ? (
           <>
-            {/* 결과가 나왔으면 결과부터(사용자 2026-12-09 '사람들은 핵심만 알고싶어하잖아') */}
-            {result ? (
-              <>
-                <ResultNote result={result} signal={seen?.signal} big />
-                {expect && <ExpectLine value={expect} prev={prev} past big className="mt-3 pl-[34px]" />}
-                {teaser}
-              </>
-            ) : (
-              <>
-                {teaser}
-                {expect && <ExpectLine value={expect} prev={prev} past={false} big />}
-              </>
+            <ResultHead at={result.at} title={result.short ?? result.headline} />
+            <Trio cells={eventCells(full, result)} />
+            {result.meaning && (
+              <p className={BODY}>
+                <Marked text={result.meaning} />
+              </p>
             )}
+            {c.gate && e.k === lastDone(e.date) && <NextGate gate={c.gate} />}
+          </>
+        ) : (
+          <>
+            <Trio cells={eventCells(full)} />
+            {/* 혜택 보기 때는 Free처럼 두 줄에서 전부로 펼쳐진다(globals.css .pu-teaser) */}
+            <p className={`pu-teaser ${BODY}`}>
+              <Bold text={e.teaser} mark={full.mark} />
+            </p>
           </>
         ),
       },
     ];
     if (full.paths?.length || full.detail || deep)
-      tabs.push({ key: "paths", label: "결과에 따라", content: <Outcome bare paths={full.paths} detail={full.detail} deep={deep ? deepHref(c.start, e.k) : undefined} matched={seen?.when} /> });
-    if (figures.length || watch)
-      tabs.push({
-        key: "numbers",
-        label: "수치로 보면",
-        content: (
-          <>
-            {watch && <WatchRow label={watch.label} value={watch.value} />}
-            <Figures list={figures} className={watch ? "mt-3" : ""} />
-          </>
-        ),
-      });
-    // 관련 기사는 탭을 없앤 뒤(2026-12-25) 핵심 바로 아래 대신 일정 끝에: 핵심·결과에 따라·수치를 읽은 뒤 기사로
-    if (news.length) tabs.push({ key: "news", label: `관련 기사 ${news.length}개`, content: <NewsLinks ids={news} items={outlook.items} className="-mt-1.5" /> });
+      tabs.push({ key: "paths", kind: "full", label: "결과에 따라", content: <Paths paths={full.paths} detail={full.detail} deep={deep ? deepHref(c.start, e.k) : undefined} matched={seen?.when} /> });
+    if (figures.length) tabs.push({ key: "numbers", label: "수치로 보면", content: <Figures list={figures} /> });
+    // 관련 기사는 일정 끝에: 결과 기사를 맨 앞에(원문으로), 그 일정 이야기가 아닌 소식은 뺀다(2026-12-26)
+    if (news.length + sources.length)
+      tabs.push({ key: "news", label: `관련 기사 ${news.length + sources.length}개`, content: <NewsLinks sources={sources} ids={news} items={outlook.items} /> });
     return (
       <EventBlock
         key={e.k}
@@ -148,13 +132,19 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
       />
     );
   };
+  /** 그날 화면에 이미 나온 글(관심사별로 보면이 되풀이하는지 견준다) */
+  const dayText = (ks: number[]) =>
+    ks
+      .map((k) => outlook.events[k]!)
+      .map((e) => [e.title, e.teaser, e.detail, ...(e.paths ?? []).map((x) => x.then)].join(" "))
+      .join(" ");
   const pages: DayPage[] = days.map((d, i) => ({
     ...pageHead(d, c.today, events, hasResult),
     content: (
       <>
         {d.ks.map((k, j) => block(events.find((e) => e.k === k)!, j === 0))}
         <DayCloseSection cells={dayClose(c.markets, d.date, c.today)} />
-        <Personal list={personal.filter((p) => p.events.some((k) => d.ks.includes(k)))} events={outlook.events} />
+        <Personal list={personal.filter((p) => p.events.some((k) => d.ks.includes(k)) && !repeats(`${p.title} ${p.text}`, dayText(d.ks)))} events={outlook.events} />
         {i === days.length - 1 && <NextWeek start={c.start} releases={c.releases} />}
       </>
     ),
@@ -178,40 +168,27 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
   const days = eventDays(events);
   const block = (e: (typeof events)[number], first: boolean) => {
     const deep = e.deep !== undefined ? deepHref(preview.start, e.deep) : undefined;
-    const expect = shownExpect(e, e.result);
-    const prev = shownPrev(e, e.result);
-    const figures = shownFigures(e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value, note: "" }] : [], e.date, expect);
-    // 2~3줄은 두 줄까지만, 둘째 줄은 흐리게(서버도 앞부분만 보낸다)
-    const teaser = (
-      <p className={`line-clamp-2 break-keep text-[17px] font-medium leading-[1.75] tracking-[-0.01em] text-ink text-pretty [mask-image:linear-gradient(to_bottom,black_45%,transparent)] ${e.result ? "mt-[18px] border-t border-line pt-4" : ""}`}>
-        <Marked text={e.teaser} mark={e.mark} />
-      </p>
-    );
-    const tabs: { key: string; label: string; content: ReactNode }[] = [
+    const figures = e.result ? [] : shownFigures(e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value }] : [], e);
+    // 서버가 앞부분만 보낸다(core/outlook peekText). 문장 중간에서 끊겼을 때만 둘째 줄을 흐린다
+    const cut = !/[.다요함임됨음]$/.test(e.teaser);
+    const tabs: EventPart[] = [
       {
         key: "core",
         label: "핵심",
         content: (
           <>
-            {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): '결과 · 시각'과 왕관·흐린 글만. 시장 예상은 Free도 본다(2026-12-09) */}
-            {e.result ? (
-              <>
-                <ResultLocked at={e.result.at} big />
-                {expect && <ExpectLine value={expect} prev={prev} past big className="mt-3 pl-[34px]" />}
-                {teaser}
-              </>
-            ) : (
-              <>
-                {teaser}
-                {expect && <ExpectLine value={expect} prev={prev} past={false} big />}
-              </>
-            )}
+            {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): 나온 때와 왕관·흐린 글만. 시장 예상·직전은 Free도 본다 */}
+            {e.result && <ResultHeadLocked at={e.result.at} />}
+            <Trio cells={eventCells(e, e.result, true)} />
+            <p className={`${BODY} ${cut ? "line-clamp-2 [mask-image:linear-gradient(to_bottom,black_45%,transparent)]" : ""}`}>
+              <Bold text={e.teaser} mark={e.mark} />
+            </p>
           </>
         ),
       },
     ];
-    if (e.peek) tabs.push({ key: "paths", label: "결과에 따라", content: <OutcomePeek bare peek={e.peek} count={e.outcomes} deep={deep} /> });
-    else if (e.outcomes > 0 || deep) tabs.push({ key: "paths", label: "결과에 따라", content: <OutcomeLocked bare count={e.outcomes} deep={deep} /> });
+    if (e.outcomes > 0 || deep)
+      tabs.push({ key: "paths", kind: "locked", label: "결과에 따라", content: <PathsLocked peek={e.result ? undefined : e.peek} count={e.outcomes} deep={e.result ? undefined : deep} /> });
     if (figures.length) tabs.push({ key: "numbers", label: "수치로 보면", content: <Figures list={figures} /> });
     return (
       <EventBlock
@@ -229,11 +206,12 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
     content: (
       <>
         {d.ks.map((k, j) => block(events.find((e) => e.k === k)!, j === 0))}
+        {/* 권유는 가린 칸 바로 아래, 그날 첫 일정 이야기로(2026-12-26 시안) */}
+        <FreeMore event={events.find((e) => e.k === d.ks[0])!} />
         {/* 이날 마감은 Free에게도 다 연다(2026-12-19 점검 R5 → '지금 해도 되는 것들 진행해'). 2026-12-05 '수치는 은근히 가리라고'로 원·달러·국고채를 흐렸지만
             어디서나 무료로 보는 시세라 사고 싶게 만들지 못하고 '이것까지 막나'만 남는다. 결과 한마디·왜는 그대로 가린다 */}
         <DayCloseSection cells={dayClose(c.markets, d.date, c.today)} />
         {i === days.length - 1 && <NextWeek start={c.start} releases={c.releases} free />}
-        <FreeMore locked={preview.locked} />
       </>
     ),
   }));
@@ -251,13 +229,13 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
  * 일정 한 편: 머리(이름 크게·관점 보통 + 결과 알림 종) → 탭. 날짜는 위 날짜 칸에 있어 머리에 다시 쓰지 않는다(2026-12-10 사용자 '날짜가 중복되어 나와, 타이틀이 위로').
  * 머리 아래 탭(결과 맞히기 O/X는 2026-12-26 없앴다: 2주 동안 고른 사람 2명, 사용자 '모두 다 해'). 같은 날 둘째 일정부터는 위에 연한 남색 띠(화면 폭 가득 10px)로 나눈다. 일정 이름은 망고 작은 줄, 걸린 것은 24px(2026-12-12 10안, 사용자 '10안으로 진행해')
  */
-function EventBlock({ k, title, first, unlock = false, bell, tabs }: { k: number; title: string; first: boolean; unlock?: boolean; bell: ReactNode; tabs: { key: string; label: string; content: ReactNode }[] }) {
+function EventBlock({ k, title, first, unlock = false, bell, tabs }: { k: number; title: string; first: boolean; unlock?: boolean; bell: ReactNode; tabs: EventPart[] }) {
   const t = splitTitle(title);
   return (
     <article
       data-event={k}
       data-unlock-event={unlock ? "" : undefined}
-      className={`scroll-mt-[calc(58px+56px+env(safe-area-inset-top))] lg:scroll-mt-[68px] ${first ? "pt-5" : "-mx-5 mt-8 border-t-[10px] border-band px-5 pt-7"}`}
+      className={`scroll-mt-[calc(58px+62px+env(safe-area-inset-top))] lg:scroll-mt-[74px] ${first ? "pt-5" : "-mx-5 mt-8 border-t-[10px] border-band px-5 pt-7"}`}
     >
       <div className="flex items-start justify-between gap-2">
         {/* 큰 제목은 걸린 것과 파장(헤드라인), 일정 이름은 그 위에 작게(2026-12-10 사용자 '메인 타이틀들이 너무 단조로운 사실들만') */}
@@ -272,67 +250,6 @@ function EventBlock({ k, title, first, unlock = false, bell, tabs }: { k: number
       {/* 핵심·결과에 따라·수치로 보면·관련 기사를 차례로(2026-12-25 사용자 '탭으로 분리하지말자'). 혜택 보기 1단계엔 '결과에 따라'가 그 자리에서 풀린다 */}
       <EventSections parts={tabs} />
     </article>
-  );
-}
-
-type Figure = { label: string; value: string; note: string };
-
-/** 숫자 칸에 보일 것: 일정 날짜와 같은 값('12월 9일' 보고서 제출 계획)과 시장 예상(위 한 줄에 있다)은 빼고 셋까지 */
-function shownFigures(list: Figure[], date: string, expect?: string): Figure[] {
-  const same = new Set([`${Number(date.slice(5, 7))}월${Number(date.slice(8, 10))}일`, slashDate(date)]);
-  return list.filter((f) => !same.has(f.value.replace(/\s/g, "")) && !(expect && isExpectFigure(f.label))).slice(0, 3);
-}
-
-/**
- * 숫자 칸(시안 RptB2): 큰 값 + 무엇의 숫자인지, 칸 사이는 세로 선. 셋까지.
- * 2026-12-05 '텍스트 겹침': 긴 값('8만 8,000~9만 3,000명')이 옆 칸으로 넘쳤다 → 범위는 '~' 뒤에서 줄바꿈(keepNumbers),
- * 세 칸 중 하나라도 길면 글자를 조금 줄이고, 그래도 안 들어가면 칸 안에서 꺾는다(옆 칸 위로는 절대 넘치지 않게)
- */
-function Figures({ list, className = "" }: { list: Figure[]; className?: string }) {
-  if (!list.length) return null;
-  const long = list.length === 3 && list.some((f) => figureText(f.value).length > 8);
-  return (
-    <div className={`grid border-y border-line ${className}`} style={{ gridTemplateColumns: `repeat(${list.length}, minmax(0, 1fr))` }}>
-      {list.map((f, i) => (
-        <div key={`${f.label}${f.value}`} className={`min-w-0 py-2.5 ${i ? "border-l border-line pl-3" : ""} pr-2`}>
-          <b className={`block break-keep [overflow-wrap:anywhere] ${long ? "text-[16px]" : "text-[18px]"} font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums ${DIR_TEXT[figureParts(f.value).dir]}`}>
-            <Signed text={keepNumbers(figureText(f.value))} tone="inherit" />
-          </b>
-          <span className="mt-0.5 block break-keep text-[12px] font-semibold leading-[1.4] text-sub">{f.label}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** 일정의 볼 숫자(예전 수치로 보면 탭 '일정마다 볼 수치'): 이름은 한 줄(넘치면 …), 값은 오른쪽 굵게 */
-function WatchRow({ label, value }: { label: string; value: string }) {
-  return (
-    <p className="flex items-baseline justify-between gap-3">
-      <span className="min-w-0 truncate text-[14.5px] font-semibold text-ink/72">{label || "볼 숫자"}</span>
-      <b className="shrink-0 whitespace-nowrap text-[17px] font-extrabold tracking-[-0.03em] tabular-nums">
-        <WatchValue value={value} />
-      </b>
-    </p>
-  );
-}
-
-/** 관련 기사 링크 줄(일정 핵심 탭 아래) */
-function NewsLinks({ ids, items, className = "" }: { ids: number[]; items: Outlook["items"]; className?: string }) {
-  const shown = ids.filter((id) => items[id]);
-  if (!shown.length) return null;
-  return (
-    <ul className={`border-b border-line ${className}`}>
-      {shown.map((id) => (
-        <li key={id} className="border-t border-line">
-          {/* 기사 제목은 두 줄까지(한 줄에서 잘리면 무슨 기사인지 몰랐다, 2026-12-07 시안) */}
-          <Link href={`/article/${articleToken(id)}`} className="flex min-h-12 items-center gap-2 py-3 text-[15.5px] font-bold leading-[1.45] no-underline hover:text-mango-deep">
-            <span className="line-clamp-2 min-w-0 flex-1 break-keep">{items[id]!.title}</span>
-            <IconChevronRight className="size-4 shrink-0 text-sub" />
-          </Link>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -470,18 +387,19 @@ function Recap({ today, recap = [], free = false }: { today: string; recap?: Out
   );
 }
 
-/** Free: 그날 페이지 아래 Premium 안내(회색 상자 대신 선과 글, 사용자 2026-12-04 '박스랑 회색 안좋아해') */
-function FreeMore({ locked }: { locked: AheadPreview["locked"] }) {
+/** Free: 그날 일정 아래 권유. 기능을 늘어놓지 않고 그 일정을 묻는다(2026-12-02 '권유 문구는 묻고 답하기', 2026-12-26 시안) */
+function FreeMore({ event }: { event: Pick<OutlookEvent, "title" | "tags"> }) {
+  const [after, ask] = askAbout(event);
   return (
-    <section aria-label="Premium 안내" className="mt-10 border-t border-line pt-5">
-      <h2 className="break-keep text-[17px] font-extrabold leading-[1.45] tracking-[-0.035em]">
-        결과에 따라 달라지는 것까지 Premium에서
+    <section aria-label="Premium 안내" className="mt-7 border-t border-line pt-6">
+      <h2 className="break-keep text-[19px] font-black leading-[1.45] tracking-[-0.035em]">
+        {after}
+        <br />
+        {ask}
       </h2>
-      <p className="mt-1 break-keep text-[14px] font-medium leading-[1.6] text-ink/80">{locked.map((l) => (l.count ? `${l.label} ${l.count}개` : l.label)).join(", ")}</p>
-      <Link href="/premium?from=report_end" className="btn mt-4 w-full">
-        Premium으로 이번 주 전부 보기
+      <Link href="/premium?from=report_end" className="btn mt-4 h-[52px] w-full">
+        네, Premium으로 볼게요
       </Link>
     </section>
   );
 }
-

@@ -1,4 +1,5 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
+import { fetchUsReleases, nextGate, releaseAt } from '@maengo/core/calendar';
 import { cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, keywordPrompt, type OutlookDeep } from '@maengo/core/deep';
 import { combinedEvent } from '@maengo/core/expect';
 import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
@@ -9,7 +10,7 @@ import { resultTitleName, sameStory } from '@maengo/core/same-story';
 import { reportPath } from '@maengo/core/sections';
 import { marketPromptLine } from '@maengo/core/markets';
 import {
-  cleanResult, cleanWatchResult, eventPushName, keywordOr, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultPushMessage, resultScore, resultTargets, titleHits,
+  beforeRelease, cleanResult, cleanWatchResult, eventPushName, fallbackWeekLine, keywordOr, nextResultLook, resultDelivery, RESULT_SCHEMA, RESULT_SYSTEM, resultPrompt, resultPushBody, resultPushMessage, resultScore, resultTargets, titleHits,
   watchKeywordPrompt, watchResultPrompt, WATCH_KEYWORD_SYSTEM, WATCH_RESULT_SCHEMA, WATCH_RESULT_SYSTEM,
   type OutlookResult, type ResultArticle, type ResultWatch,
   cleanWeekLine,
@@ -29,7 +30,7 @@ import { recordOpenAiUsage } from './lib/usage';
 import { outlookOf, withExpectPrev } from './reports';
 
 // 결과 바로 알림(2026-12-01 사용자: 결제할 이유 1번 '결과 바로 알림 + 미리 본 시나리오 가운데 무엇이 됐는지'). 규칙은 packages/core/src/result.ts.
-// - 서버 스케줄러 작업 report_result(1시간마다, 밤에도. 처음 10분마다였다가 같은 날 사용자 '1시간에 한 번씩'): 이번 주 딥리서치가 있는 일정 가운데 일정 날(다음 날 18시까지) 결과가 아직 없는 것마다
+// - 서버 스케줄러 작업 report_result(1시간마다, 밤에도. 시각이 정해진 발표는 5·10·15분 뒤에도, 2026-12-26. 처음 10분마다였다가 같은 날 사용자 '1시간에 한 번씩'): 이번 주 딥리서치가 있는 일정 가운데 일정 날(다음 날 18시까지) 결과가 아직 없는 것마다
 //   ① 통신사 최신 기사 RSS(바로)와 DB 기사(수집 06·15시)에서 검색어가 든 새 기사를 찾고 ② 처음 보는 기사가 있을 때만 원문을 읽어
 //   AI(gpt-6-luna)에게 결과가 사실로 나왔는지, 딥리서치 시나리오 가운데 무엇인지 묻는다 ③ 나왔으면 저장하고 Premium(알림 켠 사람)에게 바로 알린다.
 //   Free에겐 남기지 않는다(2026-12-25 사용자 '작은 거 둘 다 고치고': 12-09부터 Free 종에 '결과 나왔다, Premium에서 확인'을 남겼으나 14일 동안 164줄 중 읽은 것 0.
@@ -61,13 +62,13 @@ const TARGET_MS = 90_000;
 const kstHour = (now: Date) => (now.getUTCHours() + 9) % 24;
 
 /**
- * 결과 알림을 보내지 않는 밤(한국 22:30~07:30, 2026-12-04 점검: 미국 CPI 22:30·FOMC 04:00 결과가 한밤에 울릴 수 있었다).
- * 이때 찾은 결과는 적어만 두고 07:30 뒤 첫 실행이 보낸다(일정은 results에 pushed가 없는 것, 확인거리는 pushed_at이 없는 것)
+ * 결과 알림을 보내지 않는 밤(한국 0시~07:30). 2026-12-26 리포트 점검 전엔 22:30부터라 밤 10:30 미국 지표 결과 일곱 중 다섯이 다음 날 07:30에 갔다
+ * → 자정 전에 찾은 결과는 바로 보낸다. 0시~06:30에 찾은 일정 결과(FOMC 등)는 종에만 남기고 07:10 출근길 브리핑이 전한다(따로 아침 알림 없음),
+ * 06:30 뒤에 찾은 것과 확인거리 결과는 07:30 뒤 첫 실행이 보낸다(core/result resultDelivery)
  */
-export function quietHours(now: Date): boolean {
-  const m = (((now.getUTCHours() + 9) % 24) * 60 + now.getUTCMinutes()) % 1440;
-  return m >= 22 * 60 + 30 || m < 7 * 60 + 30;
-}
+export const quietHours = (now: Date): boolean => resultDelivery(now) !== 'push';
+/** 묶은 지표(GDP·PCE)는 발표 뒤 이만큼까지 갈래가 가리키는 지표의 결과를 기다린다 */
+const SPLIT_WAIT_MS = 3 * 3600_000;
 /** 밤에 찾아 미뤄 둔 결과를 이만큼 지난 것까지만 아침에 보낸다(그보다 오래면 늦은 소식이라 보내지 않는다) */
 const DEFERRED_MAX_MS = 14 * 3600_000;
 /** 알림 유효 시간: 결과 알림은 12시간 안에 못 전하면 버린다 */
@@ -223,11 +224,15 @@ export async function findResult(
       .slice(0, ARTICLES_MAX)
       .map(({ c, text }, i) => ({ ref: `N${i + 1}`, outlet: c.outlet, title: c.title, url: c.url, at: c.at, text }));
     if (!articles.length) return { result: null, watch: watch(fresh.map((c) => c.url)) };
-    const prompt = resultPrompt(e, deep, articles, now.toISOString());
+    // 화면 '수치로 보면'의 숫자: 결과로 바뀐 것을 돌려받는다(2026-12-26: 금리를 올린 뒤에도 '한미 금리 차 2.50~2.75%p'가 그대로였다)
+    const figures = shownFigures(e, outlook.deep?.[String(k)] as OutlookDeep | undefined);
+    const combined = combinedEvent(e.title);
+    const splitBy = combined && now.getTime() < (releaseAt(e)?.getTime() ?? 0) + SPLIT_WAIT_MS;
+    const prompt = resultPrompt(e, deep, articles, now.toISOString(), { figures, splitBy });
     if (opts.trace) opts.trace.prompt = prompt;
     const raw = await ask({ system: RESULT_SYSTEM, user: prompt, schema: RESULT_SCHEMA, name: 'week_result', timeoutMs: 60_000 }, onUsage);
     if (opts.trace) opts.trace.raw = raw;
-    const cleaned = cleanResult(raw, { source: prompt, articles, scenarios: deep.scenarios.length, model: OPENAI_MODELS.report, at: now.toISOString(), expect: e.expect, combined: combinedEvent(e.title) });
+    const cleaned = cleanResult(raw, { source: prompt, articles, scenarios: deep.scenarios.length, model: OPENAI_MODELS.report, at: now.toISOString(), expect: e.expect, expectPrev: e.expectPrev, combined, figures, title: e.title });
     // 일정에 예상이 없어 결과 기사에서 예상을 찾았으면 그 직전 값도(미국 지표면 FRED, 일정 하루 전 시점 값, 2026-12-24)
     const [fred] = cleaned?.expected && !e.expect ? await withExpectPrev([{ title: e.title, date: e.date, expect: cleaned.expected, expectPrev: cleaned.expectedPrev }], kstDate(now)) : [];
     let result = cleaned;
@@ -236,10 +241,17 @@ export async function findResult(
       // 기준 모르는 숫자 하나면 예상째 뺀다(withExpectPrev가 expect를 지웠다)
       result = fred.expect ? { ...bare, expected: fred.expect, ...(fred.expectPrev ? { expectedPrev: fred.expectPrev } : {}) } : bare;
     }
-    return { result, watch: watch(found.map((c) => c.url)) };
+    // 묶은 일정에서 아직 다른 지표뿐이라 비었으면 본 기사를 남기지 않는다(기다림이 끝난 뒤 새 기사가 없어도 다시 묻게)
+    return { result, watch: watch(splitBy && !result ? [] : found.map((c) => c.url)) };
   } finally {
     await Promise.all(logs);
   }
+}
+
+/** 화면에 보이는 숫자(볼 숫자 + 딥리서치 숫자), 이름이 같으면 한 번 */
+function shownFigures(e: Outlook['events'][number], deep: OutlookDeep | undefined): { label: string; value: string }[] {
+  const all = [...(e.watch ? [e.watch] : []), ...(deep?.figures ?? [])];
+  return all.filter((f, i) => all.findIndex((x) => x.label === f.label) === i).map((f) => ({ label: f.label, value: f.value })).slice(0, 7);
 }
 
 /**
@@ -256,6 +268,8 @@ async function pushEventResult(
   f: { on: Set<string>; off: Set<string> } | undefined,
   watch: ResultWatch,
   now: Date,
+  /** 푸시 없이 종에만(0시~06:30에 찾은 결과, 출근길 브리핑이 전한다) */
+  bellOnly = false,
 ): Promise<number> {
   const e = outlook.events[k]!;
   // 제목은 숫자와 예상 대비가 든 알림 줄('미국 생산자물가 0.1% 하락, 예상대로'), 본문은 뜻 한 줄(2026-12-25 점검, core/result resultPushMessage).
@@ -272,7 +286,7 @@ async function pushEventResult(
   const same = members.filter((m) => toldAlready(told, m.id, eventPushName(e))).length;
   let sent = 0;
   // 토·일·공휴일에는 푸시 없이 종에만(2026-12-13 사용자 '토, 일은 푸시알림 보내지마', 12-25 '공휴일 알림도 쉬자'. 금요일 밤 미국 지표 결과가 토요일 아침에 나와도)
-  const weekend = !isPushDay(kstDate(new Date()));
+  const weekend = bellOnly || !isPushDay(kstDate(new Date()));
   await mapLimit(members, 5, async (m) => {
     if (toldAlready(told, m.id, eventPushName(e))) return;
     if (!m.push || weekend) return rememberNotification(m.id, msg);
@@ -281,7 +295,7 @@ async function pushEventResult(
   });
   const { deferred: _deferred, ...plain } = result;
   await saveResult(start, k, { watch, result: { ...plain, pushed: { count: sent, at: new Date().toISOString() } } });
-  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline}${result.call ? ` [${result.call}]` : ''} (알림 ${sent}/${users.length}${weekend ? '·쉬는 날이라 종에만' : ''}, 목록만 ${members.length - users.length}, 이미 받음 ${same})`);
+  console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline}${result.call ? ` [${result.call}]` : ''} (알림 ${sent}/${users.length}${bellOnly ? '·새벽이라 종에만' : weekend ? '·쉬는 날이라 종에만' : ''}, 목록만 ${members.length - users.length}, 이미 받음 ${same})`);
   return sent;
 }
 
@@ -307,13 +321,17 @@ async function refreshWeekLine(start: string, now: Date): Promise<boolean> {
   if (!o) return false;
   const markets = await marketsFor(addDays(start, -7), start, addDays(start, 6)).catch(() => []);
   const lines = markets.map((m) => marketPromptLine(m, start)).filter((x): x is string => !!x);
-  const prompt = weekLinePrompt(o, lines, now.toISOString());
+  const today = kstDate(now);
+  // 남은 승부처: 이번 주 남은 일정, 없으면 다음 주 큰 발표(2026-12-26 리포트 점검 → 사용자 '위에 고칠것 모두 작업해서')
+  const releases = env.fredKey ? await fetchUsReleases(env.fredKey, start, 14).catch(() => []) : [];
+  const gate = nextGate(start, o.events, (k) => !!o.results?.[String(k)], releases, today);
+  const prompt = weekLinePrompt(o, lines, now.toISOString(), gate);
   const raw = await ask({ system: WEEK_LINE_SYSTEM, user: prompt, schema: WEEK_LINE_SCHEMA, name: 'week_line', timeoutMs: 30_000 }, (u) => void recordOpenAiUsage(u));
-  const headline = cleanWeekLine(raw, prompt);
+  const headline = cleanWeekLine(raw, prompt, gate) ?? fallbackWeekLine(o, gate, today);
   const fresh = await outlookOf(start);
   if (!fresh) return false;
   const changed = !!headline && headline !== fresh.headline;
-  const data = { ...fresh, headlineAt: kstDate(now), ...(changed ? { headline: headline!, headlineFirst: fresh.headlineFirst ?? fresh.headline } : {}) };
+  const data = { ...fresh, headlineAt: today, ...(changed ? { headline: headline!, headlineFirst: fresh.headlineFirst ?? fresh.headline } : {}) };
   check(await db.from('report_outlooks').update({ data }).eq('start_date', start), 'report_outlooks headline');
   if (changed) console.log(`[report_result] ${start} 한 줄 고침: ${fresh.headline} → ${headline}`);
   return changed;
@@ -349,7 +367,7 @@ async function premiumPushUsers(now: Date): Promise<string[]> {
  * 서버 스케줄러 작업 report_result(1시간마다, 밤에도). 이번 주(그리고 월요일 새벽엔 지난주 일요일 일정) 딥리서치 일정의 결과를 찾아,
  * 나오면 저장하고 Premium(알림 켠 사람)에게 바로 알린다. 시간이 모자라면 unfinished로 다음 실행(5분 뒤)이 잇는다
  */
-export async function runReportResults(now = new Date(), deadline = now.getTime() + 240_000): Promise<{ stats: Record<string, number>; unfinished: boolean }> {
+export async function runReportResults(now = new Date(), deadline = now.getTime() + 240_000): Promise<{ stats: Record<string, number>; unfinished: boolean; nextRunAt?: Date }> {
   const stats = { targets: 0, checked: 0, found: 0, pushed: 0, failed: 0, lines: 0 };
   const today = kstDate(now);
   const yesterday = addDays(today, -1);
@@ -357,12 +375,18 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
   // 일정이 든 주(월요일 시작). 월요일엔 어제(일요일) 일정이 지난주 정리에 있어 그 주도 본다
   const starts = [...new Set([weekStart(today), weekStart(yesterday)])];
   let unfinished = false;
+  // 결과가 아직인 일정(발표 직후에 다시 찾아볼 때를 정한다)
+  const waiting: Outlook['events'] = [];
   for (const start of starts) {
     const outlook = await outlookOf(start);
     if (!outlook) continue;
     const follows = await eventFollows(start);
     const followed = new Set([...follows].filter(([, m]) => m.on.size > 0).map(([k]) => k));
-    const todo = resultTargets(outlook.events, outlook, today, hour, yesterday, followed);
+    const todo = resultTargets(outlook.events, outlook, today, hour, yesterday, followed).filter((k) => {
+      if (!beforeRelease(outlook.events[k]!, now)) return true;
+      waiting.push(outlook.events[k]!);
+      return false;
+    });
     stats.targets += todo.length;
     let foundHere = false;
     for (const k of todo) {
@@ -374,16 +398,20 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
         const { result, watch } = await findResult(outlook, k, new Date());
         stats.checked++;
         await saveResult(start, k, { watch, ...(result ? { result } : {}) });
-        if (!result) continue;
+        if (!result) {
+          waiting.push(outlook.events[k]!);
+          continue;
+        }
         stats.found++;
         foundHere = true;
-        if (quietHours(new Date())) {
-          // 미뤘다는 표시를 남긴다(찾은 때(at)로 추정하면 22:30 직전에 찾기 시작한 결과가 낮으로 보여 영영 안 갔다, 2026-12-04 리뷰)
+        const how = resultDelivery(new Date());
+        if (how === 'later') {
+          // 미뤘다는 표시를 남긴다(찾은 때(at)로 추정하면 22:30 직전에 찾기 시작한 결과가 낮으로 보여 영영 안 갔다, 2026-12-04 리뷰. 지금은 06:30~07:30만)
           await saveResult(start, k, { watch, result: { ...result, deferred: true } });
           console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline} (밤이라 알림은 07:30 뒤에)`);
           continue;
         }
-        stats.pushed += await pushEventResult(start, outlook, k, result, follows.get(k), watch, now);
+        stats.pushed += await pushEventResult(start, outlook, k, result, follows.get(k), watch, now, how === 'bell');
       } catch (e) {
         stats.failed++;
         console.error(`[report_result] ${start} 일정 ${k} 실패: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
@@ -418,7 +446,9 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
     unfinished = w.unfinished;
   }
   if (stats.targets || (stats as Record<string, number>).watchTargets) console.log('[report_result]', JSON.stringify({ ...stats, unfinished }));
-  return { stats, unfinished };
+  // 발표 시각이 다가오면 한 시간을 기다리지 않고 발표 5·10·15분 뒤에 다시(스케줄러가 5분마다 차례를 본다)
+  const next = nextResultLook(waiting, new Date());
+  return { stats, unfinished, ...(next ? { nextRunAt: next } : {}) };
 }
 
 /**

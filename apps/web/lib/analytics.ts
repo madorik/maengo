@@ -48,6 +48,11 @@ export const ANALYTICS_EVENTS = [
   "tour_end",
   "report_open",
   "report_make",
+  // 이번 주 리포트 안(components/report/ahead/AheadDays.tsx, 2026-12-26 리포트 점검: 어디까지 읽는지 몰랐다).
+  // report_day 날짜를 바꿈(kind tap·swipe, step 몇째 날), report_paths '결과에 따라'가 1초 넘게 보임(일정마다 한 번, kind full·locked, step 몇째 일정), report_news 관련 기사를 누름(kind result·news)
+  "report_day",
+  "report_paths",
+  "report_news",
   "app_install_click",
   // 앱을 열 때 플레이어 줄의 듣기 권유(components/listen/ListenOffer.tsx, 2026-12-12): action show·accept·dismiss·idle, kind new·resume, slot
   "listen_offer",

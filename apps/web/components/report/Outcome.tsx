@@ -16,7 +16,7 @@ import { slashDate } from "@/lib/report-view";
 // 형광펜 색: 청신호 연초록, 보통 연회색, 주의(황색) 망고, 적신호 연분홍(globals.css outcome-mark). 신호 이름은 화면 읽기 프로그램에만 글자로 남긴다.
 // Free는 결과 글이 있는 첫 일정만 OutcomePeek(첫 갈래 두 줄쯤), 나머지는 OutcomeLocked(빈 줄). 가린 글은 서버도 보내지 않는다(2026-12-01 사용자)
 
-const SIGNAL_NAME: Record<OutlookSignal, string> = { green: "청신호", neutral: "보통", yellow: "주의", red: "적신호" };
+export const SIGNAL_NAME: Record<OutlookSignal, string> = { green: "청신호", neutral: "보통", yellow: "주의", red: "적신호" };
 
 /**
  * 글의 핵심 구절에 형광펜(2026-12-07 사용자 '분석 내용에 핵심이 되는 중요한 문장에는 형광펜 밑줄 그어줘(핵심 한줄정도만)').
@@ -37,7 +37,7 @@ export function Marked({ text, mark, signal }: { text: string; mark?: string; si
 }
 
 /** 결과 나온 때('12/10 목 오전 6시', 2026-12-07 날짜 표기 하나로. AI에게 주는 글은 core resultTimeLabel 그대로) */
-function resultAt(iso: string): string {
+export function resultAt(iso: string): string {
   const d = new Date(new Date(iso).getTime() + 9 * 3600_000);
   const date = d.toISOString().slice(0, 10);
   const h = d.getUTCHours();
@@ -82,16 +82,16 @@ function Head({ deep, locked = false }: { deep?: string; locked?: boolean }) {
  * 일정 안 '결과에 따라' 탭(2026-12-10 날짜별 리포트, bare)의 끝 줄: 탭 이름과 같은 제목은 빼고 '자세히 보기 ›'를 한 줄로(딥리서치 화면으로).
  * Free는 왕관, Premium 혜택 보기 1단계엔 풀리는 왕관
  */
-function DeepRow({ deep, locked = false }: { deep: string; locked?: boolean }) {
+export function DeepRow({ deep, locked = false }: { deep: string; locked?: boolean }) {
   return (
     <Link
       href={deep}
       aria-label={locked ? "딥리서치 자세히 보기(전체는 Premium)" : "딥리서치 자세히 보기"}
-      className="mt-4 flex min-h-11 items-center gap-1 border-y border-line py-[11px] text-[15px] font-extrabold text-mango-deep no-underline hover:underline"
+      className="mt-3 flex min-h-12 items-center gap-1 border-b border-line py-[11px] text-[16px] font-bold text-ink no-underline hover:text-mango-deep"
     >
       {locked ? <PremiumBadge className="mr-0.5 [&_svg]:size-4" /> : <UnlockCrownInline step={1} at={3200} />}
       <span className="flex-1">자세히 보기</span>
-      <IconChevronRight className="size-[18px]" />
+      <IconChevronRight className="size-[18px] text-sub" />
     </Link>
   );
 }
@@ -263,7 +263,7 @@ export function Fuzz({ fake, num = false, className = "" }: { fake: string; num?
 }
 
 /** 결과 글 자리의 가짜 글(흐리게만 보인다) */
-const FAKE_HEADLINE = "발표 수치와 시장 예상의 차이, 결과 한 줄 정리";
+export const FAKE_HEADLINE = "발표 수치와 시장 예상의 차이, 결과 한 줄 정리";
 const FAKE_MEANING = "그래서 달라지는 것, 이번 주 시장에 주는 뜻 두세 줄 정리.";
 
 /**

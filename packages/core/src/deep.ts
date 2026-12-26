@@ -230,6 +230,7 @@ export const DEEP_SYSTEM = `'이번 주 리포트'의 '딥리서치'를 쓴다. 
 - scenarios: 결과에 따른 갈래 2~3개. 앞은 예상보다 높거나 결정이 나올 때, 뒤는 낮거나 미뤄질 때, 셋째는 그 사이(필요할 때만).
   - when: 4~16자, 조건만('여야 합의로 처리되면', '예상보다 강하면').
   - then: 2~3줄, 70~160자, 개조식(명사로 끝내는 짧은 요약체). 줄마다 명사로 끝내고 마침표로 나눈다. ① 바로 생기는 일(무엇이 정해지거나 늦춰지는지) ② 그래서 시장이나 생활에서 어느 쪽 가능성이 커지는지('~ 가능성 확대', '~ 쪽에 무게') ③ 근거가 되는 [기사]의 사실·숫자. 지수·주가·환율이 오른다·내린다고 단정하지 않는다.
+  - line: 화면에 조건 아래 한 줄로 보이는 뜻. 18~45자, 개조식(명사로 끝, 마침표 없이). 그 결과로 무엇이 커지거나 줄어드는지만. 조건을 풀어 다시 쓰거나 근거 숫자를 넣지 않고, 갈래마다 끝말을 다르게 한다(예: '수입물가 압력 완화, 위축된 소비엔 부담').
   - signal: green(기대가 커지거나 부담이 줄어드는 쪽), neutral(큰 변화 없이 지금 흐름이 이어지는 쪽), yellow(좋은 점과 부담이 엇갈리는 쪽), red(부담·불확실성이 커지는 쪽). then의 내용과 맞게.
   - mark: then에서 가장 중요한 한 구절을 then 글자 그대로 옮긴다(10~28자, 보통 ②의 어느 쪽 가능성이 커지는지). 화면이 이 구절에 형광펜을 긋는다. 뜻이 끝나는 곳에서 끊는다(서술어나 명사로 끝나게, 꾸밈말이나 숫자 바로 앞에서 끊지 않는다).
 - checks: 결과가 나올 때 확인할 것 3~6개.
@@ -260,7 +261,7 @@ export const DEEP_SCHEMA = {
     history: str,
     scenarios: {
       type: 'array',
-      items: { type: 'object', properties: { when: str, then: str, signal: { type: 'string', enum: [...OUTLOOK_SIGNALS] }, mark: str }, required: ['when', 'then', 'signal', 'mark'] },
+      items: { type: 'object', properties: { when: str, then: str, line: str, signal: { type: 'string', enum: [...OUTLOOK_SIGNALS] }, mark: str }, required: ['when', 'then', 'line', 'signal', 'mark'] },
     },
     checks: { type: 'array', items: { type: 'object', properties: { what: str, now: str, why: str }, required: ['what', 'now', 'why'] } },
     expect: str,
@@ -317,14 +318,16 @@ export function eventWithDeep(e: OutlookEvent, deep: Pick<OutlookDeep, 'scenario
   // 직전 값은 예상과 한 쌍(기준이 같아야 한다, 2026-12-24): 딥리서치 값, 없으면 예상 값이 그대로일 때만 있던 직전 값
   // 지표 둘을 묶은 일정은 시장 예상 한 값으로 견줄 수 없어 넣지 않는다(core/expect combinedEvent, 2026-12-25)
   const { expectPrev: was, ...rest } = e;
+  // 리포트 화면의 갈래는 조건 + 뜻 한 줄(2026-12-26). 긴 글은 딥리서치 화면('자세히 보기')에 그대로 있다
+  const paths = deep.scenarios.map((p): OutlookPath => (p.line ? { when: p.when, then: p.line, ...(p.signal ? { signal: p.signal } : {}) } : p));
   if (combinedEvent(e.title)) {
     const { expect: _x, ...bare } = rest;
-    return deep.scenarios.length < 2 ? bare : { ...bare, paths: deep.scenarios, detail: deep.scenarios.map((p) => `${p.when} ${p.then}`).join(' ') };
+    return deep.scenarios.length < 2 ? bare : { ...bare, paths, detail: paths.map((p) => `${p.when} ${p.then}`).join(' ') };
   }
   const prev = deep.expectPrev ?? (deep.expect === e.expect ? was : undefined);
   const withExpect = deep.expect ? { ...rest, expect: deep.expect, ...(prev ? { expectPrev: prev } : {}) } : e;
   if (deep.scenarios.length < 2) return withExpect;
-  return { ...withExpect, paths: deep.scenarios, detail: deep.scenarios.map((p) => `${p.when} ${p.then}`).join(' ') };
+  return { ...withExpect, paths, detail: paths.map((p) => `${p.when} ${p.then}`).join(' ') };
 }
 
 /**
@@ -380,7 +383,10 @@ export function cleanDeep(raw: unknown, input: { source: string; articles: reado
     if (scenarios.some((x) => x.when === when)) continue;
     const signal = OUTLOOK_SIGNALS.includes(s.signal as OutlookSignal) ? (s.signal as OutlookSignal) : undefined;
     const mark = text(s.mark);
-    scenarios.push({ when, then, ...(signal ? { signal } : {}), ...(mark ? { mark } : {}) });
+    // 화면 한 줄 뜻: 모양이 안 맞으면 없이 둔다(화면이 then에서 한 문장을 고른다, core/outlook pathLine)
+    const line = text(s.line).replace(/\.$/, '');
+    const lineOk = fits(line, 10, 60) && !PRICE_CALL.test(line) && ok(line);
+    scenarios.push({ when, then, ...(lineOk ? { line } : {}), ...(signal ? { signal } : {}), ...(mark ? { mark } : {}) });
     if (scenarios.length === 3) break;
   }
 

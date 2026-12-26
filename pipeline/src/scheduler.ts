@@ -40,7 +40,7 @@ const BUDGET_MS = 240_000;
  */
 const AI_HARD_MS = 280_000;
 /** 작업마다 최소 이만큼은 남아 있어야 시작한다(수집은 출처 79곳에 약 10초, 임베딩은 300개에 수십 초, 체험 끝 알림은 한 사람 보낼 시간) */
-const MIN_LEFT_MS: Record<string, number> = { daily: 0, breaking: 200_000, trial_reminder: TRIAL_PUSH_MS, reports: 60_000, report_push: 15_000, report_deep: 200_000, report_result: 100_000, ingest: 60_000, ingest_late: 60_000, ingest_pm: 60_000, summarize: 60_000 };
+const MIN_LEFT_MS: Record<string, number> = { daily: 0, breaking: 200_000, trial_reminder: TRIAL_PUSH_MS, reports: 180_000, report_push: 15_000, report_deep: 200_000, report_result: 100_000, ingest: 60_000, ingest_late: 60_000, ingest_pm: 60_000, summarize: 60_000 };
 /** 가벼운 하루 정리를 먼저, 무거운 요약은 마지막에 */
 const ORDER = ['daily', 'breaking', 'trial_reminder', 'reports', 'report_push', 'report_deep', 'report_result', 'ingest', 'ingest_late', 'ingest_pm', 'summarize'];
 

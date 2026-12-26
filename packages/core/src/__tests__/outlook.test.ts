@@ -36,7 +36,8 @@ test('일정 후보: 발표 일정 먼저, 브리핑 확인거리는 같은 일�
     ],
     news: [news(7, '오는 2일 국회 예산안 처리 시한', { date: '2026-11-28' }), news(8, '코스피 4.3% 급등')],
   });
-  assert.equal(list[0]!.text, '미국 고용보고서 발표(한국 시간 밤 10시 30분)'); // 목록에 없는 발표(397)·다음 주(10)는 뺀다
+  // 발표 일정: 목록에 없는 발표(397)·다음 주(10)는 뺀다. 매달 1일 수출입 동향은 달력이 넣는다(2026-12-26)
+  assert.deepEqual(list.filter((c) => c.source === 'calendar').map((c) => c.text), ['한국 지난달 수출입 동향 발표(오전 9시)', '미국 고용보고서 발표(한국 시간 밤 10시 30분)']);
   assert.equal(list[0]!.source, 'calendar');
   const meeting = list.find((c) => c.text.includes('증안펀드'))!;
   assert.equal(meeting.mentions, 2);
@@ -93,7 +94,7 @@ const candidates = outlookCandidates(START, {
   us: [{ id: 50, date: '2026-12-04' }],
   watches: [{ date: '2026-11-28', text: '30일 금융시장안정회의의 증안펀드 논의' }],
   news: [],
-});
+}).filter((c) => !c.text.includes('수출입')).map((c, k) => ({ ...c, ref: `C${k + 1}` })); // 매달 1일 수출입 동향은 빼고 본다
 
 test('정리 다듬기: 후보에 없는 일정은 버리고 날짜는 후보 것, 권유는 일정째 또는 이어 읽는 글만 뺀다', () => {
   const raw = {
@@ -164,7 +165,7 @@ test("Free 이번 주 리포트: 일정은 전부 날짜 차례로, '결과에 �
         ],
       },
       outlook.events[1]!, // 결과 글 없음
-      { ...outlook.events[2]!, paths: [{ when: '숨긴 조건', then: '숨긴 결과 글이에요.', signal: 'green' }, { when: '숨긴 조건 둘', then: '숨긴 결과 글 둘이에요.' }] },
+      { ...outlook.events[2]!, paths: [{ when: '숨긴 조건', then: '숨긴 결과 글이에요', signal: 'green' }, { when: '숨긴 조건 둘', then: '숨긴 결과 글 둘이에요.' }] },
     ],
   };
   const p = aheadPreview(withPaths);
@@ -175,12 +176,12 @@ test("Free 이번 주 리포트: 일정은 전부 날짜 차례로, '결과에 �
   ]);
   assert.deepEqual(p.events.map((e) => e.teaser), ['두 번째 맛보기.', '세 번째 맛보기.', '맛보기 글이에요.']);
   // 날짜 차례로 결과 글이 있는 첫 일정(12-01)의 첫 갈래만
-  assert.deepEqual(p.events[1]!.peek, { when: '숨긴 조건', signal: 'green', then: '숨긴 결과 글이에요. 숨긴 결과 글 둘이에요.'.slice(0, '숨긴 결과 글이에요.'.length) });
+  assert.deepEqual(p.events[1]!.peek, { when: '숨긴 조건', signal: 'green', then: '숨긴 결과 글이에요. 숨긴 결과 글 둘이에요.'.slice(0, '숨긴 결과 글이에요'.length) });
   assert.equal(p.events[0]!.peek, undefined);
   assert.equal(p.events[2]!.peek, undefined);
   const sent = JSON.stringify(p);
   for (const hidden of ['이어 읽는 글', '갈래를 이어 붙인', '예상보다 강하면', '연준의 금리', '다른 갈래', '숨긴 조건 둘', '숨긴 결과 글 둘']) assert.ok(!sent.includes(hidden), hidden);
-  assert.deepEqual(p.locked.map((l) => [l.label, l.count]), [['결과에 따라 달라지는 것', 2], ['관심사별로 보면', null]]);
+  assert.deepEqual(p.locked.map((l) => [l.label, l.count]), [['결과에 따라 달라지는 것', 2]]);
 });
 
 test("Free '결과에 따라' 앞부분: 첫 문장(짧으면 둘째까지), 60자까지", () => {
@@ -246,7 +247,7 @@ test('볼 숫자: 자료에 그대로 있는 숫자만, 자료가 없으면 버�
 });
 
 test('정리: 갈래가 있으면 detail은 갈래를 이어 붙인 글, Free에는 첫 갈래 앞부분만', () => {
-  const candidates = outlookCandidates(START, { us: [{ id: 50, date: '2026-12-04' }], watches: [], news: [] });
+  const candidates = outlookCandidates(START, { us: [{ id: 50, date: '2026-12-04' }], watches: [], news: [] }).filter((c) => !c.text.includes('수출입')).map((c, k) => ({ ...c, ref: `C${k + 1}` })); // 매달 1일 수출입 동향은 빼고 본다
   const raw = {
     headline: '금요일 미국 고용보고서가 이번 주 증시의 분기점이에요',
     events: [
@@ -274,7 +275,7 @@ test('정리: 갈래가 있으면 detail은 갈래를 이어 붙인 글, Free에
   assert.deepEqual(e.watch, { label: '지난주 마감', value: '4,915.68' });
   // Free는 첫 갈래의 조건과 앞부분만, 둘째 갈래는 갈래 수로만(2026-12-01)
   const p = aheadPreview({ ...outlook, events: out!.events });
-  assert.deepEqual(p.events[0]!.peek, { when: '예상보다 강하면', signal: 'red', then: '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요.' });
+  assert.deepEqual(p.events[0]!.peek, { when: '예상보다 강하면', signal: 'red', then: '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요' });
   assert.equal(p.events[0]!.outcomes, 2);
   const sent = JSON.stringify(p);
   assert.ok(!sent.includes('예상보다 약하면') && !sent.includes('경기 둔화'), '둘째 갈래는 내려보내지 않는다');

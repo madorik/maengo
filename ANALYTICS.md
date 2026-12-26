@@ -31,7 +31,7 @@
   - 이벤트 매개변수: `user_id`와 위 이벤트 값 모두 ← 같은 이름의 변수
   - 사용자 속성: `plan` ← `{{dlv - plan}}`, `platform` ← `{{dlv - platform}}`
   - 트리거 '맹고 이벤트': 맞춤 이벤트, 이벤트 이름 정규식 일치
-    `^(identify|login_start|sign_up|login|today_build|today_fill|today_more|item_open|source_open|listen_start|listen_complete|player_tab|script_tab_open|feedback|topic_edit|link_edit|notify_toggle|breaking_toggle|push_time|push_open|widget_open|review_ask|voice_change|share|bookmark|ask|issue_open|stamp|booster|upsell_click|purchase_start|purchase_complete|premium_welcome|premium_tour|tour_step|tour_end|report_open|report_make|app_install_click|listen_offer|news_view|push_offer)$`
+    `^(identify|login_start|sign_up|login|today_build|today_fill|today_more|item_open|source_open|listen_start|listen_complete|player_tab|script_tab_open|feedback|topic_edit|link_edit|notify_toggle|breaking_toggle|push_time|push_open|widget_open|review_ask|voice_change|share|bookmark|ask|issue_open|stamp|booster|upsell_click|purchase_start|purchase_complete|premium_welcome|premium_tour|tour_step|tour_end|report_open|report_make|report_day|report_paths|report_news|app_install_click|listen_offer|news_view|push_offer)$`
 - **이벤트·값을 새로 넣으면**: `lib/analytics.ts`의 `ANALYTICS_EVENTS`·`EVENT_PARAMS`, 이 문서, `gtm-import.json`(정규식·변수·태그 매개변수)을 같이 고치고(`pnpm test`의 analytics 테스트가 코드와 `gtm-import.json`이 같은지 본다) GTM에 병합 가져오기 → 게시, 새 값은 GA4 맞춤 정의에도 넣는다. `EVENT_PARAMS`에 없는 값 이름은 타입 오류가 난다(GA4로 안 가는 값을 못 보내게)
 - `track()`은 이벤트마다 이벤트 값을 모두 비우고(`undefined`) 이번 값만 넣는다. GTM 데이터 영역 변수가 앞 값을 기억해서다. `user_id`·`plan`·`platform`은 비우지 않아 뒤 이벤트에도 실린다
 
@@ -76,6 +76,9 @@
 | `tour_end` | 기능 안내가 끝남 | `step`, `action`(done·skip·push_on·push_later·push_fail) |
 | `report_open` | 리포트를 열 때(리포트마다 한 번) | `kind`(week·month) |
 | `report_make` | 리포트 '지금 만들기' | `kind` |
+| `report_day` | 이번 주 리포트에서 날짜를 바꿨을 때(`components/report/ahead/AheadDays.tsx`, 2026-12-26). GTM 다시 게시해야 GA4로 간다 | `kind`(tap·swipe), `step`(몇째 날) |
+| `report_paths` | '결과에 따라' 칸이 반 넘게 1초 넘게 보였을 때, 일정마다 한 번(2026-12-26) | `kind`(full Premium·locked Free), `step`(몇째 일정) |
+| `report_news` | 일정의 관련 기사를 눌렀을 때(2026-12-26) | `kind`(result 결과 기사 원문·news 맹고 소식) |
 | `listen_offer` | 앱을 열 때 오늘 화면 플레이어 줄이 "…앵커가 읽어 드릴까요?"를 묻는 것(`components/listen/ListenOffer.tsx`, 2026-12-12). 그 브리핑에 한 번, 3초 넘게 보였을 때 show | `action`(show·accept '네, 들을게요'·dismiss '괜찮아요'·idle 15초 손대지 않아 닫힘), `kind`(new 처음 듣기·resume 이어 듣기), `slot`(am·pm) |
 | `push_offer` | 앱 알림 권유 띠(오늘 화면 위, `components/app/AppPushOffer.tsx`, 2026-12-17 개선 점검: 켰을 때만 `notify_toggle`이 남아 iPhone 알림 켬이 어디서 새는지 몰랐다). 기능 안내의 알림 묻기는 `tour_step`(action push_on·push_later·push_fail, push_fail에 `reason`) | `action`(show 가려지지 않고 3초 보임·dismiss ✕·accept '네, 받을게요'·on 켜짐·denied 휴대폰이 거절·fail 그 밖), `kind`(first 처음·again 다시 묻기·listen 들은 직후·device 계정은 켰는데 이 휴대폰만 빠짐), `reason`(fail일 때 failed·update·unsupported, 서버 저장 실패는 save) |
 | `news_view` | 오늘 화면 '오늘 소식' 목록 첫 줄이 반 넘게 화면에 들어왔을 때(`components/today/TodayList.tsx`, 2026-12-12 듣기·읽기 점검: 목록이 첫 화면에서 두 화면쯤 아래라 본 사람 중 몇이 글을 여는지 몰랐다). 그 브리핑에 한 번(화면을 열 때마다). 목록을 본 사람 대비 `item_open` | `slot`(am·pm), `count`(그 목록 소식 수) |

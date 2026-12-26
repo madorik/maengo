@@ -1,4 +1,5 @@
 import { addDays, kstDate, kstDayLabel } from "@maengo/core/kst";
+import { nextGate } from "@maengo/core/calendar";
 import { aheadPreview } from "@maengo/core/outlook";
 import { reportPreview, reportTitle, weekStart, type ReportPeriod } from "@maengo/core/report";
 import { REPORT_OPENAI_FROM } from "@maengo/core/site";
@@ -93,8 +94,11 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
         premium ? true : hadSubscription(profile.id).catch(() => true),
       ])
     : [{}, [], [], true];
+  // 다음 관문: 이번 주 남은 일정, 없으면 다음 주 큰 발표. 결과 뒤 '다음 관문' 줄과 Free 맨 위 한 줄(결과를 가린 것)이 쓴다
+  const gate = ahead ? nextGate(ahead.start, ahead.outlook.events, (k) => !!ahead.outlook.results?.[String(k)], releases, today) : null;
   // 이번 주 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입, 지난 7일에 앱을 안 연 Free) 지금 만들 수 있다
-  const canMake = !list.some((r) => r.start === makeable);
+  // 지난 주를 골라 볼 때(?d=)는 그 위에 띄우지 않는다(2026-12-26 점검)
+  const canMake = picked < 0 && !list.some((r) => r.start === makeable);
   // 이번 주 것이 없을 때 지난 리포트로 가는 길(가장 최근 것)
   const latestPast = report ? undefined : ready.find((r) => r.start < makeable);
   // Free 때 받은 이번 주 리포트를 Premium이 되어 열면 '관심사별로 보면'을 더할 수 있다(맞춤 정보를 OpenAI로 보내서 처리방침 시행일부터)
@@ -185,9 +189,9 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
             {/* 이번 주 리포트: 이번 주 한 줄 + 날짜 칸 + 날짜별 페이지(좌우로 넘김, 일정마다 핵심(아래 관련 기사)·결과에 따라·수치로 보면, 2026-12-10). Free는 서버가 추린 것만(aheadPreview) */}
             {report.kind === "ahead" ? (
               premium ? (
-                <AheadReportPremium nav={nav} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} data={report.data} outlook={report.outlook} follows={follows} markets={markets} releases={releases} />
+                <AheadReportPremium nav={nav} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} data={report.data} outlook={report.outlook} follows={follows} markets={markets} releases={releases} gate={gate} />
               ) : (
-                <AheadReportFree nav={nav} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} preview={aheadPreview(report.outlook)} markets={markets} releases={releases} firstSub={!hadSub} />
+                <AheadReportFree nav={nav} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} preview={aheadPreview(report.outlook, { today, gate })} markets={markets} releases={releases} firstSub={!hadSub} />
               )
             ) : premium ? (
               <ReportBody period={period} start={report.start} data={report.data} />

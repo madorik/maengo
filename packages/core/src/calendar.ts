@@ -18,6 +18,29 @@ export const BOK_RATE_DECISIONS: readonly string[] = ["2027-01-14"];
  */
 export const FOMC_DECISIONS: readonly string[] = ["2026-12-09", "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28", "2027-09-15", "2027-11-17"];
 
+/**
+ * 국내 큰 지표 발표일(국가데이터처, 모두 오전 8시). 2026-12-26 점검: 12-28 주 리포트에 넣을 발표 일정이 하나도 없어(미국 큰 지표가 없는 주) 세 번 중 두 번 못 만들었다.
+ * 12월 소비자물가는 국가데이터처 공표일정(mods.go.kr cpiOaSchdlView), 11월 산업활동은 연합뉴스 '다음주 경제' 12-26로 확인. 2027년 날짜는 공표일정이 올라오면 더한다
+ */
+export const KR_RELEASES: readonly { date: string; label: string; re: RegExp }[] = [
+  { date: "2026-12-30", label: "한국 11월 산업활동동향", re: /산업활동|산업\s?생산|광공업|생산.*소비|소비.*투자/ },
+  { date: "2026-12-31", label: "한국 12월·연간 소비자물가", re: /물가/ },
+];
+/** 한국 수출입 동향: 산업통상부가 매달 1일(휴일에도) 오전 9시쯤 */
+const KR_TRADE = { label: "한국 지난달 수출입 동향", re: /수출|무역/ };
+const isMonthStart = (date: string) => date.endsWith("-01");
+
+/** 그날 나오는 국내 큰 지표(없으면 빈 배열). min은 한국 시각 하루 중 분 */
+export function krReleasesOn(date: string): { label: string; re: RegExp; min: number }[] {
+  return [
+    ...KR_RELEASES.filter((r) => r.date === date).map((r) => ({ label: r.label, re: r.re, min: 8 * 60 })),
+    ...(isMonthStart(date) ? [{ ...KR_TRADE, min: 9 * 60 }] : []),
+  ];
+}
+
+/** FOMC 의사록 공개일(한국 날짜): 결정 3주 뒤 미국 오후 2시 → 한국 다음 날 새벽 */
+export const fomcMinutesDays = (): string[] => FOMC_DECISIONS.map((d) => plusDays(d, 22));
+
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
 
@@ -314,3 +337,189 @@ export function marketOps(date: string, slot: "am" | "pm", isClosed: (d: string)
   }
   return out;
 }
+
+// ── 발표 시각과 다음 관문(2026-12-26 리포트 점검 → 사용자 '위에 고칠것 모두 작업해서') ──
+// 발표 시각은 원래 apps/web/lib/today-event.ts에 있었다. 결과 알림(pipeline report-result)이 발표 직후에 결과를 찾으려고 여기로 옮겼다.
+
+/** 발표 시각('22:30', 한국 시각)과 하루 중 분(0~1439) */
+export interface EventClock {
+  text: string;
+  min: number;
+}
+
+/**
+ * 미국 서머타임인지(3월 둘째 일요일 ~ 11월 첫째 일요일, 날짜만 본다). 미국 발표는 동부 8시 30분·FOMC는 오후 2시라
+ * 서머타임엔 한국 시각이 한 시간 당겨진다(밤 9:30·새벽 3시)
+ */
+function usSummerTime(date: string): boolean {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  // 그 달 n번째 일요일의 날짜
+  const sunday = (month: number, n: number) => 1 + ((7 - new Date(Date.UTC(y, month - 1, 1)).getUTCDay()) % 7) + (n - 1) * 7;
+  return (m > 3 && m < 11) || (m === 3 && d >= sunday(3, 2)) || (m === 11 && d < sunday(11, 1));
+}
+
+const hhmm = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+
+/**
+ * 일정의 발표 시각(한국 시각). 발표 일정 표에서 온 일정(source 'calendar': 미국 지표·FOMC·금통위)만 안다.
+ * 소식·브리핑 확인거리에서 온 일정은 시각을 몰라 없다(화면은 시각 자리에 날짜를 보인다). 금통위는 정확한 시각을 정해 두지 않아 '오전'
+ */
+export function eventClock(e: { date: string; title: string; source?: string }): EventClock | undefined {
+  if (e.source !== "calendar") return undefined;
+  // 국내 지표는 아침에(한국 소비자물가를 미국 발표 시각으로 보지 않게)
+  const kr = /미국|美|FOMC/.test(e.title) ? undefined : krReleasesOn(e.date).find((r) => r.re.test(e.title));
+  if (kr) return { text: hhmm(kr.min), min: kr.min };
+  if (/^\s*(?:한국|국내)(?!은행)/.test(e.title)) return undefined;
+  const summer = usSummerTime(e.date);
+  const at = (min: number): EventClock => ({ text: hhmm(min), min });
+  if (/FOMC|연준/.test(e.title)) return at(summer ? 3 * 60 : 4 * 60);
+  if (/한국은행|금통위|금융통화위원회/.test(e.title)) return { text: "오전", min: 10 * 60 };
+  if (/고용보고서|비농업|소비자물가|CPI|생산자물가|PPI|소매판매|GDP|국내총생산|PCE|개인소비지출|실업수당|내구재/.test(e.title)) return at(summer ? 21 * 60 + 30 : 22 * 60 + 30);
+  return undefined;
+}
+
+/**
+ * 이슈 분석 확인거리(소식에서 온 일정)의 발표 시각(2026-12-26 일정 줄 시각). 확인거리 날짜는 발표하는 나라의 날짜라
+ * 미국 지표(동부 8시 30분 = 한국 같은 날 밤)와 금통위(오전)만 안다. FOMC(동부 오후 2시)는 한국 날짜로 다음 날 새벽이라 날짜와 시각이 어긋나 쓰지 않는다.
+ * 미국 지표는 '미국'·'美'가 제목에 있을 때만(한국 소비자물가·GDP는 오전 8시라 다르다)
+ */
+export function watchClock(title: string, date: string): EventClock | undefined {
+  if (/FOMC|연준/.test(title)) return undefined;
+  if (/한국은행|금통위|금융통화위원회/.test(title)) return { text: "오전", min: 10 * 60 };
+  if (/미국|美/.test(title)) return eventClock({ date, title, source: "calendar" });
+  return undefined;
+}
+
+/** 일정 이름(제목 첫 쉼표 앞) */
+const nameOf = (title: string) => title.split(/[,，]/)[0]!.trim();
+
+/**
+ * 리포트 일정의 발표 시각: 발표 일정 표(eventClock) → 소식에서 온 미국 지표·금통위(watchClock) → 일본은행(시각을 미리 정해 두지 않고 대개 낮 12시 앞뒤).
+ * exact: 그 시각 전에는 결과가 나올 수 없다(미국 지표·FOMC). 이름(쉼표 앞)만 본다: '삼성전자 실적, 한국은행 결정 앞두고'를 금통위로 보지 않게
+ */
+export function releaseClock(e: { date: string; title: string; source?: string }): (EventClock & { exact: boolean }) | undefined {
+  const name = nameOf(e.title);
+  if (/일본은행|BOJ/.test(name)) return { text: "12:00", min: 12 * 60, exact: false };
+  // 한국은행이 내는 보고서(금융안정보고서 등)는 금리 결정이 아니다
+  if (/한국은행/.test(name) && !/금리|금통위|통화/.test(name)) return undefined;
+  const c = eventClock({ ...e, title: name }) ?? watchClock(name, e.date);
+  return c && { ...c, exact: /^\d/.test(c.text) };
+}
+
+/** 발표 시각(그 순간). 모르면 null */
+export function releaseAt(e: { date: string; title: string; source?: string }): Date | null {
+  const c = releaseClock(e);
+  return c ? new Date(Date.parse(`${e.date}T00:00:00+09:00`) + c.min * 60_000) : null;
+}
+
+/** 화면에 쓰는 발표 시각: '밤 10:30'·'새벽 4시'·'오전'·'낮 12시쯤' */
+export function clockLabel(c: EventClock & { exact?: boolean }): string {
+  if (!/^\d/.test(c.text)) return c.text;
+  const h = Math.floor(c.min / 60);
+  const m = c.min % 60;
+  const part = h < 6 ? "새벽" : h < 12 ? "오전" : h === 12 ? "낮" : h < 18 ? "오후" : h < 21 ? "저녁" : "밤";
+  const hour = h % 12 || 12;
+  return `${part} ${m ? `${hour}:${pad(m)}` : `${hour}시`}${c.exact === false ? "쯤" : ""}`;
+}
+
+/**
+ * 날짜 칸·줄기에 쓰는 짧은 이름: 쉼표·가운뎃점 앞 이름만('증안펀드 논의, 코스피 5,000선 …' → '증안펀드 논의'), 앞의 나라·달은 뗀다. 9자까지(넘으면 낱말 사이에서)
+ */
+export function shortTitle(title: string): string {
+  const head = title.split(/,\s|·|…|:/)[0] ?? title;
+  const t = head.replace(/^(미국|한국|국내)\s+/, "").replace(/^\d{1,2}월\s+/, "").trim();
+  if (t.length <= 9) return t;
+  const cut = t.slice(0, 10).lastIndexOf(" ");
+  return (cut >= 2 ? t.slice(0, cut) : t.slice(0, 9)).trimEnd();
+}
+
+/** 이름으로 알아보는 일정의 짧은 이름(앞에서부터 첫 번째). 날짜 칸 한 칸(6자 안팎)에 들어가게 */
+const KNOWN_NAMES: { re: RegExp; short: string }[] = [
+  { re: /의사록/, short: "FOMC 의사록" },
+  { re: /FOMC|연준.*(?:금리|회의|결정)/, short: "FOMC" },
+  { re: /일본은행|BOJ/, short: "일본은행" },
+  { re: /유럽중앙은행|ECB/, short: "ECB" },
+  { re: /금통위|금융통화|한국은행.*금리/, short: "한국은행" },
+  { re: /(?:GDP|국내총생산).*(?:PCE|물가)/, short: "GDP·물가" },
+  { re: /고용보고서|비농업/, short: "고용" },
+  { re: /소비자물가|CPI/, short: "소비자물가" },
+  { re: /생산자물가|PPI/, short: "생산자물가" },
+  { re: /PCE|개인소비지출/, short: "PCE 물가" },
+  { re: /소매판매/, short: "소매판매" },
+  { re: /GDP|국내총생산/, short: "GDP" },
+  { re: /산업활동|산업\s?생산|광공업/, short: "산업활동" },
+  { re: /수출입|수출\s?동향/, short: "수출" },
+];
+
+/** 날짜 칸에 쓰는 일정 이름('생산자물가'·'일본은행'·'GDP·물가'). 아는 이름이 아니면 shortTitle */
+export function eventShortName(title: string): string {
+  const name = nameOf(title);
+  return KNOWN_NAMES.find((x) => x.re.test(name))?.short ?? shortTitle(title);
+}
+
+/** 문장에 쓰는 일정 이름: 미국 지표엔 '미국'을 붙인다('미국 생산자물가', '일본은행') */
+export function eventPlainName(title: string): string {
+  const short = eventShortName(title);
+  if (/^(?:미국|美)/.test(nameOf(title)) && !short.startsWith("FOMC")) return `미국 ${short}`;
+  return /^한국(?!은행)/.test(nameOf(title)) && !short.startsWith("한국") ? `한국 ${short}` : short;
+}
+
+/** 다음 관문: 결과가 아직 안 나온 다음 승부처 */
+export interface Gate {
+  date: string;
+  /** 한국 시각('밤 10:30'). 모르면 없다 */
+  time?: string;
+  name: string;
+}
+
+/** 다음 주에 나오는 것 가운데 무엇을 관문으로 말할지(앞이 먼저) */
+const GATE_RANK = [10, 50, 54, 53, 46, 9];
+
+/**
+ * 다음 관문: 이번 주(start 월요일) 일정 가운데 결과가 아직이고 지나지 않은(today부터) 첫 일정, 없으면 다음 주의 가장 큰 발표(FOMC → 금통위 → 물가·고용 → GDP…).
+ * 같은 날 GDP와 PCE가 같이 나오면 '미국 GDP·물가' 하나로. 오늘보다 앞선 것은 말하지 않는다(지난 리포트를 다시 볼 때). 없으면 null
+ */
+export function nextGate(
+  start: string,
+  events: readonly { date: string; title: string; source?: string }[],
+  hasResult: (k: number) => boolean,
+  releases: readonly { id: number; date: string }[],
+  today: string,
+): Gate | null {
+  const left = events
+    .map((e, k) => ({ e, k }))
+    // 오늘 것은 발표 시각을 아는 것만(시각을 모르는 오늘 일정은 이미 지났을 수 있다)
+    .filter(({ e, k }) => !hasResult(k) && (e.date > today || (e.date === today && !!releaseClock(e))))
+    .sort((a, b) => a.e.date.localeCompare(b.e.date) || a.k - b.k)[0]?.e;
+  if (left) {
+    const c = releaseClock(left);
+    return { date: left.date, ...(c ? { time: clockLabel(c) } : {}), name: eventPlainName(left.title) };
+  }
+  const from = plusDays(start, 7);
+  const to = plusDays(start, 13);
+  const inside = (d: string) => d >= from && d <= to && d >= today;
+  const gate = (date: string, title: string, name: string): Gate => {
+    const c = releaseClock({ date, title, source: "calendar" });
+    return { date, ...(c ? { time: clockLabel(c) } : {}), name };
+  };
+  const fomc = FOMC_DECISIONS.map((d) => plusDays(d, 1)).find(inside);
+  if (fomc) return gate(fomc, "미국 FOMC 금리 결정", "FOMC");
+  const bok = BOK_RATE_DECISIONS.find(inside);
+  if (bok) return gate(bok, "한국은행 금리 결정", "한국은행 금리 결정");
+  const next = releases.filter((r) => inside(r.date) && GATE_RANK.includes(r.id)).sort((a, b) => GATE_RANK.indexOf(a.id) - GATE_RANK.indexOf(b.id) || a.date.localeCompare(b.date))[0];
+  if (!next) {
+    // 미국 큰 지표가 없는 주면 국내 지표
+    for (let k = 7; k <= 13; k++) {
+      const date = plusDays(start, k);
+      const kr = inside(date) ? krReleasesOn(date)[0] : undefined;
+      if (kr) return gate(date, kr.label, eventPlainName(kr.label));
+    }
+    return null;
+  }
+  const same = (id: number) => releases.some((r) => r.id === id && r.date === next.date);
+  const title = US_RELEASE_LABEL[next.id]!;
+  return gate(next.date, title, same(53) && same(54) ? "미국 GDP·물가" : eventPlainName(title));
+}
+
+/** 관문을 문장에 쓰는 꼴: '23일 미국 GDP·물가', 오늘이면 '오늘 미국 소매판매' */
+export const gateText = (g: Gate, today: string): string => `${g.date === today ? "오늘" : `${Number(g.date.slice(8, 10))}일`} ${g.name}`;

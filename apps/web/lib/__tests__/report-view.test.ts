@@ -137,3 +137,20 @@ test('이날 마감: 그날 값과 전 거래일 대비, 오늘 아직 없으면
   assert.deepEqual(dayClose(markets, '2026-12-09', '2026-12-10'), []);
   assert.deepEqual(dayClose(markets, '2026-12-11', '2026-12-10'), []);
 });
+
+test("일정 칸 도우미(2026-12-26): 값·기준 나누기, 관련 기사 고르기, 되풀이 빼기, Free 물음", async () => {
+  const { splitValue, actualFrom, sameTopic, repeats, askAbout } = await import("../report-view");
+  assert.deepEqual(splitValue("전월 대비 0.1% 하락"), { value: "0.1% 하락", sub: "전월 대비" });
+  assert.deepEqual(splitValue("1.5%로 인상"), { value: "1.5%", sub: "인상" });
+  assert.deepEqual(splitValue("12만 명"), { value: "12만 명" });
+  assert.equal(actualFrom("일본은행이 기준금리를 예상대로 1.5%로 인상했어요"), "1.5% 인상");
+  assert.equal(actualFrom("GDP 4.3%, 물가 3.7%"), undefined);
+  const ppi = { title: "미국 생산자물가, 연준 추가 인상에 긴장 커질 숫자" };
+  assert.equal(sameTopic(ppi, "미국 11월 물가 3.7% 상승, 예상치 부합"), true);
+  assert.equal(sameTopic(ppi, "코스피 5.36% 급락, 5064.32로 마감"), false);
+  assert.equal(sameTopic({ title: "앤트로픽 러셀 편입, 매수 기대감" }, "앤트로픽 러셀 주요 지수 편입"), true);
+  assert.equal(repeats("일본은행 금리 인상 뒤 엔화 환율 방향", "일본은행 금리 인상 엔화 환율이 갈림"), true);
+  assert.equal(repeats("전세 대출 이자 부담과 청약 계획 점검", "일본은행 금리 인상 엔화 환율이 갈림"), false);
+  assert.deepEqual(askAbout({ title: "일본은행 금융정책회의, 금리차에 엔화 긴장", tags: ["환율", "금리·대출"] }), ["일본은행 결정 뒤,", "환율과 국내 증시는 어느 쪽일까요?"]);
+  assert.deepEqual(askAbout({ title: "미국 생산자물가, 긴장", tags: ["미국 주식", "물가·생활비"] }), ["미국 생산자물가 발표 뒤,", "뉴욕 증시와 국내 증시는 어느 쪽일까요?"]);
+});

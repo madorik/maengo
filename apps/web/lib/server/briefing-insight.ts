@@ -43,6 +43,7 @@ import {
   trimVague,
   unknownNumber,
   usShockRules,
+  overnightResultRules,
   marketLinkRules,
   closeRules,
   marketDetailRules,
@@ -1228,6 +1229,8 @@ interface BriefingExtra {
   prior: string[];
   schedule: string[];
   results: string[];
+  /** 그중 전날 퇴근길 뒤 밤사이 나온 일정 이름(출근길만, lib/insight-rules overnightResultRules) */
+  overnight?: string[];
   tape: string[];
   /** 그날 숫자판의 코스피 투자자별 순매수(공통 이슈 분석에 tapeFlow로 남긴다) */
   flow: FlowDay | null;
@@ -1272,7 +1275,8 @@ async function briefingExtra(userId: string, date: string, slot: 'am' | 'pm', co
   return {
     prior,
     schedule,
-    results,
+    results: results.map((x) => x.line),
+    overnight: slot === 'am' ? results.filter((x) => x.night).map((x) => x.title) : [],
     tape: tape.lines,
     flow: tape.flow,
     preview: tape.preview ?? null,
@@ -1357,12 +1361,12 @@ const RESULT_WINDOW_MS = 36 * 3600_000;
  * 브리핑 앞 36시간 안에 결과가 나온 리포트 일정(이번 주·지난주): '12월 10일(수) 미국 FOMC: 결과 … (시장 예상 0.25%p 인상) → 예상대로 인상했어요'.
  * 판정(call)·예상(expected)은 결과 알림이 이미 정해 둔 것(pipeline report-result). 12-10·11 FOMC는 예상대로였는데 큰 제목은 모두 '부담·긴축 장기화'였다
  */
-async function recentResults(date: string, slot: 'am' | 'pm'): Promise<string[]> {
+async function recentResults(date: string, slot: 'am' | 'pm'): Promise<{ line: string; title: string; night: boolean }[]> {
   const at = Date.parse(`${date}T${slot === 'pm' ? '17:10' : '07:10'}:00+09:00`);
   const thisWeek = mondayOf(date);
   const { data, error } = await db.from('report_outlooks').select('data').in('start_date', [plusDays(thisWeek, -7), thisWeek]);
   if (error) throw new Error(error.message);
-  const out: { t: number; line: string }[] = [];
+  const out: { t: number; line: string; title: string }[] = [];
   for (const row of (data ?? []) as { data: Outlook }[]) {
     const o = row.data;
     if (o?.v !== 1) continue;
@@ -1370,10 +1374,11 @@ async function recentResults(date: string, slot: 'am' | 'pm'): Promise<string[]>
       const t = Date.parse(r.at);
       const e = o.events?.[Number(k)];
       if (!e || !(t <= at && t > at - RESULT_WINDOW_MS)) continue;
-      out.push({ t, line: `${eventDateLabel(e.date)} ${e.title}: 결과 ${r.headline}${r.expected ? ` (${expectNote(r.expected, shownPrev(e, r))})` : ''}${r.call ? ` → ${r.call}` : ''}` });
+      out.push({ t, title: e.title.split(/[,，]/)[0]!, line: `${eventDateLabel(e.date)} ${e.title}: 결과 ${r.headline}${r.expected ? ` (${expectNote(r.expected, shownPrev(e, r))})` : ''}${r.call ? ` → ${r.call}` : ''}` });
     }
   }
-  return out.sort((a, b) => a.t - b.t).map((x) => x.line);
+  // 전날 17:10 뒤(출근길 07:10의 14시간 앞)
+  return out.sort((a, b) => a.t - b.t).map(({ t, line, title }) => ({ line, title, night: t > at - 14 * 3600_000 }));
 }
 
 type RawInsight = {
@@ -1429,7 +1434,7 @@ async function make(
   // 퇴근길 오늘 장 마감 칸(누가·무엇이·어디가, 2026-12-25)은 장 규칙이 붙고 서버 마감 칸을 받았을 때만 '무엇이'를 받는다
   const wantClose = pm && !!linkRules && !!extra?.close;
   const ops = extra?.ops ?? [];
-  const system = [systemFor(date, pm), usShockRules(items, date, pm), staleHeadRules(items, date, pm), linkRules, opsRules(ops), wantClose ? closeRules() : '', pm && extra?.amFlows.length ? amRepeatRules() : '']
+  const system = [systemFor(date, pm), usShockRules(items, date, pm), pm ? '' : overnightResultRules(extra?.overnight ?? []), staleHeadRules(items, date, pm), linkRules, opsRules(ops), wantClose ? closeRules() : '', pm && extra?.amFlows.length ? amRepeatRules() : '']
     .filter(Boolean)
     .join('\n\n');
   const user = [
