@@ -3,7 +3,13 @@
 // - 작게 그리는 자리는 언론사가 자기 서버에서 원래 주는 작은 크기 주소를 쓴다(우리 서버에 두지 않는다). 2026-11-11에 주소마다 실제로 받아 보고 확인한 곳만
 // 서버·화면 공용
 
-/** 사진이 아닌 이미지(긱뉴스 링크 카드, 로고). 사진 자리에 넣지 않는다 */
+/**
+ * 언론사가 사진 대신 붙이는 그림(2026-12-26 운영 14일: 뉴시스 속보 271건·연합뉴스 속보 10건·농식품부 로고 7건). 주소에 logo가 없어 파일 이름으로 거른다.
+ * 이슈 화면에 '연합뉴스 속보' 그림이 크게 떴다. 걸러지면 같은 소식 다른 언론사의 사진을 쓴다
+ */
+const STAND_INS = /NISI20201211_0000654239|PCM20230824000052990|PCM20190112000060030/;
+
+/** 사진이 아닌 이미지(긱뉴스 링크 카드, 로고, 속보 그림). 사진 자리에 넣지 않는다 */
 export function isNotPhoto(url: string): boolean {
   let u: URL;
   try {
@@ -12,7 +18,7 @@ export function isNotPhoto(url: string): boolean {
     return true;
   }
   if (u.hostname === "social.news.hada.io") return true;
-  return /(^|[/_.-])logo([/_.-]|$)/i.test(u.pathname);
+  return STAND_INS.test(u.pathname) || /(^|[/_.-])logo([/_.-]|$)/i.test(u.pathname);
 }
 
 /** 그리는 크기: list는 목록 칸(약 84~108px), card는 카드 보기(약 170~360px) */

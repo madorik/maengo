@@ -8,6 +8,10 @@ test('사진이 아닌 대표 이미지(링크 카드·로고)는 뺀다', () =>
   assert.equal(isNotPhoto('https://img.sbs.co.kr/newimg/news/20261014/202231511_1280.jpg'), false);
   assert.equal(isNotPhoto('https://cdn.example.com/blogger-photo.jpg'), false);
   assert.equal(isNotPhoto('주소 아님'), true);
+  // 속보 그림은 사진이 아니다(2026-12-26)
+  assert.equal(isNotPhoto('https://image.newsis.com/2020/12/11/NISI20201211_0000654239_web.jpg?rnd=20201211094147'), true);
+  assert.equal(isNotPhoto('https://img.yna.co.kr/photo/cms/2023/08/24/52/PCM20230824000052990_P2.jpg'), true);
+  assert.equal(isNotPhoto('https://img.yna.co.kr/photo/cms/2026/10/29/28/PCM20261029000028990_P2.jpg'), false);
 });
 
 test('언론사가 주는 작은 크기 주소(2026-11-11 확인한 곳)', () => {

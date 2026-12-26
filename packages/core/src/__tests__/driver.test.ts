@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DRIVERS, driverBoost, isBoardItem, marketDriver, NO_DRIVER_BOOST, priorityRules } from '../feed/driver';
+import { DRIVERS, driverBoost, headlineBoost, isBoardItem, isMarketHeadline, marketDriver, NO_DRIVER_BOOST, priorityRules } from '../feed/driver';
 
 test('증시 영향 갈래: 12-18~24 실제 제목', () => {
   const cases: [string, ReturnType<typeof marketDriver>][] = [
@@ -24,6 +24,18 @@ test('증시 갈래가 아닌 것: 생활·인물·먼 나라 금리·코인·�
     assert.equal(marketDriver(title), null, String(title));
     assert.equal(driverBoost(title), NO_DRIVER_BOOST);
   }
+});
+
+test('헤드라인: 여러 언론사가 다룬 증시 소식만 올리고, 경제 분류가 아니어도 후보로 넣는다', () => {
+  assert.equal(headlineBoost('트럼프 "대중 반도체 수출 통제법, 대규모 무역전쟁 촉발할 것"', 11), 2.2);
+  assert.equal(headlineBoost('트럼프 "대중 반도체 수출 통제법, 대규모 무역전쟁 촉발할 것"', 3), 1);
+  assert.equal(headlineBoost('인천 제물포역 도심복합사업 착공…3천497가구 공급', 9), 1);
+  assert.ok(isMarketHeadline('딜레마 빠진 트럼프, 대중 칩통제법 서명 여부에 "두고보자"(종합)', 9));
+  assert.ok(isMarketHeadline('美 "중국과 무역휴전 내년 7월 10일까지 6개월 연장 합의"(종합)', 7));
+  assert.ok(isMarketHeadline("S&P, 엔비디아 신용등급 'AA-'로 하향", 8));
+  assert.ok(!isMarketHeadline("S&P, 엔비디아 신용등급 'AA-'로 하향", 3));
+  assert.ok(!isMarketHeadline('이스라엘 대규모 반정부 시위…신임 총리 “폭력에 굴복 않을 것”', 5));
+  assert.ok(!isMarketHeadline('젠슨 황, 엔비디아 직원에 사과', 8));
 });
 
 test('순위가 앞일수록 점수 배수가 작아지지 않는다', () => {

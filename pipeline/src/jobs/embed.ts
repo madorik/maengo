@@ -30,7 +30,12 @@ export async function embed(ctx: Ctx) {
   const topics = await topicsInUse();
   for (const id of SECTION_IDS) topics.add(id);
   const wanted = await interestFilter(ctx, topics);
-  const picked = interleaveBy(all.filter(wanted), (i) => i.source_id);
+  // 끈 출처의 밀린 글은 하지 않는다(2026-12-26 사회·정치 출처를 끈 뒤에도 사흘 동안 그 글이 한도를 나눠 가졌다)
+  const active = new Set((check(await db.from('sources').select('id').eq('active', true), 'sources') as { id: number }[]).map((s) => s.id));
+  const picked = interleaveBy(
+    all.filter((i) => i.source_id != null && active.has(i.source_id) && wanted(i)),
+    (i) => i.source_id,
+  );
   const items = picked.slice(0, ctx.budget?.embedLimit ?? picked.length).map(({ id, title, excerpt }) => ({ id, title, excerpt }));
   if (!items.length) {
     ctx.stats.embed = { embedded: 0, matched: picked.length, skipped: all.length - picked.length };

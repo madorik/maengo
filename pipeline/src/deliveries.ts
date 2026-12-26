@@ -1,4 +1,4 @@
-import { bestTopic, COIN_CAP, cosine, DRIVER_CAP, driverBoost, marketDriver, isBoardItem, isCoin, isMarketQuote, isMarketShock, isPromo, isSideStory, linkCap, rankDistinct, rankFeed, SIDE_CAP, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
+import { bestTopic, COIN_CAP, cosine, DRIVER_CAP, driverBoost, HEADLINE_CAP, HEADLINE_OUTLETS, headlineBoost, isMarketHeadline, marketDriver, isBoardItem, isCoin, isMarketQuote, isMarketShock, isPromo, isSideStory, linkCap, rankDistinct, rankFeed, SIDE_CAP, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
 import { addDays, isMarketClosedDate, isPushDay, kstDate } from '@maengo/core/kst';
 import { weekStart } from '@maengo/core/report';
@@ -11,6 +11,7 @@ import { HOUR, type Ctx } from './lib/ctx';
 import { check, db, fromVector, inChunks, selectAll } from './lib/db';
 import { env } from './lib/env';
 import type { PushMessage } from './lib/fcm';
+import { outletOf } from './lib/headline';
 import { mapLimit } from './lib/limit';
 import { pushToUser, rememberNotification } from './lib/push';
 import { gatherInsights, insightKey, pushCopy, pushTitle, sameDayShock, type InsightFetcher, type PushInsight, type Slot } from './lib/push-copy';
@@ -410,6 +411,23 @@ async function nightResultItems(ctx: Ctx, seen: Map<number, Candidate>, exclude:
   return out;
 }
 
+/** 묶음마다 다룬 언론사 수(기사 주소의 도메인으로 센다). 못 읽으면 빈 것(헤드라인 배수 없이 고른다) */
+async function outletCounts(ids: number[]): Promise<Map<number, number>> {
+  const sets = new Map<number, Set<string>>();
+  try {
+    await inChunks(ids, 100, async (chunk) => {
+      const rows = check(await db.from('items').select('cluster_id,canonical_url').in('cluster_id', chunk).limit(3000), 'outlets') as { cluster_id: number; canonical_url: string }[];
+      for (const r of rows) {
+        const o = outletOf(r.canonical_url);
+        if (o) (sets.get(r.cluster_id) ?? sets.set(r.cluster_id, new Set()).get(r.cluster_id)!).add(o);
+      }
+    });
+  } catch (e) {
+    console.warn('[common] 언론사 수 세기 실패', String((e as Error)?.message ?? e).slice(0, 120));
+  }
+  return new Map([...sets].map(([id, s]) => [id, s.size]));
+}
+
 /**
  * 공통 브리핑의 그날 그 브리핑 소식 목록(core/sections COMMON_BRIEFING). 이미 적어 둔 것이 있으면 그것, 없으면 지금 골라 적는다.
  * 고르기는 회원 한 사람 몫과 같은 규칙(관심사에 맞는 것만·같은 사건은 뒤로·요약하며 '소식 아님'이면 다음 것)인데, 관심사는 COMMON_WEIGHTS,
@@ -444,13 +462,32 @@ export async function commonFeed(
   const mine = (await recentFrom(rows, ctx, new Map()).catch(() => new Map<string, RecentOf>())).get(a.id) ?? { today: [], past: [] };
   const usable = () => [...seen.values()].filter((c) => summarizable(c) && (c.summarized || !blocked()));
   // 홍보 글(기부·수상·인증·협약)은 고르지 않는다(core/feed/lineup.ts isPromo)
-  // 증시를 움직이는 힘의 순위를 점수에 곱한다(core/feed/driver.ts, 2026-12-26)
+  // 증시를 움직이는 힘의 순위를 점수에 곱한다(core/feed/driver.ts, 2026-12-26). 여러 언론사가 다룬 헤드라인은 더 올리고,
+  // 국제·IT 면 기사라 경제 분류가 없는 큰 증시 소식도 후보에 넣는다(isMarketHeadline)
+  const outlets = new Map<number, number>();
+  const countOutlets = async () => {
+    const need = [...seen.values()].filter((c) => c.size >= HEADLINE_OUTLETS && !outlets.has(c.id) && marketDriver(c.title));
+    for (const [id, n] of await outletCounts(need.map((c) => c.id))) outlets.set(id, n);
+  };
+  const isExtra = (c: Candidate) => trial?.boost !== false && isMarketHeadline(c.title, outlets.get(c.id) ?? 0);
+  /** 헤드라인으로 넣은 소식인지(원래 분류로는 후보가 아닌 것) */
+  const extra = new Set<number>();
+  // 요약하면 AI가 분류를 다시 정하므로 고른 뒤에도 부른다
+  const topicOf = (c: Candidate | undefined): string | null => {
+    if (!c) return null;
+    const own = bestTopic(c.topics, a.weights);
+    return own ?? (isExtra(c) ? 'economy' : null);
+  };
   const dropPromo = () => {
     for (const c of seen.values()) {
       if (isPromo(c.title) || (trial?.boost !== false && isBoardItem(c.title, slot))) exclude.add(c.id);
-      if (trial?.boost !== false) c.boost = driverBoost(c.title);
+      if (trial?.boost !== false) c.boost = driverBoost(c.title) * headlineBoost(c.title, outlets.get(c.id) ?? 0);
+      if (!extra.has(c.id) && !bestTopic(c.topics, a.weights) && isExtra(c)) extra.add(c.id);
     }
   };
+  // 배송은 후보 객체를 회원끼리 나눠 쓰므로 분류는 고치지 않고, 고를 때만 경제 분류를 붙인 사본을 쓴다
+  const asPool = (pool: Candidate[]) => pool.map((c) => (extra.has(c.id) ? { ...c, topics: [...c.topics, { topicId: 'economy', relevance: 0.8 }] } : c));
+  await countOutlets();
   dropPromo();
   // 지난 사흘 받은 것과 거의 같은 소식은 뺀다(후보가 늘 때마다 다시 본다)
   const dropPast = async (pool: Candidate[]) => {
@@ -495,11 +532,12 @@ export async function commonFeed(
   const pick = async (): Promise<RankedItem[]> => {
     const pool = usable();
     await dropPast(pool);
-    return rankDistinct(pool, a.weights, exclude, opts, fillCentroids);
+    return rankDistinct(asPool(pool), a.weights, exclude, opts, fillCentroids);
   };
   let ranked = await pick();
   for (let w = 1; w < WINDOWS_H.length && ranked.length < rest; w++) {
     for (const c of await loadTopicCandidates(ctx, Object.keys(a.weights), { sinceHours: WINDOWS_H[w]!, untilHours: WINDOWS_H[w - 1]! })) if (!seen.has(c.id)) seen.set(c.id, c);
+    await countOutlets();
     dropPromo();
     ranked = await pick();
   }
@@ -517,7 +555,7 @@ export async function commonFeed(
     const ok = await Promise.all(batch.map((r) => ensureSummary(r.clusterId)));
     batch.forEach((r, k) => {
       const c = seen.get(r.clusterId);
-      const topicId = ok[k] ? bestTopic(c?.topics ?? [], a.weights) : null;
+      const topicId = ok[k] ? topicOf(c) : null;
       if (!topicId || got.length >= rest) return;
       // 코인은 브리핑 하나에 하나까지(2026-12-24 사용자 '코인은 1개로'). 요약 뒤 분류로 다시 본다
       if (c && isCoin(c)) {
@@ -530,7 +568,7 @@ export async function commonFeed(
       }
       const kind = trial?.boost === false ? null : marketDriver(c?.title);
       if (kind) {
-        if ((kinds.get(kind) ?? 0) >= DRIVER_CAP) {
+        if ((kinds.get(kind) ?? 0) >= (extra.has(r.clusterId) ? HEADLINE_CAP : DRIVER_CAP)) {
           over.push({ ...r, topicId });
           return;
         }
