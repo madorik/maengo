@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useAnchor } from "@/components/providers/AnchorProvider";
 import { usePlayer } from "@/components/providers/PlayerProvider";
+import { useProfile } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { withBase } from "@/lib/base-path";
 import { useTourPhase } from "@/lib/feature-tour-state";
@@ -13,7 +15,8 @@ import { markUpdateNewsSeen, setUpdateNewsPhase, updateNewsSeenHere } from "@/li
 
 /**
  * '업데이트 소식' 팝업: 개편 전에 가입한 회원에게 사람마다 한 번(누구에게·언제부터는 lib/update-news.ts, 봤는지는 lib/server/update-news.ts).
- * 2026-12-26 사용자 '그냥 담백하게 업데이트 소식만', '디자인도 심플하게': 흰 바탕에 글만, 메뉴 셋을 가는 줄로 나눈다. 그림·넘기기·구독 권유 없음, 버튼은 확인 하나.
+ * 2026-12-26 사용자 '그냥 담백하게 업데이트 소식만', '디자인도 심플하게': 흰 바탕에 글만, 메뉴 셋을 가는 줄로 나눈다. 그림·넘기기·구독 권유 없음.
+ * 버튼은 확인(닫기)과 증시로 가기(같은 날 사용자 '증시 분석 읽어보기 이건 냅둬'). 분석은 Premium이라 Free는 '새 증시 메뉴 보기'로 증시 첫 화면에(흐린 글로 보내지 않게).
  * 오늘 화면에서, 다른 창·띠가 없고 소리가 나지 않을 때 뜬다. 떠 있는 동안과 닫은 뒤 얼마간은 앱을 열 때 묻는 것들이 쉰다(lib/update-news-state.ts).
  * 가입 직후 기능 안내를 아직 안 봤거나 막 끝낸 회원, Premium 혜택 보기 중인 회원은 다음에 열 때
  */
@@ -29,6 +32,7 @@ const forced = () => process.env.NODE_ENV !== "production" && new URLSearchParam
 
 export function UpdateNews({ due }: { due: boolean }) {
   const pathname = usePathname();
+  const premium = useProfile().plan === "plus";
   const { data } = useToday();
   const tour = useTourPhase();
   const player = usePlayer();
@@ -107,10 +111,13 @@ export function UpdateNews({ due }: { due: boolean }) {
             </div>
           ))}
         </dl>
-        <div className="px-6 pb-6 pt-2">
-          <button type="button" onClick={() => ref.current?.close()} className="btn min-h-[52px] w-full text-[16.5px]">
+        <div className="flex gap-2 px-6 pb-6 pt-2">
+          <button type="button" onClick={() => ref.current?.close()} className="min-h-[52px] shrink-0 rounded-full bg-snow px-5 text-[15.5px] font-bold text-ink active:scale-[0.97]">
             확인
           </button>
+          <Link href={premium ? "/market/kospi" : "/market"} onClick={() => ref.current?.close()} className="btn min-h-[52px] min-w-0 flex-1 px-3 text-[16px] no-underline">
+            {premium ? "증시 분석 읽어 보기" : "새 증시 메뉴 보기"}
+          </Link>
         </div>
       </div>
     </dialog>
