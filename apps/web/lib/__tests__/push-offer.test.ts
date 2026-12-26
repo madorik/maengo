@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nextOfferRecord, OFFER_AGAIN_MS, OFFER_MAX, offerKind, parseOfferRecord, recentlyAsked } from '../push-offer';
+import { listenAskDue, nextOfferRecord, OFFER_AGAIN_MS, OFFER_MAX, offerKind, parseOfferRecord, recentlyAsked } from '../push-offer';
 
 const now = Date.parse('2026-12-02T00:00:00Z');
 
@@ -58,4 +58,14 @@ test('가입 3일 안이면 날이 바뀌면 다시 묻는다(2026-12-12), 그 �
   assert.equal(offerKind(later, signup + 4 * 24 * 3600_000 + 60_000, signup), null);
   // 다섯 번 물었으면 가입 3일 안이어도 그만
   assert.equal(offerKind({ n: OFFER_MAX, at: signup }, Date.parse('2026-12-03T22:30:00Z'), signup), null);
+});
+
+test('들은 직후 묻기: 처음은 바로, 그 뒤 7일에 한 번 네 번까지, 예전 기록 1은 한 번 물은 것으로(2026-12-26)', () => {
+  const now = Date.parse('2026-12-26T00:00:00Z');
+  const day = 24 * 60 * 60 * 1000;
+  assert.equal(listenAskDue(null, now), true);
+  assert.equal(listenAskDue('1', now), true);
+  assert.equal(listenAskDue(JSON.stringify({ n: 1, at: now - 6 * day }), now), false);
+  assert.equal(listenAskDue(JSON.stringify({ n: 3, at: now - 7 * day }), now), true);
+  assert.equal(listenAskDue(JSON.stringify({ n: 4, at: now - 30 * day }), now), false);
 });

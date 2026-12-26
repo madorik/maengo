@@ -25,7 +25,8 @@ export function cleanExpect(v: unknown, numbersFine: (s: string) => boolean): st
   const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().replace(/[.,]$/, '') : '';
   if (s.length < 2 || s.length > EXPECT_MAX || NOT_VALUE.test(s) || !numbersFine(s)) return undefined;
   // 만·억·조 뒤는 띄운다('8만6천 명' → '8만 6천 명', 숫자 표기 하나로 2026-12-04)
-  return s.replace(/(\d)([조억만])(?=\d)/g, '$1$2 ');
+  // '전월 대비 0.0% 증가'는 늘지도 줄지도 않은 것(2026-12-26 소매판매)
+  return s.replace(/(\d)([조억만])(?=\d)/g, '$1$2 ').replace(/((?:^|\s)[−-]?0(?:\.0+)?%)\s?(?:증가|감소|상승|하락)$/, '$1');
 }
 
 /**
@@ -125,6 +126,6 @@ export const isRateDecision = (title: string): boolean => !/의사록/.test(titl
 /** 금리 결정의 직전 값이 따로 없으면 볼 숫자의 '현재 기준금리'로('지금 1.25%', 2026-12-26). 금리 결정이 아니거나 숫자가 없으면 없음 */
 export function rateNow(title: string, figures: readonly { label: string; value: string }[] | undefined): string | undefined {
   if (!isRateDecision(title)) return undefined;
-  const f = figures?.find((x) => /^현재\s?(?:기준|정책)?금리$/.test(x.label.trim()));
+  const f = figures?.find((x) => /^(?:현재|현행|지금)\s?(?:기준|정책)?\s?금리$/.test(x.label.trim()));
   return f && /^\d+(?:\.\d+)?(?:\s?[~–-]\s?\d+(?:\.\d+)?)?%$/.test(f.value.trim()) ? f.value.trim() : undefined;
 }

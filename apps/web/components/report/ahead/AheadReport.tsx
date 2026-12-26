@@ -9,7 +9,7 @@ import { followable } from "@maengo/core/result";
 import { dayName } from "@maengo/core/report";
 import { DIR_TEXT } from "@/lib/issue-view";
 import { keepNumbers } from "@/lib/insight-card";
-import { askAbout, dayClose, eventDays, firstDay, nextWeekNumbers, repeats, sameTopic, slashDate, splitTitle, type DayCloseCell, type EventDay } from "@/lib/report-view";
+import { askAbout, dayClose, eventDays, firstDay, nextWeekNumbers, repeats, sameTopic, shownEvents, slashDate, splitTitle, type DayCloseCell, type EventDay } from "@/lib/report-view";
 import { deepHref, Fuzz, Marked } from "../Outcome";
 import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
@@ -71,7 +71,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
   const resultOf = (k: number) => outlook.results?.[String(k)];
   const hasResult = (k: number) => !!resultOf(k);
   const personal = data.personal ?? [];
-  const days = eventDays(events);
+  const days = eventDays(shownEvents(events, c.openEvent));
   /** 그날 결과가 나온 마지막 일정('다음 관문' 줄은 하루에 하나) */
   const lastDone = (date: string) => days.find((d) => d.date === date)?.ks.filter(hasResult).at(-1);
   const initial = firstDay(days, c.today, c.openEvent);
@@ -85,7 +85,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
     const result = resultOf(e.k);
     const seen = result?.scenario != null ? (deep?.scenarios ?? full.paths)?.[result.scenario] : undefined;
     const figures = shownFigures([...(e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value }] : []), ...(deep?.figures ?? [])], full, result);
-    const news = full.ids.filter((id) => outlook.items[id] && sameTopic(full, outlook.items[id]!.title));
+    const news = full.ids.filter((id) => outlook.items[id] && sameTopic(full, outlook.items[id]!.title)).slice(0, result?.sources.length ? 1 : 2);
     const sources = result?.sources.slice(0, 1) ?? [];
     const tabs: EventPart[] = [
       {
@@ -149,9 +149,10 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
       </>
     ),
   }));
+  // 지난주 일정 결과는 이번 주 결과가 나오기 전까지만(2026-12-26 시안: 결과가 나온 뒤엔 이날 마감에서 끝난다. 지난주 것은 ← 로 본다)
   return (
     <>
-      <AheadDays headline={outlook.headline} nav={c.nav} pages={pages} initial={initial} openEvent={c.openEvent} after={<Recap today={c.today} recap={outlook.recap} />} />
+      <AheadDays headline={outlook.headline} nav={c.nav} pages={pages} initial={initial} openEvent={c.openEvent} after={events.some((e) => hasResult(e.k)) ? null : <Recap today={c.today} recap={outlook.recap} />} />
       <div className="mt-11">
         <ReportAppHint />
       </div>
@@ -165,7 +166,7 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
   const hasResult = (k: number) => !!resultOf(k);
   const hour = Math.floor(kstMinutes() / 60);
   const yesterday = addDays(c.today, -1);
-  const days = eventDays(events);
+  const days = eventDays(shownEvents(events, c.openEvent));
   const block = (e: (typeof events)[number], first: boolean) => {
     const deep = e.deep !== undefined ? deepHref(preview.start, e.deep) : undefined;
     const figures = e.result ? [] : shownFigures(e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value }] : [], e);

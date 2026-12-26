@@ -65,6 +65,13 @@ export function openAiUsage(kind: string, model: string, u?: { input_tokens?: nu
   return { kind, model, inputTokens, outputTokens, usd: (inputTokens * price.input + outputTokens * price.output) / 1e6 };
 }
 
+/**
+ * 답에 자료에 없던 한자 낱말이 섞였는지('구체적인時期와 속도', 2026-12-26 리포트 시험). 두 글자부터만 본다('美'·'中'처럼 기사 제목이 쓰는 한 글자는 괜찮다)
+ */
+export function strayHanja(answer: string, source: string): boolean {
+  return [...answer.matchAll(/[\u4e00-\u9fff]{2,}/g)].some((m) => !source.includes(m[0]));
+}
+
 export async function openaiChatJson<T>(input: OpenAiJsonInput): Promise<T> {
   const { apiKey, model, kind, system, user, schema, name, timeoutMs = 25_000, effort = 'low', onUsage } = input;
   const format = { type: 'json_schema', name, schema: strictSchema(schema), strict: true };
@@ -102,6 +109,11 @@ export async function openaiChatJson<T>(input: OpenAiJsonInput): Promise<T> {
       onUsage?.(openAiUsage(kind, model, json.usage));
       const text = (json.output ?? []).flatMap((o) => o.content ?? []).find((c) => c.type === 'output_text')?.text;
       if (!text) throw new Error('openai 빈 응답');
+      // 한자가 섞였으면 한 번만 다시 받는다(드물다). 또 섞이면 그대로 쓴다
+      if (attempt === 1 && strayHanja(text, `${system}\n${user}`)) {
+        console.warn(`[openai] ${kind} 답에 한자가 섞여 다시 받음`);
+        continue;
+      }
       return JSON.parse(text) as T;
     } catch (e) {
       const err = e as Error;

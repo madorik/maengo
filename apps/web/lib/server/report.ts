@@ -1,5 +1,6 @@
 import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
+import { eventPlainName } from '@maengo/core/calendar';
 import { briefMarked, briefText } from '@maengo/core/josa';
 import { isOutlookDeep, type OutlookDeep } from '@maengo/core/deep';
 import { followable, isOutlookResult, type OutlookResult } from '@maengo/core/result';
@@ -9,7 +10,7 @@ import { reportPath } from '@maengo/core/sections';
 import { db } from './db';
 import { markNotificationsSeen } from './notifications';
 import type { ScheduleInput } from '../today-empty';
-import type { WeekEvent } from '../issue-view';
+import type { JustOut, WeekEvent } from '../issue-view';
 import { eventClock } from '../today-event';
 import { eventFollowState } from './result-follows';
 import { entitlements, type Profile } from './profile';
@@ -233,6 +234,26 @@ export async function markReportSeen(profile: Profile, period: ReportPeriod, sta
     .is('seen_at', null);
   if (error) console.error('[report] seen', error.message);
   return markNotificationsSeen(profile.id, reportPath(start));
+}
+
+/** 결과가 나온 지 이만큼 안이면 오늘 화면에 '결과' 줄을 보인다(밤 10:30 미국 지표를 다음 날 저녁까지) */
+const JUST_OUT_MS = 20 * 3600_000;
+
+/**
+ * 막 나온 일정 결과(가장 늦은 것 하나). 2026-12-26 점검: 그 주에 앱에 온 회원 중 리포트를 본 사람이 5/18·7/14였고, 오늘 일정 줄은 결과가 나오는 순간 사라졌다.
+ * 결과 글은 Premium에게만 넣는다(Free는 나왔다는 것만). 일요일 밤 나온 지난주 일정도 보게 지난주까지. 읽지 못하면 null
+ */
+export async function justOutResult(profile: Pick<Profile, 'plan'>, now = new Date()): Promise<JustOut | null> {
+  const start = aheadStart(kstDate(now));
+  for (const week of [start, addDays(start, -7)]) {
+    const o = await outlookOf(week).catch(() => null);
+    const hit = Object.entries(o?.results ?? {})
+      .map(([k, r]) => ({ index: Number(k), at: Date.parse(r.at), r, e: o!.events[Number(k)] }))
+      .filter((x) => x.e && now.getTime() - x.at >= 0 && now.getTime() - x.at < JUST_OUT_MS)
+      .sort((a, b) => b.at - a.at)[0];
+    if (hit) return { start: week, index: hit.index, title: eventPlainName(hit.e!.title), ...(profile.plan === 'plus' ? { short: hit.r.short ?? hit.r.headline } : {}) };
+  }
+  return null;
 }
 
 /**

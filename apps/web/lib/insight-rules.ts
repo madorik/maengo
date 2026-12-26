@@ -8,7 +8,7 @@
 // - 분야만 아는 회원에게 문화·정치 소식을 돈에 억지로 이었다(미술관 관람객 → 소비, 감찰 → 종부세) → 분야만 근거면 돈 쪽 소식만
 // - 정치 소식을 증시 심리로 이었다('정국 혼란이 투자 심리를 위축') → 요약에 증시 얘기가 없는 정치 소식은 증시로 잇지 않는다
 import type { ContextFact } from "@maengo/core/context";
-import { isUsMarketShock } from "@maengo/core/feed";
+import { isCoin, isMarketShock, isSideStory, isUsMarketShock } from "@maengo/core/feed";
 import { MARKET_HOLIDAYS, addDays, isMarketClosedDate } from "@maengo/core/kst";
 import { tidyEllipsis } from "@maengo/core/title";
 
@@ -605,6 +605,25 @@ export function overnightResultRules(names: readonly string[]): string {
     "- 이 결과마다 flows에 흐름 하나를 꼭 넣는다(둘이 한 이야기면 하나로). 나온 값과 시장 예상 대비, 그래서 오늘 우리 장·환율·금리에 무엇이 달라지는지를 쓴다. 그 결과를 다룬 소식이 있으면 그 소식 id를 붙인다.",
     "- 밤사이 미국 증시 급변이 있으면 그 급변이 먼저고, 이 결과는 그 원인이거나 다음 흐름이다. 급변이 없으면 headline 후보에 이 결과를 넣는다.",
     "- 예상대로 나온 결과를 놀란 일처럼 쓰지 않는다.",
+  ].join("\n");
+}
+
+/**
+ * 증시와 먼 소식(생활 제도·보안 사고·읽을거리)을 큰 제목·알림·앞 흐름에 쓰지 않게(2026-12-26 점검: 12-25 퇴근길 큰 제목이 전기차 세제, 둘째 흐름이 출산크레딧이었다).
+ * 증시 소식이 둘 이상일 때만 붙인다. 앵커 원고는 흐름을 꼭지로 읽으니 여기서 빠지면 '이 밖에'로 간다. 일요일 오전은 주말 정책이 주인공이라(2026-12-13) 붙이지 않는다
+ */
+export function sideStoryRules(items: readonly { clusterId: number; title: string; category?: string | null }[], date: string, pm: boolean): string {
+  if (!pm && new Date(`${date}T00:00:00Z`).getUTCDay() === 0) return "";
+  // 코인도 시세가 크게 움직인 소식이 아니면(해외 앱의 코인 거래 등) 앞에 세우지 않는다
+  const side = items.filter((i) => {
+    const c = { title: i.title, topics: [], category: i.category };
+    return isSideStory(c) || (isCoin(c) && !isMarketShock(i.title));
+  });
+  if (!side.length || items.length - side.length < 2) return "";
+  return [
+    `[증시와 먼 소식] 소식 id ${side.map((i) => i.clusterId).join(", ")}는 생활 제도·보안 사고·코인 서비스·읽을거리다. 아래는 위 규칙보다 먼저 지킨다.`,
+    "- headline·push·flows는 이 소식으로 쓰지 않는다. 증시·금리·환율·물가·기업·에너지·무역 소식에서 고른다. 흐름은 그런 소식으로 2개면 된다.",
+    "- 흐름의 근거(reasons)로도 억지로 잇지 않는다.",
   ].join("\n");
 }
 

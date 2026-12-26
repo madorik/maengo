@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { clockLabel, eventPlainName, eventShortName, gateText, nextGate, releaseAt, releaseClock, type Gate } from '../calendar';
-import { rateNow } from '../expect';
+import { cleanExpect, rateNow } from '../expect';
+import { isSideStory } from '../feed/lineup';
 import { aheadPreview, deepRateNow, freeHeadline, outlookCandidates, pathLine, type Outlook } from '../outlook';
 import { beforeRelease, cleanResult, cleanWeekLine, fallbackWeekLine, namesGate, nextResultLook, resultDelivery, weekLinePrompt, type OutlookResult } from '../result';
 
@@ -125,4 +126,24 @@ test('검토에서 찾은 것(2026-12-26): 발표 뒤 만든 딥리서치의 현
   assert.equal(namesGate('물가 예상대로, 남은 관문은 연준', { date: '2027-01-28', name: 'FOMC 금리 결정' } as Gate), true);
   const jobless = { events: [{ date: '2026-12-24', title: '미국 신규 실업수당, 고용 가늠자' }], results: { '0': { short: '22만 8,000건, 예상대로' } } } as unknown as Outlook;
   assert.match(fallbackWeekLine(jobless, { date: '2027-01-08', name: '미국 고용' } as Gate, '2026-12-25')!, /22만 8,000건, 다음은/);
+});
+
+test('증시와 먼 소식: 생활 제도·보안 사고·읽을거리만, 증시 소식은 남긴다', () => {
+  const side = (title: string, category?: string) => isSideStory({ title, topics: [], category });
+  for (const t of ['관세청 여행자 세관신고 웹 해킹, 86만 명 정보 유출 추정', '네이버클라우드 공공 서비스서 관리자 정보 유출', '버핏의 금융위기 투자 사례 재조명', '내년 실손보험료 8~9% 인상 전망, 자동차보험도 검토']) assert.equal(side(t), true, t);
+  for (const t of ['국민연금 국내주식 허용범위 ±4%p로 조정, 환헤지 1년 연장', '소비심리 3개월째 하락, 집값 상승 기대도 큰 폭 후퇴', '젠슨 황, CES 2027서 AI 모델·서버 임대 구상 발표', '비트코인 5만 달러 돌파 뒤 4만9천 달러대로 후퇴']) assert.equal(side(t), false, t);
+  assert.equal(side('이해욱 DL 회장, 이사회서 사과', 'society'), true);
+});
+
+test('숫자 칸(2026-12-26 시안과 견줘 찾음): 현행 금리도 지금 값, 0.0% 증가는 0.0%', () => {
+  assert.equal(rateNow('일본은행 금융정책결정회의, 환율 분기점', [{ label: '현행 금리', value: '1.25%' }]), '1.25%');
+  assert.equal(cleanExpect('전월 대비 0.0% 증가', () => true), '전월 대비 0.0%');
+  assert.equal(cleanExpect('전월 대비 10.0% 증가', () => true), '전월 대비 10.0% 증가');
+});
+
+test('AI 답에 섞인 한자 낱말만 잡는다: 자료에 있던 말과 한 글자(美)는 괜찮다', async () => {
+  const { strayHanja } = await import('../ai/openai');
+  assert.equal(strayHanja('구체적인時期와 속도', '일본은행 기사'), true);
+  assert.equal(strayHanja('美 연준, 年3회 인상', ''), false);
+  assert.equal(strayHanja('李在明 대통령', '李在明 대통령 발언'), false);
 });

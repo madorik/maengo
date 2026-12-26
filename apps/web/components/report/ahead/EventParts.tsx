@@ -5,7 +5,7 @@ import { isExpectFigure, isRateDecision, shownExpect, shownPrev } from "@maengo/
 import { pathLine, type Outlook, type OutlookEvent, type OutlookPath, type OutlookSignal } from "@maengo/core/outlook";
 import { dayName } from "@maengo/core/report";
 import type { OutlookResult } from "@maengo/core/result";
-import { IconChevronRight, IconExternal } from "@/components/icons";
+import { IconChevronRight } from "@/components/icons";
 import { UnlockCrown } from "@/components/premium/UnlockCrown";
 import { CheckMark } from "@/components/today/issue/parts";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
@@ -21,7 +21,7 @@ import { DeepRow, FAKE_HEADLINE, Fuzz, resultAt, SIGNAL_NAME } from "../Outcome"
 // 갈래는 맞은 것만 남기고 수치는 새 값으로. 형광펜은 조건과 실제 값에만
 
 /** 일정 본문 글 */
-export const BODY = "mt-3 break-keep text-[16.5px] font-medium leading-[1.68] tracking-[-0.01em] text-ink/85 text-pretty";
+export const BODY = "mt-2.5 break-keep text-[16.5px] font-medium leading-[1.68] tracking-[-0.01em] text-ink/85 text-pretty";
 
 /** 소개 글의 핵심 구절은 굵게(형광펜은 조건·실제 값에만) */
 export function Bold({ text, mark }: { text: string; mark?: string }) {
@@ -65,6 +65,14 @@ export function eventCells(e: CellEvent, result?: Pick<OutlookResult, "at"> & Pa
   }
   if (expect) cells.push({ label: "시장 예상", ...splitValue(expect) });
   if (prev) cells.push({ label: !result && isRateDecision(e.title) ? "지금" : "직전", ...splitValue(prev) });
+  // 금리 결정은 값만: '1.50% 인상'의 '인상'은 지금 값과 견주면 보이고, 칸이 두 줄이 된다. 실제가 1.5%면 예상도 1.5%로(1.50%와 달라 보인다)
+  if (isRateDecision(e.title)) {
+    const actual = cells.find((c) => c.hit)?.value;
+    for (const c of cells) {
+      delete c.sub;
+      if (actual && /^[\d.]+%$/.test(c.value) && /^[\d.]+%$/.test(actual) && parseFloat(c.value) === parseFloat(actual)) c.value = actual;
+    }
+  }
   // 결과 뒤에 실제 값 하나만 남으면 바로 위 결과 줄과 같은 말이라 뺀다
   return result && cells.length < 2 ? [] : cells;
 }
@@ -332,7 +340,7 @@ export function NewsLinks({ sources, ids, items }: { sources: OutlookResult["sou
               <span className="line-clamp-2 break-keep text-[16px] font-bold leading-[1.45]">{s.title}</span>
               <span className="mt-0.5 block text-[13px] font-semibold text-sub">{`${s.outlet}, 결과 기사`}</span>
             </span>
-            <IconExternal className="size-4 shrink-0 text-sub" />
+            <IconChevronRight className="size-4 shrink-0 text-sub" />
           </a>
         </li>
       ))}

@@ -14,7 +14,7 @@ import { useToday } from "@/components/providers/TodayProvider";
 import { useTourSeen } from "@/components/today/FeatureTour";
 import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
-import { nextOfferRecord, OFFER_KEY, OFFER_MAX, offerKind, type OfferKind, type OfferRecord, parseOfferRecord, recentlyAsked } from "@/lib/push-offer";
+import { listenAskDue, nextOfferRecord, OFFER_KEY, offerKind, type OfferKind, type OfferRecord, parseOfferRecord, recentlyAsked } from "@/lib/push-offer";
 import { registerThisBrowser } from "@/lib/web-push";
 
 // 앱에서 알림을 안 켠 회원에게 오늘 화면 위 띠로 묻는다(2026-11-11).
@@ -79,17 +79,19 @@ const subscribePending = (l: () => void) => {
 };
 export const usePushOfferAhead = () => useSyncExternalStore(subscribePending, () => pending || shown, () => false);
 
-/** 들은 직후 묻기를 이 기기에서 이미 했는지 */
+/** 들은(읽은) 직후 묻기를 아직 하지 않을 때인지(lib/push-offer.ts listenAskDue: 7일에 한 번, 네 번까지) */
 const LISTEN_ASK_KEY = "maengo_push_after_listen";
 const listenAsked = () => {
   try {
-    return localStorage.getItem(LISTEN_ASK_KEY) === "1";
+    return !listenAskDue(localStorage.getItem(LISTEN_ASK_KEY), Date.now());
   } catch {
     return true;
   }
 };
 /** 이번에 앱을 연 뒤 오늘 소식을 이만큼 끝까지 들었으면 '들은 직후'로 본다 */
 const LISTEN_MOMENT_ITEMS = 2;
+/** 듣지 않고 읽는 사람: 이번에 연 뒤 소식을 이만큼 열어 읽었으면 같은 순간으로 본다(2026-12-26 점검: 12-19 뒤 가입 6명 중 3명은 첫날 듣지 않아 첫날 알림을 묻는 자리가 없었고 다시 오지 않았다) */
+const READ_MOMENT_ITEMS = 2;
 
 /**
  * pushOn: 계정은 알림을 켰는지. 켰으면 이 휴대폰이 등록되지 않았을 때만 '이 휴대폰으로 알려 드릴까요?'로 묻는다(2026-12-04 점검:
@@ -98,7 +100,7 @@ const LISTEN_MOMENT_ITEMS = 2;
 export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { data, listened } = useToday();
+  const { data, listened, read } = useToday();
   const { status: playerStatus } = usePlayer();
   const anchor = useAnchor();
   const tourSeen = useTourSeen();
@@ -126,7 +128,7 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
   };
   const markListenAsked = () => {
     try {
-      localStorage.setItem(LISTEN_ASK_KEY, "1");
+      localStorage.setItem(LISTEN_ASK_KEY, JSON.stringify(nextOfferRecord(parseOfferRecord(localStorage.getItem(LISTEN_ASK_KEY)), Date.now())));
     } catch {}
   };
 
@@ -134,6 +136,7 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
   // 2026-12-12 듣기·읽기 점검(사용자 '모두 진행해' 1번): Free 앵커 미리 듣기(첫머리 20~30초)를 다 들은 순간도 센다. Free 플레이어는 기본이 앵커라
   // Free가 가장 자주 겪는 '다 들은 순간'인데 빠져 있었다(알림을 끈 37/62명, 알림을 누르고 온 날은 15번 중 13번 듣거나 읽음)
   const listenedAtMount = useRef(listened.size);
+  const readAtMount = useRef(read.size);
   const prevPlayer = useRef(playerStatus);
   const [listenMoment, setListenMoment] = useState(false);
   useEffect(() => {
@@ -143,7 +146,9 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     const finishedToday = was === "playing" && playerStatus === "done";
     const finishedAnchor = anchor.status === "done";
     if (finishedToday || finishedAnchor || listened.size - listenedAtMount.current >= LISTEN_MOMENT_ITEMS) setListenMoment(true);
-  }, [playerStatus, anchor.status, listened, listenMoment]);
+    // 읽는 사람은 글을 닫고 오늘 화면으로 돌아왔을 때(읽는 도중에 띠가 글을 가리지 않게)
+    else if (pathname === "/today" && read.size - readAtMount.current >= READ_MOMENT_ITEMS) setListenMoment(true);
+  }, [playerStatus, anchor.status, listened, listenMoment, read, pathname]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -155,9 +160,9 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
 
   // 들은 직후 묻기: 화면 상관없이, 위에 뜬 창이 없을 때(있으면 1초마다 다시 본다). 기능 안내 전(가입 7일 안)이면 안내의 알림 묻기에 맡긴다
   useEffect(() => {
-    // 다섯 번(OFFER_MAX)을 다 물은 기기엔 들은 직후에도 묻지 않는다(2026-12-19 점검: 이 길만 상한을 보지 않아 여섯 번째로 떴다)
+    // 앱을 열 때 묻는 횟수(OFFER_MAX)를 다 썼어도 계속 듣는 사람에겐 묻는다: 상한은 listenAskDue가 따로 본다(2026-12-26)
     // 방금(30분 안) 물었으면 넘긴다(2026-12-25: 기능 안내에서 들은 뒤 물었는데 안내가 끝나자마자 이 띠가 또 물었다)
-    if (!listenMoment || kind || waitTour || listenAsked() || (readRecord()?.n ?? 0) >= OFFER_MAX || recentlyAsked(readRecord(), Date.now())) return;
+    if (!listenMoment || kind || waitTour || listenAsked() || recentlyAsked(readRecord(), Date.now())) return;
     let alive = true;
     let t = 0;
     const check = async () => {
@@ -170,11 +175,8 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
         .then(async (m) => (!pushOn || !m.thisDeviceRegistered()) && (await m.canAskPush()))
         .catch(() => false);
       if (!alive) return;
-      if (!ok) {
-        // 이미 켰거나 물을 수 없는 기기면 다시 보지 않는다
-        markListenAsked();
-        return;
-      }
+      // 이미 켰거나 물을 수 없는 기기면 이번엔 묻지 않는다(횟수에 세지 않는다)
+      if (!ok) return;
       if (dialogOpen()) {
         t = window.setTimeout(check, 1000);
         return;

@@ -40,6 +40,35 @@ export function isPromo(title: string | null | undefined): boolean {
   return !!title && PROMO.test(title) && !KR_INDEX.test(title) && !US_INDEX.test(title);
 }
 
+/** 브리핑 하나에 넣는 '증시와 먼 소식' 수. 맨 뒤에 둔다 */
+export const SIDE_CAP = 2;
+
+/** 증시·금리·환율·기업 실적 이야기(이 말이 있으면 먼 소식으로 보지 않는다) */
+const MARKET_WORD =
+  /(증시|주가|주식|지수|상장|공모가|시총|실적|영업이익|매출\s?(증가|감소|호조)|배당|주주환원|자사주|유상증자|ETF|펀드|외국인\s?\d*\s?(거래일|순매)|기관.*순매|순매[수도]|국채|채권|회사채|금리|환율|달러|엔화|유로화|물가|GDP|성장률|고용|소비심리|수출|관세|무역|반도체|유가|금값|연준|한은|국민연금\s?(국내|해외)|신용등급|경기\s?(둔화|회복|침체))/i;
+/** 사고·보안: 회사 손익이 아니라 개인정보·서비스 이야기 */
+const INCIDENT = /(개인\s?정보|정보\s?유출|해킹|유출\s?추정|금융\s?사고|보이스\s?피싱|불법\s?사금융|개인정보위)/;
+/** 생활 제도·요금·행정: 지원금·연금 인정·세제 혜택·보험료·임대·청약 */
+const LIVING =
+  /(출산|육아|산후|혼인|신혼|지원금|크레딧|실업급여|퇴직급여|상속인|자동납부|실손|보험료|통행료|휴게소|전기요금|취득세|종부세|세제\s?혜택\s?축소|전기차\s?(세제|보조금)|임대|청약|분양|재개발|재건축|재생사업|지하화|착공|주거\s?안정|공공기관.*이전|가구\s?(모집|공급)|장애인|할인\s?혜택|수리\s?신청)/;
+/** 읽을거리: 지난 사례·인물·제품 */
+const FEATURE = /(재조명|투자\s?사례|투자\s?비결|명언|부호\s?\d*|빌딩.*매각|CES|우주서|매뉴얼|후보추천위)/;
+
+/**
+ * 증시와 먼 소식인지(2026-12-26 점검 → 사용자 '새로 찾은 개선사항도 작업해'): 12-25 퇴근길 앵커가 전기차 세제·출산크레딧으로 열렸고(같은 목록에 '달러지수 4년 만 최대 상승률'),
+ * 12-26 오전 앵커 네 꼭지 가운데 하나가 세관 웹 해킹, '이 밖에'가 클라우드 유출이었다. 이런 소식은 브리핑마다 SIDE_CAP개까지 맨 뒤에, 큰 제목·앞 흐름에는 쓰지 않는다(웹 insight-rules sideStoryRules).
+ * 사고는 증시 말이 있어도 먼 소식(코인은 따로 COIN_CAP이 본다), 생활·읽을거리는 증시 말이 없을 때만
+ */
+export function isSideStory(c: Pick<LineupCandidate, 'title' | 'topics' | 'category'>): boolean {
+  const t = c.title ?? '';
+  if (!t || isCoin(c)) return false;
+  if (INCIDENT.test(t) && !KR_INDEX.test(t) && !US_INDEX.test(t) && !/주가/.test(t)) return true;
+  if (/젠슨\s?황|엔비디아|삼성전자|SK하이닉스/.test(t) && !/공개$/.test(t)) return false;
+  if (LIVING.test(t)) return !KR_INDEX.test(t) && !US_INDEX.test(t) && !/주가|증시|금리|환율/.test(t);
+  if (MARKET_WORD.test(t)) return false;
+  return FEATURE.test(t) || c.category === 'society' || c.category === 'realestate';
+}
+
 /** 지수 등락을 말하는 말(마감 기사 고르기) */
 const MOVE = /(마감|일제히|혼조|이틀째|사흘째|나흘째|닷새째|연속|랠리|급등|급락|반등|반락|하락|상승|약세|강세|최고치|최저치|올라|내려|떨어|밀려|↑|↓)/;
 /** 마감 기사가 아닌 것: 장 시작·장중·선물, 전망·목표치, 상품·종목 이야기 */

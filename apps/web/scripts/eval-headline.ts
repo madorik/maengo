@@ -6,6 +6,7 @@
 // 실행(apps/web): node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-headline.ts [브리핑마다 회원 수=2] [2026-12-11:pm,2026-12-10:am]
 import { OPENAI_MODELS } from "@maengo/core/ai";
 import { isMarketClosedDate } from "@maengo/core/kst";
+import { COMMON_BRIEFING } from "@maengo/core/sections";
 import { draftBriefingInsight } from "@/lib/server/briefing-insight";
 import { getUserContext } from "@/lib/server/user-context";
 import { db } from "@/lib/server/db";
@@ -97,7 +98,7 @@ for (const { date, slot } of SLOTS) {
     const ctx = await getUserContext(profile.id).catch(() => ({}));
     const data = { date, slot, items, dailyLimit: items.length } as unknown as TodayData;
     const t = Date.now();
-    const made = await draftBriefingInsight(profile, data, ctx, generate).catch((e: unknown) => {
+    const made = await draftBriefingInsight(profile, data, ctx, generate, { common: COMMON_BRIEFING }).catch((e: unknown) => {
       console.error("만들기 실패", String((e as Error)?.message ?? e).slice(0, 160));
       return null;
     });

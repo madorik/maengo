@@ -1,4 +1,4 @@
-import { bestTopic, COIN_CAP, cosine, isCoin, isMarketQuote, isMarketShock, isPromo, linkCap, rankDistinct, rankFeed, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
+import { bestTopic, COIN_CAP, cosine, isCoin, isMarketQuote, isMarketShock, isPromo, isSideStory, linkCap, rankDistinct, rankFeed, SIDE_CAP, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
 import { addDays, isMarketClosedDate, isPushDay, kstDate } from '@maengo/core/kst';
 import { weekStart } from '@maengo/core/report';
@@ -498,6 +498,8 @@ async function commonFeed(
     ranked = await pick();
   }
   const got: RankedItem[] = [];
+  /** 증시와 먼 소식(생활 제도·보안 사고·읽을거리, core/feed/lineup isSideStory): 따로 모아 SIDE_CAP개까지 맨 뒤에 */
+  const side: RankedItem[] = [];
   let coins = 0;
   let i = 0;
   while (i < ranked.length && got.length < rest) {
@@ -513,17 +515,24 @@ async function commonFeed(
         if (coins >= COIN_CAP) return;
         coins++;
       }
+      if (c && isSideStory(c)) {
+        side.push({ ...r, topicId });
+        return;
+      }
       got.push({ ...r, topicId });
     });
     if (Date.now() > deadline) break;
   }
-  if (!got.length && !spine.length) return Date.now() > deadline ? 'later' : blocked() ? 'blocked' : 'empty';
+  if (!got.length && !side.length && !spine.length) return Date.now() > deadline ? 'later' : blocked() ? 'blocked' : 'empty';
   // 시간이 모자라 덜 모았으면 적지 않는다(모두가 덜 받은 목록으로 굳지 않게). 후보가 더 없어서 모자란 것은 그대로 적는다
   if (got.length < rest && i < ranked.length && Date.now() > deadline) return 'later';
   // 줄기는 앞에 그대로, 나머지만 점수·큰 소식 차례로
-  const ordered = [...spine, ...(got.length ? reorder(got, a, { ...opts, visible: rest }, seen) : [])];
+  // 먼 소식은 맨 뒤에 SIDE_CAP개까지(자리가 모자라면 증시 소식이 먼저). 증시 소식이 모자란 날(휴일)은 남는 자리만큼 더 채운다
+  const tail = side.slice(0, Math.max(SIDE_CAP, rest - got.length));
+  const market = got.slice(0, Math.max(0, rest - Math.min(tail.length, SIDE_CAP)));
+  const ordered = [...spine, ...(market.length ? reorder(market, a, { ...opts, visible: rest }, seen) : []), ...tail].slice(0, want);
   const stored = await saveCommonFeed(ctx.date, slot, ordered.map((r) => ({ clusterId: r.clusterId, topicId: r.topicId })));
-  ctx.log(`공통 목록 ${ctx.date} ${slot} ${stored.length}개(앞자리 ${spine.length}개·밤사이 결과 ${night.length}개·코인 ${coins}개, 회원 ${audience.length}명)`);
+  ctx.log(`공통 목록 ${ctx.date} ${slot} ${stored.length}개(앞자리 ${spine.length}개·밤사이 결과 ${night.length}개·코인 ${coins}개·먼 소식 ${Math.min(side.length, tail.length)}개, 회원 ${audience.length}명)`);
   return asRanked(stored);
 }
 

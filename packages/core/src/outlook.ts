@@ -720,6 +720,9 @@ const pickResult = (r: OutlookResult) => ({ at: r.at, ...(r.expected ? { expecte
 /** '결과에 따라' 앞부분으로 보낼 글의 최대 길이(15px 글자로 모바일 두 줄쯤, 화면은 두 줄에서 자르고 흐리게) */
 const PEEK_MAX = 60;
 
+/** 소개 글은 두 줄이라 이만큼까지 Free도 다 본다(2026-12-26 시안). 예전 긴 글만 앞부분 */
+const TEASER_FULL = 88;
+
 /** 앞부분: 첫 문장(짧으면 둘째 문장까지)을 PEEK_MAX자까지(넘으면 그 안의 마지막 띄어쓰기에서). 화면은 두 줄에서 자르고 흐리게 */
 function peekText(s: string): string {
   const sentences = s.split(/(?<=[.?!])\s+/).filter(Boolean);
@@ -769,7 +772,7 @@ export function aheadPreview(o: Outlook, now?: { today: string; gate: Gate | nul
         : first
           ? { when: first.when, ...(first.signal ? { signal: first.signal } : {}), then: firstThen, ...within(firstThen, first.mark) }
           : { then: peekText(e.detail) };
-    const teaser = peekText(e.teaser);
+    const teaser = e.teaser.length <= TEASER_FULL ? e.teaser : peekText(e.teaser);
     return {
       index: withIndex[k]!.k,
       date: e.date,

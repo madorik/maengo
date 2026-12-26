@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WeekEvent } from '../issue-view';
-import { eventClock, todayEvent, watchClock } from '../today-event';
+import { eventClock, nextEvent, todayEvent, watchClock } from '../today-event';
 
 const ev = (o: Partial<WeekEvent> & { index: number }): WeekEvent => ({ start: '2026-12-14', date: '2026-12-19', title: '일정', on: false, open: true, ...o });
 /** KST 날짜·시각 → Date */
@@ -58,4 +58,11 @@ test('확인거리 발표 시각: 미국 지표는 같은 날 밤, 금통위는 
   // FOMC는 확인거리 날짜가 미국 날짜라 한국 시각(다음 날 새벽)과 어긋난다
   assert.equal(watchClock('12월 9일 연준 기준금리 발표', '2026-12-09'), undefined);
   assert.equal(watchClock('11월 소비자물가 발표', '2026-12-02'), undefined);
+});
+
+test('다음 일정: 사흘 안 가장 가까운 것, 오늘 것과 결과 나온 것은 뺀다(2026-12-26)', () => {
+  const now = kst('2026-12-28', '08:00');
+  const list = [ev({ index: 0, date: '2026-12-31' }), ev({ index: 1, date: '2026-12-30' }), ev({ index: 2, date: '2026-12-29', open: false }), ev({ index: 3, date: '2027-01-01' })];
+  assert.equal(nextEvent(list, now)?.index, 1);
+  assert.equal(nextEvent([list[3]!], now), null);
 });

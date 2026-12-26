@@ -51,6 +51,7 @@ import {
   amRepeatRules,
   DOMESTIC_CALL,
   levelMismatch,
+  sideStoryRules,
   staleHeadRules,
   vagueWatch,
   DEFINITION,
@@ -1434,7 +1435,7 @@ async function make(
   // 퇴근길 오늘 장 마감 칸(누가·무엇이·어디가, 2026-12-25)은 장 규칙이 붙고 서버 마감 칸을 받았을 때만 '무엇이'를 받는다
   const wantClose = pm && !!linkRules && !!extra?.close;
   const ops = extra?.ops ?? [];
-  const system = [systemFor(date, pm), usShockRules(items, date, pm), pm ? '' : overnightResultRules(extra?.overnight ?? []), staleHeadRules(items, date, pm), linkRules, opsRules(ops), wantClose ? closeRules() : '', pm && extra?.amFlows.length ? amRepeatRules() : '']
+  const system = [systemFor(date, pm), usShockRules(items, date, pm), pm ? '' : overnightResultRules(extra?.overnight ?? []), staleHeadRules(items, date, pm), extra?.common ? sideStoryRules(items, date, pm) : '', linkRules, opsRules(ops), wantClose ? closeRules() : '', pm && extra?.amFlows.length ? amRepeatRules() : '']
     .filter(Boolean)
     .join('\n\n');
   const user = [

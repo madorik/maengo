@@ -238,6 +238,15 @@ export interface WeekEvent {
   open: boolean;
 }
 
+/** 막 나온 일정 결과 한 줄(오늘 화면 '오늘 일정' 자리, 2026-12-26). short는 Premium에게만 서버가 넣는다 */
+export interface JustOut {
+  start: string;
+  index: number;
+  /** 일정 이름('일본은행 금융정책회의') */
+  title: string;
+  short?: string;
+}
+
 /**
  * 확인거리 글 앞의 날짜('12월 10일 ')를 뗀다(날짜는 줄 왼쪽에 따로 보인다).
  * 날짜 뒤에 토씨가 붙으면('12일부터 적용되는 석유 최고가격') 떼지 않는다: 2026-12-12 '부터 적용되는 석유 최고가격'으로 남았다

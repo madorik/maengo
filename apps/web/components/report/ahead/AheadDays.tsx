@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } f
 import { track } from "@/lib/analytics";
 import { CheckMark } from "@/components/today/issue/parts";
 import { Phrases } from "@/components/ui/Phrases";
-import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { WeekStep, type WeekNav } from "../WeekStep";
 
 /**
@@ -214,7 +213,7 @@ export function AheadDays({
 
   return (
     <>
-      {/* 남색 머리(2026-12-12 10안, 사용자 '10안으로 진행해'. 브리핑 4안과 같은 말씨): 망고 작은 줄 '이번 주 리포트'(왕관은 Premium 기능 표시) → 흰 큰 제목(30px, 망고 밑줄)
+      {/* 남색 머리(2026-12-12 10안, 사용자 '10안으로 진행해'. 브리핑 4안과 같은 말씨): 망고 작은 줄 '이번 주 리포트'(왕관은 2026-12-26 시안에서 뺐다) → 흰 큰 제목(30px, 망고 밑줄)
           → 기간과 주 넘기기까지 남색 안에. 날짜 칸부터 흰 바탕. 남색은 밝기 설정과 상관없이 같다. 리포트 화면 맨 위면 머리말에 붙는다.
           한 주 줄기는 뺐다(2026-12-19 사용자 시안 B2 '날짜 칸만' 고름: 날짜 칸과 같은 일정을 두 번 보여 줘 읽는 자리를 가렸다).
           기능 안내(data-tour)는 날짜 칸이 짚는다. 날짜 칸이 없을 때(일정이 아직 없을 때)만 이 머리가 대신한다
@@ -224,10 +223,7 @@ export function AheadDays({
         data-tour={pages.length ? undefined : "report-week"}
         className="-mx-5 bg-[#1F2340] px-5 pb-[18px] pt-6 text-white [--color-focus:#FFC23D] [div:first-child>&]:-mt-3.5 lg:mx-0 lg:rounded-3xl lg:px-7 lg:[div:first-child>&]:mt-0"
       >
-        <h1 className="flex items-center gap-1.5 text-[13.5px] font-extrabold text-mango">
-          <PremiumBadge className="[&_svg]:size-5" />
-          이번 주 리포트
-        </h1>
+        <h1 className="text-[13.5px] font-extrabold text-mango">이번 주 리포트</h1>
         {/* 줄은 뜻 덩어리 사이에서만, 그 가운데 두 줄 길이가 고른 곳에서(Phrases, 2026-12-10 '연준 .. 인상, 오늘 밤 / 미국 물가가 남은 관문 이런식으로') */}
         <h2 id="report-sum" className="mt-2.5 break-keep text-[30px] font-black leading-[1.4] tracking-[-0.045em] text-balance">
           <span className="photo-mark">
@@ -328,7 +324,7 @@ export function EventSections({ parts }: { parts: EventPart[] }) {
         i === 0 ? (
           <div key={t.key}>{t.content}</div>
         ) : (
-          <section key={t.key} aria-labelledby={`${uid}-${t.key}`} data-report-paths={t.key === "paths" ? (t.kind ?? "") : undefined} className="mt-[30px]">
+          <section key={t.key} aria-labelledby={`${uid}-${t.key}`} data-report-paths={t.key === "paths" ? (t.kind ?? "") : undefined} className="mt-[26px]">
             <h3 id={`${uid}-${t.key}`} className="text-[18px] font-black tracking-[-0.03em] text-ink">
               {t.label}
             </h3>

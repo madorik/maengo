@@ -1,6 +1,6 @@
 import { addDays } from "@maengo/core/kst";
 import { tidyAmount } from "./insight-card";
-import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween, eventPlainName, fomcMinutesDays, krReleasesOn, shortTitle } from "@maengo/core/calendar";
+import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween, eventPlainName, fomcMinutesDays, krReleasesOn, majorEvent, shortTitle } from "@maengo/core/calendar";
 import { isRateDecision } from "@maengo/core/expect";
 import { MARKET_SERIES, formatMarket, type InsightMarket, type MarketKey } from "@maengo/core/markets";
 import type { OutlookEvent } from "@maengo/core/outlook";
@@ -62,6 +62,15 @@ export function eventDays(events: readonly (Pick<OutlookEvent, "date"> & { k: nu
   const by = new Map<string, number[]>();
   for (const e of [...events].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k)) by.set(e.date, [...(by.get(e.date) ?? []), e.k]);
   return [...by].map(([date, ks]) => ({ date, ks }));
+}
+
+/**
+ * 화면에 보일 일정: 증시를 움직이는 주요 일정만(core/calendar majorEvent). 2026-12-25 전에 만든 리포트엔 지수 편입·산정 중단 같은 일정이 남아 있다.
+ * 주소로 연 일정(open)은 남기고, 주요 일정이 하나도 없으면 있는 그대로
+ */
+export function shownEvents<T extends Pick<OutlookEvent, "date" | "title"> & { source?: OutlookEvent["source"]; k: number }>(events: readonly T[], open?: number): readonly T[] {
+  const list = events.filter((e) => e.source === "calendar" || majorEvent(e.title) || e.k === open);
+  return list.some((e) => e.k !== open) ? list : events;
 }
 
 /** 처음 펼칠 날짜: 고른 일정(?e=)의 날 → 아직 지나지 않은 첫 날 → 마지막 날 */
@@ -291,7 +300,7 @@ export function askAbout(event: Pick<OutlookEvent, "title" | "tags">): [string, 
   const rate = isRateDecision(event.title);
   const known = rate || /물가|고용|소매판매|GDP|산업활동|수출/.test(name);
   const topics = event.tags.map((t) => TAG_ASK[t]).filter((t) => !name.includes(t) && !(rate && t === "금리") && t !== "부동산");
-  const two = [...new Set([...topics, "국내 증시", "환율"])].slice(0, 2) as [string, string];
+  const two = [...new Set([...(rate ? ["환율", "물가"] : topics), "국내 증시", "환율"])].slice(0, 2) as [string, string];
   const after = known ? `${name} ${rate ? "결정" : "발표"} 뒤,` : `${name.replace(/\s*(?:발표|결과)$/, "")} 결과 뒤,`;
   return [after, `${josa(two[0], "과", "와")} ${josa(two[1], "은", "는")} 어느 쪽일까요?`];
 }

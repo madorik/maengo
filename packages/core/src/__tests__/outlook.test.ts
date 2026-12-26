@@ -190,7 +190,7 @@ test("Free '결과에 따라' 앞부분: 첫 문장(짧으면 둘째까지), 60�
   assert.equal(one('짧은 첫 문장이에요. 둘째 문장까지 보여요. 셋째는 안 보여요.'), '짧은 첫 문장이에요. 둘째 문장까지 보여요.');
   assert.equal(one('가'.repeat(80))?.length, 60);
   // 일정 2~3줄(teaser)도 앞부분만(2026-12-01 사용자: 2줄까지만)
-  const long = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요.' }] });
+  const long = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요. 발표 뒤 달러와 미국 금리도 함께 크게 움직일 수 있어요.' }] });
   assert.equal(long.events[0]!.teaser, '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이'); // 낱말 중간에서 자르지 않는다
   assert.ok(!JSON.stringify(long).includes('숫자로 봐요'));
   // 갈래 없는 예전 정리는 글 앞부분만(조건 없음)
@@ -296,7 +296,7 @@ test('형광펜 구절: 글에 글자 그대로 있고 한 줄쯤일 때만, Fre
   assert.equal(paths[0]!.mark, '불확실성이 커질 가능성이 있어요');
   assert.equal(paths[1]!.mark, undefined);
   // Free: 앞부분(첫 문장) 안의 구절만 보낸다
-  const p = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '맛보기 첫 문장은 서른 자를 넘게 길게 써서 앞부분이 여기서 끝나요. 둘째 문장의 핵심 구절은 가려져요.', mark: '둘째 문장의 핵심 구절', paths: [{ ...paths[0]! }, { when: '예정대로 내면', then: '두 번째 갈래 글이에요. 충분히 길게 써요.' }] }] });
+  const p = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '맛보기 첫 문장은 서른 자를 넘게 길게 써서 앞부분이 여기서 끝나요. 둘째 문장의 핵심 구절은 가려져요. 셋째 문장까지 이어 써서 여든여덟 자를 넘긴 글이에요.', mark: '둘째 문장의 핵심 구절', paths: [{ ...paths[0]! }, { when: '예정대로 내면', then: '두 번째 갈래 글이에요. 충분히 길게 써요.' }] }] });
   assert.equal(p.events[0]!.mark, undefined);
   assert.equal(p.events[0]!.peek?.mark, '불확실성이 커질 가능성이 있어요');
 });

@@ -1,4 +1,4 @@
-import { kstDate } from "@maengo/core/kst";
+import { addDays, kstDate } from "@maengo/core/kst";
 import type { WeekEvent } from "./issue-view";
 
 // 오늘 화면 머리 아래 '오늘 일정' 한 줄(2026-12-19 사용자 시안 C1 '머리 아래 한 줄' 고름).
@@ -21,4 +21,15 @@ export function todayEvent(events: readonly WeekEvent[], now: Date = new Date())
     return x[0] - y[0] || (x[1] === y[1] ? 0 : x[1] < y[1] ? -1 : 1) || x[2] - y[2];
   });
   return list[0] ?? null;
+}
+
+/** 오늘 볼 일정도 막 나온 결과도 없는 날: 사흘 안 가장 가까운 일정(결과 전) */
+export function nextEvent(events: readonly WeekEvent[], now: Date = new Date()): WeekEvent | null {
+  const today = kstDate(now);
+  const until = addDays(today, 3);
+  return (
+    events
+      .filter((e) => e.date > today && e.date <= until && e.open)
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.clock?.min ?? Infinity) - (b.clock?.min ?? Infinity) || a.index - b.index)[0] ?? null
+  );
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { contextFactItems } from '@maengo/core/context';
-import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules, DOMESTIC_CALL, marketLinkRules, overnightResultRules } from '../insight-rules';
+import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules, DOMESTIC_CALL, marketLinkRules, overnightResultRules, sideStoryRules } from '../insight-rules';
 
 // 2026-11-13 맞춤 인사이트 품질 검토에서 운영에 실제로 나간 문장들로 시험한다
 
@@ -392,4 +392,11 @@ test('밤사이 나온 일정 결과: 있을 때만 규칙을 붙이고 이름�
   const rules = overnightResultRules(['FOMC 기준금리 결정', '미국 소비자물가']);
   assert.match(rules, /FOMC 기준금리 결정 \/ 미국 소비자물가/);
   assert.match(rules, /흐름 하나를 꼭/);
+});
+
+test('증시와 먼 소식은 큰 제목·흐름에 쓰지 않는다: 증시 소식이 둘 이상일 때만, 일요일 오전은 빼고(2026-12-26)', () => {
+  const list = ['친환경차 세제 혜택 축소, 전기차 취득세 감면은 공백 우려', '둘째 출산크레딧 국민연금 인정기간 15개월로 확대', '달러지수 7.9% 상승, 4년 만 최대 상승률 눈앞', '정부, 석유 최고가격 2주 동결, 정상화 검토'].map((title, k) => ({ clusterId: k + 1, title }));
+  assert.match(sideStoryRules(list, '2026-12-25', true), /소식 id 1, 2는/);
+  assert.equal(sideStoryRules(list.slice(0, 3), '2026-12-25', true), '');
+  assert.equal(sideStoryRules(list, '2026-12-27', false), '');
 });

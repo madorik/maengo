@@ -9,16 +9,17 @@ import { FollowResultSheet } from "@/components/today/FollowResultSheet";
 import { MarketClose } from "@/components/today/MarketClose";
 import { MarketOps } from "@/components/today/MarketOps";
 import { MarketOvernight, MarketPreview } from "@/components/today/MarketPreview";
-import { TodayEventRow } from "@/components/today/TodayEventRow";
+import { JustOutRow, TodayEventRow } from "@/components/today/TodayEventRow";
 import { TodayList } from "@/components/today/TodayList";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
 import { anchorFull, firstDayOf, previewSpeech } from "@maengo/core/briefing-script";
 import { PREVIEW_PUBLIC } from "@maengo/core/market-call";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
-import { prebuildFirstReport, weekRailEvents } from "@/lib/server/report";
+import { justOutResult, prebuildFirstReport, weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
 import { pickHead } from "@/lib/head-match";
-import { todayEvent } from "@/lib/today-event";
+import { kstDate } from "@maengo/core/kst";
+import { nextEvent, todayEvent } from "@/lib/today-event";
 import { todayEmptyData } from "@/lib/server/today-empty";
 import { getUserContext } from "@/lib/server/user-context";
 import { personalOn } from "@/lib/context";
@@ -134,8 +135,12 @@ async function TodayEvent() {
       prebuildFirstReport(profile).catch((e) => console.warn("[today] 첫 리포트 미리 만들기 실패", String((e as Error)?.message ?? e).slice(0, 160))),
     );
   }
-  const event = todayEvent(week);
-  return event && <TodayEventRow event={event} premium={profile.plan === "plus"} />;
+  // 오늘 일정 → 막 나온 결과 → 사흘 안 다음 일정 차례로 한 줄만(2026-12-26 점검: 앱에 온 회원도 절반 넘게 리포트를 보지 않았다)
+  const now = todayEvent(week);
+  const out = now ? null : await justOutResult(profile).catch(() => null);
+  if (out) return <JustOutRow out={out} />;
+  const event = now ?? nextEvent(week);
+  return event && <TodayEventRow event={event} premium={profile.plan === "plus"} today={kstDate()} />;
 }
 
 /**

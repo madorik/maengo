@@ -56,6 +56,19 @@ export function recentlyAsked(rec: OfferRecord | null | undefined, now: number):
   return !!rec && now - rec.at >= 0 && now - rec.at < RECENT_ASK_MS;
 }
 
+/** 들은(읽은) 직후 묻기: 이만큼 지나면 다시, 모두 LISTEN_ASK_MAX번까지. 앱을 열 때 묻는 OFFER_MAX와 따로 센다 */
+export const LISTEN_ASK_AGAIN_MS = 7 * 24 * 60 * 60 * 1000;
+export const LISTEN_ASK_MAX = 4;
+
+/**
+ * 들은 직후 지금 물어도 되는지. 예전엔 기기마다 평생 한 번이었다(기록 '1').
+ * 2026-12-26 점검: 가장 자주 오는 Free(보름에 10일, 앵커 8번)가 알림이 꺼진 채였다. 권유 횟수를 다 써도, 계속 듣는 사람에게는 듣고 난 순간 7일에 한 번 묻는다
+ */
+export function listenAskDue(raw: string | null, now: number): boolean {
+  const rec = raw === "1" ? { n: 1, at: 0 } : parseOfferRecord(raw);
+  return !rec || (rec.n < LISTEN_ASK_MAX && now - rec.at >= LISTEN_ASK_AGAIN_MS);
+}
+
 /** 한 번 물은 뒤의 기록 */
 export function nextOfferRecord(rec: OfferRecord | null, now: number): OfferRecord {
   return { n: (rec?.n ?? 0) + 1, at: now };
