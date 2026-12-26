@@ -512,6 +512,62 @@ export function pickStory(flowText: string, candidates: StoryCandidate[], limit 
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
+/** 이슈 시트 '관련 기사'에 더 붙일 후보(DB 함수 related_articles) */
+export interface RelatedCandidate {
+  clusterId: number;
+  sim: number;
+  /** 대표 기사 제목·언론사·원문 주소 */
+  title: string;
+  outlet: string;
+  url: string;
+  lang?: string | null;
+  /** 맹고 요약이 있으면 그 제목(있으면 우리 글 화면으로 연다) */
+  summary?: string | null;
+  publishedAt?: string | null;
+}
+
+/** 관련 기사로 볼 코사인(2026-12-26 운영 12-22~26 이슈 34건 후보로 맞춤) */
+export const RELATED_COSINE = 0.72;
+/** 이보다 가까우면 같은 사실만 되풀이한 기사라 더 볼 것이 없다 */
+const RELATED_SAME = 0.93;
+/** 표·시세·속보·방송·사진 기사, 지나간 장중 이야기, 부동산, 종목 권유는 붙이지 않는다 */
+const RELATED_SKIP =
+  /^\s*[\[<(【][^\])>】]*(?:표|시세|시황|브리핑|팟캐스트|포토|사진|영상|인사|부고|게시판|일지|캘린더|일정|주요\s?뉴스|헤드라인|AI픽|속보|코스피|코스닥)[^\])>】]*[\])>】]|장\s?초반|장중|개장|출발|장종료|%\s?(?:대|안팎)\s?(?:강세|약세|상승세|하락세|급등|급락)|부동산|아파트|집값|분양|청약|전세|추천주|목표가|초고수|익절|장바구니|사야|담아라|팔아라/;
+
+/** 이슈가 그 이야기가 아니면 붙이지 않는 것: 지역 소식, 다른 나라 증시, 코인 기사에 섞인 지표 수치('미국 11월 물가 3.7%, 비트코인 반등') */
+const RELATED_ONLY_IF = [/대구|경북|부산|경남|울산|광주|전남|전북|충북|충남|대전|강원|제주/, /비트코인|이더리움|코인|가상자산/, /올댓차이나|(?:홍콩|대만|도쿄|일본|중국|유럽)\s?증시|닛케이/];
+
+const overlap = (a: string[], b: string[]) => {
+  if (!a.length || !b.length) return 0;
+  const set = new Set(b);
+  return a.filter((w) => set.has(w)).length / Math.min(a.length, b.length);
+};
+
+/**
+ * 이슈마다 더 볼 기사(2026-12-26 사용자 '아쉬운점도 개선해': 근거 소식이 거의 늘 하나라 관련 기사도 하나였다). 가까운 차례로 limit개까지.
+ * 낱말이 이슈 글과 겹쳐야 하고(약한 말만 겹치면 STORY_SURE 이상), 이미 보이는 기사·앞서 고른 기사와 제목이 거의 같으면 뺀다.
+ * used에 든 묶음은 건너뛰고 고른 것을 넣는다(이슈끼리 같은 기사가 되풀이되지 않게)
+ */
+export function pickRelated(flowText: string, shownTitles: string[], candidates: RelatedCandidate[], used: Set<number>, limit = 2): RelatedCandidate[] {
+  const out: RelatedCandidate[] = [];
+  const seen = shownTitles.map(storyWords);
+  for (const c of [...candidates].sort((a, b) => b.sim - a.sim)) {
+    if (out.length >= limit) break;
+    if (c.sim < RELATED_COSINE || c.sim >= RELATED_SAME || used.has(c.clusterId)) continue;
+    const title = c.summary || c.title;
+    if (!/[가-힣]/.test(title) || RELATED_SKIP.test(c.title) || RELATED_SKIP.test(title) || !/^https?:\/\//.test(c.url)) continue;
+    if (RELATED_ONLY_IF.some((re) => re.test(title) && !re.test(flowText))) continue;
+    const words = storyWords(title);
+    const shared = words.filter((w) => flowText.includes(w));
+    if (!shared.length || (c.sim < STORY_SURE && shared.every((w) => STORY_WEAK.has(w)))) continue;
+    if (seen.some((s) => overlap(words, s) >= 0.6)) continue;
+    used.add(c.clusterId);
+    seen.push(words);
+    out.push(c);
+  }
+  return out;
+}
+
 /**
  * 제도·용어를 풀이하는 문장('사이드카는 … 잠시 멈추는 장치예요', '시장 안정을 위한 조치예요'). 판단의 근거나 반대 신호가 아니라서 그 칸에서 버린다
  * (2026-12-04 운영: 코스피 4.8% 급락 이슈 8건 모두 근거·반대 신호가 사이드카 풀이였다)

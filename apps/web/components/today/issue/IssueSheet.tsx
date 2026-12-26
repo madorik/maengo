@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CHECK_STATE_LABEL, ISSUE_KIND_LABEL } from "@maengo/core/issue";
-import { kstDate } from "@maengo/core/kst";
+import { kstDate, publishedLabel } from "@maengo/core/kst";
 import {
   formatMarket,
   marketDateLabel,
@@ -18,7 +18,7 @@ import {
   rateMove,
 } from "@maengo/core/money";
 import { SECTION_LABEL, isSection } from "@maengo/core/sections";
-import { IconChevronRight, IconPlay, IconSparkles } from "@/components/icons";
+import { IconChevronRight, IconExternal, IconPlay, IconSparkles } from "@/components/icons";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { AskChat, type AskTarget } from "@/components/article/AskChat";
@@ -865,6 +865,8 @@ function Related({
   onClose: () => void;
 }) {
   const story = flow.story ?? [];
+  // 근거 소식 말고 더 볼 기사(2026-12-26): 맹고 요약이 있으면 글 화면, 없으면 언론사 원문
+  const more = flow.more ?? [];
   const rows = [
     ...story.map((x) => ({
       key: String(x.id),
@@ -885,9 +887,9 @@ function Related({
   ];
   return (
     <>
-      {related.length > 0 && (
+      {related.length + more.length > 0 && (
         <section className="mt-6">
-          <SubHead title={`관련 기사 ${related.length}개`} />
+          <SubHead title={`관련 기사 ${related.length + more.length}개`} />
           <ul className="mt-1 border-b border-line">
             {related.map((i) => {
               const section =
@@ -937,6 +939,38 @@ function Related({
                       </span>
                     )}
                   </Link>
+                </li>
+              );
+            })}
+            {more.map((m) => {
+              const body = (
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 break-keep text-[14.5px] font-bold leading-[1.45] tracking-[-0.02em] text-ink">
+                    {m.title}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[12.5px] font-medium text-sub">
+                    {[m.outlet, m.at ? publishedLabel(m.at) : ""]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
+                </span>
+              );
+              const row = "flex items-start gap-3 py-2.5 no-underline";
+              return (
+                <li key={m.id} className="border-t border-line">
+                  {m.token ? (
+                    <Link href={`/article/${m.token}`} onClick={onClose} className={row}>
+                      {body}
+                    </Link>
+                  ) : (
+                    <a href={m.url} target="_blank" rel="noopener noreferrer" className={row}>
+                      {body}
+                      <IconExternal
+                        aria-label="언론사 원문"
+                        className="mt-1 size-4 shrink-0 text-sub"
+                      />
+                    </a>
+                  )}
                 </li>
               );
             })}

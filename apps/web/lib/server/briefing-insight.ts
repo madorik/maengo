@@ -24,7 +24,9 @@ import {
   STORY_COSINE,
   alignReadClaim,
   dropOwnership,
+  pickRelated,
   pickStory,
+  RELATED_COSINE,
   plainWords,
   basisLabel,
   basisRank,
@@ -160,6 +162,11 @@ export interface BriefingInsight {
     markets?: InsightMarket[];
     /** 앞서 나온 관련 소식(20): 최근 7일 가까운 소식, 하루 하나, 셋까지 날짜 차례로. token은 화면에 보낼 때 붙인다(insightForScreen) */
     story?: { id: number; date: string; title: string; token?: string }[];
+    /**
+     * 더 볼 관련 기사(2026-12-26): 근거 소식 말고 같은 이야기의 다른 기사, 둘까지. 맹고 요약이 있으면(ours) 글 화면으로, 없으면 언론사 원문으로 연다.
+     * token은 화면에 보낼 때 붙인다(insightForScreen)
+     */
+    more?: { id: number; title: string; outlet: string; url: string; at?: string; ours?: true; token?: string }[];
     /** 이슈 유형(21): 숫자판 칸·탭 '수치로 보면'의 모양이 유형마다 다르다(packages/core/src/issue.ts) */
     kind?: IssueKind;
     /** 판단 낱말(21): 탭 '핵심' 맨 위 '숨 고르기'·'하락 전환' */
@@ -1481,6 +1488,11 @@ async function make(
       console.warn('[insight] 관련 소식 찾기 실패', String((e as Error)?.message ?? e).slice(0, 120));
       return [];
     }),
+    // 마이그레이션(20261226200000)을 넣기 전이거나 실패하면 근거 소식만 보인다
+    related: relatedRows(items).catch((e: unknown) => {
+      console.warn('[insight] 관련 기사 찾기 실패', String((e as Error)?.message ?? e).slice(0, 120));
+      return [];
+    }),
     releases: usReleaseDates(date),
   };
   let via = 'gemini';
@@ -1980,6 +1992,7 @@ function followupsOf(out: RawInsight, pending: Pending[], itemText: (id: number)
 type StoryRow = { source_id: number; cluster_id: number; sim: number; first_seen_at: string; title: string };
 interface Prefetch {
   stories: Promise<StoryRow[]>;
+  related: Promise<RelatedRow[]>;
   releases: Promise<{ id: number; date: string }[]>;
 }
 
@@ -2010,6 +2023,19 @@ async function enrich(made: BriefingInsight, items: TodayData['items'], date: st
   };
   const ownList = ownCells(own, markets).filter((c) => !(shock.has(c.market) && behind(c.market)));
   const stories = storiesOf(made.flows, textOf, rows);
+  const nearby = await prefetch.related;
+  // 이야기 흐름·근거 소식·다른 이슈에 나온 묶음은 되풀이하지 않는다
+  const used = new Set([...items.map((i) => i.clusterId), ...stories.flat().map((x) => x.id)]);
+  const more = made.flows.map((f) =>
+    pickRelated(
+      textOf(f),
+      f.ids.map((id) => byItem.get(id)?.title ?? ''),
+      nearby
+        .filter((r) => f.ids.includes(Number(r.source_id)))
+        .map((r) => ({ clusterId: Number(r.cluster_id), sim: Number(r.sim), title: r.title, outlet: r.outlet, url: r.url, summary: r.summary, publishedAt: r.published_at })),
+      used,
+    ).map((c) => ({ id: c.clusterId, title: c.summary || c.title, outlet: c.outlet, url: c.url, ...(c.publishedAt ? { at: c.publishedAt } : {}), ...(c.summary ? { ours: true as const } : {}) })),
+  );
   const flows = made.flows.map((f, k) => {
     // 그래프(머리 근거 그래프·숫자로 보면)도 같은 까닭으로 뺀다: 그날 종가(lib/server/markets.ts liveClose)까지 못 받으면 어제에서 끝나
     // 급락 제목 아래 한 달 오름선이 선다(2026-12-11 사용자 '급락인데 무슨 한달 사이에 상승 그래프인게 말이되냐??')
@@ -2020,6 +2046,7 @@ async function enrich(made: BriefingInsight, items: TodayData['items'], date: st
       ...(dates.some(Boolean) ? { watchDates: dates } : {}),
       ...(mine.length ? { markets: mine } : {}),
       ...(stories[k]?.length ? { story: stories[k] } : {}),
+      ...(more[k]?.length ? { more: more[k] } : {}),
     };
   });
   return { ...made, flows, ...(ownList.length ? { own: ownList } : {}) };
@@ -2133,6 +2160,32 @@ async function storyRows(items: TodayData['items'], date: string): Promise<Story
   return (data ?? []) as StoryRow[];
 }
 
+interface RelatedRow {
+  source_id: number;
+  cluster_id: number;
+  sim: number;
+  published_at: string | null;
+  title: string;
+  outlet: string;
+  url: string;
+  summary: string | null;
+}
+
+/** 관련 기사를 찾는 때: 최근 20시간(더 넓히면 하락 이슈에 그 전날 '나흘 연속 상승' 기사가 붙었다, 2026-12-26 시험) */
+const RELATED_HOURS = 20;
+
+/** 이슈마다 더 볼 기사 후보(요약이 없는 묶음까지): DB 함수 related_articles. 실패하면 던진다 */
+async function relatedRows(items: TodayData['items']): Promise<RelatedRow[]> {
+  const { data, error } = await db.rpc('related_articles', {
+    p_ids: items.map((i) => i.clusterId),
+    p_since: new Date(Date.now() - RELATED_HOURS * 3600_000).toISOString(),
+    p_min: RELATED_COSINE,
+    p_per: 14,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as RelatedRow[];
+}
+
 /** 흐름마다 앞서 나온 관련 소식: 그 흐름 소식의 후보에서 pickStory로 고른다 */
 function storiesOf(
   flows: BriefingInsight['flows'],
@@ -2159,13 +2212,19 @@ export async function storedBriefingInsight(userId: string, date: string, slot: 
   return insight?.flows?.length ? insightForScreen(plainInsight(await remapMerged(insight, items))) : null;
 }
 
-/** 화면에 보낼 때: 앞서 나온 관련 소식에 글 화면 토큰을 붙인다(토큰은 서버에서만 만든다) */
+/** 화면에 보낼 때: 앞서 나온 관련 소식과 맹고 요약이 있는 관련 기사에 글 화면 토큰을 붙인다(토큰은 서버에서만 만든다) */
 export function insightForScreen(insight: BriefingInsight): BriefingInsight {
   // 검수 기록(고치기 전 글)은 관리자만 본다(화면에 보내지 않는다)
   const shown = { ...insight };
   delete shown.review;
-  if (!shown.flows.some((f) => f.story?.length)) return shown;
-  return { ...shown, flows: shown.flows.map((f) => (f.story?.length ? { ...f, story: f.story.map((x) => ({ ...x, token: articleToken(x.id) })) } : f)) };
+  return {
+    ...shown,
+    flows: shown.flows.map((f) => ({
+      ...f,
+      ...(f.story?.length ? { story: f.story.map((x) => ({ ...x, token: articleToken(x.id) })) } : {}),
+      ...(f.more?.length ? { more: f.more.map((x) => (x.ours ? { ...x, token: articleToken(x.id) } : x)) } : {}),
+    })),
+  };
 }
 
 /**

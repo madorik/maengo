@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dueLabel, dueOf, usReleaseFor } from '../econ-calendar';
 import { subjectParticle, termQuestion, termsIn } from '../glossary';
-import { ADVICE_TO, pickStory, vagueWatch } from '../insight-rules';
+import { ADVICE_TO, pickRelated, pickStory, vagueWatch } from '../insight-rules';
 
 test('확인거리 날짜: M월 D일·D일·내일, 기간을 뜻하는 숫자는 날짜가 아니다', () => {
   assert.equal(dueOf('12월 4일 발표되는 11월 고용보고서', '2026-11-28'), '2026-12-04');
@@ -114,4 +114,29 @@ test('앞서 나온 관련 소식: 기준선 근처에서 흔한 말(AI·프로�
   // 'AI'만 겹쳐도 충분히 가까우면(0.80 이상) 같은 이야기로 본다
   const us = pickStory('미국 증시 급반등 나스닥 2.31% 상승 AI 우려 진정', [{ clusterId: 5, sim: 0.82, date: '2026-11-28', title: '뉴욕증시, AI 관련주 매수세 유입에 상승세' }]);
   assert.deepEqual(us.map((p) => p.clusterId), [5]);
+});
+
+test('관련 기사: 같은 이야기의 다른 기사만 둘까지, 이슈끼리 되풀이하지 않는다', () => {
+  const flow = '미 PCE 예상 웃돈 물가 미국 11월 PCE 물가 3.8% 상승, 예상 웃돌아';
+  const c = (clusterId: number, sim: number, title: string, summary: string | null = null) => ({ clusterId, sim, title, summary, outlet: '연합뉴스', url: `https://example.com/${clusterId}` });
+  const list = [
+    c(1, 0.96, '미국 11월 PCE 물가 3.8%↑'),
+    c(2, 0.92, '[표] 미국 PCE 물가 추이'),
+    c(3, 0.9, '미국 11월 PCE 물가 3.8% 상승'),
+    c(4, 0.82, '미국 11월 물가 3.7%, 비트코인 반등 속 롱 청산 우세'),
+    c(5, 0.78, '미 물가 3년 만에 최고…내년 금리 인상 무게'),
+    c(6, 0.77, 'US PCE inflation', '연준 위원들 물가 둔화 더뎌 금리 신중'),
+    c(7, 0.76, '물가 부담에 미국 소비 둔화'),
+    c(8, 0.7, '유럽 물가 둔화'),
+  ];
+  const used = new Set<number>();
+  assert.deepEqual(pickRelated(flow, ['미국 11월 PCE 물가 3.8% 상승, 예상 웃돌아'], list, used).map((x) => x.clusterId), [5, 6]);
+  assert.deepEqual(pickRelated(flow, [], list.slice(4, 6), used), []);
+});
+
+test('관련 기사: 이슈가 그 이야기가 아니면 지역·코인·장중·부동산·추천주 기사는 뺀다', () => {
+  const flow = '코스피 0.97% 반등 코스피, 올해 고점 대비 45% 하락';
+  const titles = ['코스피, 2%대 강세…외국인 순매수 전환', '[코스닥] 3.74p 내린 740.53(장종료) 코스피', '대구 상장사 코스피 비중 감소', '코스피 급락에 아파트 거래 뚝', '코스피 추천주 다섯'];
+  const list = titles.map((title, i) => ({ clusterId: i, sim: 0.85, title, outlet: 'x', url: 'https://example.com' }));
+  assert.deepEqual(pickRelated(flow, [], list, new Set()), []);
 });
