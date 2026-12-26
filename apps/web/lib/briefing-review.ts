@@ -339,8 +339,9 @@ function put(x: BriefingInsight, key: string, value: string): void {
 }
 
 /** 관리자 종에 띄울 한 줄: 고친 곳·뺀 곳·그대로 둔 곳 수 */
-export function reviewSummary(r: BriefingReview | undefined): { fixed: number; dropped: number; kept: number } | null {
+export function reviewSummary<T extends { notes?: readonly Pick<ReviewNote, "action">[] }>(r: T | undefined): { fixed: number; dropped: number; kept: number } | null {
   if (!r?.notes?.length) return null;
-  const n = (a: ReviewNote["action"]) => r.notes.filter((x) => x.action === a).length;
+  const notes = r.notes;
+  const n = (a: ReviewNote["action"]) => notes.filter((x) => x.action === a).length;
   return { fixed: n("fixed"), dropped: n("dropped"), kept: n("kept") };
 }

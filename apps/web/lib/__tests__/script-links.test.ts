@@ -77,3 +77,20 @@ test('scriptLinks: 앞 문단에서 단 기사는 다시 달지 않고, 문단�
   assert.deepEqual(scriptLinks(PARAGRAPHS.slice(0, 2), ITEMS), [[], []]);
   assert.deepEqual(scriptLinks(PARAGRAPHS, []), PARAGRAPHS.map(() => []));
 });
+
+test("첫 문단이 큰 소식을 바로 말하고 둘째 문단이 까닭만 이으면 둘째 문단에 그 기사를 단다(2026-12-26)", () => {
+  const items = [
+    { clusterId: 1, title: "미국 11월 PCE 물가 3.8% 상승, 예상 웃돌아", short: "미국 11월 PCE 물가지수 전년 동월 대비 3.8% 상승, 시장 예상치 3.7% 상회." },
+    { clusterId: 2, title: "뉴욕증시 동반 상승, 다우 5만선 회복", short: "다우지수 0.65%, 나스닥 1.14% 상승, 다우는 5만선을 회복했어요." },
+  ];
+  const links = scriptLinks(
+    [
+      "12월 24일 목요일 출근길 경제 브리핑입니다. 미국 11월 PCE 물가가 전년보다 3.8% 올라 시장 예상을 웃돌았습니다.",
+      "근원 지표도 높았고, 시장은 내년 1월 추가 금리 인상 가능성을 반영했습니다.",
+      "뉴욕증시는 동반 상승했고 다우지수는 5만선을 회복했습니다.",
+      "지금까지 출근길 경제 브리핑이었습니다.",
+    ],
+    items,
+  );
+  assert.deepEqual(links, [[], [1], [2], []]);
+});

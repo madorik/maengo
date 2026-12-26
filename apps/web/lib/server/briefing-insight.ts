@@ -1164,7 +1164,7 @@ export function dayLine(date: string, pm: boolean): string {
   }
   if (kind === 'closed') return `${head} 휴장일이라 국내 증시가 쉰다(미국 증시는 ${hol!.usClosed ? '오늘 쉰다' : '연다'}). 국내 마지막 거래일은 ${last}이다.`;
   if (kind === 'reopen') return `${head} 국내 증시가 ${last} 뒤 처음 열리는 날이다. 소식은 장이 열리기 전(아침 6시 40분까지) 모은 것이다.`;
-  return `${head} ${pm ? '소식은 국내 증시 마감(15시 30분) 뒤 오후 4시 20분까지 모은 것이다.' : '소식은 국내 증시가 열리기 전(아침 6시 40분까지) 모은 것이다.'}`;
+  return `${head} ${pm ? '소식은 국내 증시 마감(15시 30분) 뒤 오후 4시 40분까지 모은 것이다.' : '소식은 국내 증시가 열리기 전(아침 6시 40분까지) 모은 것이다.'}`;
 }
 
 /** 장 쉬는 날 브리핑마다 headline·push·첫 흐름을 고르는 차례 */

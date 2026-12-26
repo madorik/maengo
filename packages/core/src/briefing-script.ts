@@ -252,7 +252,7 @@ export function sameAmounts(s: string): string {
 }
 
 /** 문장으로 나누기(마침표·물음표 뒤) */
-const sentencesOf = (p: string) => p.split(/(?<=[.?])\s+/).filter(Boolean);
+export const sentencesOf = (p: string) => p.split(/(?<=[.?])\s+/).filter(Boolean);
 
 /**
  * 대본 다듬기: 기호·권유·자료에 없는 숫자가 든 문장만 빼고(2026-12-05: 전엔 문단을 통째로 뺐다), 문단 길이를 보고
@@ -264,12 +264,16 @@ const sentencesOf = (p: string) => p.split(/(?<=[.?])\s+/).filter(Boolean);
  */
 export const VAGUE_OPEN = /(?:핵심|화두)입니다\.?$|부각되고 있습니다\.?$|관심이 (?:쏠리고 있습니다|쏠립니다|모이고 있습니다|모입니다)\.?$|주목받고 있습니다\.?$|(?:소식|이야기)(?:부터|을|를) 전해 드립니다\.?$|살펴보겠습니다\.?$/;
 
+/** 원고에 둘 수 있는 문장인지 보는 거르기: 기호·권유·자료에 없는 숫자면 거짓. 반올림해 말한 값('2.08%' → '약 2%')은 받는다(2026-12-09 숫자 줄이기) */
+export function scriptSentenceOk(source: string): (s: string) => boolean {
+  const index = sourceNumbers(sameAmounts(source));
+  return (s) => !SCRIPT_SYMBOLS.test(s) && !ADVICE_TO.test(s) && !PRICE_CALL.test(s) && numbersOk(sameAmounts(s), index, { rounded: true });
+}
+
 export function cleanBriefingScript(raw: unknown, source: string): string[] | null {
   const list = raw && typeof raw === 'object' ? (raw as { paragraphs?: unknown }).paragraphs : null;
   if (!Array.isArray(list)) return null;
-  const index = sourceNumbers(sameAmounts(source));
-  // 반올림해 말한 값('2.08%' → '약 2%')도 받는다(2026-12-09 숫자 줄이기)
-  const okSentence = (s: string) => !SCRIPT_SYMBOLS.test(s) && !ADVICE_TO.test(s) && !PRICE_CALL.test(s) && numbersOk(sameAmounts(s), index, { rounded: true });
+  const okSentence = scriptSentenceOk(source);
   const out = list
     .map((p) => (typeof p === 'string' ? p.replace(/\s+/g, ' ').replace(/(?<=[가-힣A-Za-z])·(?=[가-힣A-Za-z])/g, ', ').trim() : ''))
     .map((p, k) => sentencesOf(p).filter((s, j) => okSentence(s) && !(k === 0 && j > 0 && VAGUE_OPEN.test(s))).join(' '))

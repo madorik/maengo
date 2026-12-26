@@ -1,7 +1,8 @@
 import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { slotName } from '@maengo/core/sections';
-import { reviewSummary, type BriefingReview } from '../briefing-review';
+import { reviewSummary, type BriefingReview, type ReviewNote } from '../briefing-review';
+import type { ScriptReview } from '../script-review';
 import { type AdminAlert, opsAlerts, type TaskState } from '../admin-ops';
 import { paymentNotice, NOTICE_EVENT_TYPES } from '../billing/admin-notice';
 import type { RcEvent } from '../billing/revenuecat';
@@ -88,25 +89,30 @@ async function reviewNotices(now: Date): Promise<AdminAlert[]> {
     await db.from('briefing_insights').select('slot,review:data->review').eq('date', today).like('ids', '%|common').order('created_at', { ascending: true }).limit(40),
     'briefing_insights review',
   ) as { slot: 'am' | 'pm'; review: BriefingReview | null }[];
+  // 앵커 원고 재검토(같은 날, lib/script-review.ts)는 브리핑마다 한 줄뿐인 공통 원고에 남는다
+  const { data: anchors } = await db.from('briefing_anchors').select('slot,review:data->review').eq('date', today);
+  const scripts = (anchors ?? []) as { slot: 'am' | 'pm'; review: ScriptReview | null }[];
   const out: AdminAlert[] = [];
   for (const slot of ['am', 'pm'] as const) {
-    const r = rows.find((x) => x.slot === slot && x.review)?.review;
-    if (!r) continue;
     const name = slotName(slot, today);
-    if (r.error) {
-      out.push({ title: `오늘 ${name} 브리핑을 검수하지 못했어요`, detail: `${r.error}. 글은 만든 그대로 나갔어요.` });
-      continue;
-    }
-    const sum = reviewSummary(r);
-    if (!sum) continue;
-    const line = (n: BriefingReview['notes'][number]) => `${n.key} ${n.problem}: '${n.before}'${n.after ? ` → '${n.after}'` : n.action === 'dropped' ? ' 뺌' : ''}`;
-    if (sum.kept) {
-      out.push({ title: `오늘 ${name} 브리핑에 못 고친 곳이 ${sum.kept}곳 있어요`, detail: r.notes.filter((n) => n.action === 'kept').map(line).join(' / ') });
-    }
-    if (sum.fixed + sum.dropped) {
-      out.push({ title: `오늘 ${name} 브리핑 검수가 ${sum.fixed + sum.dropped}곳을 고쳤어요`, detail: r.notes.filter((n) => n.action !== 'kept').map(line).join(' / ') });
-    }
+    out.push(...reviewAlerts(rows.find((x) => x.slot === slot && x.review)?.review, `오늘 ${name} 브리핑`), ...reviewAlerts(scripts.find((x) => x.slot === slot)?.review, `오늘 ${name} 앵커 원고`));
   }
+  return out;
+}
+
+type ReviewNoteLike = Pick<ReviewNote, 'key' | 'problem' | 'before' | 'after' | 'action'>;
+
+/** 검수 기록 하나를 종 알림으로: 못 한 까닭, 못 고친 곳, 고친 곳·뺀 곳 */
+function reviewAlerts(r: BriefingReview | ScriptReview | null | undefined, what: string): AdminAlert[] {
+  if (!r) return [];
+  if (r.error) return [{ title: `${what} 검수를 못 했어요`, detail: `${r.error}. 글은 만든 그대로 나갔어요.` }];
+  const sum = reviewSummary(r);
+  if (!sum) return [];
+  const line = (n: ReviewNoteLike) => `${n.key} ${n.problem}: '${n.before}'${n.after ? ` → '${n.after}'` : n.action === 'dropped' ? ' 뺌' : ''}`;
+  const lines = (pick: (n: ReviewNoteLike) => boolean) => (r.notes as readonly ReviewNoteLike[]).filter(pick).map(line).join(' / ');
+  const out: AdminAlert[] = [];
+  if (sum.kept) out.push({ title: `${what}에 못 고친 곳이 ${sum.kept}곳 있어요`, detail: lines((n) => n.action === 'kept') });
+  if (sum.fixed + sum.dropped) out.push({ title: `${what} 검수가 ${sum.fixed + sum.dropped}곳을 고쳤어요`, detail: lines((n) => n.action !== 'kept') });
   return out;
 }
 

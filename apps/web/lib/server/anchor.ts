@@ -12,15 +12,17 @@ import { isLinkTopicId } from '@maengo/core/topics';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
 import { scriptBoard } from '../market-tape';
+import type { ScriptReview } from '../script-review';
 import { basicTts, logUsage, premiumTts, ttsEngineFor, type TtsEngine } from './ai';
 import { audioStore } from './audio-store';
-import type { BriefingInsight } from './briefing-insight';
+import { dayLine, type BriefingInsight } from './briefing-insight';
 import { db } from './db';
 import { pastBriefingItems } from './feed';
 import { recordUse } from './limits';
 import { encodeMp3 } from './mp3';
 import { openAiKey, openaiJson } from './openai';
 import { loadProfile, type Profile } from './profile';
+import { reviewScript } from './script-review';
 
 // 앵커 브리핑(2026-12-05 사용자 '너가 얘기한 대로 진행해 봐, 구현까지 시작해', 이름 '앵커 브리핑'). Premium만 → 2026-12-25부터 Free도 출근길은 끝까지(core/briefing-script anchorFull).
 // 그 브리핑(출근길·퇴근길)의 이슈 분석과 소식으로 루나가 쓴 경제 뉴스 앵커 원고(core/briefing-script: 쓰기 → 데스크 다듬기, 합쇼체, 1,350자 안 = 3분 안)를
@@ -241,6 +243,8 @@ type SharedAnchor = {
   /** 고를 때 본 그 브리핑의 이슈 분석 수(회원 수) */
   rows: number;
   at: string;
+  /** 쓴 직후 재검토한 기록(2026-12-26, lib/script-review.ts) */
+  review?: ScriptReview;
 };
 
 const g = globalThis as typeof globalThis & {
@@ -359,12 +363,14 @@ export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<Sha
     const failed = sharedFailedAt.get(key);
     if (failed && Date.now() - failed < SHARED_RETRY_MS) return null;
     const built = await sharedInput(date, slot);
-    const paragraphs = built ? await writeScript(built.input) : null;
-    if (!built || !paragraphs) {
+    const draft = built ? await writeScript(built.input) : null;
+    if (!built || !draft) {
       sharedFailedAt.set(key, Date.now());
       return null;
     }
-    const anchor: SharedAnchor = { v: VERSION, paragraphs, topics: built.topics, ids: built.ids, rows: built.rows, at: new Date().toISOString() };
+    // 음성을 만들기 전에 자료와 견줘 틀린 문장만 고치거나 뺀다(못 하면 쓴 그대로)
+    const { paragraphs, review } = await reviewScript(draft, briefingScriptPrompt(built.input), dayLine(date, slot === 'pm'));
+    const anchor: SharedAnchor = { v: VERSION, paragraphs, topics: built.topics, ids: built.ids, rows: built.rows, at: new Date().toISOString(), review };
     const { error } = await db.from('briefing_anchors').upsert({ date, slot, data: anchor }, { onConflict: 'date,slot', ignoreDuplicates: true });
     if (error) {
       console.error('[anchor] 공통 원고 저장 실패', error.message);
