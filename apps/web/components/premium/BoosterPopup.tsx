@@ -12,6 +12,7 @@ import { signupGiftSeenBefore } from "@/components/today/SignupGift";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { BOOSTER_CHECK_EVENT, type BoosterCheckDetail } from "@/lib/booster-check";
+import { updateNewsQuiet } from "@/lib/update-news-state";
 import { useCountdown } from "./useCountdown";
 import { loadOnce, useInApp } from "./useStore";
 
@@ -114,7 +115,8 @@ export function BoosterPopup() {
       answered = true;
       for (const done of waiters) done(opened);
     };
-    if (!inApp || pathname.startsWith("/premium")) return answer(false);
+    // '업데이트 소식' 팝업을 띄울 참이거나 막 닫았으면 쉰다(2026-12-26). 타이머를 걸기 전이라 잃는 것이 없다
+    if (!inApp || pathname.startsWith("/premium") || updateNewsQuiet()) return answer(false);
     let live = true;
     const ask = async (method: "GET" | "POST") => {
       const r = await fetch(withBase("/api/booster"), { method, cache: "no-store" });

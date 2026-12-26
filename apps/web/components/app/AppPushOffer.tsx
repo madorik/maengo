@@ -15,6 +15,7 @@ import { useTourSeen } from "@/components/today/FeatureTour";
 import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
 import { listenAskDue, nextOfferRecord, OFFER_KEY, offerKind, type OfferKind, type OfferRecord, parseOfferRecord, recentlyAsked } from "@/lib/push-offer";
+import { updateNewsQuiet } from "@/lib/update-news-state";
 import { registerThisBrowser } from "@/lib/web-push";
 
 // 앱에서 알림을 안 켠 회원에게 오늘 화면 위 띠로 묻는다(2026-11-11).
@@ -195,7 +196,8 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
   // 띄울 때를 기다린다: 오늘 화면에서 자리 잡은 뒤(1.5초), 위에 뜬 창이 없을 때(있으면 1초마다 다시 본다).
   // 앱을 열 때 듣기 권유가 띄울 참이어도 기다린다(2026-12-19 온보딩 점검 2번: 둘 다 1.5초를 기다려 이 띠가 먼저 떴고, 듣기 권유는 띠가 닫힐 때까지 막혔다.
   // 12-12 결정 '듣기 권유 먼저'와 거꾸로였다). 듣기 권유가 닫히거나 들은 뒤에 뜬다
-  const waiting = () => dialogOpen() || listenOfferPhase() === "waiting";
+  // '업데이트 소식' 팝업을 막 닫았을 때도 쉰다(2026-12-26). 들은 직후 묻기는 그대로
+  const waiting = () => dialogOpen() || listenOfferPhase() === "waiting" || updateNewsQuiet();
   useEffect(() => {
     if (kind || pathname !== "/today" || waitTour) return;
     const rec = readRecord();

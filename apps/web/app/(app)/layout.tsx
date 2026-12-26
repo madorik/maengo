@@ -14,6 +14,7 @@ import { ContextToastHost } from "@/components/context/ContextAsk";
 import { ItemAudioHost } from "@/components/app/ItemAudioHost";
 import { ListenWidget } from "@/components/listen/ListenWidget";
 import { TourHost } from "@/components/today/FeatureTour";
+import { UpdateNews } from "@/components/app/UpdateNews";
 import { UrgentToast } from "@/components/app/UrgentToast";
 import { PremiumTour } from "@/components/premium/PremiumTour";
 import { AnchorProvider } from "@/components/providers/AnchorProvider";
@@ -27,6 +28,7 @@ import { isPcBrowser } from "@/lib/app-install";
 import { isInternalAccount } from "@/lib/server/admin";
 import { getTodayData, toProfileView } from "@/lib/server/feed";
 import { requireOnboarded } from "@/lib/server/session";
+import { updateNewsFor } from "@/lib/server/update-news";
 import { recordVisit, usedApp } from "@/lib/server/visits";
 
 // 로그인해야 보이는 화면은 사람마다 내용이 달라서 검색에 노출하지 않는다.
@@ -43,7 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // 운영 배포의 PC 브라우저는 듣기를 누르면 앱 받기로(2026-12-26, components/app-install/PcListenGate.tsx). 관리자도 같다
   const pcListenGate = process.env.VERCEL_ENV === "production" && isPcBrowser(ua);
   // 앱을 연 적 있는 회원은 웹에서 앱 받기 안내를 보지 않는다(lib/app-install.ts). 오늘 데이터와 같이 읽는다
-  const [today, usesApp] = await Promise.all([getTodayData(profile), inApp ? true : usedApp(profile.id)]);
+  const [today, usesApp, updateNews] = await Promise.all([getTodayData(profile), inApp ? true : usedApp(profile.id), updateNewsFor(profile)]);
   const view = { ...toProfileView(profile), usesApp };
   // 앱(User-Agent에 MaengoApp/)은 플레이어를 열면 화면을 꽉 채운다(2026-10-19 사용자 결정, inApp). 서버에서 정해야 첫 그림이 서버 HTML과 같다
   return (
@@ -56,6 +58,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {/* 앵커 브리핑 짝 플레이어: 오늘 플레이어가 '앵커 브리핑 / 오늘 소식' 두 쪽을 듣는다(2026-12-06) */}
           <AnchorProvider>
             {children}
+            {/* 기존 회원에게 한 번 '업데이트 소식'(2026-12-26). 앱을 열 때 묻는 것들이 보고 쉬게 그보다 앞에 둔다 */}
+            <UpdateNews due={updateNews} />
             <ListenWidget inApp={inApp} />
             {/* 기사에서 못 보고 넘어간 내 맞춤 정보 질문을 다음 화면 아래쪽에 한 번(2026-11-11) */}
             <ContextToastHost />

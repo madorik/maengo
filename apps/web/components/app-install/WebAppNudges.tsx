@@ -11,6 +11,7 @@ import { useProfile } from "@/components/providers/ProfileProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { useTourSeen } from "@/lib/feature-tour-state";
 import { isMobileWeb, LOGIN_APP_PROMPT, markNudgeClosed, markNudgeShown, nudgeAllowed, SAME_ACCOUNT } from "@/lib/app-install";
+import { updateNewsQuiet } from "@/lib/update-news-state";
 import { AppOpenLink } from "./AppOpenLink";
 import { AppQr } from "./AppQr";
 
@@ -39,7 +40,7 @@ export function WebAppNudges({ pushEnabled }: { pushEnabled: boolean }) {
   const commute = `${next.label} ${slotName(data.slot, next.date)}`;
 
   const show = (n: Nudge) => {
-    if (!nudgeAllowed()) return;
+    if (!nudgeAllowed() || updateNewsQuiet()) return;
     markNudgeShown();
     setNudge(n);
   };
@@ -63,6 +64,7 @@ export function WebAppNudges({ pushEnabled }: { pushEnabled: boolean }) {
     // 화면이 자리 잡은 뒤에 띄운다(다음 날 안내와 같은 1.5초)
     const t = window.setTimeout(() => {
       loginPrompt.current = false;
+      if (updateNewsQuiet()) return;
       markNudgeShown();
       setNudge(
         usesApp

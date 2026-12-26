@@ -13,6 +13,7 @@ import { useTourPhase } from "@/lib/feature-tour-state";
 import { requestPlayerOpen } from "@/lib/float-dock";
 import { LISTEN_OFFER_DELAY_MS, LISTEN_OFFER_IDLE_MS, LISTEN_OFFER_KEY, LISTEN_OFFER_SEEN_MS, listenOfferKind, type ListenOfferKind } from "@/lib/listen-offer";
 import { briefingKey } from "@/lib/player/program";
+import { useUpdateNewsQuiet } from "@/lib/update-news-state";
 import { slotName } from "@maengo/core/sections";
 
 /**
@@ -133,7 +134,9 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
     heard: heard?.briefing === briefing ? heard.heard : null,
     freeUsedElsewhere: a.preview && !a.todayFree,
   };
-  const kind = closed === briefing ? null : listenOfferKind(input);
+  // '업데이트 소식' 팝업을 띄울 참이거나 막 닫았으면 이번엔 묻지 않는다(2026-12-26)
+  const quiet = useUpdateNewsQuiet();
+  const kind = closed === briefing || quiet ? null : listenOfferKind(input);
   const sounding = a.status === "playing" || a.status === "loading" || p.status === "playing";
   // 떠 있다가 답 없이 거둬졌으면(오늘 화면을 떠남·다른 데서 듣기 시작) 닫은 것으로: 돌아와도 다시 뜨지 않게.
   // 듣기 시작해서 거둬졌으면 들을게요와 같게(핫부스터는 다 들은 뒤로)
@@ -142,7 +145,7 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
     setAccepted(sounding);
   }
   // 서버에 '들음'을 물을지: 들음만 모르는 채로 나머지가 모두 맞을 때 한 번
-  const needHeard = closed !== briefing && input.heard === null && listenOfferKind({ ...input, heard: false }) === "new";
+  const needHeard = !quiet && closed !== briefing && input.heard === null && listenOfferKind({ ...input, heard: false }) === "new";
 
   useEffect(() => {
     if (!needHeard) return;

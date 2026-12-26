@@ -8,6 +8,7 @@ import { useContextToastOpen } from "@/components/context/ContextAsk";
 import { useListenOfferWaiting } from "@/components/listen/ListenOffer";
 import { useToday } from "@/components/providers/TodayProvider";
 import { useTourPhase } from "@/lib/feature-tour-state";
+import { useUpdateNewsQuiet } from "@/lib/update-news-state";
 import { IconChevronRight, IconClose, IconTrendUp } from "@/components/icons";
 
 // '지난주 리포트가 나왔어요'(2026-11-11 사용자: 오늘 화면 맨 위 카드가 자리를 먹어 다른 카드가 밀린다 → 아래쪽 알림으로).
@@ -55,7 +56,9 @@ export function ReportToast({ start, title, headline }: { start: string; title: 
   }, []);
   // 앱 알림 권유 띠가 띄울 참이거나 떠 있어도 기다린다(같은 날: 다시 오게 하는 알림 묻기가 먼저)
   const pushAhead = usePushOfferAhead();
-  const waiting = !settled || contextOpen || offerWaiting || pushAhead || (newMember && tour !== "seen");
+  // '업데이트 소식' 팝업에 일정 이야기가 있다. 그 뒤 얼마간도 쉰다(2026-12-26)
+  const newsQuiet = useUpdateNewsQuiet();
+  const waiting = !settled || newsQuiet || contextOpen || offerWaiting || pushAhead || (newMember && tour !== "seen");
   const [open, setOpen] = useState(true);
   const [touched, setTouched] = useState(false);
   const show = can && open && !waiting;
