@@ -107,6 +107,11 @@
 이용약관(EULA): https://watalabs.com/maengo/terms
 개인정보 처리방침: https://watalabs.com/maengo/privacy
 
+### 출시 노트(1.4.5, 2026-12-26)
+• 증시 메뉴가 생겼어요. 코스피와 미국 증시가 왜 움직였는지 그래프와 함께 볼 수 있어요.
+• 리포트 메뉴가 '일정'으로 바뀌었어요. 이번 주 주요 경제 일정을 미리 정리해 드려요.
+• Apple 로그인이 더 간편해졌어요.
+
 ### 출시 노트(1.4.3, 초안)
 • 앱 이름을 '맹고 - AI 앵커 경제 뉴스 브리핑, 출퇴근길 듣기'로 바꿨어요.
 • 오늘의 경제 뉴스를 AI 앵커가 3분 안쪽으로 브리핑해요(Premium, Free는 앞부분).
@@ -225,18 +230,19 @@
 
 2026-10-31 1.3 제출 때 위 표로 답함(검색 기록·진단·제품 개인화를 더함).
 
-### 앱 심사 메모(App Store 심사 정보 > 메모, 1.4.3판 2026-12-07)
+### 앱 심사 메모(App Store 심사 정보 > 메모, 1.4.5판 2026-12-26)
 App Review 팀이 영어로 읽는다. 연락처(이름·전화·이메일)는 따로 넣는다. 1.4.0에서 온보딩·알림 시각 설정·맹고 묶음 문장을 빼고(없어진 기능), 핫부스터 구독을 찾는 법을 넣었다. 1.4.3에서 '이번 버전 새 기능'을 앵커 브리핑(듣는 법, 앵커 사진은 AI로 만들어 'AI 가상 앵커'로 표시)으로 바꾸고, 핫부스터 줄은 그대로 두고, 알림 줄에 장중 급변 알림(켠 Premium만)을 더했다(API로 1.4.3 버전 심사 정보에 넣음).
 
 ```
 Maengo summarizes Korean economic news and reads it aloud for the commute. Sign in with Apple or Google creates an account instantly (no demo account needed); today's briefing opens right after sign-in.
 
 Native features beyond the web content:
-- Push notifications: morning (7:10) and evening (17:10) briefing alerts, result alerts for this week's economic schedule, and an opt-in intraday market alert (KOSPI/KOSDAQ sidecar, circuit breaker or a 3%+ move, at most once a weekday) for Premium users (Settings > 알림).
+- Push notifications: morning (7:10) and evening (17:10) briefing alerts, result alerts for this week's economic schedule, and an intraday market alert when KOSPI/KOSDAQ moves sharply (sidecar, circuit breaker). Notifications can be turned on or off in Settings > 알림.
 - Background audio: briefings are read aloud by text-to-speech; playback continues with the screen locked or while using other apps, with lock-screen / Control Center controls (Now Playing).
 - In-App Purchase: Premium monthly auto-renewable subscription (7-day free trial), with Restore Purchases and Manage Subscription in Settings > 플랜.
-- New in this version: an updated App Store listing for the AI anchor briefing. The anchor briefing is a ~3-minute text-to-speech summary of the day's key economic issues, read in a news-anchor style with the script shown on screen (Premium; free users hear the opening part). To hear it: on the 브리핑 (Briefing) tab, tap the '앵커 브리핑' button. The anchor photos on the sign-in screen and in the screenshots are AI-generated and labeled 'AI 가상 앵커' (AI virtual anchor); the briefing itself is audio, not video.
-- Discounted Premium monthly subscription (maengo_premium_monthly_boost, KRW 1,900/month, no free trial, in its own subscription group). It is still offered as a one-time, 2-hour offer for free users who have never subscribed. To see it: sign in with a new account and tap the 리포트 (Report) tab at the bottom. A popup slides up with a 2-hour countdown; tap '월 1,900원으로 지금 시작', then the purchase button '월 ₩1,900으로 지금 시작' on the Premium page.
+- New in this version: (1) Sign in with Apple now uses the native in-app sheet (ASAuthorizationController). (2) A 증시 (Markets) tab explains why KOSPI and US indices moved, with charts and source articles. (3) The 리포트 (Report) tab is renamed 일정 (Schedule).
+- Anchor briefing: a ~3-minute text-to-speech summary of the day's key economic issues, read in a news-anchor style with the script shown on screen. To hear it: tap the round play button in the player bar above the bottom tabs. The anchor photos are AI-generated and labeled 'AI 가상 앵커' (AI virtual anchor) on the sign-in screen; the briefing itself is audio, not video.
+- Discounted Premium monthly subscription (maengo_premium_monthly_boost, first month KRW 1,900, then KRW 3,800/month, no free trial, in its own subscription group). It is offered as a one-time, 2-hour offer for free users who have never subscribed. To see it: sign in with a new account and tap the 일정 (Schedule) tab at the bottom. A popup slides up with a 2-hour countdown; tap the start button, then the purchase button on the Premium page.
 - Sign in with Apple, and account deletion inside the app (Settings > 계정 삭제).
 - Native share sheet on each article (top-right share button).
 
@@ -296,6 +302,7 @@ Content: summaries of public news articles, each linking to the original source.
 - 2026-12-25 **Free·Premium 칸 순서와 앵커 줄(아직 스토어에 안 올림)**(사용자 '1,2,3번까지 해', 프리미엄 강점 정리): Premium은 리포트·결과 알림·장중 급변 땐 왜를 앞에, 듣기는 뒤로. Free는 출근길 앵커 브리핑을 끝까지(퇴근길은 앞부분). 해외 영어 설명의 맹고 AI 질문 수(Free 3·Premium 20)는 혜택에서 뺌. 올리기는 시킬 때만
 - 2026-12-24 **부동산 뺌**(사용자 '전부 공통으로 바꾸고 부동산 빼줘' → '다른 곳에 부동산만 뺀 버전으로 연관있는곳에 문구 수정해줘'): iOS 키워드의 `부동산,청약`을 `코스닥,나스닥`으로(97자). 전체 설명·짧은 설명에는 부동산 말이 없어 그대로. 안 올림(iOS 키워드는 다음 버전과 함께, Play는 키워드 칸이 없다)
 - 2026-12-26 **'이번 주 리포트' → '이번 주 경제 일정'**(메뉴 이름을 '일정'으로 바꾼 것에 맞춤, 사용자 '배포해 마이그레이션도 하고 남은것도해'): 전체 설명 두 곳. Play는 글만 올림(12-12·12-24·12-25에 고쳐 둔 줄도 같이 나감), iOS는 설명이 버전에 묶여 다음 버전 제출 때
+- 2026-12-26 **iOS 1.4.5(빌드 22) 심사 제출**(사용자 '남은것도해'): 설명·키워드·심사 메모를 이 문서대로, 스크린샷 7장은 1.4.4 것 그대로(마지막 장 '이번 주 리포트'는 다음 캡처 때 바꾼다). 기기 안 애플 로그인·앱 이름 '맹고'·한국어. 승인되면 바로 출시
 
 ## Play 맞춤 등록정보: 해외 30개국(2026-11-06)
 
