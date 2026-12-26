@@ -24,7 +24,7 @@ import { usReleaseDates } from "@/lib/server/us-releases";
 import { hadSubscription } from "@/lib/server/billing";
 import { requireProfile } from "@/lib/server/session";
 
-export const metadata: Metadata = { title: "이번 주 리포트" };
+export const metadata: Metadata = { title: "이번 주 경제 일정" };
 
 /** 바깥 서버(ECOS·FRED)를 리포트가 기다리는 최대 시간 */
 const EXTERNAL_WAIT_MS = 1500;
@@ -121,17 +121,17 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
         {/* 2026-11-29 사용자 '왕관 아이콘은 이번 주 리포트 문자 앞으로': Premium 기능 표시(왕관, PremiumBadge)를 제목 앞에. 'Premium' 글자 알약은 뺐다(같은 뜻이고 한 줄에 안 들어간다) */}
         <h1 className="flex shrink-0 items-center gap-1.5 text-[24px] font-extrabold tracking-[-0.05em]">
           <PremiumBadge className="[&_svg]:size-[22px]" />
-          이번 주 리포트
+          이번 주 경제 일정
         </h1>
         {nav && (
           <div className="ml-auto flex shrink-0 items-center rounded-full border border-line-dark">
-            <WeekStep to={nav.prev} label="이전 리포트" dir="prev" />
+            <WeekStep to={nav.prev} label="이전 일정" dir="prev" />
             <span className="px-0.5 text-center text-[13.5px] font-bold tabular-nums">
               {/* 기간('12/7 – 12/13', 2026-12-10 날짜별 리포트 시안. 예전 '12월 2주') */}
               <span aria-hidden="true">{nav.label}</span>
               <span className="sr-only">{nav.sr}</span>
             </span>
-            <WeekStep to={nav.next} label="다음 리포트" dir="next" />
+            <WeekStep to={nav.next} label="다음 일정" dir="next" />
           </div>
         )}
       </header>
@@ -142,7 +142,7 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
           <>
             <WeekStrip start={report.start} today={today} />
             {/* 2026-11-29 전 리포트는 지난주를 정리한 예전 형식이라 그렇게 적는다 */}
-            <p className="mt-2 text-[13px] font-semibold text-sub">예전 형식(지난주 정리) 리포트예요</p>
+            <p className="mt-2 text-[13px] font-semibold text-sub">예전 형식(지난주 정리)이에요</p>
           </>
         )
       ) : (
@@ -152,18 +152,18 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
       {canMake && (
         // 처음 온 회원의 기능 안내 4단계가 짚는 곳(리포트가 아직 없으면 이 칸, 있으면 '이번 주 한 줄', components/today/FeatureTour.tsx)
         <section aria-labelledby="report-make" data-tour="report-week" className="mt-5 border-y border-line py-5">
-          <p className="text-[13px] font-extrabold text-mango-deep">이번 주 리포트</p>
+          <p className="text-[13px] font-extrabold text-mango-deep">이번 주 경제 일정</p>
           <h2 id="report-make" className="mt-1.5 text-[19px] font-extrabold leading-snug tracking-[-0.04em]">
-            이번 주 리포트를 지금 만들 수 있어요
+            이번 주 경제 일정을 지금 만들 수 있어요
           </h2>
           <p className="mt-1.5 text-[15px] font-medium leading-[1.55] text-ink/80">이번 주에 나올 경제 일정을 한 장으로 미리 정리해요</p>
           <div className="mt-4">
             {/* 누르면 만드는 재료를 한 줄씩 짚는다. Premium은 처리방침 시행일부터 '관심사별로 보면'까지 만든다 */}
-            <MakeReport period={period} label="이번 주 리포트 만들기" steps={premium && today >= REPORT_OPENAI_FROM ? [...MAKE_STEPS, MINE_STEP] : MAKE_STEPS} />
+            <MakeReport period={period} label="이번 주 경제 일정 만들기" steps={premium && today >= REPORT_OPENAI_FROM ? [...MAKE_STEPS, MINE_STEP] : MAKE_STEPS} />
           </div>
           {latestPast && (
             <Link href={href(latestPast.start)} className="mt-3 flex min-h-11 items-center justify-center gap-1 text-[14px] font-bold text-sub no-underline hover:underline">
-              {`지난 리포트 보기 · ${reportTitle(period, latestPast.start, today)}`}
+              {`지난 일정 보기 · ${reportTitle(period, latestPast.start, today)}`}
               <IconChevronRight className="size-4" />
             </Link>
           )}
@@ -224,8 +224,8 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
 
 /** 리포트가 하나도 없을 때. 예전 지난주 리포트를 받은 소식이 적어 비웠으면 그렇게, 아니면 다음 리포트가 나오는 날(다음 월요일) */
 function emptyMessage(lastEmpty: boolean, today: string): string {
-  if (lastEmpty) return "지난주엔 받은 소식이 적어 리포트를 만들지 않았어요.";
-  return `다음 이번 주 리포트는 ${kstDayLabel(addDays(weekStart(today), 7))} 아침에 나와요.`;
+  if (lastEmpty) return "지난주엔 받은 소식이 적어 정리를 만들지 않았어요.";
+  return `다음 경제 일정은 ${kstDayLabel(addDays(weekStart(today), 7))} 아침에 나와요.`;
 }
 
 /** 주 넘기기의 기간: '12/7 – 12/13'(화면 읽기에는 reportTitle '12월 둘째 주') */

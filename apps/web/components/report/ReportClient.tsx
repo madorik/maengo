@@ -36,7 +36,7 @@ export function ReportSeen({ period, start }: { period: ReportPeriod; start: str
 
 const MAKE_ERRORS: Record<string, string> = {
   blocked: "지금은 요청이 많아 만들 수 없어요. 조금 뒤에 다시 눌러 주세요.",
-  not_due: "아직 만들 리포트가 없어요.",
+  not_due: "아직 정리할 일정이 없어요.",
   premium: "Premium에서 받을 수 있어요.",
 };
 
@@ -114,7 +114,7 @@ export function MakeReport({ period, label, steps }: { period: ReportPeriod; lab
     const shown = steps.slice(0, Math.min(at + 1, steps.length));
     return (
       <div className="rounded-[18px] bg-snow px-4 py-4">
-        <ol aria-label="이번 주 리포트를 만드는 차례" className="flex flex-col gap-3">
+        <ol aria-label="이번 주 경제 일정을 만드는 차례" className="flex flex-col gap-3">
           {shown.map(([doing, done], k) => {
             const finished = k < at;
             return (

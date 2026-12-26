@@ -48,7 +48,7 @@ export function JustOutRow({ out }: { out: JustOut }) {
   return (
     <Link
       href={`/report?d=${out.start}&e=${out.index}`}
-      aria-label={out.short ? `${out.title} 결과, ${out.short}` : `${out.title} 결과 나왔다, 리포트에서 보기`}
+      aria-label={out.short ? `${out.title} 결과, ${out.short}` : `${out.title} 결과 나왔다, 일정에서 보기`}
       className="-mx-[22px] flex items-center gap-2.5 border-b border-line py-3.5 pl-5 pr-3 text-ink no-underline active:bg-snow lg:mx-0 lg:px-7"
     >
       <span className="flex w-[58px] shrink-0 items-center gap-1.5">

@@ -92,8 +92,8 @@ function steps(audio: boolean, ask: boolean, anchorPreview: boolean): Step[] {
       target: '[data-tour="report-week"]',
       title: "이번 주 증시를 움직일 일정",
       body: audio
-        ? "리포트에서 이번 주 주요 일정과 결과에 따라 무엇이 달라지는지 미리 보고, 결과가 나오는 순간 알려 드려요."
-        : "리포트에서 이번 주 주요 일정과 결과에 따라 무엇이 달라지는지 미리 봐요. 결과가 나오는 순간 알림은 Premium에서 받아요.",
+        ? "'일정'에서 이번 주 주요 발표와 결과에 따라 무엇이 달라지는지 미리 보고, 결과가 나오는 순간 알려 드려요."
+        : "'일정'에서 이번 주 주요 발표와 결과에 따라 무엇이 달라지는지 미리 봐요. 결과가 나오는 순간 알림은 Premium에서 받아요.",
     },
   ];
   if (ask) list.splice(ASK_AT, 0, { page: "today", target: null, ask: true, ...askCopy() });

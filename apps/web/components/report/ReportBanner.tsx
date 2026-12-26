@@ -11,5 +11,5 @@ export async function ReportBanner() {
   const profile = await requireProfile();
   const r = await freshReport(profile).catch(() => null);
   if (!r) return null;
-  return <ReportToast start={r.start} title={r.ahead ? AHEAD_PUSH_TITLE : "지난주 리포트가 나왔어요"} headline={r.headline} />;
+  return <ReportToast start={r.start} title={r.ahead ? AHEAD_PUSH_TITLE : "지난주 정리가 나왔어요"} headline={r.headline} />;
 }

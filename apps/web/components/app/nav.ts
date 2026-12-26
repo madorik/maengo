@@ -1,7 +1,8 @@
-import { IconArchive, IconBars, IconHash, IconHome, IconLink, IconTrendUp, IconWon } from "@/components/icons";
+import { IconArchive, IconBars, IconCalendar, IconHash, IconHome, IconLink, IconWon } from "@/components/icons";
 import { KEYWORDS_PAGE_NAME, SHOW_INTEREST_PICKERS, SHOW_KEYWORDS_PAGE } from "@/lib/interest-ui";
 
 /**
+ * 2026-12-26 사용자 '메뉴명은 일정으로 바꿔': 리포트 칸 이름을 '일정'으로(주소 /report는 그대로), 화면·알림 이름은 '이번 주 경제 일정'. 아래 옛 기록의 '리포트'가 이 칸이다.
  * 2026-12-26 사용자 시안 1안: 둘째 칸에 증시(/market)를 더해 네 칸(브리핑·증시·리포트·보관함).
  * 아래 메뉴 세 칸(2026-11-26 사용자 '메뉴를 밑으로 내리자', 2026-11-25 6안): 브리핑·리포트·보관함.
  * 2026-12-25 사용자 '출석체크 능력치 같은 강점과 거리가 먼 건 제거해': 넷째 칸 능력치를 없앴다.
@@ -16,7 +17,7 @@ export const NAV = [
   // 6안의 '홈'을 2026-11-26 사용자가 '브리핑'으로 바꿨다(출근길·퇴근길 브리핑 화면이라. '오늘'을 거쳐 정함)
   { href: "/today", label: "브리핑", Icon: IconHome },
   { href: "/market", label: "증시", Icon: IconBars },
-  { href: "/report", label: "리포트", Icon: IconTrendUp },
+  { href: "/report", label: "일정", Icon: IconCalendar },
   // 보관함은 북마크만이 아니라 받은 소식 전부가 모이는 곳이라 보관 상자 아이콘(2026-11-26 사용자)
   { href: "/library", label: "보관함", Icon: IconArchive },
 ] as const;

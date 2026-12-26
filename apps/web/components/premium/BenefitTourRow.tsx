@@ -20,7 +20,7 @@ export function BenefitTourRow() {
     >
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-extrabold tracking-[-0.02em]">Premium 혜택 보기</span>
-        <span className="mt-0.5 block text-[13.5px] font-semibold text-sub">열린 리포트, 결과 알림, 새 목소리</span>
+        <span className="mt-0.5 block text-[13.5px] font-semibold text-sub">열린 일정, 결과 알림, 새 목소리</span>
       </span>
       <IconChevronRight className="size-5 shrink-0 text-sub" />
     </button>

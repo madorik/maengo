@@ -67,7 +67,7 @@ function kindOf(path: string | null): { label: string; icon: React.ReactNode; ti
   // 확성기, 장중 급변과 다른 주황 판(2026-12-09 사용자 '장중 급변이랑 1분 긴급 브리핑은 아이콘이랑 색상 다르게' → '확성기로 바꿔')
   if (/[?&]from=breaking\b/.test(p) && /[?&]urgent=/.test(p)) return { label: URGENT_NAME, icon: <IconMegaphone className="size-[24px] text-white [stroke-width:2]" />, tile: "bg-orange", premium: true };
   if (/[?&]from=result\b/.test(p) || /[?&]follow=/.test(p)) return { label: "결과 알림", icon: <IconFlag className={GLYPH} />, tile: "bg-leaf" };
-  if (p.startsWith("/report")) return { label: "이번 주 리포트", icon: <IconCalendar className={GLYPH} />, tile: "bg-[#2563EB]" };
+  if (p.startsWith("/report")) return { label: "이번 주 경제 일정", icon: <IconCalendar className={GLYPH} />, tile: "bg-[#2563EB]" };
   if (p.startsWith("/premium")) return { label: "Premium", icon: <Crown className="size-[30px]" />, tile: "bg-[#1F2340]" };
   // 장중 급변 알림(?from=breaking)도 /today로 가지만 브리핑이 아니다(2026-12-07 사용자 '고쳐', 스토어 이미지 받은 알림 장). 급등·급락 모두라 출렁이는 선, 빨강 판
   if (/[?&]from=breaking\b/.test(p)) return { label: "장중 급변", icon: <IconPulse className={GLYPH} />, tile: "bg-cherry" };

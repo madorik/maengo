@@ -43,7 +43,7 @@ export function ReportFree({ period, preview }: { period: ReportPeriod; preview:
         <h2 id="report-free-cta" className="text-[19px] font-extrabold leading-[1.45] tracking-[-0.04em]">
           Free는 총평과 숫자, 맛보기까지 보여요
         </h2>
-        <p className="mt-1.5 text-[15px] font-medium leading-[1.6] text-ink/80">전부는 Premium에서 볼 수 있어요. 리포트는 보통 월요일 아침에 알려 드려요.</p>
+        <p className="mt-1.5 text-[15px] font-medium leading-[1.6] text-ink/80">전부는 Premium에서 볼 수 있어요. 이번 주 경제 일정은 보통 월요일 아침에 알려 드려요.</p>
         {locked.length > 0 && (
           <>
             <p className="mt-4 text-[13px] font-bold text-sub">Premium에서 이어서 볼 수 있어요</p>

@@ -121,7 +121,7 @@ export function FeaturesView({ data, range, today }: { data: AdminFeatures; rang
             );
           })}
         </div>
-        {data.pushOther !== null && <Foot>이번 주 리포트·결과 알림처럼 다른 알림을 눌러 들어온 것은 {num(data.pushOther)}번이에요.</Foot>}
+        {data.pushOther !== null && <Foot>이번 주 경제 일정·결과 알림처럼 다른 알림을 눌러 들어온 것은 {num(data.pushOther)}번이에요.</Foot>}
       </Block>
 
       <Block id="ver-title" title="알림 받는 기기와 앱 버전" desc={`지금, 알림을 켠 기기 ${num(devTotal)}대`}>

@@ -11,7 +11,7 @@ import { addDays, kstDate } from "@maengo/core/kst";
 import { followable } from "@maengo/core/result";
 import { requireProfile } from "@/lib/server/session";
 
-export const metadata: Metadata = { title: "딥리서치 · 이번 주 리포트" };
+export const metadata: Metadata = { title: "딥리서치 · 이번 주 경제 일정" };
 
 /**
  * 이번 주 리포트 '딥리서치'(2026-12-01 사용자: 블로그 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). ?d=그 주 월요일&e=일정 차례 번호(Outlook.events).
@@ -31,7 +31,7 @@ export default async function ReportDeepPage({ searchParams }: { searchParams: P
     <div className="mx-auto max-w-[640px] px-5 pb-8 pt-3.5 lg:pb-10 lg:pt-10">
       <Link href={`/report?d=${view.start}#ev-${view.event.date}`} className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-[14px] font-bold text-sub no-underline hover:text-ink">
         <IconBack className="size-4" />
-        이번 주 리포트
+        이번 주 경제 일정
       </Link>
       <div className="mt-2">{premium ? <ReportDeep start={view.start} index={view.index} event={view.event} deep={view.deep} result={view.result} follow={follow} /> : <ReportDeepFree start={view.start} event={view.event} preview={deepPreview(view.deep)} result={view.result} followOpen={followOpen} />}</div>
     </div>

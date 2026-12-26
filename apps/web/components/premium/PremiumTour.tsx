@@ -190,7 +190,7 @@ export function PremiumTour() {
   const card = !here
     ? { text: "아직 혜택 보기가 남았어요", label: "이어 보기", act: () => router.push(PAGE[step]) }
     : step === 1
-      ? { text: noReport ? "이번 주 리포트를 전부 볼 수 있어요" : "가려져 있던 이번 주 일정이 모두 열렸어요", label: "다음", act: next }
+      ? { text: noReport ? "이번 주 경제 일정을 전부 볼 수 있어요" : "가려져 있던 이번 주 일정이 모두 열렸어요", label: "다음", act: next }
       : step === 2
         ? cur.followed
           ? { text: "결과 기사가 나오는 그때 알려 드려요", label: "다음", act: next }

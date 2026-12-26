@@ -54,16 +54,16 @@ type FreeCell = "part" | "none";
  * 2026-12-25 프리미엄 강점 정리(사용자 '1,2,3번까지 해'): 결제가 나온 리포트와 알림(이번 주 승부처 한 흐름, 장중 급변 땐 왜)을 앞에, 듣기는 뒤로.
  * 듣기 제한은 결제 계기가 아니었고(Free 거의 모두 하루 한 번만 듣는다) 출근길 앵커 브리핑은 Free도 끝까지 듣는다(core/briefing-script anchorFull)
  */
-type Group = "리포트" | "알림" | "듣기" | "그 밖에";
+type Group = "일정" | "알림" | "듣기" | "그 밖에";
 
 function rows(free: PlanLimits, plus: PlanLimits): { group: Group; label: string; free: FreeCell; plus?: string }[] {
   const listen = plus.audio && !free.audio;
   const all: { group: Group; label: string; free: FreeCell; plus?: string }[] = [
     // 리포트: Free는 첫 일정 '결과에 따라' 두 줄·딥리서치 요약까지, 수치·결과 기록은 흐리게(2026-12-05)
-    { group: "리포트", label: "일정마다 시나리오", free: "part" },
-    { group: "리포트", label: "딥리서치 전체", free: "part" },
-    { group: "리포트", label: "딥리서치 듣기", free: "none" },
-    { group: "리포트", label: "수치·결과 기록", free: "part" },
+    { group: "일정", label: "일정마다 시나리오", free: "part" },
+    { group: "일정", label: "딥리서치 전체", free: "part" },
+    { group: "일정", label: "딥리서치 듣기", free: "none" },
+    { group: "일정", label: "수치·결과 기록", free: "part" },
     // 알림: 딥리서치가 있는 주요 일정 결과는 Premium 모두에게 자동(pipeline/src/report-result.ts, 끈 사람만 뺀다).
     // 1분 긴급 브리핑은 알림이 모두에게 가고 왜 그런지는 Premium만(2026-12-12, 그 전 줄 '장중 급변 알림' Free X)
     { group: "알림", label: "주요 일정 결과 알림", free: "none", plus: "자동" },

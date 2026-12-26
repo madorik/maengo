@@ -812,9 +812,9 @@ export function deepRateNow(e: Pick<OutlookEvent, 'title' | 'date' | 'source'>, 
 // ---- 알림 ----
 
 /** 앱 안 배너 제목(components/report/ReportBanner.tsx). 알림 제목은 REPORT_PUSH_TITLE·Outlook.pushTitle */
-export const AHEAD_PUSH_TITLE = '이번 주 리포트가 나왔어요';
+export const AHEAD_PUSH_TITLE = '이번 주 경제 일정이 나왔어요';
 /** 리포트 알림 제목(이번 주 승부처 한 줄이 없을 때, 2026-12-19 사용자 '존댓말은 빼고') */
-export const REPORT_PUSH_TITLE = '이번 주 리포트 도착';
+export const REPORT_PUSH_TITLE = '이번 주 경제 일정 도착';
 const PUSH_BODY_MAX = 80;
 const clamp = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 

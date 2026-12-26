@@ -77,7 +77,7 @@ function planItems(l: PlanLimits): string[] {
   const archive = l.archiveDays == null ? "받은 소식 무제한 보관" : `받은 소식 ${archiveLabel(l.archiveDays)} 보관, 북마크는 계속`;
   if (plus)
     return [
-      "이번 주 리포트: 일정마다 시나리오, 딥리서치 전체와 약 2분 음성",
+      "이번 주 경제 일정: 일정마다 시나리오, 딥리서치 전체와 약 2분 음성",
       "일정의 결과가 나오면 바로 알림",
       "장중 급변 땐 1분 긴급 브리핑을 왜 그런지까지",
       ...(l.audio ? ["퇴근길 앵커 브리핑까지, 출퇴근 두 번 모두 무제한 듣기"] : []),
@@ -90,7 +90,7 @@ function planItems(l: PlanLimits): string[] {
     ...(l.audio
       ? ["앵커 브리핑 끝까지, 출퇴근 브리핑 두 번 모두 소식 듣기 무제한"]
       : ["출근길 앵커 브리핑 끝까지 듣기", "브리핑 하루 한 번 귀로 끝까지 듣기", ...(l.dailyListens > 0 ? [`다른 소식 음성 듣기 하루 ${l.dailyListens}개`] : [])]),
-    "이번 주 리포트: 경제 일정 미리 보기와 딥리서치 요약",
+    "이번 주 경제 일정: 전부 미리 보기와 딥리서치 요약",
     "장중 급변 땐 1분 긴급 브리핑 알림",
     archive,
   ];
@@ -143,8 +143,8 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
   ["운전 중이나 손을 쓰기 어려울 때도 들을 수 있나요?", "네. 브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 주고, 앱에서는 화면을 꺼도 계속 들려요. 운전할 때는 출발 전에 재생을 눌러 두면 화면을 보지 않고 들을 수 있어요."],
   // 2026-12-01: Free도 일정 전부(첫 일정 시나리오 두 줄·딥리서치 요약), Premium은 시나리오 전부·딥리서치 전체와 음성·결과 알림
   [
-    "이번 주 리포트는 뭐예요?",
-    "매주 월요일 아침, 이번 주에 나올 경제 일정과 결과에 따라 달라지는 것을 미리 정리한 리포트예요. Free도 일정을 전부 보고, 첫 일정의 시나리오를 두 줄까지, 주요 일정의 딥리서치는 요약까지 봐요. Premium은 모든 일정의 시나리오와 딥리서치 전체·약 2분 음성, 수치와 결과 기록까지 보고, 일정의 결과가 나오면 알림으로 받아요.",
+    "이번 주 경제 일정은 뭐예요?",
+    "매주 월요일 아침, 이번 주에 나올 주요 발표와 결과에 따라 달라지는 것을 미리 정리한 거예요. Free도 일정을 전부 보고, 첫 일정의 시나리오를 두 줄까지, 주요 일정의 딥리서치는 요약까지 봐요. Premium은 모든 일정의 시나리오와 딥리서치 전체·약 2분 음성, 수치와 결과 기록까지 보고, 일정의 결과가 나오면 알림으로 받아요.",
   ],
   ["원문은 어디서 읽어요?", "모든 소식에 원문 링크가 있어요. 맹고는 요약과 다시 쓴 전체 글을 보여 주고, 원문은 출처에서 읽을 수 있어요."],
   [
@@ -154,7 +154,7 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
   // 2026-12-01 SEO 점검: '지난 소식 듣기 무제한'이 Free 혜택처럼 읽히고 '이번 주 리포트는 Premium'이 틀렸다 → Free 답과 Premium 답을 나눈다
   [
     "무료로 얼마나 쓸 수 있나요?",
-    `Free로 출근길·퇴근길 브리핑마다 소식 ${free.dailyItems}개를 받아요. 오늘의 이슈 분석, 이번 주 리포트의 경제 일정과 딥리서치 요약, ${
+    `Free로 출근길·퇴근길 브리핑마다 소식 ${free.dailyItems}개를 받아요. 오늘의 이슈 분석, 이번 주 경제 일정과 딥리서치 요약, ${
       free.archiveDays == null ? "받은 소식 무제한 보관" : `받은 소식 ${archiveLabel(free.archiveDays)} 보관`
     }도 Free로 써요.${!free.audio ? ` 브리핑은 하루 한 번 귀로 끝까지 듣고${free.dailyListens > 0 ? `, 다른 소식은 하루 ${free.dailyListens}개까지 들어요` : ""}.` : ""}`,
   ],
@@ -191,7 +191,7 @@ const partOf = (hhmm: string) => notifyTimeLabel(hhmm).split(" ")[0];
 const SCHEDULE = [
   { time: clock(BRIEFING_TIMES.am), label: `${partOf(BRIEFING_TIMES.am)} 출근길 브리핑` },
   { time: clock(BRIEFING_TIMES.pm), label: `${partOf(BRIEFING_TIMES.pm)} 퇴근길 브리핑` },
-  { time: "월요일 아침", label: "이번 주 주요 경제 일정 리포트" },
+  { time: "월요일 아침", label: "이번 주 주요 경제 일정" },
 ];
 
 /**
@@ -211,14 +211,14 @@ const FLOW: { title: string; body: string; shot: StaticImageData; alt: string; p
     title: "이번 주 일정은 깊이,",
     body: "주요 경제 일정이 무엇을 다루는지, 결과에 따라 시장이 어떻게 움직일지 미리 분석해요.",
     shot: reportShot,
-    alt: "12월 첫째 주 이번 주 리포트: 미국 FOMC·CPI 등 이번 주 경제 일정",
+    alt: "12월 첫째 주 경제 일정: 미국 FOMC·CPI 등",
     premium: true,
   },
   {
     title: "결과는 알림으로",
     body: "미리 본 시나리오 가운데 무엇이 됐는지 짚고, 평일 장중에 증시가 크게 흔들려도 바로 알려 드려요.",
     shot: alertsShot,
-    alt: "받은 알림 화면: 이번 주 리포트, 출근길 브리핑, 11월 수출 결과 알림, 코스피 장중 급변 알림",
+    alt: "받은 알림 화면: 이번 주 경제 일정, 출근길 브리핑, 11월 수출 결과 알림, 코스피 장중 급변 알림",
     premium: true,
   },
 ];
@@ -262,7 +262,7 @@ export async function Landing() {
         ? `소식 Free ${free.dailyItems}개, Premium ${plus.dailyItems}개`
         : `소식 ${free.dailyItems}개, 다 들어도 약 ${Math.round(free.dailyItems * LISTEN_MIN_PER_ITEM)}분`,
     ],
-    ["이번 주 리포트", "매주 월요일 아침, 이번 주 경제 일정과 결과에 따라 달라지는 것"],
+    ["이번 주 경제 일정", "매주 월요일 아침, 주요 발표와 결과에 따라 달라지는 것"],
     ["요금", `Free 0원, Premium ${monthlyPrice(plus)}(처음 구독하면 ${TRIAL_DAYS}일 무료)`],
     ["쓰는 곳", `웹과 ${PLAY_STORE_URL ? "iPhone·Android" : "iPhone"} 앱`],
     ["만든 곳", `${COMPANY_NAME}(${COMPANY_NAME_EN})`],

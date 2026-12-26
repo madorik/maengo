@@ -20,10 +20,10 @@ export function ReportAppHint() {
   const where = useSyncExternalStore(noSubscribe, () => (isAppUserAgent(navigator.userAgent) ? "app" : isMobileWeb() ? "mobile" : "pc"), () => "app");
   if (usesApp || where === "app") return null;
   return (
-    <section aria-label="다음 리포트 알림" className="flex items-center gap-3 border-t border-line pt-4">
+    <section aria-label="다음 일정 알림" className="flex items-center gap-3 border-t border-line pt-4">
       {where === "pc" && <AppQr spot="side" size={72} />}
       <div className="min-w-0 flex-1">
-        <p className="text-[16px] font-extrabold leading-snug tracking-[-0.03em]">다음 리포트, 월요일 아침에 알려 드릴까요?</p>
+        <p className="text-[16px] font-extrabold leading-snug tracking-[-0.03em]">다음 주 경제 일정, 월요일 아침에 알려 드릴까요?</p>
         <p className="mt-1 text-[13px] font-medium leading-snug text-sub">{where === "pc" ? "휴대폰 카메라로 찍으면 맹고 앱을 받아요" : SAME_ACCOUNT}</p>
       </div>
       {where === "mobile" && (

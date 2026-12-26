@@ -223,7 +223,7 @@ export function AheadDays({
         data-tour={pages.length ? undefined : "report-week"}
         className="-mx-5 bg-[#1F2340] px-5 pb-[18px] pt-6 text-white [--color-focus:#FFC23D] [div:first-child>&]:-mt-3.5 lg:mx-0 lg:rounded-3xl lg:px-7 lg:[div:first-child>&]:mt-0"
       >
-        <h1 className="text-[13.5px] font-extrabold text-mango">이번 주 리포트</h1>
+        <h1 className="text-[13.5px] font-extrabold text-mango">이번 주 경제 일정</h1>
         {/* 줄은 뜻 덩어리 사이에서만, 그 가운데 두 줄 길이가 고른 곳에서(Phrases, 2026-12-10 '연준 .. 인상, 오늘 밤 / 미국 물가가 남은 관문 이런식으로') */}
         <h2 id="report-sum" className="mt-2.5 break-keep text-[30px] font-black leading-[1.4] tracking-[-0.045em] text-balance">
           <span className="photo-mark">
@@ -233,12 +233,12 @@ export function AheadDays({
         {/* 기간과 주 넘기기(2026-12-10 사용자 '기간은 밑에 일정 표에 < > 이렇게 주 단위로 이동할 수 있게 해주자'): 예전엔 맨 위 제목 줄 오른쪽 끝 알약이었다 */}
         {nav && (
           <div className="mt-[18px] flex items-center justify-between border-t border-white/16 pt-1">
-            <WeekStep to={nav.prev} label="지난주 리포트" dir="prev" navy />
+            <WeekStep to={nav.prev} label="지난주 일정" dir="prev" navy />
             <p className="text-[17px] font-extrabold tabular-nums tracking-[-0.01em]">
               <span aria-hidden="true">{nav.label}</span>
               <span className="sr-only">{nav.sr}</span>
             </p>
-            <WeekStep to={nav.next} label="다음 주 리포트" dir="next" navy />
+            <WeekStep to={nav.next} label="다음 주 일정" dir="next" navy />
           </div>
         )}
       </section>

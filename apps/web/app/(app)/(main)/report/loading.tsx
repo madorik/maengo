@@ -10,14 +10,14 @@ export default function Loading() {
       <header className="flex min-h-11 items-center gap-2">
         <h1 className="flex shrink-0 items-center gap-1.5 text-[24px] font-extrabold tracking-[-0.05em]">
           <PremiumBadge className="[&_svg]:size-[22px]" />
-          이번 주 리포트
+          이번 주 경제 일정
         </h1>
       </header>
       <section className="mt-3 rounded-3xl bg-[#1F2340] px-5 pb-5 pt-[18px] text-white">
         <p className="text-[13px] font-extrabold text-[#FFC23D]">이번 주 한 줄</p>
         <p role="status" className="mt-3 flex items-center gap-2.5 text-[18px] font-extrabold tracking-[-0.04em]">
           <Spinner className="size-[18px] text-[#FFC23D]" />
-          리포트를 불러오고 있어요
+          일정을 불러오고 있어요
         </p>
         {/* 한 주 달력 자리(요일 일곱 칸) */}
         <div aria-hidden="true" className="-mx-1.5 mt-5 grid grid-cols-7">
