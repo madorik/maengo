@@ -8,7 +8,7 @@ import { EmptyToday } from "@/components/today/EmptyToday";
 import { FollowResultSheet } from "@/components/today/FollowResultSheet";
 import { MarketClose } from "@/components/today/MarketClose";
 import { MarketOps } from "@/components/today/MarketOps";
-import { MarketPreview } from "@/components/today/MarketPreview";
+import { MarketOvernight, MarketPreview } from "@/components/today/MarketPreview";
 import { TodayEventRow } from "@/components/today/TodayEventRow";
 import { TodayList } from "@/components/today/TodayList";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
@@ -168,10 +168,13 @@ async function TodayFlows() {
   // 같은 날 '모두 다 해'(보고서 제안 1)로 약 20거래일 숨긴 채 기록·채점한 뒤 연다(core/market-call PREVIEW_PUBLIC): 그때까지 예상 칸과 퇴근길 아침 예상 점검은 화면에 보내지 않는다.
   // 퇴근길은 오늘 장 마감 세 칸(누가·무엇이·어디가), 둘 다 해당하는 날엔 그 위에 시장 운영 소식 한 줄
   const shown = PREVIEW_PUBLIC ? insight : { ...insight, preview: undefined, ...(insight.close ? { close: { ...insight.close, check: undefined } } : {}) };
+  // 예상을 숨긴 동안(또는 예상을 못 받은 아침)엔 밤사이 숫자 칸만(2026-12-26 사용자 '모두 다 해', 점검 제안 1). 12-26 전 형식은 예상 칸의 숫자로
+  const overnight = shown.preview ? null : (insight.overnight ?? (insight.preview ? { title: "밤사이 미국 증시", quotes: insight.preview.quotes, basis: insight.preview.basis } : null));
   return (
     <>
       {shown.ops && <MarketOps ops={shown.ops} />}
       {shown.preview && <MarketPreview preview={shown.preview} />}
+      {overnight && <MarketOvernight overnight={overnight} />}
       {shown.close && <MarketClose close={shown.close} />}
       <InsightFlows insight={insightForScreen(shown)} week={week} personalOff={personalOff} headFlow={headFlow} />
     </>

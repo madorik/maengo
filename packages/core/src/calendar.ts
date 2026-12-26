@@ -12,9 +12,11 @@ export const BOK_RATE_DECISIONS: readonly string[] = ["2027-01-14"];
 /**
  * 미국 연준 FOMC 금리 결정일(회의 둘째 날, 미국 날짜. 발표는 한국 시각 다음 날 새벽). 확인거리에 'FOMC'만 있고 날짜가 없으면 이 표에서 다음 회의를 찾는다.
  * FRED 발표 일정의 'FOMC Press Release'는 날마다 올라 있어 회의 날짜를 알 수 없다(2026-11-29 실제 응답으로 확인).
- * 2026-12-09는 운영 소식('12월 8~9일 FOMC 결정')과 연준 일정으로 확인. 2027년 날짜는 federalreserve.gov에서 확인한 뒤 더한다
+ * 2026-12-09는 운영 소식('12월 8~9일 FOMC 결정')과 연준 일정으로 확인.
+ * 2027년은 연준 보도자료(2026-11-12 'revised tentative schedule of FOMC meetings in 2027', federalreserve.gov monetary20261112a)로 2026-12-26 확인:
+ * 회의 둘째 날만. 10월 26~27일은 통화정책 전략 논의만 하고 금리 결정을 발표하지 않아 뺐다. 12월 회의는 11월 16~17일로 당겨졌다
  */
-export const FOMC_DECISIONS: readonly string[] = ["2026-12-09"];
+export const FOMC_DECISIONS: readonly string[] = ["2026-12-09", "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28", "2027-09-15", "2027-11-17"];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;

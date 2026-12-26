@@ -13,7 +13,7 @@ import { currentTab, NAV } from "./nav";
  * '그럼 보관함도 마찬가지아냐? 하루에 2번 바뀌잖아': 서버는 평균 0.2초대인데 기본 미리 받기는 뼈대(loading.tsx)까지만이라
  * 누를 때마다 로딩 화면을 띄우고 서버를 다녀왔다(미들웨어·통신 포함 0.5~1.5초). 둘 다 하루 두 번(리포트는 한 주) 바뀌고 그리는 값이 싸서 미리 받는다.
  * 오늘 화면은 무거워서(P75 0.75초) 기본 그대로.
- * 미리 받은 것이 낡지 않게: 결과 맞히기·결과 알림을 바꾸면 router.refresh()로 받아 둔 것을 비우고(QuizPick·ResultFollowButton),
+ * 미리 받은 것이 낡지 않게: 결과 알림을 바꾸면 router.refresh()로 받아 둔 것을 비우고(ResultFollowButton),
  * 보관함의 읽음·들음은 이 화면에서 읽고 들은 것을 겹쳐 보인다(BriefingArchive heardOf, LibraryCards consumed)
  */
 /** 내용까지 미리 받는 칸 */

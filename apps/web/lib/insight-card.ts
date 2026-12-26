@@ -78,6 +78,7 @@ export function keepTail(s: string): string {
  * 통째로 묶여 옆 칸 '16만 5,000명' 위로 넘쳤다 → '8만 8,000~ / 9만 3,000명')
  */
 export function keepNumbers(s: string): string {
-  return s.replace(/(\d[\d,.]*[조억만천]?) (?=[\d,.]+[조억만천]?|원|달러|엔|위안|유로|명|개|건|곳|배|포인트)/g, "$1 ")
+  // 글 속 금액 띄어쓰기도 칸 숫자와 같게(2026-12-26 점검: 칸은 '2조 1,571억 원'인데 근거 줄은 '2조1,571억원'이었다, tidyAmount)
+  return tidyAmount(s).replace(/(\d[\d,.]*[조억만천]?) (?=[\d,.]+[조억만천]?|원|달러|엔|위안|유로|명|개|건|곳|배|포인트)/g, "$1 ")
     .replace(/([~∼])(?=[\d+−-])/g, "$1\u200b");
 }

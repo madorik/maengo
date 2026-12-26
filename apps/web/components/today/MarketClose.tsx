@@ -1,10 +1,9 @@
 import { Fragment } from "react";
 import { IconCheck, IconClose } from "@/components/icons";
 import { keepNumbers } from "@/lib/insight-card";
-import { DIR_TEXT } from "@/lib/issue-view";
-import { pctText } from "@/lib/market-tape";
 import type { MarketClose as Close } from "@/lib/server/briefing-insight";
 import { checkLine } from "@maengo/core/market-call";
+import { QuoteGrid } from "./QuoteGrid";
 
 /**
  * 퇴근길 '오늘 장 마감'(2026-12-25 사용자 '모두 다 해', 보고서 제안 2): 국내 장이 열린 날 퇴근길에만, 큰 제목 아래·오늘의 이슈 분석 위에 따로 둔다.
@@ -14,7 +13,6 @@ import { checkLine } from "@maengo/core/market-call";
  */
 export function MarketClose({ close }: { close: Close }) {
   const { quotes, basis, who, why, alt, where, check } = close;
-  const rest = quotes.length % 3;
   const rows = [
     { label: "누가", text: who },
     { label: "무엇이", text: why, sub: alt },
@@ -28,22 +26,7 @@ export function MarketClose({ close }: { close: Close }) {
         </h2>
         <p className="shrink-0 text-[12.5px] font-semibold text-sub">{basis}</p>
       </div>
-      {quotes.length > 0 && (
-        <ul aria-label="마감 숫자" className="grid grid-cols-3 gap-x-3 gap-y-4 border-t border-line pt-4">
-          {quotes.map((q, k) => {
-            const last = k === quotes.length - 1;
-            const span = last && rest === 1 ? "col-span-3" : last && rest === 2 ? "col-span-2" : "";
-            const dir = q.pct > 0 ? "up" : q.pct < 0 ? "down" : "flat";
-            return (
-              <li key={q.name} className={`min-w-0 ${span}`}>
-                <span className="block truncate text-[13px] font-semibold tracking-[-0.02em] text-sub">{q.name}</span>
-                <span className="mt-0.5 block whitespace-nowrap text-[16px] font-extrabold tracking-[-0.02em] text-ink tabular-nums">{q.value}</span>
-                <span className={`block text-[14px] font-bold tabular-nums ${DIR_TEXT[dir]}`}>{pctText(q.pct)}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <QuoteGrid quotes={quotes} label="마감 숫자" />
       {rows.length > 0 && (
         <dl className={`${quotes.length ? "mt-4" : ""} border-b border-line`}>
           {rows.map((r) => (

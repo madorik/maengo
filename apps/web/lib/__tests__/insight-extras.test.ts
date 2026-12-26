@@ -16,7 +16,9 @@ test('확인거리 날짜: M월 D일·D일·내일, 기간을 뜻하는 숫자�
   assert.equal(dueOf('연준 FOMC 금리 결정', '2026-11-28'), '2026-12-09');
   assert.equal(dueOf('12월 FOMC 회의', '2026-11-28'), '2026-12-09');
   assert.equal(dueOf('FOMC 의사록 공개', '2026-11-28'), null);
-  assert.equal(dueOf('연준 FOMC 금리 결정', '2026-12-10'), null);
+  // 2027년 일정(연준 2026-11-12 발표)을 넣은 뒤로는 다음 회의, 표가 끝나면 null
+  assert.equal(dueOf('연준 FOMC 금리 결정', '2026-12-10'), '2027-01-27');
+  assert.equal(dueOf('연준 FOMC 금리 결정', '2027-11-18'), null);
   assert.equal(dueOf('반도체 업황 개선 여부', '2026-11-28'), null);
   assert.equal(dueOf('2월 30일 발표', '2026-11-28'), null);
   assert.equal(dueOf('11월 25~27일 스마트건설·안전·AI 엑스포', '2026-11-28'), '2026-11-27');

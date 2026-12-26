@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WeekEvent } from '../issue-view';
-import { eventClock, todayEvent } from '../today-event';
+import { eventClock, todayEvent, watchClock } from '../today-event';
 
 const ev = (o: Partial<WeekEvent> & { index: number }): WeekEvent => ({ start: '2026-12-14', date: '2026-12-19', title: '일정', on: false, open: true, ...o });
 /** KST 날짜·시각 → Date */
@@ -49,4 +49,13 @@ test('오늘 일정: 여럿이면 앞으로 올 이른 시각 먼저, 시각을 
 test('오늘 일정: 날짜는 한국 날짜로(UTC로는 아직 어제인 새벽 1시)', () => {
   assert.equal(todayEvent([ev({ index: 3 })], kst('2026-12-19', '01:00'))?.index, 3);
   assert.equal(todayEvent([ev({ index: 3 })], kst('2026-12-18', '23:00')), null);
+});
+
+test('확인거리 발표 시각: 미국 지표는 같은 날 밤, 금통위는 오전, FOMC·한국 지표는 모른다(2026-12-26)', () => {
+  assert.deepEqual(watchClock('미국 11월 소비자물가 발표', '2026-12-10'), { text: '22:30', min: 22 * 60 + 30 });
+  assert.deepEqual(watchClock('美 신규 실업수당 청구', '2026-07-09'), { text: '21:30', min: 21 * 60 + 30 });
+  assert.deepEqual(watchClock('한국은행 금통위 기준금리 결정', '2027-01-14'), { text: '오전', min: 600 });
+  // FOMC는 확인거리 날짜가 미국 날짜라 한국 시각(다음 날 새벽)과 어긋난다
+  assert.equal(watchClock('12월 9일 연준 기준금리 발표', '2026-12-09'), undefined);
+  assert.equal(watchClock('11월 소비자물가 발표', '2026-12-02'), undefined);
 });

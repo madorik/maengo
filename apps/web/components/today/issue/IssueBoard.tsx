@@ -424,7 +424,7 @@ function WeekRail({
             <>
               <span className="pt-0.5">
                 <span className={`block text-[15px] font-extrabold leading-[1.3] tracking-[-0.03em] tabular-nums ${now ? "text-mango-deep" : "text-ink"}`}>{dDay(it.date, today)}</span>
-                <span className="block text-[12px] font-semibold leading-[1.35] text-sub">{railDate(it.date, today)}</span>
+                <span className="block text-[12px] font-semibold leading-[1.35] text-sub tabular-nums">{railDate(it.date, today, it.clock)}</span>
               </span>
               <span aria-hidden="true" className="relative flex h-full justify-center">
                 <span className={`relative z-[1] mt-[7px] size-2.5 rounded-full ${now ? "bg-mango-dark" : "bg-line-dark"}`} />

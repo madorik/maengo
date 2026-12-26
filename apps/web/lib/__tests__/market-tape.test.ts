@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ewyLine, flowLine, fxLine, krCloseLine, parseQuote, pctText, previewQuotes, us10yLine, usCloseLine } from '../market-tape';
+import { ewyLine, flowLine, fxLine, krCloseLine, parseCloses, parseQuote, pctText, previewQuotes, quoteNote, quoteStats, recordLine, us10yLine, usCloseLine, withNotes, type DailyClose } from '../market-tape';
 
 // 2026-12-24 네이버 증권 실제 답(필요한 칸만)
 const nasdaq = { closePrice: '25,028.96', compareToPreviousClosePrice: '282.98', fluctuationsRatio: '1.14', localTradedAt: '2026-12-23T17:15:59-05:00', marketStatus: 'CLOSE', compareToPreviousPrice: { code: '2', name: 'RISING' } };
@@ -39,7 +39,7 @@ test('출근길: 뉴욕 마감·한국 ETF·국채·환율 한 줄씩, 오래된
   assert.equal(usCloseLine([{ name: '나스닥', q: parseQuote(nasdaq) }], '2026-12-29'), null);
 });
 
-test('오늘의 증시 예상 칸: 뉴욕 지수는 받은 차례대로, 한국 ETF·원/달러를 붙이고 기준은 뉴욕 마감일', () => {
+test('오늘의 증시 예상 칸: 뉴욕 지수는 받은 차례대로, 한국 ETF(값 없이 등락만)·원/달러를 붙이고 기준은 뉴욕 마감일', () => {
   const p = previewQuotes(
     [
       { name: '다우', q: parseQuote(dowDown) },
@@ -56,7 +56,7 @@ test('오늘의 증시 예상 칸: 뉴욕 지수는 받은 차례대로, 한국 
       ['다우', '49,100.10', -0.63],
       ['나스닥', '25,028.96', 1.14],
       ['필라델피아 반도체', '9,831.27', 1.75],
-      ['한국 ETF', '127.34달러', 2.19],
+      ['한국 ETF', '', 2.19],
       ['원/달러', '1,335.40원', -0.23],
     ],
   );
@@ -122,4 +122,74 @@ test('오늘 장 마감 칸: 숫자 셋·누가(외국인 며칠째)·어디가(
   assert.equal(closeBoard({ kospi: parseQuote(kospi), kosdaq: null, fx: null, flow: null, streak: null, sectors }, '2026-12-24')!.where, '조선 +1.80%');
   assert.equal(closeBoard({ kospi: parseQuote(kospi), kosdaq: null, fx: null, flow: null, streak: null, sectors }, '2026-12-26'), null);
   assert.deepEqual(parseDaily([{ localTradedAt: '2026-12-24', openPrice: '5,293.32', closePrice: '5,246.43' }, { localTradedAt: '', openPrice: '1', closePrice: '1' }]), [{ day: '2026-12-24', open: 5293.32, close: 5246.43 }]);
+});
+
+// 하루 step%씩 번갈아 오르내리다 마지막 날 크게 움직이는 1년치(2026-12-26 칸 아래 작은 줄). 4월 말에 하루 깊이 빠진 날을 넣어 1년 새 최저는 거기로
+const year = (last: number, step = 0.5, days = 300): DailyClose[] => {
+  const out: DailyClose[] = [];
+  let close = 100;
+  // 마지막 날이 12월 23일이 되게 거꾸로(최근 쪽 기록이 있어야 계산한다)
+  const end = Date.parse('2026-12-23T00:00:00Z');
+  for (let i = 0; i < days; i++) {
+    close *= i % 2 ? 1 + step / 100 : 1 - step / 100;
+    out.push({ day: new Date(end - (days - 1 - i) * 1.4 * 86_400_000).toISOString().slice(0, 10), close: i === 150 ? close * 0.8 : close });
+  }
+  return [...out, { day: '2026-12-24', close: out.at(-1)!.close * (1 + last / 100) }];
+};
+const noteOf = (h: DailyClose[], kind?: 'index' | 'fx') => quoteNote(quoteStats(h.slice(0, -1), { day: '2026-12-24', value: h.at(-1)!.close }), kind);
+
+test('칸 아래 작은 줄: 1년 새 최고 > 평소 폭의 N배 > 사흘째 같은 쪽, 눈에 띄지 않으면 없음', () => {
+  // 1년 새 최고가 먼저(평소의 6배라도)
+  assert.equal(noteOf(year(3)), '1년 새 최고');
+  // 평소 폭(0.5%)의 몇 배: −1.2%면 2.4배
+  assert.equal(noteOf(year(-1.2)), '평소 폭의 2.4배');
+  // 지수는 1% 안쪽이면 평소의 몇 배라도 말하지 않는다
+  assert.equal(noteOf(year(-0.45, 0.15)), undefined);
+  // 환율은 0.4%부터
+  assert.equal(noteOf(year(-0.45, 0.15), 'fx'), '평소 폭의 3.0배');
+  // 평소만큼 움직였으면 없음
+  assert.equal(noteOf(year(-0.5)), undefined);
+});
+
+test('사흘째·닷새째·6거래일 연속, 기록이 1년이 안 되면 1년 새 최고를 말하지 않는다', () => {
+  const base: DailyClose[] = Array.from({ length: 31 }, (_, i) => ({ day: `2026-10-${String(i + 1).padStart(2, '0')}`, close: i % 2 ? 101 : 100 }));
+  // 오른 날들은 12월 23일에서 끝난다(최근 쪽 기록이 있어야 계산한다)
+  const up = (n: number) => [...base, ...Array.from({ length: n - 1 }, (_, i) => ({ day: `2026-12-${String(24 - (n - 1) + i).padStart(2, '0')}`, close: 101 + (i + 1) * 0.01 }))];
+  const at = (h: DailyClose[]) => quoteStats(h, { day: '2026-12-24', value: h.at(-1)!.close + 0.01 });
+  assert.equal(quoteNote(at(up(3))), '사흘째 상승');
+  assert.equal(quoteNote(at(up(5))), '닷새째 상승');
+  assert.equal(quoteNote(at(up(6))), '6거래일 연속 상승');
+  // 기록이 두 달뿐이라 가장 높아도 '1년 새 최고'라 하지 않는다
+  assert.equal(at(up(6))!.isHigh, false);
+});
+
+test('AI에게 줄 기록 줄: 1년 최고치에서 5% 넘게 내려와 있으면 그 폭과 날짜까지', () => {
+  const h = year(0);
+  const peakAt = h.findIndex((d) => d.day >= '2026-06-10');
+  const peak = { day: h[peakAt]!.day, close: h.at(-1)!.close * 1.1 };
+  const withPeak = h.slice(0, -1).map((d, k) => (k === peakAt ? peak : d));
+  const s = quoteStats(withPeak, { day: '2026-12-24', value: h.at(-1)!.close });
+  assert.equal(recordLine([{ name: '나스닥', s }]), `기록·흐름(일별 종가로 서버 계산): 나스닥 1년 최고치(${Number(peak.day.slice(5, 7))}월 ${Number(peak.day.slice(8, 10))}일)보다 −9.1%`);
+  assert.equal(recordLine([{ name: '나스닥', s: null }]), null);
+});
+
+test('일별 종가 읽기: 오래된 것부터, 같은 날은 하나만', () => {
+  assert.deepEqual(
+    parseCloses([
+      { localTradedAt: '2026-12-24T14:15:59-05:00', closePrice: '25,187.15' },
+      { localTradedAt: '2026-12-23', closePrice: '25,028.96' },
+      { localTradedAt: '2026-12-23', closePrice: '1' },
+      { localTradedAt: 'x', closePrice: '3' },
+    ]),
+    [
+      { day: '2026-12-23', close: 25028.96 },
+      { day: '2026-12-24', close: 25187.15 },
+    ],
+  );
+  assert.deepEqual(withNotes([{ name: '나스닥', value: '1', pct: 1 }], new Map([['나스닥', '사흘째 상승']])), [{ name: '나스닥', value: '1', pct: 1, note: '사흘째 상승' }]);
+});
+
+test('최근 쪽 기록이 없으면(마지막 기록이 일주일 넘게 앞서면) 계산하지 않는다', () => {
+  const h = year(3).slice(0, -1).filter((d) => d.day < '2026-12-10');
+  assert.equal(quoteStats(h, { day: '2026-12-24', value: 200 }), null);
 });

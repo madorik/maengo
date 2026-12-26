@@ -16,7 +16,6 @@ import { WeekStrip } from "@/components/report/WeekStrip";
 import { WeekStep, type WeekNav } from "@/components/report/WeekStep";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { entitlements } from "@/lib/server/profile";
-import { quizViews } from "@/lib/server/quiz";
 import { eventFollowState } from "@/lib/server/result-follows";
 import { insightMarkets } from "@/lib/server/markets";
 import { makeableStart, reportList, reportOf } from "@/lib/server/report";
@@ -81,20 +80,19 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
   const report = current ? await reportOf(profile, period, current.start) : null;
   // 아래 넷은 서로 기다리지 않게 한 번에 받는다(2026-12-04 '리포트 뜨는 속도가 너무 느려': 차례로 받았다).
   // 결과 알림(2026-12-01): Premium의 이번 주 일정마다 받는지(lib/server/result-follows.ts)
-  // 결과 맞히기 O/X(2026-12-02): Free·Premium 같이, 일정마다 질문과 고른 것
+  // 결과 맞히기 O/X(2026-12-02)는 2026-12-26 없앴다(2주 동안 고른 사람 2명, 사용자 '모두 다 해')
   // 탭 '수치로 보면'·'이번 주'(2026-12-04): 지난주 마감 → 지금(ECOS)과 다음 주 미국 지표 발표일(FRED). 둘 다 바깥 서버라 늦으면 리포트를 붙잡아서
   // 공유 캐시(lib/server/markets·us-releases)에 담고, 그래도 1.5초 안에 안 오면 그 칸 없이 먼저 보인다
   const ahead = report?.kind === "ahead" ? report : null;
   // Free 탭 끝 버튼 아래 '처음 구독하면 무료 체험'은 구독한 적 없는 사람만(결제 페이지와 같은 판단, 2026-12-05)
-  const [follows, quizzes, markets, releases, hadSub] = ahead
+  const [follows, markets, releases, hadSub] = ahead
     ? await Promise.all([
         premium ? eventFollowState(profile.id, ahead.start, ahead.outlook) : ({} as Awaited<ReturnType<typeof eventFollowState>>),
-        quizViews(profile.id, ahead.start, ahead.outlook),
         within(insightMarkets(["kospi", "usdkrw", "ktb3y", "base"], today), EXTERNAL_WAIT_MS, []),
         within(usReleaseDates(today), EXTERNAL_WAIT_MS, []),
         premium ? true : hadSubscription(profile.id).catch(() => true),
       ])
-    : [{}, {}, [], [], true];
+    : [{}, [], [], true];
   // 이번 주 리포트가 아직 없으면(아침 작업 전이거나 그 뒤에 가입, 지난 7일에 앱을 안 연 Free) 지금 만들 수 있다
   const canMake = !list.some((r) => r.start === makeable);
   // 이번 주 것이 없을 때 지난 리포트로 가는 길(가장 최근 것)
@@ -187,9 +185,9 @@ async function WeeklyReport({ period, wanted, premium, openEvent }: { period: Re
             {/* 이번 주 리포트: 이번 주 한 줄 + 날짜 칸 + 날짜별 페이지(좌우로 넘김, 일정마다 핵심(아래 관련 기사)·결과에 따라·수치로 보면, 2026-12-10). Free는 서버가 추린 것만(aheadPreview) */}
             {report.kind === "ahead" ? (
               premium ? (
-                <AheadReportPremium nav={nav} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} data={report.data} outlook={report.outlook} follows={follows} quizzes={quizzes} markets={markets} releases={releases} />
+                <AheadReportPremium nav={nav} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} data={report.data} outlook={report.outlook} follows={follows} markets={markets} releases={releases} />
               ) : (
-                <AheadReportFree nav={nav} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} preview={aheadPreview(report.outlook)} quizzes={quizzes} markets={markets} releases={releases} firstSub={!hadSub} />
+                <AheadReportFree nav={nav} start={report.start} today={today} openEvent={report.start === wanted ? openEvent : undefined} preview={aheadPreview(report.outlook)} markets={markets} releases={releases} firstSub={!hadSub} />
               )
             ) : premium ? (
               <ReportBody period={period} start={report.start} data={report.data} />

@@ -9,19 +9,26 @@ import {
   foreignStreak,
   fxLine,
   krCloseLine,
+  parseCloses,
   parseDaily,
   parseQuote,
   parseTrend,
   previewQuotes,
+  quoteNote,
+  quoteStats,
+  recordLine,
   sectorLine,
   us10yLine,
   usCloseLine,
+  withNotes,
   type CloseBoard,
+  type DailyClose,
   type FlowDay,
   type NaverDaily,
   type NaverIndustry,
   type NaverQuote,
   type NaverTrend,
+  type Quote,
   type TapeQuote,
 } from '../market-tape';
 import { db } from './db';
@@ -37,7 +44,7 @@ export interface Tape {
   lines: string[];
   flow: FlowDay | null;
   /** 출근길만: 오늘의 증시 예상 칸에 보일 밤사이 숫자와 기준 줄(2026-12-25) */
-  preview?: { quotes: TapeQuote[]; basis: string } | null;
+  preview?: { quotes: TapeQuote[]; basis: string; day: string } | null;
   /** 퇴근길만: 오늘 장 마감 칸(숫자·누가·어디가, 2026-12-25) */
   close?: CloseBoard | null;
   /** 퇴근길만: 코스피 일별 시세(아침 예상 채점, 최근 것 25거래일쯤) */
@@ -73,6 +80,26 @@ const krTrend = (code: 'KOSPI' | 'KOSDAQ') => getJson<NaverTrend>(`https://m.sto
 /** 지수 일별 시세(시초가·종가). 아침 예상 채점과 급변 알림 기준(pipeline/src/breaking.ts도 같은 주소)이 쓴다 */
 export const krDaily = async (code: 'KOSPI' | 'KOSDAQ', n = 25) => parseDaily(await getJson<NaverDaily[]>(`https://m.stock.naver.com/api/index/${code}/price?pageSize=${n}&page=1`));
 const industries = async () => (await getJson<{ groups?: NaverIndustry[] }>('https://m.stock.naver.com/api/stocks/industry?page=1&pageSize=100'))?.groups ?? null;
+/**
+ * 일별 종가 1년치 남짓(한 쪽 60개가 상한이라 다섯 쪽, 약 14개월). 칸 아래 작은 줄과 AI 기록 줄(lib/market-tape quoteStats, 2026-12-26)에 쓴다.
+ * 몇 쪽 못 받으면 받은 것만(최근 쪽이 없거나 1년이 안 차면 계산하는 쪽이 말하지 않는다)
+ */
+async function closes(url: (page: number) => string): Promise<DailyClose[]> {
+  const pages = await Promise.all([1, 2, 3, 4, 5].map((p) => getJson<unknown>(url(p))));
+  const rows = pages.flatMap((p) => (Array.isArray(p) ? p : Array.isArray((p as { result?: unknown } | null)?.result) ? (p as { result: unknown[] }).result : []));
+  return parseCloses(rows as { localTradedAt?: string; closePrice?: string }[]);
+}
+const usCloses = (code: string) => closes((p) => `https://api.stock.naver.com/index/${code}/price?page=${p}&pageSize=60`);
+const ewyCloses = () => closes((p) => `https://api.stock.naver.com/stock/EWY/price?page=${p}&pageSize=60`);
+const krCloses = (code: 'KOSPI' | 'KOSDAQ') => closes((p) => `https://m.stock.naver.com/api/index/${code}/price?pageSize=60&page=${p}`);
+const fxCloses = () => closes((p) => `https://m.stock.naver.com/front-api/marketIndex/prices?category=exchange&reutersCode=FX_USDKRW&page=${p}&pageSize=60`);
+
+/** 칸마다 기록 계산: 칸 아래 작은 줄(이름 → 글)과 AI에게 줄 기록 줄. 값이 없거나 장이 안 끝난 칸은 뺀다 */
+function records(list: readonly { name: string; q: Quote | null; h: DailyClose[]; kind?: 'index' | 'fx'; closed?: boolean }[]): { notes: Map<string, string | undefined>; line: string | null } {
+  const stats = list.map(({ name, q, h, kind, closed = true }) => ({ name, kind, s: q && (!closed || q.closed) ? quoteStats(h, { day: q.day, value: q.value }) : null }));
+  return { notes: new Map(stats.map((x) => [x.name, quoteNote(x.s, x.kind)])), line: recordLine(stats) };
+}
+
 const marketIndex = async (category: 'exchange' | 'bond', code: string) =>
   (await getJson<{ result?: NaverQuote }>(`https://m.stock.naver.com/front-api/marketIndex/productDetail?category=${category}&reutersCode=${encodeURIComponent(code)}`))?.result ?? null;
 
@@ -81,7 +108,7 @@ const marketIndex = async (category: 'exchange' | 'bond', code: string) =>
  * 증권사 장 전 시황이 보는 차례 그대로다(야간선물만 없다)
  */
 export async function overnightTape(date: string): Promise<Tape> {
-  const [nasdaq, sp500, dow, sox, ewy, us10y, fx, trend] = await Promise.all([
+  const [nasdaq, sp500, dow, sox, ewy, us10y, fx, trend, hist] = await Promise.all([
     usIndex('.IXIC'),
     usIndex('.INX'),
     usIndex('.DJI'),
@@ -90,6 +117,7 @@ export async function overnightTape(date: string): Promise<Tape> {
     marketIndex('bond', 'US10YT=RR'),
     marketIndex('exchange', 'FX_USDKRW'),
     krTrend('KOSPI'),
+    Promise.all([usCloses('.DJI'), usCloses('.INX'), usCloses('.IXIC'), usCloses('.SOX'), ewyCloses(), fxCloses()]),
   ]);
   const us = usCloseLine(
     [
@@ -112,22 +140,34 @@ export async function overnightTape(date: string): Promise<Tape> {
     parseQuote(fx),
     date,
   );
+  // 칸 아래 작은 줄과 AI 기록 줄(1년 새 최고·평소 폭의 몇 배·며칠째, 2026-12-26)
+  const [hDow, hSp, hNas, hSox, hEwy, hFx] = hist;
+  const rec = records([
+    { name: '다우', q: parseQuote(dow), h: hDow },
+    { name: 'S&P500', q: parseQuote(sp500), h: hSp },
+    { name: '나스닥', q: parseQuote(nasdaq), h: hNas },
+    { name: '필라델피아 반도체', q: parseQuote(sox), h: hSox },
+    { name: '한국 ETF', q: parseQuote(ewy), h: hEwy },
+    { name: '원/달러', q: parseQuote(fx), h: hFx, kind: 'fx', closed: false },
+  ]);
   // 전 거래일 수급: 출근길엔 오늘 장이 아직 안 열려 마지막 거래일 값이 나온다
   const lastDay = lastTradingDay(date);
   const flow = parseTrend(trend);
   const today = flow?.day === lastDay ? flow : null;
   const streak = today ? flowStreakLine('코스피', [...(await flowHistory(lastDay)), today], tradingDays(lastDay, 6)) : null;
   return {
-    lines: [us, ewyLine(parseQuote(ewy), date), us10yLine(parseQuote(us10y), date), fxLine(parseQuote(fx), date), flowLine('전 거래일 코스피', trend, lastDay), streak].filter((x): x is string => !!x),
+    lines: [us, ewyLine(parseQuote(ewy), date), us10yLine(parseQuote(us10y), date), fxLine(parseQuote(fx), date), rec.line, flowLine('전 거래일 코스피', trend, lastDay), streak].filter(
+      (x): x is string => !!x,
+    ),
     flow: today,
-    preview,
+    preview: preview && { ...preview, quotes: withNotes(preview.quotes, rec.notes) },
   };
 }
 
 /** 퇴근길(장 마감) 숫자: 오늘 코스피·코스닥 종가, 투자자별 순매수(잠정)와 외국인 연속 일수, 업종 등락 위·아래, 원/달러. 장이 쉬는 날은 비어 있다 */
 export async function closeTape(date: string): Promise<Tape> {
   if (isMarketClosedDate(date)) return { lines: [], flow: null };
-  const [kospi, kosdaq, kospiTrend, kosdaqTrend, fx, sectors, history, bars] = await Promise.all([
+  const [kospi, kosdaq, kospiTrend, kosdaqTrend, fx, sectors, history, bars, hist] = await Promise.all([
     krIndex('KOSPI'),
     krIndex('KOSDAQ'),
     krTrend('KOSPI'),
@@ -136,22 +176,36 @@ export async function closeTape(date: string): Promise<Tape> {
     industries(),
     flowHistory(date),
     krDaily('KOSPI'),
+    Promise.all([krCloses('KOSPI'), krCloses('KOSDAQ'), fxCloses()]),
   ]);
   const flow = parseTrend(kospiTrend);
   const today = flow?.day === date ? flow : null;
   // 업종 등락은 장이 끝난 뒤 값만(장중이면 마감 시황이 아니다)
   const closed = parseQuote(kospi)?.closed && parseQuote(kospi)?.day === date;
   const days = tradingDays(date, 6);
-  const close = closeBoard(
+  // 칸 아래 작은 줄과 AI 기록 줄(2026-12-26). 오늘 마감한 지수만
+  const [hKospi, hKosdaq, hFx] = hist;
+  const todayQ = (raw: NaverQuote | null) => {
+    const q = parseQuote(raw);
+    return q?.closed && q.day === date ? q : null;
+  };
+  const rec = records([
+    { name: '코스피', q: todayQ(kospi), h: hKospi },
+    { name: '코스닥', q: todayQ(kosdaq), h: hKosdaq },
+    { name: '원/달러', q: parseQuote(fx)?.day === date ? parseQuote(fx) : null, h: hFx, kind: 'fx', closed: false },
+  ]);
+  const board = closeBoard(
     { kospi: parseQuote(kospi), kosdaq: parseQuote(kosdaq), fx: parseQuote(fx), flow: today, streak: today ? foreignStreak([...history, today], days) : null, sectors: closed ? sectors : null },
     date,
   );
+  const close = board && { ...board, quotes: withNotes(board.quotes, rec.notes) };
   return {
     close,
     bars,
     lines: [
       krCloseLine('코스피', parseQuote(kospi), date),
       krCloseLine('코스닥', parseQuote(kosdaq), date),
+      rec.line,
       flowLine('코스피', kospiTrend, date),
       today ? flowStreakLine('코스피', [...history, today], tradingDays(date, 6)) : null,
       flowLine('코스닥', kosdaqTrend, date),

@@ -8,7 +8,6 @@ import { addDays, kstDate } from '@maengo/core/kst';
 import { marketPromptLine } from '@maengo/core/markets';
 import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
 import { aheadStart, type Outlook } from '@maengo/core/outlook';
-import { cleanQuiz, QUIZ_SCHEMA, QUIZ_SYSTEM, quizable, quizPrompt, type OutlookQuiz } from '@maengo/core/quiz';
 import { check, db } from './lib/db';
 import { env } from './lib/env';
 import { extractArticle } from './lib/extract';
@@ -181,43 +180,6 @@ export async function composeDeep(outlook: Outlook, k: number, now = new Date(),
   }
 }
 
-/** 결과 맞히기 질문 하나 만드는 시간(작은 AI 한 번) */
-const QUIZ_MS = 30_000;
-
-/**
- * 결과 맞히기 O/X 질문이 없는 딥리서치 일정에 질문을 붙인다(2026-12-02 사용자, core/quiz.ts). 일정 날 전까지만.
- * 한 번 만든 질문은 딥리서치를 다시 만들어도 바꾸지 않는다(이미 고른 사람이 있어서)
- */
-async function fillQuizzes(start: string, today: string, deadline: number): Promise<number> {
-  const o = await outlookOf(start);
-  if (!o?.deep) return 0;
-  let made = 0;
-  for (const [key, d] of Object.entries(o.deep)) {
-    const e = o.events[Number(key)];
-    if (!e || o.quiz?.[key] || !quizable(d) || e.date <= today) continue;
-    if (deadline - Date.now() < QUIZ_MS) break;
-    try {
-      const raw = await ask({ system: QUIZ_SYSTEM, user: quizPrompt(e, d), schema: QUIZ_SCHEMA, name: 'deep_quiz', timeoutMs: 25_000 }, (u) => void recordOpenAiUsage(u));
-      const q = cleanQuiz(raw);
-      if (!q) {
-        console.warn(`[report_deep] 맞히기 질문 모양이 맞지 않음(일정 ${key}): ${JSON.stringify(raw).slice(0, 120)}`);
-        continue;
-      }
-      await saveQuiz(start, key, { q, at: new Date().toISOString(), model: OPENAI_MODELS.report });
-      made++;
-    } catch (err) {
-      console.error(`[report_deep] 맞히기 질문 실패(일정 ${key}): ${String((err as Error)?.message ?? err).slice(0, 160)}`);
-    }
-  }
-  return made;
-}
-
-async function saveQuiz(start: string, key: string, quiz: OutlookQuiz): Promise<void> {
-  const o = await outlookOf(start);
-  if (!o || o.quiz?.[key]) return;
-  check(await db.from('report_outlooks').update({ data: { ...o, quiz: { ...(o.quiz ?? {}), [key]: quiz } } }).eq('start_date', start), 'report_outlooks quiz');
-}
-
 /** 그 주 정리에 딥리서치(또는 실패한 때)를 적는다. 정리의 다른 칸은 그대로 */
 async function saveDeep(start: string, k: number, deep: OutlookDeep | null, now: Date): Promise<void> {
   const o = await outlookOf(start);
@@ -239,7 +201,7 @@ export async function runReportDeep(
   deadline = now.getTime() + 240_000,
   onSaved?: (deep: OutlookDeep) => Promise<void>,
 ): Promise<{ stats: Record<string, number>; unfinished: boolean }> {
-  const stats = { targets: 0, made: 0, failed: 0, later: 0, quiz: 0 };
+  const stats = { targets: 0, made: 0, failed: 0, later: 0 };
   const hour = kstHour(now);
   if (hour >= 7 && hour < 10) return { stats, unfinished: false };
   const today = kstDate(now);
@@ -286,8 +248,7 @@ export async function runReportDeep(
       await saveDeep(start, k, null, now).catch((err: unknown) => console.error('[report_deep] 실패 기록', String(err).slice(0, 120)));
     }
   }
-  // 결과 맞히기 질문(딥리서치를 만든 뒤, 남은 시간 안에서)
-  if (!unfinished) stats.quiz = await fillQuizzes(start, today, deadline);
-  if (stats.targets || stats.quiz) console.log('[report_deep]', JSON.stringify({ start, ...stats, unfinished }));
+  // 결과 맞히기 O/X 질문은 2026-12-26 화면과 함께 없앴다(2주 동안 고른 사람 2명, 사용자 '모두 다 해')
+  if (stats.targets) console.log('[report_deep]', JSON.stringify({ start, ...stats, unfinished }));
   return { stats, unfinished };
 }

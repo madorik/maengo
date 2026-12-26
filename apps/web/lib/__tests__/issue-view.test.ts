@@ -119,6 +119,10 @@ test('D-day와 날짜 글, 확인거리 앞 날짜 떼기', () => {
   assert.equal(dDay('2026-12-10', '2026-12-04'), 'D-6');
   assert.equal(railDate('2026-12-05', '2026-12-04'), '내일');
   assert.equal(railDate('2026-12-10', '2026-12-04'), '12월 10일');
+  // 오늘·내일 일정은 발표 시각을 알면 그 자리에 시각(2026-12-26), 먼 날은 날짜 그대로
+  assert.equal(railDate('2026-12-04', '2026-12-04', '22:30'), '22:30');
+  assert.equal(railDate('2026-12-05', '2026-12-04', '04:00'), '04:00');
+  assert.equal(railDate('2026-12-10', '2026-12-04', '22:30'), '12월 10일');
   assert.equal(withoutDate('12월 10일 서울 주간 아파트값'), '서울 주간 아파트값');
   assert.equal(withoutDate('30일 금융시장안정회의'), '금융시장안정회의');
   assert.equal(withoutDate('S&P의 90일 이내 신용등급 결정'), 'S&P의 90일 이내 신용등급 결정');
@@ -157,4 +161,11 @@ test('소식 속 값이 수준(물가 2.4%)이면 부호 없이, 증감(음수 �
   assert.equal(level[0]?.right, '2.3%');
   assert.equal(level[0]?.last, '12월');
   assert.equal(level[0]?.first, '9월 2.4%');
+});
+
+test('일정 줄: 확인거리 미국 지표엔 발표 시각, 리포트 일정은 받은 시각 그대로(2026-12-26)', () => {
+  const items = railItems([], [flow({ watch: ['12월 10일 미국 11월 소비자물가 발표'], watchDates: ['2026-12-10'] })], '2026-12-10');
+  assert.equal(items[0]?.clock, '22:30');
+  const week: WeekEvent[] = [{ start: '2026-12-07', index: 0, date: '2026-12-11', title: '미국 FOMC 결과', clock: { text: '04:00', min: 240 }, on: false, open: true }];
+  assert.equal(railItems(week, [], '2026-12-10')[0]?.clock, '04:00');
 });

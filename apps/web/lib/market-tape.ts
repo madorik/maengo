@@ -85,11 +85,16 @@ export function usCloseLine(quotes: readonly { name: string; q: Quote | null }[]
   return `뉴욕 ${dayText(us.day)}(현지) 마감: ${us.same.map((x) => `${x.name} ${comma(x.q.value, 2)}(${pctText(x.q.pct)})`).join(' · ')}`;
 }
 
-/** 오늘의 증시 예상 칸의 숫자 하나(2026-12-25): 이름, 값 글자('48,731.16'·'58.12달러'·'1,453.80원'), 전일보다 % */
+/**
+ * 밤사이·마감 숫자 칸 하나(2026-12-25): 이름, 값 글자('48,731.16'·'1,453.80원'), 전일보다 %.
+ * 값이 빈 글이면 값보다 등락이 뜻인 칸(한국 ETF: 달러 값은 읽는 사람에게 뜻이 없어 등락을 크게, 2026-12-26).
+ * note는 눈에 띌 때만 서버가 계산한 작은 줄('1년 새 최고'·'평소 폭의 2.3배'·'사흘째 상승', quoteNote)
+ */
 export interface TapeQuote {
   name: string;
   value: string;
   pct: number;
+  note?: string;
 }
 
 /**
@@ -101,14 +106,34 @@ export function previewQuotes(
   ewy: Quote | null,
   fx: Quote | null,
   date: string,
-): { quotes: TapeQuote[]; basis: string } | null {
+): { quotes: TapeQuote[]; basis: string; day: string } | null {
   const latest = usLatest(us, date);
   if (!latest) return null;
   const fresh = (q: Quote | null): q is Quote => !!q && daysBetween(q.day, date) >= 0 && daysBetween(q.day, date) <= US_STALE_DAYS;
   const quotes: TapeQuote[] = latest.same.map((x) => ({ name: x.name, value: comma(x.q.value, 2), pct: x.q.pct }));
-  if (fresh(ewy) && ewy.closed) quotes.push({ name: '한국 ETF', value: `${comma(ewy.value, 2)}달러`, pct: ewy.pct });
+  // 한국 ETF는 달러 값 대신 등락을 크게(2026-12-26 점검: '126.69달러'는 읽는 사람에게 뜻이 없고, 우리 장 출발을 가늠하는 건 등락이다)
+  if (fresh(ewy) && ewy.closed) quotes.push({ name: '한국 ETF', value: '', pct: ewy.pct });
   if (fresh(fx)) quotes.push({ name: '원/달러', value: `${comma(fx.value, 2)}원`, pct: fx.pct });
-  return { quotes, basis: `뉴욕 ${dayText(latest.day)} 마감 기준` };
+  return { quotes, basis: `뉴욕 ${dayText(latest.day)} 마감 기준`, day: latest.day };
+}
+
+/** 밤사이 숫자 칸만(오늘의 증시 예상을 숨긴 동안, BriefingInsight.overnight) */
+export interface OvernightBoard {
+  title: string;
+  quotes: TapeQuote[];
+  basis: string;
+}
+
+/**
+ * 출근길 밤사이 숫자 칸(2026-12-26 사용자 '모두 다 해', 점검 제안 1: 예상을 숨긴 동안에도 숫자는 보인다).
+ * 뉴욕 마감이 바로 전날(현지)이면 '밤사이 미국 증시'(화~토 아침), 그보다 앞이면 국내 장이 열리는 아침에만 '지난 미국 장 마감'(월요일·연휴 뒤 첫 거래일).
+ * 일요일·연휴 아침처럼 장도 안 열고 밤사이도 아니면 null
+ */
+export function overnightBoard(p: { quotes: TapeQuote[]; basis: string; day?: string } | null | undefined, date: string, marketOpen: boolean): OvernightBoard | null {
+  if (!p?.quotes.length || !p.day) return null;
+  const gap = daysBetween(p.day, date);
+  if (gap === 1) return { title: '밤사이 미국 증시', quotes: p.quotes, basis: p.basis };
+  return marketOpen && gap > 1 ? { title: '지난 미국 장 마감', quotes: p.quotes, basis: p.basis } : null;
 }
 
 /** 미국 상장 한국 ETF(EWY) 한 줄. 국내 장 출발을 가늠하는 숫자(장 전 시황이 'MSCI 한국 ETF'로 쓴다) */
@@ -325,4 +350,129 @@ function sectorWhere(groups: readonly NaverIndustry[] | null | undefined, indexP
   const show = (g: (typeof list)[number]) => `${g.name} ${pctText(g.rate)}`;
   const pick = indexPct <= -0.3 ? down.slice(0, 2) : indexPct >= 0.3 ? up.slice(0, 2) : [...up.slice(0, 1), ...down.slice(0, 1)];
   return pick.map(show).join(' · ');
+}
+
+// ── 칸 아래 작은 줄(2026-12-26 사용자 '모두 다 해. 넣으면 좋을 데이터도 넣어', 보고서 '넣으면 좋을 데이터' 2·3) ──
+// 숫자 칸이 '+1.14%'만으로는 큰지 작은지 모른다. 일별 종가 1년치로 서버가 계산해 눈에 띌 때만 한 줄: 1년 새 최고·최저 > 평소 하루 폭의 N배 > 사흘째 넘게 같은 쪽.
+// AI에게도 같은 계산(그리고 1년 최고치에서 얼마나 내려와 있는지)을 데이터 줄로 준다(recordLine). AI가 지어내는 숫자가 아니다
+
+/** 일별 종가 하나 */
+export interface DailyClose {
+  day: string;
+  close: number;
+}
+
+/** 네이버 일별 시세(지수·종목·환율 모두 localTradedAt·closePrice) → 날짜·종가, 오래된 것부터. 같은 날이 겹치면 하나만 */
+export function parseCloses(rows: readonly { localTradedAt?: string; closePrice?: string }[] | null | undefined): DailyClose[] {
+  const byDay = new Map<string, number>();
+  for (const r of rows ?? []) {
+    const day = /^\d{4}-\d{2}-\d{2}/.exec(r.localTradedAt ?? '')?.[0];
+    const close = num(r.closePrice);
+    if (day && Number.isFinite(close) && close > 0 && !byDay.has(day)) byDay.set(day, close);
+  }
+  return [...byDay].map(([day, close]) => ({ day, close })).sort((a, b) => (a.day < b.day ? -1 : 1));
+}
+
+/** 평소 폭을 재는 거래일 수 */
+const USUAL_DAYS = 20;
+/** '1년 새'라고 말하려면 이만큼 지난 날까지 기록이 있어야 한다(받기가 몇 쪽 실패하면 말하지 않는다) */
+const YEAR_COVER_DAYS = 330;
+
+export interface QuoteStats {
+  /** 마지막 날 등락 방향과 그 방향이 이어진 거래일 수(보합이면 0) */
+  sign: number;
+  run: number;
+  /** 마지막 날 등락 폭이 앞선 20거래일 평균 폭의 몇 배인지(기록이 모자라면 null) */
+  ratio: number | null;
+  /** 마지막 날 등락(%) */
+  pct: number;
+  /** 1년 새 최고·최저인지와 1년 최고치(기록이 1년이 안 되면 null) */
+  high: DailyClose | null;
+  isHigh: boolean;
+  isLow: boolean;
+  /** 1년 최고치보다 몇 %(내려와 있으면 음수) */
+  fromHigh: number | null;
+}
+
+/** 지난 일별 종가에 오늘 값(q)을 이어 붙여 계산한다(기록 끝이 오늘보다 앞서거나 오늘이 이미 있어도 같게). 기록이 모자라면 null */
+export function quoteStats(history: readonly DailyClose[], q: { day: string; value: number }): QuoteStats | null {
+  const past = history.filter((d) => d.day < q.day);
+  // 최근 쪽을 못 받았으면(마지막 기록이 일주일 넘게 앞서면) 오늘 등락이 몇 달 치 차이가 되니 계산하지 않는다
+  if (past.length < 2 || daysBetween(past.at(-1)!.day, q.day) > 7) return null;
+  const series = [...past, { day: q.day, close: q.value }];
+  const pcts = series.slice(1).map((d, k) => (d.close / series[k]!.close - 1) * 100);
+  const pct = pcts.at(-1)!;
+  const sign = Math.sign(Math.round(pct * 100));
+  let run = 0;
+  if (sign) for (let i = pcts.length - 1; i >= 0 && Math.sign(Math.round(pcts[i]! * 100)) === sign; i--) run++;
+  const usual = pcts.slice(-1 - USUAL_DAYS, -1);
+  const mean = usual.length === USUAL_DAYS ? usual.reduce((a, x) => a + Math.abs(x), 0) / USUAL_DAYS : 0;
+  const ratio = mean > 0 ? Math.abs(pct) / mean : null;
+  const from = new Date(Date.parse(`${q.day}T00:00:00Z`) - 365 * 86_400_000).toISOString().slice(0, 10);
+  const year = series.filter((d) => d.day >= from);
+  // 가운데 쪽을 못 받아 빈 달이 있어도 '1년 새 최고'라 하지 않게 날 수도 본다(1년은 거래일 약 250일)
+  const covered = daysBetween(series[0]!.day, q.day) >= YEAR_COVER_DAYS && year.length >= 200;
+  if (!covered) return { sign, run, ratio, pct, high: null, isHigh: false, isLow: false, fromHigh: null };
+  const before = year.slice(0, -1);
+  const high = year.reduce((a, d) => (d.close > a.close ? d : a), year[0]!);
+  return {
+    sign,
+    run,
+    ratio,
+    pct,
+    high,
+    isHigh: before.every((d) => q.value > d.close),
+    isLow: before.every((d) => q.value < d.close),
+    fromHigh: (q.value / high.close - 1) * 100,
+  };
+}
+
+/** 평소의 몇 배부터 말하나, 그리고 그때도 이만큼은 움직여야(조용한 날의 0.3%가 '평소의 2배'로 튀지 않게): 지수 1%, 환율 0.4% */
+const RATIO_MIN = 2;
+const MOVE_MIN = { index: 1, fx: 0.4 } as const;
+
+const RUN_WORD = ['', '', '이틀째', '사흘째', '나흘째', '닷새째'];
+/** '사흘째 상승'·'6거래일 연속 하락' */
+const runText = (run: number, sign: number) => `${RUN_WORD[run] ?? `${run}거래일 연속`} ${sign > 0 ? '상승' : '하락'}`;
+const ratioText = (r: number) => `평소 폭의 ${(Math.round(r * 10) / 10).toFixed(1)}배`;
+
+/** 칸 아래 작은 줄 하나: 1년 새 최고·최저 > 평소 폭의 N배 > 사흘째 넘게 같은 쪽. 눈에 띌 것이 없으면 undefined */
+export function quoteNote(s: QuoteStats | null, kind: 'index' | 'fx' = 'index'): string | undefined {
+  if (!s) return undefined;
+  if (s.isHigh) return '1년 새 최고';
+  if (s.isLow) return '1년 새 최저';
+  if (s.ratio != null && s.ratio >= RATIO_MIN && Math.abs(s.pct) >= MOVE_MIN[kind]) return ratioText(s.ratio);
+  if (s.run >= 3) return runText(s.run, s.sign);
+  return undefined;
+}
+
+/** 1년 최고치에서 이만큼 넘게 내려와 있으면 AI 데이터 줄에 적는다(조정 −10%·약세장 −20%를 가늠하게) */
+const FROM_HIGH_MIN = 5;
+
+/**
+ * AI에게 줄 기록 한 줄: '기록·흐름(일별 종가로 서버 계산): 나스닥 사흘째 상승, 1년 새 최고 · 필라델피아 반도체 평소 하루 폭의 2.3배, 1년 최고치(12월 10일)보다 −6.2%'.
+ * 칸 아래 줄과 같은 기준에 1년 최고치에서 내려온 폭을 더한다. 쓸 게 없으면 null
+ */
+export function recordLine(stats: readonly { name: string; s: QuoteStats | null; kind?: 'index' | 'fx' }[]): string | null {
+  const parts = stats
+    .map(({ name, s, kind = 'index' }) => {
+      if (!s) return '';
+      const facts = [
+        s.isHigh ? '1년 새 최고' : s.isLow ? '1년 새 최저' : '',
+        s.ratio != null && s.ratio >= RATIO_MIN && Math.abs(s.pct) >= MOVE_MIN[kind] ? ratioText(s.ratio).replace('평소 폭', '평소 하루 폭') : '',
+        s.run >= 3 ? runText(s.run, s.sign) : '',
+        !s.isHigh && s.high && s.fromHigh != null && s.fromHigh <= -FROM_HIGH_MIN ? `1년 최고치(${dayText(s.high.day)})보다 −${Math.abs(s.fromHigh).toFixed(1)}%` : '',
+      ].filter(Boolean);
+      return facts.length ? `${name} ${facts.join(', ')}` : '';
+    })
+    .filter(Boolean);
+  return parts.length ? `기록·흐름(일별 종가로 서버 계산): ${parts.join(' · ')}` : null;
+}
+
+/** 칸마다 작은 줄을 붙인다(이름으로 찾는다) */
+export function withNotes(quotes: readonly TapeQuote[], notes: ReadonlyMap<string, string | undefined>): TapeQuote[] {
+  return quotes.map((q) => {
+    const note = notes.get(q.name);
+    return note ? { ...q, note } : q;
+  });
 }

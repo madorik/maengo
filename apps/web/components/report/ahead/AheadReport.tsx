@@ -10,10 +10,8 @@ import { IconChevronRight } from "@/components/icons";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 import { figureText, keepNumbers } from "@/lib/insight-card";
 import { dayClose, eventDays, firstDay, nextWeekNumbers, slashDate, splitTitle, type DayCloseCell, type EventDay } from "@/lib/report-view";
-import type { QuizView } from "@/lib/server/quiz";
 import { articleToken } from "@/lib/server/share-token";
 import { deepHref, ExpectLine, Fuzz, Marked, Outcome, OutcomeLocked, OutcomePeek, ResultLocked, ResultNote } from "../Outcome";
-import { QuizPick } from "../QuizPick";
 import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
 import { Signed } from "@/components/ui/Signed";
@@ -24,7 +22,7 @@ import type { WeekNav } from "../WeekStep";
 /**
  * 이번 주 리포트 한 편, 날짜별(2026-12-10 캔버스 '맹고 이번 주 리포트 구성 시안' 4차, 사용자 '이걸로 앱에 구현해줘'):
  * 이번 주 한 줄(AheadDays) → 일정 있는 날짜 칸 → 그날 페이지(좌우로 넘긴다).
- * 그날 페이지: 일정마다 머리(이름·관점·결과 알림 종) → 결과 맞히기 O/X 질문 → 핵심·결과에 따라·수치로 보면·관련 기사를 차례로(2026-12-25 탭을 없앴다) → 이날 마감(ECOS) → 관심사별로 보면(그날 일정에 닿는 것)
+ * 그날 페이지: 일정마다 머리(이름·관점·결과 알림 종) → 핵심·결과에 따라·수치로 보면·관련 기사를 차례로(2026-12-25 탭을 없앴다, 결과 맞히기 O/X는 2026-12-26 없앰) → 이날 마감(ECOS) → 관심사별로 보면(그날 일정에 닿는 것)
  * → 마지막 날엔 다음 주 일정. 페이지 아래 늘 지난주 일정 결과.
  * 예전 탭 넷의 내용은 이렇게 옮겼다: 이번 주 일정 줄 → 줄기·날짜 칸, 일정 분석 → 그날 페이지, 일정마다 볼 수치 → 일정의 수치로 보면,
  * 다음 주에 나올 수치 → 마지막 날, 결과 기록의 월요일에 본 갈래 → 결과에 따라의 맞은 갈래 체크. 코스피 그래프·지난주 마감부터 칸은 뺐다(줄기·이날 마감으로).
@@ -41,7 +39,6 @@ type Common = {
   markets: InsightMarket[];
   /** FRED 미국 지표 발표일(다음 주 일정) */
   releases: { id: number; date: string }[];
-  quizzes: Record<number, QuizView>;
   /** 주소(?e=)로 고른 일정 차례: 그 일정의 날짜를 펼친다(오늘 화면 '이번 주 일정' 줄, 2026-12-09) */
   openEvent?: number;
   /** 주 넘기기(기간과 이전·다음 주, 한 주 일정 줄 위에 그린다) */
@@ -146,7 +143,6 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
         title={e.title}
         first={first}
         unlock={e.k === tourAt}
-        quiz={c.quizzes[e.k] ? <QuizPick start={c.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-3" /> : null}
         bell={e.k in follows ? <ResultFollowButton start={c.start} index={e.k} initialOn={follows[e.k]} premium /> : null}
         tabs={tabs}
       />
@@ -223,7 +219,6 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
         k={e.k}
         title={e.title}
         first={first}
-        quiz={c.quizzes[e.k] ? <QuizPick start={preview.start} index={e.k} quiz={c.quizzes[e.k]!} className="mt-3" /> : null}
         bell={followable(e, !!e.result, c.today, hour, yesterday) ? <ResultFollowButton start={preview.start} index={-1} premium={false} /> : null}
         tabs={tabs}
       />
@@ -254,9 +249,9 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
 
 /**
  * 일정 한 편: 머리(이름 크게·관점 보통 + 결과 알림 종) → 탭. 날짜는 위 날짜 칸에 있어 머리에 다시 쓰지 않는다(2026-12-10 사용자 '날짜가 중복되어 나와, 타이틀이 위로').
- * 머리 아래 결과 맞히기 O/X 질문(2026-12-19 시안 B2), 그 아래 탭. 같은 날 둘째 일정부터는 위에 연한 남색 띠(화면 폭 가득 10px)로 나눈다. 일정 이름은 망고 작은 줄, 걸린 것은 24px(2026-12-12 10안, 사용자 '10안으로 진행해')
+ * 머리 아래 탭(결과 맞히기 O/X는 2026-12-26 없앴다: 2주 동안 고른 사람 2명, 사용자 '모두 다 해'). 같은 날 둘째 일정부터는 위에 연한 남색 띠(화면 폭 가득 10px)로 나눈다. 일정 이름은 망고 작은 줄, 걸린 것은 24px(2026-12-12 10안, 사용자 '10안으로 진행해')
  */
-function EventBlock({ k, title, first, unlock = false, quiz, bell, tabs }: { k: number; title: string; first: boolean; unlock?: boolean; quiz: ReactNode; bell: ReactNode; tabs: { key: string; label: string; content: ReactNode }[] }) {
+function EventBlock({ k, title, first, unlock = false, bell, tabs }: { k: number; title: string; first: boolean; unlock?: boolean; bell: ReactNode; tabs: { key: string; label: string; content: ReactNode }[] }) {
   const t = splitTitle(title);
   return (
     <article
@@ -274,8 +269,6 @@ function EventBlock({ k, title, first, unlock = false, quiz, bell, tabs }: { k: 
         </h2>
         {bell && <div className="-mr-2.5 mt-0.5 shrink-0">{bell}</div>}
       </div>
-      {/* 결과 맞히기 O/X 질문은 제목 바로 아래(2026-12-19 사용자 시안 B2: 예전엔 핵심 탭 맨 아래라 거의 안 눌렸다) */}
-      {quiz}
       {/* 핵심·결과에 따라·수치로 보면·관련 기사를 차례로(2026-12-25 사용자 '탭으로 분리하지말자'). 혜택 보기 1단계엔 '결과에 따라'가 그 자리에서 풀린다 */}
       <EventSections parts={tabs} />
     </article>

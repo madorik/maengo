@@ -5,7 +5,6 @@ export { MARKET_EVENT, UNCHECKABLE_EVENT, majorEvent } from './calendar';
 import { ADVICE_TO } from './context';
 import type { OutlookDeep } from './deep';
 import { cleanExpect, cleanPrev, combinedEvent, EXPECT_BASIS_RULE, EXPECT_PREV_RULE } from './expect';
-import type { OutlookQuiz } from './quiz';
 import type { OutlookResult, ResultWatch } from './result';
 import type { Impact } from './feed/impact';
 import { isMarketKey, type MarketKey, type ReportMarket } from './markets';
@@ -150,8 +149,8 @@ export interface Outlook {
   results?: Record<string, OutlookResult>;
   /** 결과를 찾아본 기록(키는 events 차례 번호) */
   resultWatch?: Record<string, ResultWatch>;
-  /** 결과 맞히기 O/X 질문(키는 events 차례 번호, 2026-12-02~, core/quiz.ts). 딥리서치를 다시 만들어도 그대로 둔다 */
-  quiz?: Record<string, OutlookQuiz>;
+  /** 결과 맞히기 O/X 질문(2026-12-02~12-25에 만든 것이 남아 있다). 2026-12-26 화면·만들기를 없앴다(사용자 '모두 다 해', 2주 동안 고른 사람 2명) */
+  quiz?: Record<string, unknown>;
 }
 
 /** Premium '관심사별로 보면' 한 칸 */

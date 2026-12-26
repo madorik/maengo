@@ -3,6 +3,7 @@ import { monthEdge } from "@maengo/core/issue";
 import { daysBetween, dueOf, watchFollowable } from "@maengo/core/calendar";
 import { sameStory } from "@maengo/core/same-story";
 import { arrowSign, tidyAmount } from "./insight-card";
+import { watchClock } from "./today-event";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
 
 // 오늘의 이슈 분석 형식 21 화면 계산(2026-12-04 시안): 숫자판 칸·머리 근거 그래프·이번 주 일정 줄. 그리기 없이 글과 숫자만(테스트한다).
@@ -196,11 +197,14 @@ export function dDay(date: string, today: string): string {
   return n <= 0 ? "D-day" : `D-${n}`;
 }
 
-/** 일정 줄 아래 날짜 글: 오늘·내일·'12월 10일' */
-export function railDate(date: string, today: string): string {
+/**
+ * 일정 줄 아래 날짜 글: 오늘·내일·'12월 10일'. 오늘·내일 일정에 발표 시각(한국 시각)을 알면 그 자리에 시각을('22:30'·'오전', 2026-12-26 점검:
+ * 미국 발표는 밤 10시 30분, FOMC는 새벽이라 'D-day 오늘'만으로는 언제 결과가 나오는지 몰랐다). 위 줄 D-day·D-1이 날을 말해 준다
+ */
+export function railDate(date: string, today: string, clock?: string): string {
   const n = daysBetween(today, date);
-  if (n === 0) return "오늘";
-  if (n === 1) return "내일";
+  if (n === 0) return clock ?? "오늘";
+  if (n === 1) return clock ?? "내일";
   return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일`;
 }
 
@@ -211,6 +215,8 @@ export interface RailItem {
   title: string;
   /** 아래 작은 글('예상 8만 5천 명') */
   sub: string;
+  /** 발표 시각(한국 시각 '22:30'·'오전'). 모르면 없다 */
+  clock?: string;
   follow: { kind: "report"; start: string; index: number; on: boolean; open: boolean } | { kind: "insight"; flow: number; text: string };
 }
 
@@ -274,6 +280,7 @@ export function railItems(events: WeekEvent[], flows: Flow[], today: string, max
       title: e.title,
       // '볼 숫자:' 같은 설명 말 없이 숫자만(2026-12-04 사용자 '설명글은 넣지 마')
       sub: e.watch?.value ? `${e.watch.label ? `${e.watch.label} ` : ""}${tidyAmount(e.watch.value)}` : "",
+      ...(e.clock ? { clock: e.clock.text } : {}),
       follow: { kind: "report", start: e.start, index: e.index, on: e.on, open: e.open },
     }));
   const squash = (s: string) => s.replace(/\s+/g, "");
@@ -288,7 +295,8 @@ export function railItems(events: WeekEvent[], flows: Flow[], today: string, max
       // 리포트 일정과 같은 날에 낱말 둘 이상이 겹치거나, 이름이 달라도 같은 일정(FOMC·연준 금리 결정)이면 한 줄만
       if (out.some((o) => (o.date === date && words.filter((x) => squash(o.title).includes(squash(x))).length >= 2) || same(o, date, title))) return;
       if (out.some((o) => o.follow.kind === "insight" && o.title === title)) return;
-      out.push({ key: `i${k}:${j}`, date, title, sub: f.title, follow: { kind: "insight", flow: k, text: w } });
+      const clock = watchClock(title, date);
+      out.push({ key: `i${k}:${j}`, date, title, sub: f.title, ...(clock ? { clock: clock.text } : {}), follow: { kind: "insight", flow: k, text: w } });
     }),
   );
   return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, max);

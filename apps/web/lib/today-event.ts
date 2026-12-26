@@ -31,7 +31,19 @@ export function eventClock(e: { date: string; title: string; source?: string }):
   const at = (min: number): EventClock => ({ text: hhmm(min), min });
   if (/FOMC|연준/.test(e.title)) return at(summer ? 3 * 60 : 4 * 60);
   if (/한국은행|금통위|금융통화위원회/.test(e.title)) return { text: "오전", min: 10 * 60 };
-  if (/고용보고서|비농업|소비자물가|CPI|생산자물가|PPI|소매판매|GDP|국내총생산|PCE|개인소비지출/.test(e.title)) return at(summer ? 21 * 60 + 30 : 22 * 60 + 30);
+  if (/고용보고서|비농업|소비자물가|CPI|생산자물가|PPI|소매판매|GDP|국내총생산|PCE|개인소비지출|실업수당|내구재/.test(e.title)) return at(summer ? 21 * 60 + 30 : 22 * 60 + 30);
+  return undefined;
+}
+
+/**
+ * 이슈 분석 확인거리(소식에서 온 일정)의 발표 시각(2026-12-26 일정 줄 시각). 확인거리 날짜는 발표하는 나라의 날짜라
+ * 미국 지표(동부 8시 30분 = 한국 같은 날 밤)와 금통위(오전)만 안다. FOMC(동부 오후 2시)는 한국 날짜로 다음 날 새벽이라 날짜와 시각이 어긋나 쓰지 않는다.
+ * 미국 지표는 '미국'·'美'가 제목에 있을 때만(한국 소비자물가·GDP는 오전 8시라 다르다)
+ */
+export function watchClock(title: string, date: string): EventClock | undefined {
+  if (/FOMC|연준/.test(title)) return undefined;
+  if (/한국은행|금통위|금융통화위원회/.test(title)) return { text: "오전", min: 10 * 60 };
+  if (/미국|美/.test(title)) return eventClock({ date, title, source: "calendar" });
   return undefined;
 }
 
