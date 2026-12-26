@@ -43,6 +43,16 @@ function shortTail(word: string, last: boolean): boolean {
   return /^[ㄱ-힣]{1,3}$/.test(bare(word));
 }
 
+/**
+ * 덩어리가 짧은 조사 낱말 하나뿐인지(한글 세 자 안쪽, 조사로 끝남, 때 말 아님): 그러면 뒤 낱말과 붙인다. 2026-12-26 '돌파 뒤 후퇴, 해킹에 / 상승폭 반납'처럼
+ * 마디 첫머리의 '해킹에'가 줄 끝에 혼자 남아 앞 마디에 붙은 말처럼 읽혔다(사용자 '문맥이 어색하잖아')
+ */
+function loneShort(text: string): boolean {
+  if (text.includes(" ") || /[,，…]$/.test(text)) return false;
+  const w = bare(text);
+  return /^[ㄱ-힣]{1,3}$/.test(w) && !TIME_HEAD.test(w) && !TIME_TAIL.test(w) && END.test(w);
+}
+
 /** 덩어리 하나와 그 앞 구분(띄어쓰기 ' ', 말줄임표 뒤처럼 붙어 있으면 '') */
 export interface Phrase {
   sep: "" | " ";
@@ -62,7 +72,9 @@ export function phrases(text: string): Phrase[] {
     const prev = words[i - 1];
     // 짧은 서술 낱말은 앞 낱말에 붙인다(앞이 쉼표·말줄임표로 끝났으면 그대로 끊는다)
     const tail = !!prev && sep === " " && !/[,，…]$/.test(prev.w) && shortTail(w, i === words.length - 1);
-    if (!prev || (!tail && breakAfter(prev.w, w))) out.push({ sep, text: w });
+    // 앞 덩어리가 짧은 조사 낱말 하나뿐이면('해킹에') 이 낱말과 붙인다
+    const lone = !!prev && sep === " " && loneShort(out[out.length - 1]!.text);
+    if (!prev || (!tail && !lone && breakAfter(prev.w, w))) out.push({ sep, text: w });
     else out[out.length - 1]!.text += `${sep}${w}`;
   });
   return out;

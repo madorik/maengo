@@ -9,6 +9,7 @@ import { AppPushOffer } from "@/components/app/AppPushOffer";
 import { WebAppNudges } from "@/components/app-install/WebAppNudges";
 import { AppWidgetSync } from "@/components/app/AppWidgetSync";
 import { ListenAppNudge } from "@/components/app-install/ListenAppNudge";
+import { PcListenGate } from "@/components/app-install/PcListenGate";
 import { ContextToastHost } from "@/components/context/ContextAsk";
 import { ItemAudioHost } from "@/components/app/ItemAudioHost";
 import { ListenWidget } from "@/components/listen/ListenWidget";
@@ -22,6 +23,7 @@ import { BoosterPopup } from "@/components/premium/BoosterPopup";
 import { TodayProvider } from "@/components/providers/TodayProvider";
 import { ToastProvider } from "@/components/ui/Toast";
 import { appInfoOf, isAppUserAgent } from "@/lib/app-client";
+import { isPcBrowser } from "@/lib/app-install";
 import { isInternalAccount } from "@/lib/server/admin";
 import { getTodayData, toProfileView } from "@/lib/server/feed";
 import { requireOnboarded } from "@/lib/server/session";
@@ -38,6 +40,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const platform = appInfoOf(ua)?.platform ?? "web";
   if (!profile.demo) after(() => recordVisit(profile.id, platform));
   const inApp = isAppUserAgent(ua);
+  // 운영 배포의 PC 브라우저는 듣기를 누르면 앱 받기로(2026-12-26, components/app-install/PcListenGate.tsx). 관리자도 같다
+  const pcListenGate = process.env.VERCEL_ENV === "production" && isPcBrowser(ua);
   // 앱을 연 적 있는 회원은 웹에서 앱 받기 안내를 보지 않는다(lib/app-install.ts). 오늘 데이터와 같이 읽는다
   const [today, usesApp] = await Promise.all([getTodayData(profile), inApp ? true : usedApp(profile.id)]);
   const view = { ...toProfileView(profile), usesApp };
@@ -57,6 +61,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <ContextToastHost />
             {/* 휴대폰 웹에서 화면이 꺼져 브리핑 듣기가 멈췄을 때 앱을 한 번 권한다 */}
             {!inApp && <ListenAppNudge />}
+            {pcListenGate && <PcListenGate />}
             {/* 웹 회원에게 다음 날 돌아왔을 때·브리핑을 다 들었을 때 앱을 한 번 권한다(모든 권유 합쳐 하루 한 번, 2026-11-11) */}
             {!inApp && <WebAppNudges pushEnabled={profile.pushEnabled} />}
             {/* 앱에서 알림을 안 켠 회원에게 오늘 화면에서 한 번 묻는다(1.3.1 안드로이드는 권한 버그로 못 켰다, 2026-11-11).
