@@ -15,6 +15,7 @@ import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { Spinner } from "@/components/ui/Spinner";
 import { Sheet } from "@/components/ui/Sheet";
 import { claimDock, clearPlayerExpand, releaseDock, requestPlayerOpen, setPlayerDocked, takePlayerOpenWhenReady, useDock } from "@/lib/float-dock";
+import { setPlayerFolded, showFolded, usePlayerFolded } from "@/lib/player/fold";
 import { briefingKey, setProgram, useProgram, type Program } from "@/lib/player/program";
 import { playerMorphPending, subscribeTour } from "@/lib/premium-tour";
 import { slotName } from "@maengo/core/sections";
@@ -36,7 +37,8 @@ import { SeekBar, SKIP_MS, SkipButton } from "./SeekBar";
  * 리포트(/report)에서는 내려 읽는 동안 막대를 접고 올리면 다시 편다(2026-12-19 시안 B2: 리포트 읽는 자리가 572px뿐이었다).
  * 넓은 화면(lg)은 아래 메뉴가 왼쪽에 있어 막대를 오른쪽 아래에 카드로 띄운다.
  * 플레이리스트를 듣는 동안은 "플레이리스트"로 바뀌고, 맨 아래 버튼으로 오늘 소식 듣기로 돌아온다.
- * 막대를 작은 망고 버튼으로 접고 펴던 것(2026-12-04 ✕·밀어서 접기)은 없앴다: 아래에 붙은 막대는 내용을 가리지 않고(화면 아래 여백을 막대만큼 둔다), 접으면 입구가 하나 더 생긴다.
+ * 막대 오른쪽 끝 화살표로 접으면 오른쪽 아래 작은 앵커 얼굴만 남고, 누르면 다시 펴진다(2026-12-26 사용자 '오늘 오전 브리핑 이거 열고 닫기 가능하게 해줘. 거슬린다',
+ * lib/player/fold.ts. 12-19에 접기를 없앴다가 되살렸다). 접어 둔 동안은 '앵커가 읽어 드릴까요?' 권유도 띄우지 않는다. 듣던 소리는 접어도 이어진다.
  * 글 화면에는 띄우지 않는다(2026-11-11, 예전엔 플레이어가 돌 때만 띄웠다). 그 자리는 물어보기 버튼(components/article/AskDock.tsx)이 쓴다
  * (2026-11-03 사용자 결정). 띄웠는지는 lib/float-dock.ts로 알려 맹고 AI 버튼이 그 위로 올라가게 하고, 두 창은 한 번에 하나만 편다.
  * 앱(inApp)에서는 창 대신 화면을 꽉 채우는 시트(components/ui/Sheet.tsx full)로 연다(2026-10-19 사용자 결정): 끌어 내리기·안드로이드 뒤로 가기로 닫힌다.
@@ -148,7 +150,20 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
   // 알림을 눌러 들어온 브리핑(막대를 펼치라는 신호가 온 브리핑)은 묻지 않는다(앵커 쪽이 이미 펼쳐진다)
   const [pushedFor, setPushedFor] = useState<string | null>(null);
   if (floating.expand && pushedFor !== briefing) setPushedFor(briefing);
-  const offer = useListenOffer({ docked: !hidden, tourAhead, fromPush: pushedFor === briefing, pickedToday: program === "today" });
+  // 막대를 접어 두었는지(이 기기에 남는다). 알림으로 들어온 브리핑에서 다시 접었으면 refoldedFor
+  const foldedHere = usePlayerFolded();
+  const [refoldedFor, setRefoldedFor] = useState<string | null>(null);
+  const folded = showFolded({ folded: foldedHere, touring: tourAhead, fromPush: pushedFor === briefing, refolded: refoldedFor === briefing });
+  const unfoldRef = useRef<HTMLButtonElement>(null);
+  const fold = (v: boolean) => {
+    setPlayerFolded(v);
+    setRefoldedFor(v ? briefing : null);
+    if (v) setOpen(false);
+    track("player_tab", { kind: v ? "fold" : "unfold" });
+    // 누른 버튼이 사라지니 초점은 바뀐 모양의 버튼으로
+    requestAnimationFrame(() => (v ? unfoldRef : launcherRef).current?.focus({ preventScroll: true }));
+  };
+  const offer = useListenOffer({ docked: !hidden && !folded, tourAhead, fromPush: pushedFor === briefing, pickedToday: program === "today" });
   const offerCard = offer.kind ? <ListenOfferCard offer={offer} /> : null;
 
   // 출퇴근 알림을 눌러 들어오거나 앵커 브리핑을 틀었다는 신호(lib/float-dock.ts requestPlayerExpand)는 위에서 한 번 보고 바로 지운다.
@@ -398,7 +413,7 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
       inert={tucked || undefined}
       className={`fixed inset-x-0 bottom-[var(--tabbar-h)] z-[29] border-t border-line bg-paper pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--tabbar-h)))] transition-[translate,opacity] duration-200 ease-out motion-reduce:transition-none lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-[400px] lg:rounded-[20px] lg:border lg:pb-0 lg:shadow-[0_8px_24px_rgb(31_35_64/0.16)] ${tucked ? "pointer-events-none translate-y-full opacity-0 lg:translate-y-[calc(100%+24px)]" : ""}`}
     >
-      <div className="mx-auto flex h-20 max-w-[640px] items-center gap-3.5 pl-4 pr-[18px] lg:h-[72px] lg:max-w-none">
+      <div className="mx-auto flex h-20 max-w-[640px] items-center gap-3 pl-4 pr-1.5 lg:h-[72px] lg:max-w-none">
         <button
           ref={launcherRef}
           type="button"
@@ -440,14 +455,31 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
           )}
           {barProgram === "today" && p.preparing && <WaitRing since={p.waitSince} className="size-16" />}
         </span>
+        <button type="button" aria-label="플레이어 접기" onClick={() => fold(true)} className="-ml-1.5 flex h-14 w-11 shrink-0 items-center justify-center text-faint hover:text-sub">
+          <IconChevronDown className="size-6" />
+        </button>
       </div>
     </div>
+  );
+  // 접은 모양: 오른쪽 아래 작은 앵커 얼굴. 소리가 나는 동안은 망고 테두리로 알린다
+  const foldedFace = (
+    <button
+      ref={unfoldRef}
+      type="button"
+      aria-label={`플레이어 펼치기${anyPlaying ? ", 듣는 중" : ""}`}
+      onClick={() => fold(false)}
+      className={`fixed bottom-[calc(max(var(--tabbar-h),env(safe-area-inset-bottom))+12px)] right-3 z-[29] flex rounded-full shadow-[0_6px_18px_rgb(31_35_64/0.24)] active:scale-95 motion-reduce:active:scale-100 lg:bottom-6 lg:right-6 ${anyPlaying ? "outline-[3px] outline-mango outline-solid" : ""}`}
+    >
+      <AnchorFace voice={p.voice} sizes="96px" className="size-12" />
+    </button>
   );
   // 앱을 열 때 듣기 권유 카드는 막대 자리에서 막대 대신 뜬다(2026-12-12 시안 C안)
   const slot = offerCard ? (
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(max(var(--tabbar-h),env(safe-area-inset-bottom))+12px)] z-40 flex justify-center px-3 lg:inset-x-auto lg:bottom-6 lg:right-6 lg:justify-end lg:px-0">
       {offerCard}
     </div>
+  ) : folded && !open ? (
+    foldedFace
   ) : (
     bar
   );
