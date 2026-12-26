@@ -56,28 +56,13 @@ export const SOURCES: SourceSeed[] = [
   // 뉴스 분야 헤드라인(2026-10-11). 네이버 뉴스처럼 여러 언론사가 같이 다룬 소식만 헤드라인으로 고른다(tag.ts의 tagHeadlines).
   // 네이버 뉴스는 robots.txt로 모든 봇을 막고 AI·RAG 수집을 금지해서, 언론사가 직접 내는 섹션 RSS를 받는다.
   // 2026-10-11에 모두 열어 보고 넣었다(JTBC RSS는 2024년에 멈춰 뺐다. 조선일보 경제·문화 RSS는 하루 1~2개라 뺐다).
-  // 정치
-  { kind: 'rss', url: 'https://www.yna.co.kr/rss/politics.xml', name: '연합뉴스 정치', weight: 1.0, lang: 'ko', section: 'politics' },
-  { kind: 'rss', url: 'https://rss.donga.com/politics.xml', name: '동아일보 정치', weight: 0.9, lang: 'ko', section: 'politics' },
-  { kind: 'rss', url: 'https://www.khan.co.kr/rss/rssdata/politic_news.xml', name: '경향신문 정치', weight: 0.9, lang: 'ko', section: 'politics' },
-  { kind: 'rss', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/politics/?outputType=xml', name: '조선일보 정치', weight: 0.9, lang: 'ko', section: 'politics' },
-  { kind: 'rss', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=01', name: 'SBS 정치', weight: 0.9, lang: 'ko', section: 'politics' },
-  { kind: 'rss', url: 'https://www.hankyung.com/feed/politics', name: '한국경제 정치', weight: 0.8, lang: 'ko', section: 'politics' },
-  { kind: 'rss', url: 'https://www.newsis.com/RSS/politics.xml', name: '뉴시스 정치', weight: 0.8, lang: 'ko', section: 'politics' },
+  // 정치·사회 출처 14곳은 2026-12-26에 뺐다(사용자 '사회·정치 출처 끄고': 받는 기사의 45%인데 증시와 닿는 제목은 1~6%, DB에서는 …20261226210000)
   // 경제(연합뉴스 경제는 위 주식·금리에 있다)
   { kind: 'rss', url: 'https://rss.donga.com/economy.xml', name: '동아일보 경제', weight: 0.9, lang: 'ko', section: 'economy' },
   { kind: 'rss', url: 'https://www.khan.co.kr/rss/rssdata/economy_news.xml', name: '경향신문 경제', weight: 0.9, lang: 'ko', section: 'economy' },
   { kind: 'rss', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=02', name: 'SBS 경제', weight: 0.9, lang: 'ko', section: 'economy' },
   { kind: 'rss', url: 'https://www.hankyung.com/feed/economy', name: '한국경제 경제', weight: 0.9, lang: 'ko', section: 'economy' },
   { kind: 'rss', url: 'https://www.newsis.com/RSS/economy.xml', name: '뉴시스 경제', weight: 0.8, lang: 'ko', section: 'economy' },
-  // 사회
-  { kind: 'rss', url: 'https://www.yna.co.kr/rss/society.xml', name: '연합뉴스 사회', weight: 1.0, lang: 'ko', section: 'society' },
-  { kind: 'rss', url: 'https://rss.donga.com/national.xml', name: '동아일보 사회', weight: 0.9, lang: 'ko', section: 'society' },
-  { kind: 'rss', url: 'https://www.khan.co.kr/rss/rssdata/society_news.xml', name: '경향신문 사회', weight: 0.9, lang: 'ko', section: 'society' },
-  { kind: 'rss', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/national/?outputType=xml', name: '조선일보 사회', weight: 0.9, lang: 'ko', section: 'society' },
-  { kind: 'rss', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=03', name: 'SBS 사회', weight: 0.9, lang: 'ko', section: 'society' },
-  { kind: 'rss', url: 'https://www.hankyung.com/feed/society', name: '한국경제 사회', weight: 0.8, lang: 'ko', section: 'society' },
-  { kind: 'rss', url: 'https://www.newsis.com/RSS/society.xml', name: '뉴시스 사회', weight: 0.8, lang: 'ko', section: 'society' },
   // 생활/문화(네이버 생활/문화처럼 건강도 여기에)
   // IT/과학(ZDNet Korea·블로터·바이라인네트워크·AI타임스·디일렉도 이 분야로 센다)
   { kind: 'rss', url: 'https://rss.donga.com/science.xml', name: '동아일보 IT/의학', weight: 0.9, lang: 'ko', section: 'it-science' },
