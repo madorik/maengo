@@ -5,11 +5,13 @@ import { anchorFull, PREVIEW_TAIL } from "@maengo/core/briefing-script";
 import { slotName } from "@maengo/core/sections";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
+import { checkBooster } from "@/lib/booster-check";
 import { requestPlayerExpand, requestPlayerOpen } from "@/lib/float-dock";
 import { anchorArtwork, hideMedia, showMedia } from "@/lib/native/media";
 import { listenStep, paraAt, paraStarts } from "@/lib/player/anchor-time";
 import { briefingKey, setProgram } from "@/lib/player/program";
 import { useWaitVoice } from "@/lib/player/use-wait-voice";
+import { whenVisible } from "@/lib/when-visible";
 import { usePlayer } from "./PlayerProvider";
 import { useProfile } from "./ProfileProvider";
 import { useToday } from "./TodayProvider";
@@ -90,6 +92,8 @@ const HEARD_SEC = 10;
 const RETRY_MS = [2000, 5000];
 /** 다 듣고 오늘 소식으로 넘길 때, 오늘 소식이 이 안에 잠금 화면 자리를 가져가지 못했으면(재생이 막힘 등) 앵커 자리를 내린다 */
 const HANDOFF_MS = 10_000;
+/** 미리 듣기가 끝났을 때 핫부스터를 이만큼만 기다리고, 못 뜨면 창을 열어 묻는다(핫부스터는 그 창을 닫을 때 다시 묻는다, ListenWidget close) */
+const BOOSTER_WAIT_MS = 3000;
 
 /** '앵커 들음'과 어디까지 들었는지 남긴다(app/api/anchor/heard). 화면을 닫아도 가게 keepalive. 서버 오류는 다시 보내지 않는다(전처럼 연결이 끊겼을 때만) */
 function postHeard(w: { date: string; slot: string }, pct: number, preview: boolean): Promise<unknown> {
@@ -389,9 +393,10 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         track("listen_complete", { mode: a.src.includes("anchor-preview") ? "anchor_preview" : "anchor", slot: whereRef.current.slot });
         // 끝까지 들었다(들음을 남긴 브리핑만)
         const w = whereRef.current;
+        let noted: Promise<unknown> = Promise.resolve();
         if (heardRef.current === w.key && pctRef.current.key === w.key && pctRef.current.pct < 100) {
           pctRef.current = { key: w.key, pct: 100 };
-          postHeard(w, 100, a.src.includes("anchor-preview")).catch(() => {});
+          noted = postHeard(w, 100, a.src.includes("anchor-preview")).catch(() => {});
         }
         setStatus("done");
         setPosMs(0);
@@ -407,8 +412,16 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         // Free 앞부분이 끝나면 오늘 소식을 무료로 들을 수 있을 때 그대로 이어 간다(앵커가 끝에 '끝까지는 프리미엄에서…'라고 말한다).
         // 앵커 탭으로 돌아오면 'Premium으로 끝까지'를 묻는 칸이 남아 있다
         if (todayFreeRef.current) return bridgeThenToday();
-        // 오늘 무료 브리핑을 이미 다른 때 들었으면 창을 열어 Premium을 묻는다(막대만으로는 안 보인다)
-        requestPlayerOpen();
+        // 오늘 무료 브리핑을 이미 다른 때 들었으면 창을 열어 Premium을 묻는다(막대만으로는 안 보인다).
+        // 두 번째부터는 핫부스터가 그 자리에서 묻는다(2026-12-26, 까닭 anchor는 위 '들음'을 받은 서버가 남긴다). 떴으면 창은 열지 않는다(한 순간에 하나만).
+        // 오늘 소식으로 이어 간 사람에겐 소리 중간에 띄우지 않고, 다 듣거나 화면을 옮길 때 뜬다(PlayerProvider finish·BoosterPopup)
+        void noted.then(() =>
+          whenVisible(() => {
+            void checkBooster(BOOSTER_WAIT_MS).then((opened) => {
+              if (!opened) requestPlayerOpen();
+            });
+          }),
+        );
       }),
       on("error", () => {
         // 넘어가는 말을 못 받았으면 말 없이 오늘 소식으로

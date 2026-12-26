@@ -72,6 +72,7 @@ test('핫부스터: 증시의 가려진 날은 같은 화면을 다시 연 걸 �
   assert.equal(BOOST_MARKET_OPENS, 2);
   assert.equal(BOOST_HOURS, 3);
   assert.equal(BOOST_OFF_REASONS.has('market'), false);
+  assert.equal(BOOST_OFF_REASONS.has('anchor'), false);
 });
 
 // 2026-12-07: 무료 체험만 하고 결제 없이 끝난 사람도 핫부스터를 받는다. 체험 중(해지 예약 포함)·결제한 적 있으면 안 받는다

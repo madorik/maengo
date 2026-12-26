@@ -14,6 +14,7 @@ import { useTourSeen } from "@/components/today/FeatureTour";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { Spinner } from "@/components/ui/Spinner";
 import { Sheet } from "@/components/ui/Sheet";
+import { askBoosterAgain } from "@/lib/booster-check";
 import { claimDock, clearPlayerExpand, releaseDock, requestPlayerOpen, setPlayerDocked, takePlayerOpenWhenReady, useDock } from "@/lib/float-dock";
 import { setPlayerFolded, showFolded, usePlayerFolded } from "@/lib/player/fold";
 import { briefingKey, setProgram, useProgram, type Program } from "@/lib/player/program";
@@ -205,6 +206,8 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
   const close = () => {
     setOpen(false);
     launcherRef.current?.focus();
+    // 퇴근길 미리 듣기가 끝난 창을 닫았다: 창에 가려 기다리던 핫부스터가 있으면 지금 묻는다(2026-12-26, 까닭 anchor)
+    if (a.preview && a.status === "done") askBoosterAgain();
   };
   // 재생 버튼은 막지 않는다: 에피소드 정보를 받기 전이면 받는 대로 시작하고(그동안 도는 고리), 못 받았으면 다시 받아 시작한다
   const playLabel = playing ? "일시정지" : p.error && !p.ready ? "다시 시도" : "재생";

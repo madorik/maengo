@@ -17,9 +17,10 @@ export function askBoosterAgain(): void {
 
 /**
  * 팝업이 다시 묻고, 그래서 팝업이 떴는지 돌려준다. 별점 부탁처럼 같은 순간 다른 창을 띄울 곳이
- * 핫부스터가 뜨면 이번엔 물러서도록(두 창이 한꺼번에 뜨지 않게). 팝업이 없으면(Premium·웹) 바로 false
+ * 핫부스터가 뜨면 이번엔 물러서도록(두 창이 한꺼번에 뜨지 않게). 팝업이 없으면(Premium·웹) 바로 false.
+ * waitMs: 이만큼 기다려도 답이 없으면 false(다른 띠가 닫히길 기다리는 중일 수 있다). 바로 다른 창을 열어야 하는 곳은 짧게 준다
  */
-export function checkBooster(): Promise<boolean> {
+export function checkBooster(waitMs = ANSWER_MS): Promise<boolean> {
   return new Promise((resolve) => {
     let settled = false;
     const done = (opened: boolean) => {
@@ -28,7 +29,7 @@ export function checkBooster(): Promise<boolean> {
       window.clearTimeout(timer);
       resolve(opened);
     };
-    const timer = window.setTimeout(() => done(false), ANSWER_MS);
+    const timer = window.setTimeout(() => done(false), waitMs);
     const detail: BoosterCheckDetail = { done };
     window.dispatchEvent(new CustomEvent<BoosterCheckDetail>(BOOSTER_CHECK_EVENT, { detail }));
     if (!detail.taken) done(false);

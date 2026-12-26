@@ -126,9 +126,9 @@ export const BOOST_HOURS = 3;
 /**
  * 핫부스터를 띄운 까닭(표 boosters.reason): 브리핑을 여러 번 들음·결제 페이지에 두 번 옴·리포트에 두 번 들어옴·무료 체험만 하고 끝난 뒤 다시 옴(2026-12-07)·
  * 가입한 날 뒤 다른 날 앱을 다시 엶(2026-12-09)·1분 긴급 브리핑 미리 듣기를 끝까지 들음(2026-12-09 사용자 '3번 띄워')·
- * 증시에서 가려진 지난 날 분석을 두 번째 엶(2026-12-26 사용자 '증시 메뉴에도 넣어')
+ * 증시에서 가려진 지난 날 분석을 두 번째 엶(2026-12-26 사용자 '증시 메뉴에도 넣어')·앵커 미리 듣기가 끊기는 자리에 두 번째 옴(2026-12-26 사용자 '퇴근길 자리도 넣고')
  */
-export type BoostReason = 'listen' | 'premium_visit' | 'report' | 'trial_ended' | 'revisit' | 'urgent' | 'market';
+export type BoostReason = 'listen' | 'premium_visit' | 'report' | 'trial_ended' | 'revisit' | 'urgent' | 'market' | 'anchor';
 /** 쓰는 동안 생기는 까닭(듣기·결제 페이지·리포트·긴급 브리핑·증시). 'trial_ended'·'revisit'은 앱에 다시 오기만 하면 된다 */
 export type BoostSignal = Exclude<BoostReason, 'trial_ended' | 'revisit'>;
 /**
@@ -168,6 +168,12 @@ export const BOOST_PREMIUM_VISITS = 2;
 export const BOOST_REPORT_VISITS = 2;
 /** 증시에서 가려진 지난 날 분석을 두 번째 열었을 때(2026-12-26). 같은 날 화면을 다시 연 건 세지 않는다(marketOpenKey) */
 export const BOOST_MARKET_OPENS = 2;
+/**
+ * 앵커 브리핑 미리 듣기(Free 퇴근길)를 끝까지 들은 브리핑 수(2026-12-26). 처음엔 플레이어가 '이어서 끝까지 들어 볼까요?'만 묻고 두 번째부터 띄운다.
+ * 표 anchor_listens(14일 보관)로 세니 최근 2주 안에 두 번이고, 같은 브리핑을 다시 들은 건 한 번이다.
+ * 12-19에 끈 'listen'(들은 횟수만 채우면 뜸)과 달리 더 듣고 싶은데 끊긴 순간에만 뜬다
+ */
+export const BOOST_ANCHOR_ENDS = 2;
 /** 시간이 지나도록 결제하지 않았으면 이만큼 지난 뒤 다시 쓸 때 한 번 더 띄운다(2026-12-03 사용자 '가끔씩', 같은 날 '7일 뒤 말고 3일 뒤로') */
 export const BOOST_AGAIN_DAYS = 3;
 

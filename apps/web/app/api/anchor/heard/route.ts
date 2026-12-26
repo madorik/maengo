@@ -65,6 +65,8 @@ export async function POST(request: NextRequest) {
       .or(`pct.is.null,pct.lt.${pct}`);
     if (pctError) console.warn("[anchor] 들은 자리 남기기 실패", pctError.message);
   }
+  // Free 미리 듣기가 끊기는 자리까지 왔다: 핫부스터 까닭 'anchor'(2026-12-26, lib/server/booster.ts). 화면이 이 답을 받고 팝업에게 다시 묻게 하니 기다린다
+  if (pct === 100 && body?.preview === true) await noteBoosterSignal(profile, "anchor");
   // 처음 남길 때만 아래(지난 줄 지우기·핫부스터)
   if (pct !== undefined && pct > 0) return NextResponse.json({ ok: true });
   const { error: pruneError } = await db.from("anchor_listens").delete().lt("heard_at", new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString());

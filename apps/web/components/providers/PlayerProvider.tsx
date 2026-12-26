@@ -16,6 +16,7 @@ import { WAIT_DELAY_MS } from "@/lib/player/labels";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { checkBooster } from "@/lib/booster-check";
+import { whenVisible } from "@/lib/when-visible";
 import { hideMedia, newsArtwork, showMedia, type MediaAction } from "@/lib/native/media";
 import { PLAYLIST_MAX, playlistAudioUrl, playlistQuery } from "@/lib/playlist";
 import { engineOf, waitSpeechLeftMs, waitUrl } from "@/lib/voice-samples";
@@ -181,17 +182,6 @@ const SAVE_EVERY_MS = 3000;
 const PlayerContext = createContext<PlayerApi | null>(null);
 /** 플레이리스트는 직접 고른 소식이라 읽은 소식 건너뛰기를 하지 않는다 */
 const NO_READ: ReadonlySet<number> = new Set();
-
-/** 화면이 보이면 바로, 꺼져 있거나 앱이 뒤에 있으면 다시 보일 때 한 번 부른다 */
-function whenVisible(fn: () => void): void {
-  if (document.visibilityState === "visible") return fn();
-  const onShow = () => {
-    if (document.visibilityState !== "visible") return;
-    document.removeEventListener("visibilitychange", onShow);
-    fn();
-  };
-  document.addEventListener("visibilitychange", onShow);
-}
 
 export function PlayerProvider({ profile, children }: { profile: ProfileView; children: React.ReactNode }) {
   const { data, read, listened, markListened, briefingFree } = useToday();

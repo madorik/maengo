@@ -27,7 +27,7 @@ import {
 } from "../../lib/admin-stats";
 import { BarChart, Block, Figure, Figures, Foot, Mark, RowBar } from "./view-parts";
 
-const BOOST_REASON: Record<string, string> = { listen: "듣기", report: "일정", premium_visit: "결제 페이지", trial_ended: "체험 끝난 뒤", revisit: "다시 옴", urgent: "긴급 브리핑", market: "증시" };
+const BOOST_REASON: Record<string, string> = { listen: "듣기", report: "일정", premium_visit: "결제 페이지", trial_ended: "체험 끝난 뒤", revisit: "다시 옴", urgent: "긴급 브리핑", market: "증시", anchor: "퇴근길 듣기" };
 
 /** 타임라인에 그리는 체험 줄 수. 체험이 수백 건이면 화면이 1MB 가까이 커져서(합성 데이터 500건에 950KB) 최근 것만 그리고, 가운데 값·이유는 전체로 센다 */
 const TRIAL_ROWS = 20;
