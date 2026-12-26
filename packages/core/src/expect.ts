@@ -43,13 +43,15 @@ export function combinedEvent(title: string): boolean {
  * 일정에 값이 있으면 결과도 그 값을 그대로 쓴다(2026-12-09 사용자 'B', core/result cleanResult). 기사 값은 일정에 값이 없을 때만 들어와,
  * 일정 카드·딥리서치·Free 종·한마디('예상보다 높게')가 한 값으로 말한다
  */
-export const shownExpect = (e: { expect?: string }, r?: { expected?: string }): string | undefined => r?.expected ?? e.expect;
+export const shownExpect = (e: { title?: string; expect?: string }, r?: { expected?: string }): string | undefined =>
+  // 지표 둘을 묶은 일정은 저장된 값도 보이지 않는다(2026-12-26 점검: 막기 전에 만든 12-21 주 'GDP·PCE'가 '실제 4.3%, 시장 예상 0.0%'로 나란히 보였다)
+  e.title && combinedEvent(e.title) ? undefined : (r?.expected ?? e.expect);
 
 /**
  * 보여 줄 시장 예상 옆의 직전 값: 결과가 일정과 같은 예상 값으로 견줬으면 일정의 직전 값, 결과가 기사에서 따로 찾은 예상이면 결과의 직전 값(2026-12-24)
  */
-export const shownPrev = (e: { expect?: string; expectPrev?: string }, r?: { expected?: string; expectedPrev?: string }): string | undefined =>
-  r?.expected && r.expected !== e.expect ? r.expectedPrev : e.expectPrev;
+export const shownPrev = (e: { title?: string; expect?: string; expectPrev?: string }, r?: { expected?: string; expectedPrev?: string }): string | undefined =>
+  e.title && combinedEvent(e.title) ? undefined : r?.expected && r.expected !== e.expect ? r.expectedPrev : e.expectPrev;
 
 /** 직전 값의 길이('2.7%', '11만 9,000명', '3.75~4.00%', '전월 대비 0.1% 상승') */
 const PREV_MAX = 16;

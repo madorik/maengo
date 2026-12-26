@@ -229,6 +229,11 @@ test('지표 둘을 묶은 일정(2026-12-25 GDP·PCE에 시장 예상 0.0%): �
   assert.equal(combinedEvent('미·중 무역협상, 반도체 규제 분수령'), false);
   assert.equal(combinedEvent('미국 소비자물가, 2.8%·3.0% 갈림길'), false);
   assert.equal(combinedEvent('미국 고용보고서, 5,000선 탈환이냐'), false);
+  // 막기 전에 저장된 예상·직전 값도 화면에 보이지 않는다
+  const old = { title: '미국 GDP·PCE, 성장과 물가에 출렁일 증시', expect: '0.0%', expectPrev: '0.1%' };
+  assert.equal(shownExpect(old, { expected: '0.0%' }), undefined);
+  assert.equal(shownPrev(old), undefined);
+  assert.equal(shownExpect({ ...old, title: '미국 소비자물가, 예상 밑돌까' }), '0.0%');
   // 딥리서치가 예상을 찾아도 묶은 일정엔 넣지 않는다
   const e = { date: '2026-12-23', title: '미국 GDP·PCE, 성장과 물가에 출렁일 증시', teaser: '맛보기', detail: '', tags: [], ids: [], source: 'calendar' as const, expect: '0.0%' };
   assert.equal(eventWithDeep(e, { scenarios: [], expect: '0.0%' }).expect, undefined);
