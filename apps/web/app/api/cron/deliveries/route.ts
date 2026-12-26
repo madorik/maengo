@@ -4,6 +4,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { prewarmInsights, pushInsightFor } from "@/lib/server/insight-prewarm";
 import { prewarmFirstAudio } from "@/lib/server/episode";
 import { prewarmAnchors } from "@/lib/server/anchor";
+import { writeMarketNotes } from "@/lib/server/market-notes";
 
 // Supabase pg_cron이 5분마다 할 일이 있는지 보고, 있을 때와 매시 정각(살아 있음 확인)에만 부른다
 // (2026-12-04 20261204191100_cron_deliveries_only_when_due.sql. 전엔 5분마다 무조건 불러 7일 2,016번 중 97%가 빈 틱이었다).
@@ -47,6 +48,8 @@ export async function POST(request: NextRequest) {
             await prewarmInsights(started + 270_000).catch((e) => console.error("[insight-prewarm] 실패", String((e as Error)?.message ?? e).slice(0, 200)));
             await prewarmAnchors(started + 280_000).catch((e) => console.error("[anchor-prewarm] 실패", String((e as Error)?.message ?? e).slice(0, 200)));
           })(),
+          // 증시 화면의 '왜 그랬나'(까닭·분석·재검토, lib/server/market-notes.ts): 새로 끝난 장이 있을 때만, 못 했으면 다음 틱에 다시
+          writeMarketNotes(started + 280_000),
           prewarmFirstAudio(started + 270_000).catch((e) => console.error("[audio-prewarm] 실패", String((e as Error)?.message ?? e).slice(0, 200))),
         ]);
     } catch (e) {

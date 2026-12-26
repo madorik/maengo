@@ -5,7 +5,7 @@ import { addDays, isMarketClosedDate } from "@maengo/core/kst";
 import { openaiChatJson } from "@maengo/core/openai";
 import { NOTE_KEYS, type MarketKey, type MarketNote } from "@/lib/market-board";
 import type { DailyClose } from "@/lib/market-tape";
-import { draftMarketNotes, rankTitles, TITLE_MATCH, titleWindow, valueOn, type NoteValue, type TitleRow } from "@/lib/server/market-notes";
+import { draftMarketNotes, rankTitles, withDetails, TITLE_MATCH, titleWindow, valueOn, type NoteValue, type TitleRow } from "@/lib/server/market-notes";
 import { marketCloses } from "@/lib/server/market-tape";
 
 const [from, to] = process.argv.slice(2);
@@ -33,7 +33,7 @@ for (let day = from; day <= to; day = addDays(day, 1)) {
     const values = NOTE_KEYS[slot].map((k) => valueOn(k, closes.get(k)!, day)).filter((v): v is NoteValue => !!v);
     if (!values.some((v) => v.key === "kospi" || v.key === "nasdaq")) continue;
     jobs.push(
-      draftMarketNotes(slot, day, values, titles(slot, day, new RegExp(TITLE_MATCH[slot], "i")), openaiChatJson).catch((e: unknown) => {
+      draftMarketNotes(slot, day, values, titles(slot, day, new RegExp(TITLE_MATCH[slot], "i")), openaiChatJson).then((n) => withDetails(n, values, openaiChatJson)).catch((e: unknown) => {
         console.error(day, slot, String(e));
         return [];
       }),
@@ -42,7 +42,7 @@ for (let day = from; day <= to; day = addDays(day, 1)) {
 }
 const notes = (await Promise.all(jobs)).flat();
 const q = (s: string) => `'${s.replaceAll("'", "''")}'`;
-console.log("insert into public.market_notes (day, key, value, pct, change, why, tag, sources) values");
-console.log(notes.map((n) => `  (${q(n.day)}, ${q(n.key)}, ${n.value}, ${n.pct}, ${n.change == null ? "null" : Number(n.change.toFixed(4))}, ${q(n.why)}, ${q(n.tag)}, ${q(JSON.stringify(n.sources))}::jsonb)`).join(",\n"));
+console.log("insert into public.market_notes (day, key, value, pct, change, why, tag, sources, detail, review) values");
+console.log(notes.map((n) => `  (${q(n.day)}, ${q(n.key)}, ${n.value}, ${n.pct}, ${n.change == null ? "null" : Number(n.change.toFixed(4))}, ${q(n.why)}, ${q(n.tag)}, ${q(JSON.stringify(n.sources))}::jsonb, ${n.detail ? `${q(JSON.stringify(n.detail))}::jsonb` : "null"}, ${n.review ? `${q(JSON.stringify(n.review))}::jsonb` : "null"})`).join(",\n"));
 console.log("on conflict (day, key) do nothing;");
-for (const n of notes) console.error(n.day, n.key.padEnd(7), String(n.pct).padStart(6), "|", n.why || "-", "|", n.tag, "|", n.sources[0]?.title ?? "");
+for (const n of notes) console.error(n.day, n.key.padEnd(7), String(n.pct).padStart(6), "|", n.why || "-", "|", n.tag, "|", n.detail ? `분석 ${n.detail.points.length}` : "분석 없음", "|", n.review?.error ?? n.review?.notes.map((x) => `${x.action} ${x.key} ${x.problem}`).join(" / ") ?? "");

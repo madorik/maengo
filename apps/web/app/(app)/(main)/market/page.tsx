@@ -58,7 +58,7 @@ export default async function MarketPage() {
           )}
         </section>
       )}
-      {focus && <BigDays days={focus.big} />}
+      {focus && <BigDays market="kospi" days={focus.big} />}
       <MarketRows title="미국 증시" note={usWhen} rows={us} />
       <MarketRows title="환율·금리·유가" rows={others} />
     </div>

@@ -6,6 +6,8 @@ import type { ScriptReview } from '../script-review';
 import { type AdminAlert, opsAlerts, type TaskState } from '../admin-ops';
 import { paymentNotice, NOTICE_EVENT_TYPES } from '../billing/admin-notice';
 import type { RcEvent } from '../billing/revenuecat';
+import { MARKET_NAME, slashDay, type MarketKey } from '../market-board';
+import type { MarketReview } from '../market-review';
 import { db, must } from './db';
 import { openInquiries, unsentInquiries } from './inquiry';
 
@@ -96,6 +98,16 @@ async function reviewNotices(now: Date): Promise<AdminAlert[]> {
   for (const slot of ['am', 'pm'] as const) {
     const name = slotName(slot, today);
     out.push(...reviewAlerts(rows.find((x) => x.slot === slot && x.review)?.review, `오늘 ${name} 브리핑`), ...reviewAlerts(scripts.find((x) => x.slot === slot)?.review, `오늘 ${name} 앵커 원고`));
+  }
+  // 증시 '왜 그랬나' 재검토(lib/market-review.ts): 까닭이 같은 시장은 기록도 같아 한 번만
+  const { data: markets } = await db.from('market_notes').select('day,key,review').gte('day', addDays(today, -1)).not('review', 'is', null);
+  const seen = new Set<string>();
+  for (const r of (markets ?? []) as { day: string; key: MarketKey; review: MarketReview }[]) {
+    if (seen.has(r.review.at)) continue;
+    seen.add(r.review.at);
+    const what = `증시 ${MARKET_NAME[r.key]} ${slashDay(r.day)} 분석`;
+    if (r.review.error) out.push({ title: `${what}을 재검토하지 못했어요`, detail: `${r.review.error}. 분석은 빼고 까닭 한 줄만 보여요.` });
+    else out.push(...reviewAlerts(r.review, what));
   }
   return out;
 }

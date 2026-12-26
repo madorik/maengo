@@ -1,6 +1,7 @@
 import type { DailyClose, Quote } from "./market-tape";
 import { pctText } from "./market-tape";
 import { unknownNumber } from "./insight-rules";
+import type { MarketDetail, MarketReview } from "./market-review";
 
 // 증시 화면(2026-12-26 사용자 시안 '1안으로 하자')의 순수 함수: 시장 목록, 까닭 한 줄 거르기, 크게 움직인 날 고르기, 그래프 자리 계산.
 // 숫자는 네이버 증권 값(lib/server/market-tape.ts), 까닭은 하루 두 번 기사 제목에서 AI가 고른 한 줄(lib/server/market-notes.ts, 표 market_notes).
@@ -38,6 +39,9 @@ export interface NoteSource {
   at: string;
 }
 
+/** 같은 기사인지 보는 제목: '(종합)'·'[마감시황]' 같은 꼬리표와 기호를 뺀다 */
+export const titleKey = (t: string) => t.replace(/\[[^\]]*\]|\([^)]*종합[^)]*\)/g, "").replace(/[^가-힣a-z0-9]/gi, "");
+
 /** 하루 한 시장의 까닭(표 market_notes 한 줄) */
 export interface MarketNote {
   day: string;
@@ -50,6 +54,9 @@ export interface MarketNote {
   /** 그래프에 붙일 짧은 이름('수출통제법'). 없으면 빈 글 */
   tag: string;
   sources: NoteSource[];
+  /** 기사 본문으로 쓴 분석(Premium). 재검토를 못 했거나 쓸 것이 없으면 null */
+  detail?: MarketDetail | null;
+  review?: MarketReview | null;
 }
 
 const comma = (n: number, digits: number) => n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -151,7 +158,7 @@ export interface BigDay {
 /** 이보다 작게 움직인 날은 '크게 움직인 날'이 아니다(환율·금리는 폭이 작다) */
 const BIG_MIN = 1;
 
-/** 크게 움직인 날: 까닭이 남아 있는 날 가운데 등락이 큰 순으로 n개를 골라 최근부터. 마지막 거래일 말고는 Premium만 까닭을 받는다 */
+/** 크게 움직인 날: 까닭이 남아 있는 날 가운데 등락이 큰 순으로 n개를 골라 최근부터. 마지막 까닭(latest) 말고는 Premium만 까닭을 받는다 */
 export function bigDays(notes: readonly MarketNote[], key: MarketKey, latest: string, premium: boolean, n = 4): BigDay[] {
   // 금리의 등락률(%)은 금리 수준의 비율이라 읽는 사람을 헷갈리게 한다
   if (key === "us10y") return [];
@@ -166,6 +173,13 @@ export function bigDays(notes: readonly MarketNote[], key: MarketKey, latest: st
       return { day: x.day, pct: x.pct, why: locked ? "" : x.why, tag: locked ? "" : x.tag, locked };
     });
 }
+
+/** 그 시장에 마지막으로 적힌 까닭(장중이면 지난 마감 것). 이날 것은 Free도 까닭 한 줄과 기사를 본다 */
+export const latestNote = (notes: readonly MarketNote[], key: MarketKey, day: string): MarketNote | null =>
+  notes.filter((x) => x.key === key && x.why && x.day <= day).sort((a, b) => b.day.localeCompare(a.day))[0] ?? null;
+
+/** 분석 제목: '12/24 목, 왜 올랐나'. 등락을 모르면 '왜 움직였나' */
+export const whyTitle = (day: string, sign: number) => `${slashDay(day)}, 왜 ${sign > 0 ? "올랐나" : sign < 0 ? "내렸나" : "움직였나"}`;
 
 /** 지금 값에 붙여도 되는 까닭: 지수는 마감한 그날 것만, 환율·금리·유가는 사흘 안이고 방향이 같을 때만 */
 export function noteFor(notes: readonly MarketNote[], key: MarketKey, q: Quote): MarketNote | null {
