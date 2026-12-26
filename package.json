@@ -23,5 +23,13 @@
   },
   "devDependencies": {
     "tsx": "^4.19.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "re2js@2": "^2.8.7",
+      "semver@6": "^6.3.2",
+      "websocket-driver": "^0.8.3",
+      "ws@8": "^8.23.0"
+    }
   }
 }
