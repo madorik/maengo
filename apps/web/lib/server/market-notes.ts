@@ -3,10 +3,10 @@ import { OPENAI_MODELS } from '@maengo/core/ai';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { cleanTag, cleanWhy, isIndex, MARKET_NAME, moveText, NOTE_KEYS, signOf, streakText, TAG_MAX, titleKey, valueText, WHY_MAX, type MarketKey, type MarketNote, type NoteSource } from '../market-board';
 import { pctText, type DailyClose, type Quote } from '../market-tape';
-import { REVIEW_SCHEMA } from '../briefing-review';
-import { applyMarketReview, cleanDetail, DETAIL_SCHEMA, DETAIL_SYSTEM, MARKET_REVIEW_SYSTEM, marketReviewPrompt, marketTargets, type MarketReview } from '../market-review';
+import type { IndexPeriod } from '@maengo/core/index-period';
+import { applyMarketReview, cleanDetail, DETAIL_SCHEMA, DETAIL_SYSTEM, dropMarketProblems, MARKET_REVIEW_SCHEMA, MARKET_REVIEW_SYSTEM, marketProblems, marketReviewPrompt, marketTargets, type MarketFacts, type MarketReview } from '../market-review';
 import { db } from './db';
-import { marketCloses, marketQuote } from './market-tape';
+import { closeTape, indexPeriods, marketCloses, marketQuote } from './market-tape';
 import { openAiKey, openaiJson } from './openai';
 
 // 증시 화면의 '왜 움직였나' 한 줄(2026-12-26 사용자 시안 1안). 하루 두 번, 배송 크론이 장이 끝난 뒤 한 번씩(writeMarketNotes):
@@ -49,6 +49,7 @@ const SYSTEM = `너는 경제 뉴스 앱의 시장 기록 담당이다. 시장�
 - why: ${WHY_MAX}자 안. '까닭+에 + 방향' 꼴의 개조식. 예) 미중 무역휴전 연장에 이틀째 상승 / 반도체 수출통제법 통과에 급락 / 기관 1조 원대 매수에 반등
 - 까닭은 [기사 제목]에 그 시장의 까닭으로 나온 것만. 두 사건을 새로 잇지 않는다. 제목에서 까닭을 찾을 수 없으면 why를 빈 글로 둔다. 짐작하지 않는다.
 - 시장 이름과 등락률은 화면에 따로 나오니 why에 쓰지 않는다. '산타랠리'·'5200선 회복'처럼 까닭이 아니라 결과를 말하는 것은 까닭이 아니다.
+- 그 지수를 이루는 종목이 움직였다는 말(나스닥에 '기술주 강세', 반도체지수에 '반도체주 반등')은 왜 움직였는지가 아니다. 제목에 그 종목들이 왜 움직였는지가 있으면 그것을 쓰고, 없을 때만 쓴다.
 - 방향은 [시장 숫자]와 같아야 한다. 연속 일수는 [시장 숫자]에 적힌 것만 쓴다. 숫자는 제목에 있는 그대로.
 - 앞날 이야기(전망·예상·가능성)와 사라·팔라는 말은 쓰지 않는다. 문장 끝에 마침표·'요'·'다'를 쓰지 않는다.
 - 한자·영어 약자는 쉬운 한글로(美→미국). 제목의 말투를 옮기지 말고 담담하게.
@@ -244,9 +245,11 @@ const tagAfter = (tag: string, before: string, after: string) => (before === aft
 
 /**
  * 까닭이 있는 시장마다 기사 본문으로 분석을 쓰고(1), 다른 지시의 AI가 기사·숫자와 한 칸씩 견줘 다시 본다(2). 까닭이 같은 시장은 분석 하나를 같이 쓴다.
- * 재검토를 두 번 해도 못 하면 분석은 버리고 까닭 한 줄만 남긴다(기록에 까닭을 적어 관리자 종에 뜨고, 다음 틱이 다시 한다)
+ * 재검토를 두 번 해도 못 하면 분석은 버리고 까닭 한 줄만 남긴다(기록에 까닭을 적어 관리자 종에 뜨고, 다음 틱이 다시 한다).
+ * 재검토 앞뒤로 규칙이 서버 숫자와 맞춰 본다(등락률·연속 일수·한 주 등락·까닭의 방향, lib/market-review marketProblems, 2026-12-27).
+ * extra는 서버가 확인한 숫자: 투자자별 순매수·업종 등락 줄(국내 장)과 지수의 한 주 등락
  */
-export async function withDetails(notes: readonly MarketNote[], values: readonly NoteValue[], ask: Ask = openaiJson): Promise<MarketNote[]> {
+export async function withDetails(notes: readonly MarketNote[], values: readonly NoteValue[], ask: Ask = openaiJson, extra: { lines?: readonly string[]; periods?: readonly IndexPeriod[] } = {}): Promise<MarketNote[]> {
   const apiKey = openAiKey();
   if (!apiKey) return [...notes];
   const groups = new Map<string, MarketNote[]>();
@@ -259,16 +262,29 @@ export async function withDetails(notes: readonly MarketNote[], values: readonly
       const sources = [...new Map(group.flatMap((n) => n.sources).map((s) => [s.url, s])).values()].slice(0, READ_MAX);
       try {
         const read = await articleTexts(sources);
-        const numbers = [`${head.day} 마감. 이 글이 다루는 시장: ${group.map((n) => MARKET_NAME[n.key]).join(', ')}`, ...numberLines(notes, values)].join('\n');
+        const numbers = [`${head.day} 마감. 이 글이 다루는 시장: ${group.map((n) => MARKET_NAME[n.key]).join(', ')}`, ...numberLines(notes, values), ...(extra.lines ?? [])].join('\n');
         const articles = (read.length ? read : sources.map((s) => ({ s, text: '' }))).map(({ s, text }, i) => `${i + 1}. ${s.title} (${s.outlet}, ${kstTime(s.at)})\n${text}`).join('\n\n');
         const source = `${numbers} ${articles}`;
         const call = { apiKey, model: OPENAI_MODELS.insight, timeoutMs: 50_000, effort: 'medium' as const };
-        const detail = read.length
-          ? cleanDetail(await ask<unknown>({ ...call, kind: 'market_detail', system: DETAIL_SYSTEM, user: `[시장 숫자]\n${numbers}\n\n[까닭 한 줄]\n${head.why}\n\n[기사]\n${articles}`, schema: DETAIL_SCHEMA, name: 'market_detail' }), source)
-          : null;
-        const review = () => ask<unknown>({ ...call, kind: 'market_review', system: MARKET_REVIEW_SYSTEM, user: marketReviewPrompt(numbers, articles, marketTargets(head.why, detail)), schema: REVIEW_SCHEMA, name: 'market_review' });
-        const raw = await review().catch(review);
-        const out = applyMarketReview(head.why, detail, raw, { source, sign: head.key === 'wti' && head.change == null ? null : signOf(head), streak: values.find((v) => v.key === head.key)?.streak ?? '' });
+        const facts = factsOf(group, values, extra.periods ?? []);
+        const opts = { source, sign: head.key === 'wti' && head.change == null ? null : signOf(head), streak: values.find((v) => v.key === head.key)?.streak ?? '' };
+        const others = notes.filter((n) => n.why && !group.includes(n)).map((n) => `${MARKET_NAME[n.key]} ${signOf(n) > 0 ? '상승' : signOf(n) < 0 ? '하락' : '보합'}: ${n.why}`);
+        /** 쓰고 → 규칙으로 맞춰 보고 → AI가 다시 보고 → 고친 글을 규칙으로 한 번 더 */
+        const once = async (why: string, again: string) => {
+          const user = `[시장 숫자]\n${numbers}\n\n[까닭 한 줄]\n${why}\n\n[기사]\n${articles}${again ? `\n\n[다시 쓰기] 지난 글은 재검토에서 걸렸다. 같은 잘못을 되풀이하지 않는다: ${again}` : ''}`;
+          const detail = read.length ? cleanDetail(await ask<unknown>({ ...call, kind: 'market_detail', system: DETAIL_SYSTEM, user, schema: DETAIL_SCHEMA, name: 'market_detail' }), source) : null;
+          const review = () => ask<unknown>({ ...call, kind: 'market_review', system: MARKET_REVIEW_SYSTEM, user: marketReviewPrompt(numbers, articles, marketTargets(why, detail), { others, found: marketProblems(why, detail, facts) }), schema: MARKET_REVIEW_SCHEMA, name: 'market_review' });
+          const ai = applyMarketReview(why, detail, await review().catch(review), opts);
+          const last = dropMarketProblems(ai.why, ai.detail, facts, opts);
+          return { ...last, notes: [...ai.notes, ...last.notes] };
+        };
+        let out = await once(head.why, '');
+        // 분석이 거르기나 재검토에서 통째로 빠졌으면 걸린 까닭을 알려 주고 한 번만 다시 쓴다(2026-12-27 시험: 12-24 뉴욕 지수 분석이 모양에 걸려 비었다)
+        if (out.why && !out.detail && read.length && Date.now() - started < REWRITE_BY_MS) {
+          const again = out.notes.map((n) => `${n.before.slice(0, 60)} → ${n.problem}`).join(' / ') || '칸이 비었거나 길이·말끝(명사로 끝내기)·기사에 없는 숫자·앞날 이야기에 걸렸다';
+          const second = await once(out.why, again).catch(() => null);
+          if (second?.why && second.detail) out = { ...second, notes: [...out.notes, ...second.notes] };
+        }
         if (out.notes.length) console.info('[market-notes] 재검토', head.day, head.key, JSON.stringify(out.notes.map((n) => `${n.action} ${n.key} ${n.problem}`)));
         const kept = (read.length ? read.map((r) => r.s) : sources).slice(0, READ_MAX);
         return group.map((n) => (out.why ? { ...n, why: out.why, tag: tagAfter(n.tag, head.why, out.why), detail: out.detail, sources: kept, review: { ...stamp(), notes: out.notes } } : { ...n, why: '', tag: '', sources: [], detail: null, review: { ...stamp(), notes: out.notes } }));
@@ -281,6 +297,20 @@ export async function withDetails(notes: readonly MarketNote[], values: readonly
   );
   const byKey = new Map(done.flat().map((n) => [n.key, n]));
   return notes.map((n) => byKey.get(n.key) ?? n);
+}
+
+/** 규칙 재검토에 쓸 서버 숫자: 이 글이 다루는 시장의 방향·크기와 그날 모든 시장의 등락률 */
+function factsOf(group: readonly MarketNote[], values: readonly NoteValue[], periods: readonly IndexPeriod[]): MarketFacts {
+  const signs = new Set(group.map((n) => (n.key === 'wti' && n.change == null ? 0 : signOf(n))));
+  const indexes = values.filter((v) => isIndex(v.key));
+  return {
+    keys: group.map((n) => n.key),
+    sign: signs.size === 1 ? [...signs][0]! : 0,
+    size: Math.max(...group.map((n) => Math.abs(n.pct))),
+    tape: indexes.map((v) => `${MARKET_NAME[v.key].replace('S&P 500', 'S&P500')} ${valueText(v.key, v.value)}(${pctText(v.pct)})`),
+    streaks: group.every((n) => isIndex(n.key)) ? indexes.map((v) => v.streak) : [],
+    periods,
+  };
 }
 
 /** 그날 종가 기록에서 값·등락·연속 일수(지난 날을 채울 때) */
@@ -296,6 +326,8 @@ export function valueOn(key: MarketKey, closes: readonly DailyClose[], day: stri
 const TRIES_MAX = 3;
 /** 이만큼은 남아야 시작한다(까닭 → 비면 본문에서 → 분석 → 재검토) */
 const NEED_MS = 200_000;
+/** 이 안에 첫 글이 끝났을 때만 다시 쓴다(다시 쓰기 한 번에 길어야 100초) */
+const REWRITE_BY_MS = 60_000;
 
 /**
  * 배송 크론이 틱마다 부른다(app/api/cron/deliveries): 아침 7시~정오엔 어젯밤 뉴욕 장, 오후 5시 5분 뒤엔 오늘 국내 장.
@@ -325,7 +357,12 @@ export async function writeMarketNotes(deadline: number, now = new Date()): Prom
       const v = { key, value: q.value, pct: q.pct, change: q.change, streak };
       values.push(key === 'wti' && q.change == null ? { ...v, ...(await oilMove(day, q.value)) } : v);
     }
-    const notes = (await withDetails(await draftMarketNotes(slot, day, values), values)).map((n) => ({
+    // 서버가 확인한 숫자: 국내 장은 투자자별 순매수·업종 등락 줄(기사 값은 장중 것이 섞인다), 모두 지수의 한 주 등락. 못 받으면 기사와 등락률만으로
+    const [lines, periods] = await Promise.all([
+      slot === 'pm' ? closeTape(day).then((t) => t.lines.filter((l) => !/ 마감\(/.test(l)), () => []) : Promise.resolve([]),
+      indexPeriods(slot === 'pm' ? day : addDays(day, 1), slot === 'pm').catch(() => []),
+    ]);
+    const notes = (await withDetails(await draftMarketNotes(slot, day, values), values, undefined, { lines, periods })).map((n) => ({
       ...n,
       detail: n.detail ?? null,
       review: n.review ? { ...n.review, ...(n.review.error ? { tries: tries + 1 } : {}) } : null,

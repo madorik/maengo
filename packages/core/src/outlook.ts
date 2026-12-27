@@ -6,6 +6,7 @@ export { MARKET_EVENT, UNCHECKABLE_EVENT, majorEvent } from './calendar';
 import { ADVICE_TO } from './context';
 import type { OutlookDeep } from './deep';
 import { cleanExpect, cleanPrev, combinedEvent, EXPECT_BASIS_RULE, EXPECT_PREV_RULE, rateNow } from './expect';
+import type { OutlookReview } from './outlook-review';
 import type { OutlookResult, ResultWatch } from './result';
 import type { Impact } from './feed/impact';
 import { isMarketKey, type MarketKey, type ReportMarket } from './markets';
@@ -157,6 +158,8 @@ export interface Outlook {
   model: string;
   /** 주요 일정의 딥리서치(키는 events 차례 번호, 2026-12-01~. core/deep.ts). Free에게는 deepPreview만 보낸다 */
   deep?: Record<string, OutlookDeep>;
+  /** 재검토 기록(2026-12-27, core/outlook-review.ts). 딥리서치·결과는 저마다 자기 안에 남긴다. 화면에는 보내지 않는다(웹 lib/server/report briefOutlook이 뺀다) */
+  review?: OutlookReview;
   /** 딥리서치를 만들다 실패한 때(키는 events 차례 번호, ISO). 같은 일정을 30분마다 다시 부르지 않게 */
   deepTried?: Record<string, string>;
   /** 딥리서치로 미리 본 일정의 결과(키는 events 차례 번호, 2026-12-01~, core/result.ts). 모두에게 보인다(알림은 Premium만) */
@@ -517,6 +520,37 @@ export function cleanWatch(v: unknown, source?: string): OutlookEvent['watch'] |
   return { label, value };
 }
 
+// 칸마다의 거르기. 처음 쓴 글(cleanOutlook)과 재검토의 고침(core/outlook-review.ts)이 같은 자를 쓴다
+
+/** 맨 위 한 줄(지난주 시장 한 줄도 같다): 8~80자, 권유 없음 */
+export function cleanOutlookLine(v: unknown): string | null {
+  const s = tidyEllipsis(str(v));
+  return s.length < 8 || s.length > 80 || isAdvice(s) ? null : s;
+}
+
+/** 일정 제목: 첫 구분은 쉼표(일정 이름을 결과 알림·결과 찾기가 첫 쉼표 앞으로 쓴다) */
+export function cleanEventTitle(v: unknown): string | null {
+  const s = nameFirst(tidyEllipsis(str(v)));
+  return s.length < 6 || s.length > 45 || isAdvice(s) ? null : s;
+}
+
+/** 일정 소개 글 */
+export function cleanTeaser(v: unknown): string | null {
+  const s = str(v);
+  return s.length < 25 || s.length > 240 || isAdvice(s) ? null : s;
+}
+
+/** 일정의 시장 예상: 지표 둘을 묶은 일정은 한 값으로 견줄 수 없어 없음(core/expect combinedEvent, 2026-12-25 'GDP·PCE'에 '0.0%'), 근거 소식 줄에 있는 값만 */
+export function cleanEventExpect(v: unknown, title: string, source: string | undefined, ids: readonly number[]): string | undefined {
+  return combinedEvent(title) ? undefined : cleanExpect(v, (s) => !isAdvice(s) && expectInNews(s, source, ids));
+}
+
+/** 지난 일정의 결과 한 줄·지난주 시장이 움직인 까닭 한 줄 */
+export function cleanBriefLine(v: unknown): string | null {
+  const s = str(v);
+  return s.length < 10 || s.length > 140 || isAdvice(s) ? null : s;
+}
+
 /**
  * AI 답을 다듬는다: 후보에 없는 일정·모르는 소식 번호는 버리고, 날짜는 후보 것을 쓰고, 길이를 맞추고, 투자 권유는 뺀다(제목·맛보기에 있으면 일정째, 이어 읽는 글에만 있으면 그 글만).
  * 한 줄이나 일정이 하나도 안 남으면 null(부른 쪽이 실패로 본다)
@@ -532,8 +566,8 @@ export function cleanOutlook(
 ): Pick<Outlook, 'headline' | 'events' | 'recap' | 'economy' | 'pushTitle'> | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as { headline?: unknown; pushTitle?: unknown; events?: unknown; recap?: unknown; economy?: unknown };
-  const headline = tidyEllipsis(str(r.headline));
-  if (headline.length < 8 || headline.length > 80 || isAdvice(headline)) return null;
+  const headline = cleanOutlookLine(r.headline);
+  if (!headline) return null;
   const pushTitle = cleanReportPushTitle(r.pushTitle);
   const byRef = new Map(candidates.map((c) => [c.ref, c]));
   const known = new Set(newsIds);
@@ -543,11 +577,9 @@ export function cleanOutlook(
   for (const x of Array.isArray(r.events) ? r.events : []) {
     const o = (x ?? {}) as Record<string, unknown>;
     const c = byRef.get(str(o.ref));
-    // 첫 구분은 쉼표(일정 이름을 결과 알림·결과 찾기가 첫 쉼표 앞으로 쓴다)
-    const title = nameFirst(tidyEllipsis(str(o.title)));
-    const teaser = str(o.teaser);
-    if (!c || used.has(c.ref) || title.length < 6 || title.length > 45 || teaser.length < 25 || teaser.length > 240) continue;
-    if (isAdvice(`${title} ${teaser}`) || events.some((e) => norm(e.title) === norm(title))) continue;
+    const title = cleanEventTitle(o.title);
+    const teaser = cleanTeaser(o.teaser);
+    if (!c || used.has(c.ref) || !title || !teaser || events.some((e) => norm(e.title) === norm(title))) continue;
     // 갈래(paths)가 있으면 그것으로, 예전 모양(detail 글)이면 그 글로
     const paths = cleanPaths(o.paths);
     let detail = paths.length ? paths.map((p) => `${p.when} ${p.then}`).join(' ') : str(o.detail);
@@ -558,8 +590,7 @@ export function cleanOutlook(
     const tags = [...new Set((Array.isArray(o.tags) ? o.tags : []).filter(isTag))].slice(0, 3);
     const ids = idsOf(o.ids, known, 3);
     const evIds = ids.length ? ids : c.ids.filter((id) => known.has(id)).slice(0, 3);
-    // 지표 둘을 묶은 일정은 시장 예상 한 값으로 견줄 수 없다(core/expect combinedEvent, 2026-12-25 'GDP·PCE'에 '0.0%')
-    const expect = combinedEvent(title) ? undefined : cleanExpect(o.expect, (s) => !isAdvice(s) && expectInNews(s, source, evIds));
+    const expect = cleanEventExpect(o.expect, title, source, evIds);
     // 직전 값은 숫자만 근거 소식 줄에서 본다(미국 지표는 만든 뒤 FRED 값으로 바꾼다, pipeline reports withExpectPrev)
     const expectPrev = expect ? cleanPrev(o.expectPrev, (s) => numbersInSource(s, newsLinesOf(source, evIds) || undefined)) : undefined;
     events.push({
@@ -585,20 +616,20 @@ export function cleanOutlook(
   for (const x of Array.isArray(r.recap) ? r.recap : []) {
     const o = (x ?? {}) as Record<string, unknown>;
     const p = byPrev.get(str(o.ref));
-    const result = str(o.result);
+    const result = cleanBriefLine(o.result);
     const ids = idsOf(o.ids, known, 2);
-    if (!p || recap.some((y) => y.event === p.title) || result.length < 10 || result.length > 140 || !ids.length || isAdvice(result)) continue;
+    if (!p || recap.some((y) => y.event === p.title) || !result || !ids.length) continue;
     recap.push({ date: p.date, event: p.title, result, ids });
   }
 
   const e = r.economy as { headline?: unknown; notes?: unknown } | undefined;
-  const eHead = tidyEllipsis(str(e?.headline));
-  if (!marketKeys.length || eHead.length < 8 || eHead.length > 80 || isAdvice(eHead)) return { headline, ...(pushTitle ? { pushTitle } : {}), events, recap };
+  const eHead = cleanOutlookLine(e?.headline);
+  if (!marketKeys.length || !eHead) return { headline, ...(pushTitle ? { pushTitle } : {}), events, recap };
   const notes: NonNullable<Outlook['economy']>['notes'] = [];
   for (const n of Array.isArray(e?.notes) ? e.notes : []) {
     const key = (n as { key?: unknown })?.key;
-    const text = str((n as { text?: unknown })?.text);
-    if (!isMarketKey(key) || !marketKeys.includes(key) || notes.some((x) => x.key === key) || text.length < 10 || text.length > 140 || isAdvice(text)) continue;
+    const text = cleanBriefLine((n as { text?: unknown })?.text);
+    if (!isMarketKey(key) || !marketKeys.includes(key) || notes.some((x) => x.key === key) || !text) continue;
     notes.push({ key, text });
   }
   return { headline, ...(pushTitle ? { pushTitle } : {}), events, recap, economy: { headline: eHead, notes } };
@@ -654,7 +685,8 @@ export function aheadPrompt(o: Pick<Outlook, 'events'>, facts: readonly string[]
   ].join('\n');
 }
 
-export function cleanAhead(raw: unknown, eventCount: number): AheadPersonal[] {
+/** source: AI에게 준 자료(aheadPrompt). 주면 자료에 없는 숫자가 든 칸을 버린다(2026-12-27) */
+export function cleanAhead(raw: unknown, eventCount: number, source?: string): AheadPersonal[] {
   const list = raw && typeof raw === 'object' ? (raw as { personal?: unknown }).personal : null;
   const out: AheadPersonal[] = [];
   for (const x of Array.isArray(list) ? list : []) {
@@ -664,7 +696,7 @@ export function cleanAhead(raw: unknown, eventCount: number): AheadPersonal[] {
     const text = str(o.text);
     const events = [...new Set((Array.isArray(o.refs) ? o.refs : []).map((v) => Number(/^E(\d+)$/.exec(str(v))?.[1]) - 1).filter((n) => Number.isInteger(n) && n >= 0 && n < eventCount))].slice(0, 2);
     if (!about || title.length < 4 || title.length > 40 || text.length < 15 || text.length > 240 || !events.length || isAdvice(`${title} ${text}`)) continue;
-    if (out.some((p) => norm(p.about) === norm(about))) continue;
+    if (out.some((p) => norm(p.about) === norm(about)) || (source !== undefined && !numbersInSource(`${title} ${text}`, source))) continue;
     const mark = markIn(o.mark, text);
     out.push({ about, title, text, ...(mark ? { mark } : {}), events });
     if (out.length === 3) break;

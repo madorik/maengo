@@ -107,9 +107,11 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
           <>
             <Trio cells={eventCells(full)} />
             {/* 혜택 보기 때는 Free처럼 두 줄에서 전부로 펼쳐진다(globals.css .pu-teaser) */}
-            <p className={`pu-teaser ${BODY}`}>
-              <Bold text={e.teaser} mark={full.mark} />
-            </p>
+            {e.teaser && (
+              <p className={`pu-teaser ${BODY}`}>
+                <Bold text={e.teaser} mark={full.mark} />
+              </p>
+            )}
           </>
         ),
       },
@@ -181,9 +183,11 @@ export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPrev
             {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): 나온 때와 왕관·흐린 글만. 시장 예상·직전은 Free도 본다 */}
             {e.result && <ResultHeadLocked at={e.result.at} />}
             <Trio cells={eventCells(e, e.result, true)} />
-            <p className={`${BODY} ${cut ? "line-clamp-2 [mask-image:linear-gradient(to_bottom,black_45%,transparent)]" : ""}`}>
-              <Bold text={e.teaser} mark={e.mark} />
-            </p>
+            {e.teaser && (
+              <p className={`${BODY} ${cut ? "line-clamp-2 [mask-image:linear-gradient(to_bottom,black_45%,transparent)]" : ""}`}>
+                <Bold text={e.teaser} mark={e.mark} />
+              </p>
+            )}
           </>
         ),
       },

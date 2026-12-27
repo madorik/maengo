@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyMarketReview, cleanDetail, marketTargets, plainEnd, type MarketDetail } from "../market-review";
+import { applyMarketReview, cleanDetail, dropMarketProblems, marketProblems, marketReviewPrompt, marketTargets, plainEnd, type MarketDetail, type MarketFacts } from "../market-review";
 
 const source =
   "코스피 5,173.41, 전일보다 −2.21% (하락) 미국 하원이 반도체 수출통제법을 찬성 331표로 가결했다. 삼성전자는 3.61%, SK하이닉스는 5.21% 내렸다. 외국인은 1조1천357억원을 순매도했다. 자동차주는 올랐다.";
@@ -63,4 +63,49 @@ test("말끝: '다'로 끝난 문장은 개조식으로", () => {
   assert.equal(plainEnd("코스피가 5000선을 되찾았다. 코스닥은 하락했다."), "코스피가 5000선을 되찾았음. 코스닥은 하락");
   assert.equal(plainEnd("유가 급등이 함께 나타난 하루였다."), "유가 급등이 함께 나타난 하루");
   assert.equal(plainEnd("반도체주 강세에 상승 마감"), "반도체주 강세에 상승 마감");
+});
+
+// 2026-12-27 '정합성 검증하고 분석 논리가 타당해야해': 12-21~24 운영 글로 굳힌 규칙
+const facts = (over: Partial<MarketFacts> = {}): MarketFacts => ({ keys: ["kospi"], sign: -1, size: 2.21, tape: ["코스피 5,173.41(-2.21%)", "코스닥 744.27(-0.39%)"], streaks: ["사흘째"], periods: [], ...over });
+const one = (over: Partial<MarketDetail>): MarketDetail => ({ ...detail, ...over });
+const keysOf = (p: { key: string }[]) => p.map((x) => x.key);
+
+test("정합성: 시장 숫자와 맞는 분석은 걸리지 않는다", () => {
+  assert.deepEqual(marketProblems(why, detail, facts()), []);
+  assert.deepEqual(marketProblems("반도체주 반발 매수에 상승", one({ lead: "S&P500과 다우는 각각 0.82%, 0.65% 올라 상승 마감" }), facts({ keys: ["sp500", "dow"], sign: 1, size: 0.82, tape: ["S&P500 7,378.44(+0.82%)", "다우 50,120.11(+0.65%)"], streaks: [""] })), []);
+});
+
+test("정합성: 등락률·연속 일수가 서버 숫자와 다르면 짚는다", () => {
+  assert.deepEqual(keysOf(marketProblems(why, one({ lead: "수출통제법 가결에 코스피 3.4% 하락 마감" }), facts())), ["lead"]);
+  assert.deepEqual(keysOf(marketProblems(why, one({ lead: "수출통제법 가결에 이틀째 하락한 코스피" }), facts())), ["lead"]);
+  assert.deepEqual(marketProblems(why, one({ lead: "수출통제법 가결에 사흘 연속 하락한 코스피" }), facts()), []);
+  // 외국인·금리의 연속 일수는 지수 이야기가 아니다
+  assert.deepEqual(marketProblems(why, one({ counter: "미국 10년물 금리가 6거래일째 상승한 점도 부담" }), facts()), []);
+});
+
+test("논리: 내린 날의 까닭이 상승을 막았다는 말이면 짚는다(12-21 원/달러)", () => {
+  const f = facts({ keys: ["usdkrw"], size: 0.4, streaks: [] });
+  const wrong = one({ points: [{ title: "달러 약세", text: "달러 약세가 환율 상승을 제한한 요인" }, detail.points[1]!] });
+  assert.deepEqual(marketProblems(why, wrong, f).map((p) => `${p.key} ${p.kind}`), ["p1.text logic"]);
+  // '달러 강세를 누르며'는 환율이 내린 까닭으로 맞다
+  assert.deepEqual(marketProblems(why, one({ points: [{ title: "당국 경계", text: "당국 개입 경계가 달러 강세를 누르며 환율 하락" }] }), f), []);
+  const up = one({ points: [{ title: "기관 매수", text: "기관 매수가 하락을 일부 제한" }] });
+  assert.deepEqual(marketProblems(why, up, facts({ sign: 1 })).map((p) => p.kind), ["logic"]);
+});
+
+test("논리: 제자리 도는 까닭과 거의 안 움직인 날의 큰 말은 AI에게 알리기만 한다", () => {
+  const circular = marketProblems("반도체주 반등에 상승", null, facts({ keys: ["sox"], sign: 1, size: 1.75, streaks: [""] }));
+  assert.deepEqual(circular.map((p) => [p.key, p.must]), [["why", false]]);
+  assert.deepEqual(marketProblems("수출통제 우려 완화에 상승", null, facts({ keys: ["sox"], sign: 1, size: 1.75 })), []);
+  const flat = marketProblems("물가 우려 커져 상승", null, facts({ keys: ["us10y"], sign: 1, size: 0.04, streaks: [] }));
+  assert.deepEqual(flat.map((p) => [p.key, p.must]), [["why", false]]);
+  assert.match(marketReviewPrompt("숫자", "기사", marketTargets("반도체주 반등에 상승", null), { found: circular, others: ["나스닥 상승: 알파벳 강세"] }), /알파벳 강세/);
+});
+
+test("AI가 놓친 어긋남은 마지막에 규칙으로 뺀다", () => {
+  const wrong = one({ points: [detail.points[0]!, { title: "외국인 순매도", text: "외국인 순매도에 코스닥 3.9% 하락" }] });
+  const out = dropMarketProblems(why, wrong, facts(), opts);
+  assert.deepEqual(out.detail!.points.map((p) => p.title), ["반도체주 급락"]);
+  assert.deepEqual(out.notes.map((n) => n.action), ["dropped"]);
+  assert.deepEqual(dropMarketProblems(why, detail, facts(), opts).notes, []);
 });

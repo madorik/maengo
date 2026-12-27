@@ -73,8 +73,10 @@ function briefPath(p: OutlookPath): OutlookPath {
  * '원고랑 권유 정도만 해요체이면 되지않나'): 일정 소개·갈래, 지난주 일정 결과·지난주 시장 줄, 결과 한 줄·결과의 뜻, 딥리서치 세 줄 요약·숫자 메모·양쪽 입장·지난 기록·갈래·확인할 것의 까닭.
  * 새 글은 지시문이 개조식으로 쓰고, 그 전에 저장한 해요체 글은 여기서 끝만 바꾼다(core/josa briefText). 딥리서치 듣기 원고(script)는 해요체 그대로
  */
-function briefOutlook(o: Outlook): Outlook {
+function briefOutlook(given: Outlook): Outlook {
   const b = briefText;
+  // 재검토 기록(고치기 전 글·막은 결과, 2026-12-27 core/outlook-review)은 관리자 종만 읽는다. 화면으로 보내지 않는다
+  const o: Outlook = { ...given, review: undefined, resultWatch: undefined };
   return {
     ...o,
     events: o.events.map((e) => {
@@ -88,7 +90,7 @@ function briefOutlook(o: Outlook): Outlook {
           results: Object.fromEntries(
             Object.entries(o.results).map(([k, r]) => {
               const m = r.meaning ? briefMarked(r.meaning, r.mark, true) : { text: r.meaning };
-              return [k, { ...r, headline: b(r.headline), meaning: m.text, ...(m.mark ? { mark: m.mark } : {}) }];
+              return [k, { ...r, review: undefined, headline: b(r.headline), meaning: m.text, ...(m.mark ? { mark: m.mark } : {}) }];
             }),
           ),
         }
@@ -100,6 +102,7 @@ function briefOutlook(o: Outlook): Outlook {
               k,
               {
                 ...d,
+                review: undefined,
                 summary: d.summary.map((x) => b(x)),
                 scenarios: d.scenarios.map(briefPath),
                 figures: d.figures.map((f) => ({ ...f, note: f.note ? b(f.note) : f.note })),

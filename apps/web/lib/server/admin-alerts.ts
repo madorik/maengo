@@ -1,6 +1,8 @@
 import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { slotName } from '@maengo/core/sections';
+import { aheadStart, type Outlook } from '@maengo/core/outlook';
+import { REVIEW_TRIES_MAX, type OutlookReview } from '@maengo/core/outlook-review';
 import { reviewSummary, type BriefingReview, type ReviewNote } from '../briefing-review';
 import type { ScriptReview } from '../script-review';
 import { type AdminAlert, opsAlerts, type TaskState } from '../admin-ops';
@@ -81,6 +83,7 @@ export async function adminAlerts(now = new Date()): Promise<AdminAlert[]> {
   }
   out.push(...(await opsState(now)));
   out.push(...(await reviewNotices(now).catch(() => [])));
+  out.push(...(await outlookNotices(now).catch(() => [])));
   out.push(...(await billingNotices(now)));
   return out;
 }
@@ -116,10 +119,43 @@ async function reviewNotices(now: Date): Promise<AdminAlert[]> {
   return out;
 }
 
+/** 일정 재검토 소식은 최근 이만큼 */
+const OUTLOOK_NOTICE_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * 이번 주 일정·딥리서치·결과 재검토(2026-12-27, core/outlook-review.ts): 고친 곳·뺀 곳·못 고친 곳, AI 재검토를 못 한 것(세 번까지 다시 한다), 재검토가 막은 결과.
+ * 월요일엔 어제(일요일) 결과가 지난주 줄에 있어 그 주도 읽는다
+ */
+async function outlookNotices(now: Date): Promise<AdminAlert[]> {
+  const start = aheadStart(kstDate(now));
+  const rows = must(
+    await db.from('report_outlooks').select('start_date,events:data->events,review:data->review,deep:data->deep,results:data->results,watch:data->resultWatch').in('start_date', [start, addDays(start, -7)]).order('start_date', { ascending: false }),
+    'report_outlooks review',
+  ) as { start_date: string; events: Outlook['events'] | null; review: OutlookReview | null; deep: Outlook['deep'] | null; results: Outlook['results'] | null; watch: Outlook['resultWatch'] | null }[];
+  const recent = (at: string) => now.getTime() - Date.parse(at) < OUTLOOK_NOTICE_MS;
+  const out: AdminAlert[] = [];
+  const add = (r: OutlookReview | null | undefined, what: string) => {
+    if (!r || !recent(r.at)) return;
+    if (r.error && r.tries) out.push({ title: `${what} AI 재검토를 못 했어요`, detail: `${r.error}. 규칙 검사만 넘은 글이 나갔고, ${r.tries < REVIEW_TRIES_MAX ? '다음 실행 때 다시 해요' : '세 번 해 봐서 더는 하지 않아요'}.` });
+    out.push(...reviewAlerts({ ...r, error: undefined }, what));
+  };
+  for (const row of rows) {
+    const name = (k: string) => row.events?.[Number(k)]?.title.split(',')[0] ?? `일정 ${Number(k) + 1}`;
+    add(row.review, `${slashDay(row.start_date)} 주 일정`);
+    for (const [k, d] of Object.entries(row.deep ?? {})) add((d as { review?: OutlookReview }).review, `딥리서치 '${name(k)}'`);
+    for (const [k, r] of Object.entries(row.results ?? {})) add((r as { review?: OutlookReview }).review, `결과 '${name(k)}'`);
+    for (const [k, w] of Object.entries(row.watch ?? {})) {
+      const b = (w as { blocked?: { at: string; headline: string; problem: string } }).blocked;
+      if (b && recent(b.at) && !row.results?.[k]) out.push({ title: `결과 '${name(k)}' 알림을 재검토가 막았어요`, detail: `'${b.headline}': ${b.problem}. 새 기사가 나오면 다시 찾아요.` });
+    }
+  }
+  return out;
+}
+
 type ReviewNoteLike = Pick<ReviewNote, 'key' | 'problem' | 'before' | 'after' | 'action'>;
 
 /** 검수 기록 하나를 종 알림으로: 못 한 까닭, 못 고친 곳, 고친 곳·뺀 곳 */
-function reviewAlerts(r: BriefingReview | ScriptReview | null | undefined, what: string): AdminAlert[] {
+function reviewAlerts(r: BriefingReview | ScriptReview | OutlookReview | null | undefined, what: string): AdminAlert[] {
   if (!r) return [];
   if (r.error) return [{ title: `${what} 검수를 못 했어요`, detail: `${r.error}. 글은 만든 그대로 나갔어요.` }];
   const sum = reviewSummary(r);

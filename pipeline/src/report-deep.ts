@@ -13,7 +13,9 @@ import { env } from './lib/env';
 import { extractArticle } from './lib/extract';
 import { marketsFor } from './lib/markets';
 import { recordOpenAiUsage } from './lib/usage';
-import { outlookOf, withExpectPrev } from './reports';
+import { reviewDue } from '@maengo/core/outlook-review';
+import { reviewDeep, reviewPeriods, type ReviewRun } from './report-review';
+import { outlookOf, retryOutlookReview, withExpectPrev } from './reports';
 
 // 이번 주 리포트의 '딥리서치' 만들기(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). 규칙은 packages/core/src/deep.ts.
 // - 서버 스케줄러 작업 report_deep(30분마다)이 runReportDeep을 부른다: 이번 주 정리(report_outlooks)의 주요 일정 최대 3개에 딥리서치가 없으면 만들고,
@@ -25,6 +27,8 @@ import { outlookOf, withExpectPrev } from './reports';
 /** 일정 하나를 만들 시간(검색어 몇 초 + 기사 읽기 30초 안 + 분석 최대 140초 + 음성 대본 20초쯤). 남은 시간이 이보다 적으면 다음 실행에 넘긴다 */
 const DEEP_MS = 200_000;
 const ANALYSIS_TIMEOUT_MS = 140_000;
+/** 못 한 재검토를 다시 할 시간(자료 모으기 20초쯤 + AI 60초). 남은 시간이 이보다 적으면 다음 실행에 넘긴다 */
+const REVIEW_MS = 90_000;
 /** 기사를 찾는 기간(2026-12-04 3주 → 14일: 기사 보관이 14일이 됐다, 20261204210000_retention_two_weeks.sql) */
 const LOOKBACK_DAYS = 14;
 /** 읽어 볼 기사 수와 쓰는 기사 수 */
@@ -121,16 +125,50 @@ export interface DeepTrace {
   keywords?: string[];
   prompt?: string;
   raw?: unknown;
+  /** 재검토 전 글 */
+  draft?: OutlookDeep;
   /** 음성 대본 AI 답 */
   script?: unknown;
   usage: OpenAiUsage[];
 }
 
+/** 대본을 쓸 시간: 재검토가 끝난 뒤(deadline)에도 함수가 끊기기(시작 300초) 전까지 이만큼은 남는다 */
+const SCRIPT_AFTER_MS = 45_000;
+
+/**
+ * 딥리서치 자료 글(만들 때와 나중에 다시 재검토할 때 같이 쓴다). 시장 숫자는 만드는 때의 ECOS(지난주 마감 → 가장 최근). 2026-12-04 품질 점검: 12-03 저녁에 다시 쓴 고용보고서 딥리서치가
+ * 리포트를 만든 때(11-29)의 숫자만 받아 코스피 5,518인데 '현재 4,915.68로 5,000선 아래예요'라고 썼다. 이번 주 거래가 아직 없으면 예전 그대로
+ */
+export async function deepSource(outlook: Outlook, k: number, articles: readonly DeepArticle[], nowIso: string): Promise<string> {
+  const fresh = (await marketsFor(addDays(outlook.start, -7), outlook.start, addDays(outlook.start, 6)).catch(() => []))
+    .map((m) => marketPromptLine(m, outlook.start))
+    .filter((l): l is string => !!l);
+  const markets = fresh.length ? fresh : (outlook.markets ?? []).map((m) => marketPromptLine(m, addDays(outlook.start, -7))).filter((l): l is string => !!l);
+  return deepPrompt(outlook.events[k]!, articles, markets, nowIso, fresh.length ? DEEP_MARKET_NOW : DEEP_MARKET_LAST_WEEK);
+}
+
+/** 출근길 3분 음성 대본(Premium '딥리서치 듣기'). 못 만들면 null(듣기 없이 둔다) */
+async function writeScript(e: Outlook['events'][number], deep: OutlookDeep, prompt: string, timeoutMs: number, onUsage: (u: OpenAiUsage) => void, trace?: DeepTrace): Promise<string[] | null> {
+  try {
+    const source = deepScriptPrompt(e, deep);
+    const raw = await ask({ system: DEEP_SCRIPT_SYSTEM, user: source, schema: DEEP_SCRIPT_SCHEMA, name: 'deep_script', timeoutMs }, onUsage);
+    if (trace) trace.script = raw;
+    // 숫자는 딥리서치 글과 읽은 기사 원문에 있는 값만
+    const script = cleanDeepScript(raw, `${source}\n${prompt}`);
+    if (!script) console.warn(`[report_deep] 음성 대본 모양이 맞지 않음(${e.title.slice(0, 24)})`);
+    return script;
+  } catch (err) {
+    console.warn(`[report_deep] 음성 대본 실패(${e.title.slice(0, 24)}): ${String((err as Error)?.message ?? err).slice(0, 120)}`);
+    return null;
+  }
+}
+
 /**
  * 일정 하나(Outlook.events[k])의 딥리서치를 만든다(저장하지 않는다. 시험할 때도 이것만 부른다). 못 만들면 던진다.
- * record=false면 사용량을 DB(usage_log)에 남기지 않는다(로컬 시험)
+ * record=false면 사용량을 DB(usage_log)에 남기지 않는다(로컬 시험).
+ * 음성 대본을 쓰기 전에 재검토한다(2026-12-27, core/outlook-review): 대본은 바로잡은 글에서 나온다. until은 재검토를 끝낼 때
  */
-export async function composeDeep(outlook: Outlook, k: number, now = new Date(), opts: { record?: boolean; trace?: DeepTrace } = {}): Promise<OutlookDeep> {
+export async function composeDeep(outlook: Outlook, k: number, now = new Date(), opts: { record?: boolean; trace?: DeepTrace; until?: number; review?: ReviewRun } = {}): Promise<OutlookDeep> {
   const e = outlook.events[k];
   if (!e) throw new Error(`일정 ${k} 없음`);
   const logs: Promise<void>[] = [];
@@ -144,13 +182,7 @@ export async function composeDeep(outlook: Outlook, k: number, now = new Date(),
     if (!kw.length) throw new Error('검색어 없음');
     const articles = await readArticles(await pickItems(kw, now));
     if (articles.length < 3) throw new Error(`읽은 기사 부족(${articles.length})`);
-    // 시장 숫자는 만드는 때의 ECOS(지난주 마감 → 가장 최근). 2026-12-04 품질 점검: 12-03 저녁에 다시 쓴 고용보고서 딥리서치가
-    // 리포트를 만든 때(11-29)의 숫자만 받아 코스피 5,518인데 '현재 4,915.68로 5,000선 아래예요'라고 썼다. 이번 주 거래가 아직 없으면 예전 그대로
-    const fresh = (await marketsFor(addDays(outlook.start, -7), outlook.start, addDays(outlook.start, 6)).catch(() => []))
-      .map((m) => marketPromptLine(m, outlook.start))
-      .filter((l): l is string => !!l);
-    const markets = fresh.length ? fresh : (outlook.markets ?? []).map((m) => marketPromptLine(m, addDays(outlook.start, -7))).filter((l): l is string => !!l);
-    const prompt = deepPrompt(e, articles, markets, now.toISOString(), fresh.length ? DEEP_MARKET_NOW : DEEP_MARKET_LAST_WEEK);
+    const prompt = await deepSource(outlook, k, articles, now.toISOString());
     if (opts.trace) opts.trace.prompt = prompt;
     const raw = await ask({ system: DEEP_SYSTEM, user: prompt, schema: DEEP_SCHEMA, name: 'week_deep', timeoutMs: ANALYSIS_TIMEOUT_MS, effort: 'medium' }, onUsage);
     if (opts.trace) opts.trace.raw = raw;
@@ -160,24 +192,43 @@ export async function composeDeep(outlook: Outlook, k: number, now = new Date(),
     const [fred] = cleaned.expect ? await withExpectPrev([{ title: e.title, date: e.date, expect: cleaned.expect, expectPrev: cleaned.expectPrev }], kstDate(now)) : [];
     const { expect: _x, expectPrev: _p, ...bare } = cleaned;
     // 기준 모르는 숫자 하나면 예상째 뺀다(withExpectPrev가 expect를 지웠다)
-    const deep: OutlookDeep = !fred ? cleaned : fred.expect ? { ...bare, expect: fred.expect, ...(fred.expectPrev ? { expectPrev: fred.expectPrev } : {}) } : bare;
-    // 출근길 3분 음성 대본(Premium '딥리서치 듣기'). 못 만들면 듣기 없이 둔다(딥리서치는 그대로 저장)
-    let script: string[] | null = null;
-    try {
-      const source = deepScriptPrompt(e, deep);
-      const rawScript = await ask({ system: DEEP_SCRIPT_SYSTEM, user: source, schema: DEEP_SCRIPT_SCHEMA, name: 'deep_script', timeoutMs: 60_000 }, onUsage);
-      if (opts.trace) opts.trace.script = rawScript;
-      // 숫자는 딥리서치 글과 읽은 기사 원문에 있는 값만
-      script = cleanDeepScript(rawScript, `${source}\n${prompt}`);
-      if (!script) console.warn(`[report_deep] 음성 대본 모양이 맞지 않음(일정 ${k})`);
-    } catch (err) {
-      console.warn(`[report_deep] 음성 대본 실패(일정 ${k}): ${String((err as Error)?.message ?? err).slice(0, 120)}`);
-    }
+    const draft: OutlookDeep = !fred ? cleaned : fred.expect ? { ...bare, expect: fred.expect, ...(fred.expectPrev ? { expectPrev: fred.expectPrev } : {}) } : bare;
+    if (opts.trace) opts.trace.draft = draft;
+    const until = opts.until ?? Date.now() + 180_000;
+    const deep = await reviewDeep(
+      draft,
+      { source: prompt, event: e, periods: await reviewPeriods(outlook, kstDate(now)), prevTrusted: !!draft.expectPrev && draft.expectPrev !== cleaned.expectPrev, keepScenarios: !!outlook.results?.[String(k)] },
+      { until, record: opts.record, ...opts.review },
+    );
+    const script = await writeScript(e, deep, prompt, Math.min(60_000, Math.max(15_000, until + SCRIPT_AFTER_MS - Date.now())), onUsage, opts.trace);
     // 결과 바로 알림이 같은 검색어로 새 기사를 찾는다(report-result.ts)
     return { ...deep, keywords: kw, ...(script ? { script } : {}) };
   } finally {
     await Promise.all(logs);
   }
+}
+
+/**
+ * 저장한 딥리서치의 AI 재검토를 다시(만들 때 시간이 모자랐거나 AI가 실패했을 때). 근거 기사를 다시 읽어 견주고, 글이 바뀌었으면 음성 대본도 다시 쓴다.
+ * 기사를 다시 못 읽으면 해 본 횟수만 올린다
+ */
+async function retryDeepReview(outlook: Outlook, k: number, deep: OutlookDeep, deadline: number, now: Date): Promise<OutlookDeep> {
+  const e = outlook.events[k]!;
+  const old = deep.review!;
+  const read = await Promise.all(deep.sources.map(async (s) => ({ s, text: (await extractArticle(s.url, 8000).catch(() => '')).slice(0, ARTICLE_CHARS) })));
+  const articles: DeepArticle[] = read.filter((x) => x.text.length >= ARTICLE_MIN).map(({ s, text }, i) => ({ ref: `A${i + 1}`, ...s, text }));
+  // 근거를 절반도 못 읽었으면 견주지 않는다(없는 자료를 '근거 없음'으로 짚는다)
+  if (articles.length * 2 < deep.sources.length) return { ...deep, review: { ...old, at: new Date().toISOString(), error: '근거 기사를 다시 읽지 못함', tries: (old.tries ?? 0) + 1 } };
+  const prompt = await deepSource(outlook, k, articles, now.toISOString());
+  const made = await reviewDeep(deep, { source: prompt, event: e, periods: await reviewPeriods(outlook, kstDate(now)), prevTrusted: !!deep.expectPrev, keepScenarios: !!outlook.results?.[String(k)] }, { until: deadline, tries: old.tries });
+  const review = { ...made.review!, notes: [...old.notes, ...made.review!.notes] };
+  if (!made.review!.notes.some((n) => n.action !== 'kept')) return { ...made, review };
+  const logs: Promise<void>[] = [];
+  const script = await writeScript(e, made, prompt, Math.min(60_000, Math.max(15_000, deadline + SCRIPT_AFTER_MS - Date.now())), (u) => void logs.push(recordOpenAiUsage(u)));
+  await Promise.all(logs);
+  // 대본을 다시 못 쓰면 틀린 글을 읽는 옛 대본은 뺀다
+  const { script: _old, ...rest } = made;
+  return { ...rest, review, ...(script ? { script } : {}) };
 }
 
 /** 그 주 정리에 딥리서치(또는 실패한 때)를 적는다. 정리의 다른 칸은 그대로 */
@@ -200,14 +251,19 @@ export async function runReportDeep(
   now = new Date(),
   deadline = now.getTime() + 240_000,
   onSaved?: (deep: OutlookDeep) => Promise<void>,
-): Promise<{ stats: Record<string, number>; unfinished: boolean }> {
-  const stats = { targets: 0, made: 0, failed: 0, later: 0 };
+): Promise<{ stats: { targets: number; made: number; failed: number; later: number; reviewed?: number }; unfinished: boolean }> {
+  const stats: { targets: number; made: number; failed: number; later: number; reviewed?: number } = { targets: 0, made: 0, failed: 0, later: 0 };
   const hour = kstHour(now);
   if (hour >= 7 && hour < 10) return { stats, unfinished: false };
   const today = kstDate(now);
   const start = aheadStart(today);
-  const outlook = await outlookOf(start);
+  let outlook = await outlookOf(start);
   if (!outlook) return { stats, unfinished: false };
+  // 만들 때 AI 재검토를 못 한 이번 주 일정을 먼저(딥리서치가 바로잡은 일정에서 시작하게). 실패해도 딥리서치는 만든다
+  if (reviewDue(outlook.review) && deadline - Date.now() > REVIEW_MS) {
+    await retryOutlookReview(start, { until: deadline }).catch((err: unknown) => console.error('[report_deep] 이번 주 일정 재검토 실패', String((err as Error)?.message ?? err).slice(0, 160)));
+    outlook = (await outlookOf(start)) ?? outlook;
+  }
   const tomorrow = addDays(today, 1);
   const todo = deepTargets(outlook.events, today).filter((k) => {
     const tried = outlook.deepTried?.[String(k)];
@@ -216,6 +272,22 @@ export async function runReportDeep(
   });
   stats.targets = todo.length;
   let unfinished = false;
+  // AI 재검토를 못 한 딥리서치(곧 다시 만들 것은 빼고)
+  for (const [key, d] of Object.entries(outlook.deep ?? {})) {
+    const k = Number(key);
+    const e = outlook.events[k];
+    if (!e || e.date < today || todo.includes(k) || !reviewDue((d as OutlookDeep).review)) continue;
+    if (deadline - Date.now() < REVIEW_MS) {
+      unfinished = true;
+      break;
+    }
+    try {
+      await saveDeep(start, k, await retryDeepReview(outlook, k, d as OutlookDeep, deadline, now), now);
+      stats.reviewed = (stats.reviewed ?? 0) + 1;
+    } catch (err) {
+      console.error(`[report_deep] ${start} 일정 ${k} 재검토 실패: ${String((err as Error)?.message ?? err).slice(0, 160)}`);
+    }
+  }
   for (const [n, k] of todo.entries()) {
     if (deadline - Date.now() < DEEP_MS) {
       stats.later += todo.length - n;
@@ -223,7 +295,7 @@ export async function runReportDeep(
       break;
     }
     try {
-      const deep = await composeDeep(outlook, k, new Date());
+      const deep = await composeDeep(outlook, k, new Date(), { until: deadline });
       await saveDeep(start, k, deep, now);
       stats.made++;
       // 듣기 음성을 미리 만든다(웹이 넘긴 훅). 실패해도 딥리서치는 저장됐다(처음 누를 때 만든다)

@@ -7,6 +7,7 @@ import { isImpact } from '@maengo/core/feed';
 import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
 import { marketPromptLine } from '@maengo/core/markets';
 import { openaiChatJson } from '@maengo/core/openai';
+import { reviewDue } from '@maengo/core/outlook-review';
 import {
   AHEAD_SCHEMA, AHEAD_SYSTEM, aheadDue, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, interestTags, isAheadData,
   OUTLOOK_SCHEMA, OUTLOOK_SYSTEM, outlookCandidates, outlookPrompt, pickOutlookNews, pickTeaser, REPORT_PUSH_TITLE,
@@ -22,6 +23,7 @@ import { env } from './lib/env';
 import { marketsFor } from './lib/markets';
 import { pushToUser, rememberNotification } from './lib/push';
 import { recordOpenAiUsage } from './lib/usage';
+import { reviewOutlook, reviewPeriods, type ReviewRun } from './report-review';
 
 // 이번 주 리포트 만들기(2026-11-29 사용자: '지난 거 봐서 뭐해? 이번 주에 어떤 이슈들이 있을지 미리 알려 주는 거', 이름 '이번 주 리포트').
 // 예전엔 지난주 받은 소식을 정리했다(2026-11-10~11-29, 그 리포트는 화면에서 다시 볼 수만 있다). 규칙은 packages/core/src/outlook.ts, 정책은 맹고-문서/리포트.md.
@@ -88,14 +90,17 @@ export async function outlookOf(start: string): Promise<Outlook | null> {
 /** 같은 실행 안에서 여러 회원이 동시에 만들지 않게 */
 const making = new Map<string, Promise<Outlook>>();
 
-/** 그 주 일정·정리. 없으면 만들어 저장한다(두 곳에서 같이 만들면 먼저 넣은 쪽을 쓴다). 못 만들면 던진다 */
-export function buildOutlook(start: string): Promise<Outlook> {
+/**
+ * 그 주 일정·정리. 없으면 만들어 저장한다(두 곳에서 같이 만들면 먼저 넣은 쪽을 쓴다). 못 만들면 던진다.
+ * reviewUntil: 이때까지 AI 재검토를 하고 저장한다(아침 작업). 없으면(화면의 '지금 만들기', 60초 제한) 규칙만 보고 저장하고, AI 재검토는 report_deep이 곧 한다(retryOutlookReview)
+ */
+export function buildOutlook(start: string, reviewUntil?: number): Promise<Outlook> {
   const running = making.get(start);
   if (running) return running;
   const job = (async () => {
     const have = await outlookOf(start);
     if (have) return have;
-    const made = await composeOutlook(start);
+    const made = await composeOutlook(start, { review: { until: reviewUntil } });
     check(await db.from('report_outlooks').upsert({ start_date: start, data: made }, { onConflict: 'start_date', ignoreDuplicates: true }), 'report_outlooks save');
     return (await outlookOf(start)) ?? made;
   })().finally(() => making.delete(start));
@@ -106,12 +111,13 @@ export function buildOutlook(start: string): Promise<Outlook> {
 type SummaryRow = { cluster_id: number; title: string; short: string; category: string; impact: string | null; published_at: string | null; created_at: string };
 
 /**
- * 그 주 일정·정리를 만든다(저장하지 않는다. 시험할 때도 이것만 부른다). 자료: 지난주(월~일) 요약된 소식, 지난주 모든 회원 브리핑의 확인거리,
- * 이번 주 미국 지표 발표일(FRED), 금통위·FOMC 표, 큰 기업 실적 발표 예고(전자공시), 지난주 시장(ECOS), 지난 리포트에서 미리 본 일정(결과를 짚는다). 후보가 없거나 정리를 못 만들면 던진다
+ * 그 주 일정·정리를 만들고 재검토한다(저장하지 않는다. 시험할 때도 이것만 부른다). 자료: 지난주(월~일) 요약된 소식, 지난주 모든 회원 브리핑의 확인거리,
+ * 이번 주 미국 지표 발표일(FRED), 금통위·FOMC 표, 큰 기업 실적 발표 예고(전자공시), 지난주 시장(ECOS), 지난 리포트에서 미리 본 일정(결과를 짚는다). 후보가 없거나 정리를 못 만들면 던진다.
+ * 재검토(2026-12-27, core/outlook-review)는 저장하기 전에: 규칙은 늘, AI는 review.until까지 시간이 있을 때
  */
 export async function composeOutlook(
   start: string,
-  opts: { onRaw?: (raw: unknown, model: string) => void; /** AI에게 준 자료(시험·비교용) */ onPrompt?: (prompt: string) => void } = {},
+  opts: { onRaw?: (raw: unknown, model: string) => void; /** AI에게 준 자료(시험·비교용) */ onPrompt?: (prompt: string) => void; /** 재검토 전 글(시험·비교용) */ onDraft?: (o: Outlook) => void; review?: ReviewRun } = {},
 ): Promise<Outlook> {
   const from = addDays(start, -7);
   const [summaries, insightRows, us, markets, prevOutlook, earnings] = await Promise.all([
@@ -176,13 +182,48 @@ export async function composeOutlook(
           }),
         );
   const events = await withExpectPrev(cleaned.value.events, kstDate());
+  const draft: Outlook = { v: 1, start, ...cleaned.value, events, ...(markets.length ? { markets } : {}), items: {}, model: cleaned.model };
+  opts.onDraft?.(draft);
+  // 직전 값을 미국 통계(FRED)로 넣은 일정은 자료와 견주지 않는다
+  const prevTrusted = new Set(events.flatMap((e, i) => (e.expectPrev && e.expectPrev !== cleaned.value.events[i]?.expectPrev ? [i] : [])));
+  let made = cleaned.model === 'local' ? draft : await reviewOutlook(draft, { source: prompt, periods: await reviewPeriods(draft, addDays(start, -1)), prevTrusted }, opts.review ?? {});
+  // 재검토가 시장 예상을 고쳤으면 직전 값을 그 기준으로 다시
+  if (made.review?.notes.some((n) => /\.expect$/.test(n.key) && n.action === 'fixed')) made = { ...made, events: await withExpectPrev(made.events, kstDate()) };
   const byId = new Map(news.map((n) => [n.id, n]));
   const items: Outlook['items'] = {};
-  for (const id of [...cleaned.value.events.flatMap((e) => e.ids), ...cleaned.value.recap.flatMap((r) => r.ids)]) {
+  for (const id of [...made.events.flatMap((e) => e.ids), ...made.recap.flatMap((r) => r.ids)]) {
     const n = byId.get(id);
     if (n) items[id] = { title: n.title, category: n.category };
   }
-  return { v: 1, start, ...cleaned.value, events, ...(markets.length ? { markets } : {}), items, model: cleaned.model };
+  return { ...made, items };
+}
+
+/**
+ * 저장한 이번 주 일정의 AI 재검토를 다시(만들 때 시간이 모자랐거나 AI가 실패했을 때, core reviewDue). 그때 적어 둔 자료 글(review.source)과 견준다.
+ * 일정 차례 번호(결과·딥리서치·알림 신청이 쓴다)는 바뀌지 않게 일정을 빼지 않고, 딥리서치·결과로 이미 고쳐 쓴 칸은 보지 않는다. 고친 칸만 저장 직전에 다시 읽은 줄에 넣는다
+ */
+export async function retryOutlookReview(start: string, run: ReviewRun): Promise<void> {
+  const o = await outlookOf(start);
+  if (!o?.review?.source || !reviewDue(o.review)) return;
+  const source = o.review.source;
+  const skip = new Set([...(o.headlineFirst ? ['headline'] : []), ...Object.keys({ ...o.deep, ...o.results }).map((k) => `e${Number(k) + 1}`)]);
+  const prevTrusted = new Set(o.events.flatMap((e, i) => (e.expectPrev ? [i] : [])));
+  const { review, ...made } = await reviewOutlook(o, { source, periods: await reviewPeriods(o, addDays(start, -1)), prevTrusted, keepEvents: true, skip }, { ...run, tries: o.review.tries });
+  const fresh = await outlookOf(start);
+  if (!fresh) return;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const pick = <K extends keyof Outlook>(k: K): Pick<Outlook, K> => ({ [k]: same(made[k as keyof typeof made], o[k]) ? fresh[k] : made[k as keyof typeof made] }) as Pick<Outlook, K>;
+  const data: Outlook = {
+    ...fresh,
+    ...pick('headline'),
+    ...pick('pushTitle'),
+    ...pick('recap'),
+    ...pick('economy'),
+    events: fresh.events.map((e, i) => (made.events[i] && !same(made.events[i], o.events[i]) ? made.events[i]! : e)),
+    // 처음에 규칙이 고친 기록도 남긴다
+    review: { ...review!, notes: [...o.review.notes, ...review!.notes] },
+  };
+  check(await db.from('report_outlooks').update({ data }).eq('start_date', start), 'report_outlooks review');
 }
 
 /** 정리 만들기를 세 번까지(2026-12-26 점검: 일정이 적은 12-28 주는 AI가 일정을 하나도 고르지 않아 세 번 중 두 번 실패했다). 다시 할 땐 비우지 말라고 덧붙인다 */
@@ -286,7 +327,9 @@ async function readTitles(userId: string, from: string, to: string): Promise<str
 /** Premium '내 관심사에 닿는 것'. 근거(사정·관심 분야·읽은 소식)가 하나도 없으면 부르지 않고 빈 배열 */
 async function makePersonal(o: Outlook, facts: string[], interests: string[], reads: string[]): Promise<AheadPersonal[]> {
   if (!facts.length && !interests.length && !reads.length) return [];
-  const { value } = await generate({ system: AHEAD_SYSTEM, user: aheadPrompt(o, facts, interests, reads), schema: AHEAD_SCHEMA, name: 'week_ahead_personal' }, (raw) => cleanAhead(raw, o.events.length));
+  const user = aheadPrompt(o, facts, interests, reads);
+  // 재검토를 마친 일정에서 옮겨 쓰는 글이라 AI 재검토는 하지 않고, 자료에 없는 숫자가 든 칸만 뺀다(2026-12-27)
+  const { value } = await generate({ system: AHEAD_SYSTEM, user, schema: AHEAD_SCHEMA, name: 'week_ahead_personal' }, (raw) => cleanAhead(raw, o.events.length, user));
   return value;
 }
 
@@ -368,7 +411,7 @@ export async function runReports(now = new Date(), deadline = now.getTime() + 24
   // 일정·정리(모두 같은 것)를 먼저. 못 만들면 실패로 던진다: 스케줄러가 30분 뒤 다시(하루 세 번까지) 하고 관리자에게 알린다.
   // 2026-12-26 전엔 '그만둠'으로 성공 처리돼 그 주 리포트가 통째로 없을 수 있었다
   try {
-    await buildOutlook(start);
+    await buildOutlook(start, deadline);
   } catch (e) {
     throw new Error(`이번 주 일정·정리를 못 만듦: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
   }

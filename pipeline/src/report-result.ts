@@ -29,6 +29,8 @@ import { mapLimit } from './lib/limit';
 import { marketsFor } from './lib/markets';
 import { pushToUser, rememberNotification } from './lib/push';
 import { recordOpenAiUsage } from './lib/usage';
+import { reviewDue, weekLineIssue } from '@maengo/core/outlook-review';
+import { reviewPeriods, reviewResult, type ReviewRun } from './report-review';
 import { outlookOf, withExpectPrev } from './reports';
 
 // 결과 바로 알림(2026-12-01 사용자: 결제할 이유 1번 '결과 바로 알림 + 미리 본 시나리오 가운데 무엇이 됐는지'). 규칙은 packages/core/src/result.ts.
@@ -58,8 +60,12 @@ const ARTICLES_MAX = 5;
 const ARTICLE_CHARS = 3_000;
 /** 기억해 두는 본 기사 주소 수 */
 const SEEN_MAX = 60;
-/** 일정 하나를 볼 시간(RSS·기사 읽기 + AI 한 번 + 알림) */
-const TARGET_MS = 90_000;
+/** 일정 하나를 볼 시간(RSS·기사 읽기 + AI 한 번 + 재검토 + 알림). 2026-12-27 재검토를 넣으며 90초 → 130초(scheduler MIN_LEFT_MS.report_result와 같이) */
+const TARGET_MS = 130_000;
+/** 결과 재검토를 기다리는 시간(두 번까지 합쳐서): 알림이 이만큼 늦어질 수 있다. 못 끝나면 규칙만 넘은 결과를 알리고 다음 실행이 다시 본다 */
+const RESULT_REVIEW_MS = 60_000;
+/** AI 재검토를 다시 하는 결과는 찾은 지 이만큼까지만 */
+const RESULT_REVIEW_AGE_MS = 48 * 3600_000;
 
 const kstHour = (now: Date) => (now.getUTCHours() + 9) % 24;
 
@@ -159,18 +165,21 @@ export interface ResultTrace {
   candidates?: Candidate[];
   prompt?: string;
   raw?: unknown;
+  /** 재검토 전 결과 */
+  draft?: OutlookResult;
   usage: OpenAiUsage[];
 }
 
 /**
  * 일정 하나(Outlook.events[k])의 결과를 찾는다(저장·알림 없이, 시험할 때도 이것만 부른다). 결과가 아직이면 result null.
- * watch는 이번에 본 기사까지 더한 새 기록. record=false면 사용량을 DB에 남기지 않는다
+ * watch는 이번에 본 기사까지 더한 새 기록. record=false면 사용량을 DB에 남기지 않는다.
+ * 찾은 결과는 알리기 전에 재검토한다(2026-12-27, core/outlook-review): 아직 결과가 아니거나 결과 한 줄을 바로잡을 수 없으면 null이고, 까닭을 watch.blocked에 적는다(새 기사가 나오면 다시 찾는다)
  */
 export async function findResult(
   outlook: Outlook,
   k: number,
   now = new Date(),
-  opts: { record?: boolean; trace?: ResultTrace } = {},
+  opts: { record?: boolean; trace?: ResultTrace; review?: ReviewRun } = {},
 ): Promise<{ result: OutlookResult | null; watch: ResultWatch }> {
   const e = outlook.events[k];
   if (!e) throw new Error(`일정 ${k} 없음`);
@@ -246,6 +255,15 @@ export async function findResult(
       const { expected: _x, expectedPrev: _p, ...bare } = cleaned;
       // 기준 모르는 숫자 하나면 예상째 뺀다(withExpectPrev가 expect를 지웠다)
       result = fred.expect ? { ...bare, expected: fred.expect, ...(fred.expectPrev ? { expectedPrev: fred.expectPrev } : {}) } : bare;
+    }
+    if (result) {
+      if (opts.trace) opts.trace.draft = result;
+      const checked = await reviewResult(result, { source: prompt, event: e, scenarios: deep.scenarios }, { until: Date.now() + RESULT_REVIEW_MS, callMs: 40_000, record: opts.record, ...opts.review });
+      if (!checked.value) {
+        console.warn(`[report_result] 재검토가 결과를 막음 '${e.title.slice(0, 24)}': ${result.headline} (${checked.blocked?.problem})`);
+        return { result: null, watch: { ...watch([...own, ...found].map((c) => c.url)), blocked: checked.blocked } };
+      }
+      result = checked.value;
     }
     // 묶은 일정에서 아직 다른 지표뿐이라 비었으면 본 기사를 남기지 않는다(기다림이 끝난 뒤 새 기사가 없어도 다시 묻게)
     return { result, watch: watch(splitBy && !result ? [] : [...own, ...found].map((c) => c.url)) };
@@ -333,7 +351,11 @@ async function refreshWeekLine(start: string, now: Date): Promise<boolean> {
   const gate = nextGate(start, o.events, (k) => !!o.results?.[String(k)], releases, today);
   const prompt = weekLinePrompt(o, lines, now.toISOString(), gate);
   const raw = await ask({ system: WEEK_LINE_SYSTEM, user: prompt, schema: WEEK_LINE_SCHEMA, name: 'week_line', timeoutMs: 30_000 }, (u) => void recordOpenAiUsage(u));
-  const headline = cleanWeekLine(raw, prompt, gate) ?? fallbackWeekLine(o, gate, today);
+  // 규칙만 본다(2026-12-27): '예상대로'가 나온 결과와 다르거나 지수 등락이 틀리면 코드가 짓는 한 줄로
+  const line = cleanWeekLine(raw, prompt, gate);
+  const wrong = line ? weekLineIssue(line, o, await reviewPeriods(o, today)) : null;
+  if (wrong) console.warn(`[report_result] ${start} 한 줄 버림: ${line} (${wrong})`);
+  const headline = (wrong ? null : line) ?? fallbackWeekLine(o, gate, today);
   const fresh = await outlookOf(start);
   if (!fresh) return false;
   const changed = !!headline && headline !== fresh.headline;
@@ -341,6 +363,34 @@ async function refreshWeekLine(start: string, now: Date): Promise<boolean> {
   check(await db.from('report_outlooks').update({ data }).eq('start_date', start), 'report_outlooks headline');
   if (changed) console.log(`[report_result] ${start} 한 줄 고침: ${fresh.headline} → ${headline}`);
   return changed;
+}
+
+/**
+ * 저장한 결과의 AI 재검토를 다시(찾을 때 시간이 모자랐거나 AI가 실패했을 때). 근거 기사를 다시 읽어 견주고 화면 글만 고친다(알림은 다시 보내지 않는다).
+ * 이미 알린 결과라 한 줄이 틀렸다고 나와도 지우지 않고, 못 고친 곳으로 남겨 관리자 종에 띄운다
+ */
+async function retryResultReview(outlook: Outlook, k: number, r: OutlookResult, until: number): Promise<void> {
+  const e = outlook.events[k]!;
+  const old = r.review!;
+  const deep = outlook.deep?.[String(k)] as OutlookDeep | undefined;
+  const scenarios = deep?.scenarios ?? e.paths ?? [];
+  const read = await mapLimit(r.sources, 3, async (s) => ({ s, text: (await extractArticle(s.url, 6000).catch(() => '')).slice(0, ARTICLE_CHARS) }));
+  const articles: ResultArticle[] = read.filter((x) => x.text.length >= 200).map(({ s, text }, i) => ({ ref: `N${i + 1}`, ...s, at: r.at, text }));
+  let next: OutlookResult;
+  if (!articles.length) next = { ...r, review: { ...old, at: new Date().toISOString(), error: '근거 기사를 다시 읽지 못함', tries: (old.tries ?? 0) + 1 } };
+  else {
+    const prompt = resultPrompt(e, { scenarios, checks: deep?.checks ?? [] }, articles, r.at, { figures: r.figures?.map((f) => ({ label: f.from, value: f.was })) });
+    const got = await reviewResult(r, { source: prompt, event: e, scenarios }, { until, tries: old.tries });
+    const notes = [...old.notes, ...got.review.notes.map((n) => (got.value || n.key !== 'headline' ? n : { ...n, action: 'kept' as const }))];
+    next = { ...(got.value ?? r), review: { ...got.review, notes } };
+  }
+  const fresh = await outlookOf(outlook.start);
+  const now = fresh?.results?.[String(k)] as OutlookResult | undefined;
+  if (!fresh || !now) return;
+  // 그사이 알림을 보냈으면 그 기록은 그대로
+  const { pushed: _p, deferred: _d, ...text } = next;
+  const data: Outlook = { ...fresh, results: { ...fresh.results, [String(k)]: { ...text, ...(now.pushed ? { pushed: now.pushed } : {}), ...(now.deferred ? { deferred: true } : {}) } } };
+  check(await db.from('report_outlooks').update({ data }).eq('start_date', outlook.start), 'report_outlooks result review');
 }
 
 /** 그 주 일정 결과 알림 신청: 일정 차례마다 켠 사람·끈 사람 */
@@ -422,6 +472,14 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
         stats.failed++;
         console.error(`[report_result] ${start} 일정 ${k} 실패: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
       }
+    }
+    // AI 재검토를 못 한 결과를 다시(찾기·알림을 먼저 하고 남은 시간에)
+    const latest = todo.length ? ((await outlookOf(start)) ?? outlook) : outlook;
+    for (const [key, r] of Object.entries(latest.results ?? {}) as [string, OutlookResult][]) {
+      if (!reviewDue(r.review) || now.getTime() - Date.parse(r.at) > RESULT_REVIEW_AGE_MS || !latest.events[Number(key)] || deadline - Date.now() < RESULT_REVIEW_MS) continue;
+      // 방금 이번 실행에서 못 한 것은 다음 실행에
+      if (Date.now() - Date.parse(r.review!.at) < 4 * 60_000) continue;
+      await retryResultReview(latest, Number(key), r, deadline).catch((e: unknown) => console.error(`[report_result] ${start} 일정 ${key} 재검토 실패: ${String((e as Error)?.message ?? e).slice(0, 160)}`));
     }
     // 밤에 찾아 미뤄 둔 결과(pushed 없음)를 아침에 보낸다
     if (!quietHours(new Date())) {
@@ -572,11 +630,15 @@ export async function runWatchFollows(now = new Date(), deadline = now.getTime()
       const at = new Date().toISOString();
       const prompt = watchResultPrompt(r.text, r.due, articles, at);
       const raw = await ask({ system: WATCH_RESULT_SYSTEM, user: prompt, schema: WATCH_RESULT_SCHEMA, name: 'watch_result', timeoutMs: 60_000 }, onUsage);
-      const result = cleanWatchResult(raw, { source: prompt, articles, model: OPENAI_MODELS.report, at });
-      if (!result) {
+      const draft = cleanWatchResult(raw, { source: prompt, articles, model: OPENAI_MODELS.report, at });
+      // 일정 결과처럼 알리기 전에 재검토한다. 아직 결과가 아니라고 나오면 새 기사로 다시 찾는다
+      const checked = draft && (await reviewResult(draft, { source: prompt, event: { title: r.text, date: r.due ?? r.insight_date }, scenarios: [] }, { until: Date.now() + RESULT_REVIEW_MS, callMs: 40_000 })).value;
+      if (!checked) {
         await save({});
         continue;
       }
+      // 재검토 기록은 로그에만(이 줄은 그 회원 화면이 그대로 읽는다)
+      const { review: _review, ...result } = checked;
       stats.watchFound++;
       await save({ result });
       if (quietHours(new Date())) {

@@ -1,5 +1,6 @@
 import { ADVICE_TO } from './context';
 import { cleanExpect, cleanPrev, combinedEvent, EXPECT_BASIS_RULE, EXPECT_PREV_RULE } from './expect';
+import type { OutlookReview } from './outlook-review';
 import { eventDateLabel, markIn, OUTLOOK_SIGNALS, PRICE_CALL, type OutlookEvent, type OutlookPath, type OutlookSignal } from './outlook';
 
 // 이번 주 리포트의 '딥리서치'(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로).
@@ -64,6 +65,8 @@ export interface OutlookDeep {
   model: string;
   /** 기사를 찾은 검색어(결과 바로 알림이 같은 말로 새 기사를 찾는다, 2026-12-01~) */
   keywords?: string[];
+  /** 재검토 기록(2026-12-27, core/outlook-review.ts). 화면에는 보내지 않는다 */
+  review?: OutlookReview;
   /** 출근길에 듣는 3분 음성 대본(문단마다 한 줄, Premium '딥리서치 듣기', 2026-12-01~). Free에게는 보내지 않는다 */
   script?: string[];
 }
@@ -330,6 +333,12 @@ export function eventWithDeep(e: OutlookEvent, deep: Pick<OutlookDeep, 'scenario
   return { ...withExpect, paths, detail: paths.map((p) => `${p.when} ${p.then}`).join(' ') };
 }
 
+/** 딥리서치 글 한 칸이 괜찮은지: 권유·자료 이름·원문에 없는 숫자가 없다(재검토의 고침도 이 자로 본다, core/outlook-review.ts) */
+export function deepFine(source: string): (s: string) => boolean {
+  const index = sourceNumbers(source);
+  return (s) => !isAdvice(s) && !LEAK.test(s) && numbersOk(s, index);
+}
+
 /**
  * AI 답을 다듬는다. 원문(source)에 없는 숫자가 든 줄, 권유·오르내림 단정, 자료 이름이 샌 줄은 버린다.
  * 세 줄 요약이 둘 넘게 남지 않거나, 숫자 타일과 시나리오가 둘 다 비면 null(부른 쪽이 실패로 본다)
@@ -337,8 +346,7 @@ export function eventWithDeep(e: OutlookEvent, deep: Pick<OutlookDeep, 'scenario
 export function cleanDeep(raw: unknown, input: { source: string; articles: readonly DeepArticle[]; model: string; asOf: string }): OutlookDeep | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  const index = sourceNumbers(input.source);
-  const ok = (s: string) => !isAdvice(s) && !LEAK.test(s) && numbersOk(s, index);
+  const ok = deepFine(input.source);
   const arr = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[];
 
   const summary = arr(r.summary)

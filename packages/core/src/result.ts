@@ -2,6 +2,7 @@ import { eventPlainName, gateText, releaseAt, releaseClock, type Gate } from './
 import { ADVICE_TO } from './context';
 import { numbersOk, sourceNumbers, type DeepSource, type OutlookDeep } from './deep';
 import { cleanCall, cleanExpect, cleanPrev, EXPECT_BASIS_RULE, isRateDecision, rateNow } from './expect';
+import type { OutlookReview } from './outlook-review';
 import { eventDateLabel, markIn, PRICE_CALL, type Outlook, type OutlookEvent } from './outlook';
 import { plainEnd, plainText } from './util/josa';
 import { addDays } from './util/kst';
@@ -47,6 +48,8 @@ export interface OutlookResult {
   sources: DeepSource[];
   /** Premium 알림을 보낸 수와 때 */
   pushed?: { count: number; at: string };
+  /** 재검토 기록(2026-12-27, core/outlook-review.ts). 화면에는 보내지 않는다 */
+  review?: OutlookReview;
   /** 밤(2026-12-26부터 0시~07:30)에 찾아 알림을 아침으로 미뤘다(2026-12-04). 아침 실행이 보내고 pushed를 적는다 */
   deferred?: boolean;
   model: string;
@@ -77,6 +80,8 @@ export interface ResultWatch {
   /** 이미 AI에게 보여 준 기사 주소(최근 것 60개까지) */
   seen: string[];
   checkedAt: string;
+  /** 재검토가 '아직 결과가 아니다·결과 한 줄이 틀렸다'고 막은 때와 까닭(2026-12-27). 새 기사가 나오면 다시 찾는다 */
+  blocked?: { at: string; headline: string; problem: string };
 }
 
 /** 결과를 찾는 기사 한 건(N1부터) */
@@ -262,6 +267,12 @@ export function resultPrompt(
 
 const LEAK = /\bN\d{1,2}\b|\[새 기사\]|\[일정\]|\[알림 이름\]|\[시장 예상\]|\[직전 값\]|\[화면 숫자\]|\[가르는 지표\]|기사(?:에는|에서|에 따르면)/;
 
+/** 결과 글 한 칸이 괜찮은지: 권유·자료 이름·자료에 없는 숫자가 없다(재검토의 고침도 이 자로 본다, core/outlook-review.ts) */
+export function resultFine(source: string): (s: string) => boolean {
+  const index = sourceNumbers(source);
+  return (s) => !ADVICE_TO.test(s) && !LEAK.test(s) && numbersOk(s, index);
+}
+
 /**
  * AI 답을 다듬는다. 결과가 아니라고 했거나, 모양이 안 맞거나, 자료에 없는 숫자·권유·오르내림 단정이 있으면 null(다음 실행에서 새 기사로 다시 본다)
  */
@@ -276,8 +287,7 @@ export function cleanResult(
   const headline = typeof r.headline === 'string' ? oneLine(r.headline) : '';
   // 두 줄로 쓰면 마침표로 잇는다('견조한 흐름 소비 둔화 우려는'처럼 붙지 않게)
   const meaning = typeof r.meaning === 'string' ? oneLine(r.meaning.trim().replace(/([^.!?\s])\s*\n+\s*/g, '$1. ')) : '';
-  const index = sourceNumbers(input.source);
-  const ok = (s: string) => !ADVICE_TO.test(s) && !LEAK.test(s) && numbersOk(s, index);
+  const ok = resultFine(input.source);
   if (headline.length < 12 || headline.length > 110 || !ok(headline)) return null;
   const meaningOk = meaning.length >= 20 && meaning.length <= 200 && ok(meaning) && !PRICE_CALL.test(meaning);
   const sm = /^S(\d{1,2})$/.exec(typeof r.scenario === 'string' ? r.scenario.trim() : '');
@@ -337,7 +347,7 @@ const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1
  * AI가 쓴 알림 줄 거르기: 8~26자, 해요체 끝·물음·느낌표·말줄임표·가격 단정·자료에 없는 숫자면 없음.
  * 결과 한 줄에 숫자가 있는데 알림 줄에 없으면 버린다('예상대로 하락했다'만으로는 알림을 보고 결과를 모른다)
  */
-function cleanResultPush(v: unknown, headline: string, ok: (s: string) => boolean): string | undefined {
+export function cleanResultPush(v: unknown, headline: string, ok: (s: string) => boolean): string | undefined {
   const t = typeof v === 'string' ? oneLine(v).replace(/[.。]$/, '') : '';
   if (t.length < 8 || t.length > 26 || /(?:요|니다)$|[?？!！…]/.test(t) || PRICE_CALL.test(t) || !ok(t)) return undefined;
   if (/\d/.test(headline) && !/\d/.test(t)) return undefined;
@@ -345,7 +355,7 @@ function cleanResultPush(v: unknown, headline: string, ok: (s: string) => boolea
 }
 
 /** 화면 결과 제목 거르기: 5~26자, 해요체 끝·물음·느낌표·말줄임표·자료에 없는 숫자면 없음. 결과 한 줄에 숫자가 있으면 여기에도 */
-function cleanShort(v: unknown, headline: string, ok: (s: string) => boolean): string | undefined {
+export function cleanShort(v: unknown, headline: string, ok: (s: string) => boolean): string | undefined {
   const t = typeof v === 'string' ? oneLine(v).replace(/[.。]$/, '') : '';
   if (t.length < 5 || t.length > 26 || /(?:요|니다)$|[?？!！…]/.test(t) || PRICE_CALL.test(t) || !ok(t)) return undefined;
   return /\d/.test(headline) && !/\d/.test(t) ? undefined : t;
