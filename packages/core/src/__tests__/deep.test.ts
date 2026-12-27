@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deepWithSplit, asOfLabel, cleanDeep, cleanDeepScript, cleanScenarios, DEEP_PATHS_SYSTEM, deepPathsPrompt, scriptMinutes, spaceAmounts, cleanKeywords, deepDue, deepPreview, deepPrompt, deepTargets, DEEP_MARKET_NOW, eventWithDeep, numbersIn, numbersOk, sourceNumbers, type DeepArticle } from '../deep';
+import { DEEP_SYSTEM, deepWithSplit, asOfLabel, cleanDeep, cleanDeepScript, cleanScenarios, DEEP_PATHS_SYSTEM, deepPathsPrompt, scriptMinutes, spaceAmounts, cleanKeywords, deepDue, deepPreview, deepPrompt, deepTargets, DEEP_MARKET_NOW, eventWithDeep, numbersIn, numbersOk, sourceNumbers, type DeepArticle } from '../deep';
 import { aheadPreview, type Outlook } from '../outlook';
 
 const SOURCE = [
@@ -73,6 +73,16 @@ const good = {
   ],
   refs: ['A1', 'A9'],
 };
+
+// 2026-12-27 '요약은 개조식으로 해도돼': 설명 글은 원고 말투, 세 줄 요약만 짧게 끊는다
+test('딥리서치 세 줄 요약은 개조식으로 저장한다(합쇼체로 와도 끝만 바꾼다)', () => {
+  const summary = ['12월 2일은 820.9조 원 규모 2027년도 예산안의 법정 처리 시한입니다.', '예결위가 합의하지 못해 원내대표 담판으로 넘어갔습니다.', '12월 2일 국회 본회의, 820.9조 원 규모 예산안 표결'];
+  const d = cleanDeep({ ...good, summary }, { source: SOURCE, articles, model: 'm', asOf: 'x' })!;
+  assert.equal(d.summary.length, 3);
+  assert.ok(d.summary.every((x) => !/(?:니다|요)\.?$/.test(x)), d.summary.join(' / '));
+  assert.equal(d.summary[2], summary[2]);
+  assert.match(DEEP_SYSTEM, /summary: 꼭 3줄[^\n]*개조식/);
+});
 
 test('딥리서치 다듬기: 자료에 없는 숫자·권유·오르내림 단정은 줄째 버린다', () => {
   const d = cleanDeep(good, { source: SOURCE, articles, model: 'm', asOf: '2026-12-01T12:00:00Z' })!;

@@ -259,7 +259,7 @@ async function betterStyle<T extends { value: Pick<Outlook, 'headline' | 'pushTi
   const issues = outlookStyleIssues(first.value);
   if (!issues.length) return first;
   try {
-    const again = await make(`[다시] 지난 답에서 고칠 것이다. 이 줄들을 고치고 나머지 규칙은 그대로 지켜 전체를 다시 쓴다.\n${issues.slice(0, 12).map((s) => `- ${s}`).join('\n')}`);
+    const again = await make(`[다시] 지난 답에서 고칠 것이다. 이 줄들을 고치고 나머지 규칙은 그대로 지켜 전체를 다시 쓴다.\n${issues.slice(0, 20).map((s) => `- ${s}`).join('\n')}`);
     const value = mergeBetter(first.value, again.value);
     console.info('[reports] 일정 글 다시 씀', JSON.stringify({ before: issues.length, after: outlookStyleIssues(value).length }));
     return { ...first, value };

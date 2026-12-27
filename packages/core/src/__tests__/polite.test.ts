@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { DEEP_PATHS_SYSTEM, DEEP_SYSTEM } from '../deep';
 import { marketDays } from '../market-days';
-import { AHEAD_SYSTEM, OUTLOOK_SYSTEM, outlookStyleIssues, POLITE_RULE } from '../outlook';
+import { AHEAD_SYSTEM, OUTLOOK_SYSTEM, outlookStyleIssues } from '../outlook';
 import { outlookTone } from '../outlook-review';
 import { RESULT_SYSTEM, resultPushBody, type OutlookResult } from '../result';
+import { SAID_RULE } from '../said';
 import { briefEnd, plainEnd } from '../util/josa';
 import { isPolite, politeEnd, politeMarked, politeText, politeThen, tiePercent } from '../util/polite';
 
@@ -59,7 +60,7 @@ test("합쇼체로 늘려 쓴 빈말도 다시 쓰게 한다('경기를 가를 �
 });
 
 test('일정 설명 글은 모두 합쇼체로 쓰게 하고, 코드가 쓰는 증시 날짜 글도 합쇼체다', () => {
-  for (const [name, p] of [['이번 주 일정', OUTLOOK_SYSTEM], ['딥리서치', DEEP_SYSTEM], ['딥리서치 갈래만', DEEP_PATHS_SYSTEM], ['관심사', AHEAD_SYSTEM], ['결과', RESULT_SYSTEM]] as const) assert.ok(p.includes(POLITE_RULE), name);
+  for (const [name, p] of [['이번 주 일정', OUTLOOK_SYSTEM], ['딥리서치', DEEP_SYSTEM], ['딥리서치 갈래만', DEEP_PATHS_SYSTEM], ['관심사', AHEAD_SYSTEM], ['결과', RESULT_SYSTEM]] as const) assert.ok(p.includes(SAID_RULE), name);
   let n = 0;
   for (const start of ['2026-03-09', '2026-06-08', '2026-12-28', '2027-01-04', '2027-02-08', '2027-03-08']) {
     for (const d of marketDays(start)) for (const t of d.text) (n++, assert.ok(isPolite(t), `${d.title}: ${t}`));

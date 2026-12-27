@@ -69,7 +69,7 @@ const saidLine = (text: string, tense?: Tense): string => {
   const t = politeText(text, tense);
   return tiePercent(isPolite(t) ? t : briefText(text));
 };
-/** 나란히 놓이는 줄들(세 줄 요약·한 쟁점의 입장·확인할 것): 하나라도 못 바꾸면 모두 예전 개조식으로(한 묶음에 두 말투가 섞이지 않게) */
+/** 나란히 놓이는 줄들(한 쟁점의 입장·확인할 것): 하나라도 못 바꾸면 모두 예전 개조식으로(한 묶음에 두 말투가 섞이지 않게) */
 const saidLines = (texts: readonly string[], tense?: Tense): string[] => {
   const all = texts.map((x) => politeText(x, tense));
   return (all.every(isPolite) ? all : texts.map((x) => briefText(x))).map(tiePercent);
@@ -92,7 +92,7 @@ function saidPath(p: OutlookPath): OutlookPath {
 
 /**
  * 제목 옆 정보 줄은 개조식으로(2026-12-19 사용자 '매매가격 상승세 유지. 뭐 이런 문체로' → '개조식으로 하면 좋을 부분들은 다 수정해' → '리포트 안에 내용도 개조식이 맞는듯'·
- * '원고랑 권유 정도만 해요체이면 되지않나'): 지난주 일정 결과·지난주 시장 줄, 결과 한 줄, 딥리서치 숫자 메모. 이어 읽는 설명은 12-27부터 합쇼체(위 said).
+ * '원고랑 권유 정도만 해요체이면 되지않나'): 지난주 일정 결과·지난주 시장 줄, 결과 한 줄, 딥리서치 숫자 메모·세 줄 요약(12-27 '요약은 개조식으로 해도돼'). 이어 읽는 설명은 12-27부터 합쇼체(위 said).
  * 새 글은 지시문이 개조식으로 쓰고, 그 전에 저장한 해요체 글은 여기서 끝만 바꾼다(core/josa briefText). 딥리서치 듣기 원고(script)는 해요체 그대로
  */
 function briefOutlook(given: Outlook): Outlook {
@@ -125,7 +125,7 @@ function briefOutlook(given: Outlook): Outlook {
               {
                 ...d,
                 review: undefined,
-                summary: saidLines(d.summary),
+                summary: d.summary.map((x) => tiePercent(b(x))),
                 scenarios: d.scenarios.map(saidPath),
                 figures: d.figures.map((f) => ({ ...f, note: f.note ? b(f.note) : f.note })),
                 issues: d.issues.map(saidIssue),

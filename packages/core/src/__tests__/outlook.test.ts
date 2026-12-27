@@ -194,7 +194,7 @@ test("Free '결과에 따라' 앞부분: 첫 문장(짧으면 둘째까지), 72�
   assert.equal(one('반도체주에 생산 회복 기대가 먼저 붙을 수 있습니다. 부진 우려가 이미 반영됐을 가능성이 있습니다.'), '반도체주에 생산 회복 기대가 먼저 붙을 수 있습니다.');
   assert.equal(one('가'.repeat(80))?.length, 72);
   // 일정 2~3줄(teaser)도 앞부분만(2026-12-01 사용자: 2줄까지만)
-  const long = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요. 발표 뒤 달러와 미국 금리도 함께 크게 움직일 수 있어요. 다음 주 물가까지 이어 보는 사람이 많아요.' }] });
+  const long = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요. 발표 뒤 달러와 미국 금리도 함께 크게 움직일 수 있어요. 다음 주 물가까지 이어 보는 사람이 많아서 한 주 내내 말이 많을 것으로 보여요.' }] });
   assert.equal(long.events[0]!.teaser, '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요.');
   assert.ok(!JSON.stringify(long).includes('발표 뒤 달러'));
   assert.equal(one(`${'가나다라 '.repeat(15)}마지막 낱말`), `${'가나다라 '.repeat(14)}가나다라`.slice(0, 72).replace(/\s\S*$/, '')); // 낱말 중간에서 자르지 않는다
@@ -399,12 +399,12 @@ test('갈래 조건: 시장 예상을 찾으면 예상이 기준, 조건이 이�
   assert.equal(expectSplit({ ...e, expect: undefined }).split![0], '2.7%보다 높으면');
 });
 
-const THEN = '석 달 새 크게 빠진 건설주가 먼저 되돌릴 여지가 있습니다. 이어진 금리 결정까지 하루 반등에 그칠 수 있습니다.';
+const THEN = '금리 걱정을 덜게 된 건설주가 석 달 만에 반등할 수 있습니다. 다만 금리 결정이 곧 이어져서, 하루 반등에 그칠 가능성이 큽니다.';
 test('남는 게 없는 말: 갈림길·시험대, 다른 지표로 읽히는 이름, 되풀이한 숫자, 무엇보다인지 모를 조건', () => {
-  const ev = (title: string, teaser: string, when = '집행안이 나오면') => ({ date: '2026-12-30', title, teaser, detail: '', tags: [], ids: [], source: 'calendar' as const, paths: [{ when, then: THEN }, { when: '미뤄지면', then: '많이 오른 건설주부터 차익 매물이 나오기 쉽습니다. 이틀 뒤 고용 발표까지 하루 흔들림에 그칠 가능성이 큽니다.' }] });
+  const ev = (title: string, teaser: string, when = '집행안이 나오면') => ({ date: '2026-12-30', title, teaser, detail: '', tags: [], ids: [], source: 'calendar' as const, paths: [{ when, then: THEN }, { when: '미뤄지면', then: '많이 오른 건설주부터 이익을 챙기려는 매물이 나오기 쉽습니다. 이틀 뒤 고용 발표가 있어 하루 흔들림에 그칠 가능성이 큽니다.' }] });
   const issues = outlookStyleIssues({
     headline: '반도체 수출, 새해 증시 갈림길',
-    events: [ev('한국 산업활동, 수출 물가 부담', '지난달 21.7% 급락했습니다. 반도체 때문입니다.'), ev('한국 소비자물가, 생활비', '지난달 21.7% 급락한 뒤 멈췄습니다.', '예상보다 강하면')],
+    events: [ev('한국 산업활동, 수출 물가 부담', '지난달 생산이 21.7% 급락했습니다. 반도체 때문입니다.'), ev('한국 소비자물가, 생활비', '지난달 농산물값이 21.7% 급락한 뒤 멈췄습니다.', '예상보다 강하면')],
   });
   assert.equal(issues.length, 4);
   const trade = { ...ev('한국 수출입 동향, 반도체 독주', '반도체를 뺀 수출은 제자리입니다. 자동차·화학 실적이 숨을 고르고 있습니다.'), paths: [], last: [{ value: '100.2% 증가', basis: '전년 대비' }] };
@@ -492,8 +492,8 @@ test('다시 쓴 글이 같은 발표를 다른 이름으로 불러도 두 번 �
 test('갈래 글은 먼저 반응하는 업종으로 시작하고, 너무 길면 줄이게 한다', () => {
   const of = (then: string) => outlookStyleIssues({ headline: '', events: [{ date: '2027-01-01', title: '한국 12월 수출, 반도체 독주 이어질까', teaser: '앞서 나온 잠정치가 방향을 보여 줬습니다.', detail: '', tags: [], ids: [], source: 'calendar', split: ['높으면', '낮으면'], paths: [{ when: '높으면', then }] }] }).filter((s) => s.startsWith('then'));
   assert.match(of('자동차·화학은 수출 비중이 작아 반응이 제한될 수 있습니다. 하루 반응에 그칠 가능성이 있습니다.').join(), /반도체/);
-  assert.deepEqual(of('석 달 새 크게 빠진 반도체주에 되돌릴 여지가 있습니다. 하루 반응에 그칠 가능성이 있습니다.'), []);
-  assert.match(of(`석 달 새 크게 빠진 반도체주에 되돌릴 여지가 있습니다. ${'앞서 나온 잠정치 때문에 '.repeat(6)}하루 반응에 그칠 가능성이 있습니다.`).join(), /안쪽으로 줄인다/);
+  assert.deepEqual(of('석 달 동안 크게 떨어진 반도체주가 먼저 반등할 수 있습니다. 하루 반등에 그칠 가능성이 큽니다.'), []);
+  assert.match(of(`석 달 동안 크게 떨어진 반도체주가 먼저 반등할 수 있습니다. ${'앞서 나온 잠정치 때문에 '.repeat(8)}하루 반등에 그칠 가능성이 큽니다.`).join(), /안쪽으로 줄인다/);
 });
 
 test('금리에 닿는 일정 제목: 조건과 파장의 방향이 반대면 짚는다', () => {

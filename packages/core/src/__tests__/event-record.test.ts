@@ -54,8 +54,8 @@ test('기록 줄과 두 갈래 견줌: 비율이 30%p 넘게 벌어져야 다르
   assert.match(recordVerdict([a, { of: 14, kospi: 4, mid: -0.5 }] as PathRecords), /^앞 갈래/);
   assert.match(recordVerdict([a, null]), /모자라/);
   assert.equal(branchVerdict({ of: 9, kospi: 8, mid: 0.6, semi: 9 }), '코스피는 대체로 올랐음, 반도체는 대체로 올랐음');
-  assert.equal(branchVerdict({ of: 20, kospi: 12, mid: 0.2 }), '코스피는 오르내림이 엇갈렸음');
-  assert.match(reachText('us_cpi')!, /은행·보험은 덜 눌림/);
+  assert.equal(branchVerdict({ of: 20, kospi: 12, mid: 0.2 }), '코스피는 오를 때도 내릴 때도 있었음');
+  assert.match(reachText('us_cpi')!, /은행·보험은 덜 흔들린다/);
   assert.equal(reachText(null), undefined);
 });
 
