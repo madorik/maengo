@@ -10,16 +10,18 @@ import { readUrgent, urgentDateNow } from "@/lib/server/urgent";
 
 const noStore = { headers: { "cache-control": "no-store" } };
 
-/** GET ?d=YYYY-MM-DD|now → { date, level, title, outlet, time, paragraphs, hidden, preview, why } | 404. level: 그날 보낸 가장 센 단계(번지면 올라감, 토스트가 단계마다 한 번 뜬다). now: 오늘 것이 있고 퇴근길 브리핑(17:10) 전일 때만 */
+/** GET ?d=YYYY-MM-DD|now → { date, level, title, outlet, time, paragraphs, hidden, preview, why } | 404(now는 204). level: 그날 보낸 가장 센 단계(번지면 올라감, 토스트가 단계마다 한 번 뜬다). now: 오늘 것이 있고 퇴근길 브리핑(17:10) 전일 때만 */
 export async function GET(request: NextRequest) {
   const profile = await currentProfile();
   if (!profile) return new NextResponse(null, { status: 401 });
   const asked = request.nextUrl.searchParams.get("d") ?? "";
   if (asked !== "now" && !/^\d{4}-\d{2}-\d{2}$/.test(asked)) return new NextResponse(null, { status: 400 });
   const date = asked === "now" ? urgentDateNow() : asked;
-  if (!date) return new NextResponse(null, { status: 404 });
+  // 지금 것이 없는 건 늘 있는 일이라 204(404면 오늘 화면을 열 때마다 콘솔에 오류가 남아 진짜 오류가 묻힌다, 2026-12-27 점검)
+  const none = () => new NextResponse(null, { status: asked === "now" ? 204 : 404 });
+  if (!date) return none();
   const alert = await readUrgent(date);
-  if (!alert) return new NextResponse(null, { status: 404 });
+  if (!alert) return none();
   const preview = !entitlements(profile).audio;
   const all = alert.anchor.paragraphs;
   const saved = alert.anchor.why;

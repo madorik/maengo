@@ -156,6 +156,7 @@ const REACH: Readonly<Record<Indicator, string>> = {
   ecb: '유로화와 달러를 거쳐 원/달러 환율에 닿음. 국내 업종에 바로 닿는 힘은 약함',
   kr_cpi: '높으면 한국은행이 금리를 올리거나 오래 높게 둘 걱정에 건설·증권·인터넷이 먼저 눌리고 은행·보험은 덜 눌림. 먹거리·기름값이 원인이면 식품·생활용품은 원가와 소비 위축이 부담. 낮으면 건설·증권·인터넷이 먼저 숨을 돌리고, 은행·보험은 이자 이익 기대가 줄어 처지기 쉬움',
   kr_activity: '생산은 반도체·자동차·철강·에너지·화학의 실적 눈높이에, 소비는 식품·생활용품과 유통에, 투자는 기계·건설에 닿음. 한 달 넘게 지난 달의 숫자라 새 재료로는 약함',
+  kr_gdp: '수출이 이끌면 반도체·자동차, 내수가 이끌면 유통·식품·생활용품·건설의 실적 눈높이에 닿음. 높으면 한국은행이 금리를 오래 높게 둘 여지도 커지고, 낮으면 금리 부담은 덜지만 내수 업종의 실적 걱정이 앞섬. 이미 지난 분기의 숫자라 새 재료로는 약함',
   kr_trade: '수출에서 몫이 가장 큰 반도체의 실적 눈높이가 먼저 움직이고 자동차·에너지·화학·철강이 뒤따름. 1~10일·1~20일 잠정 수출이 먼저 나와 큰 방향은 발표 전에 알려져 있음',
 };
 const RATE_FIRST = ['반도체', '인터넷', '2차전지', '제약·바이오', '건설'];
@@ -169,6 +170,7 @@ const FIRST: Readonly<Partial<Record<Indicator, readonly string[]>>> = {
   us_jobs: DEMAND_FIRST, us_retail: DEMAND_FIRST, us_gdp: DEMAND_FIRST,
   bok: ['건설', '증권'], boj: ['자동차', '기계', '수출주'], kr_cpi: ['건설', '증권', '인터넷'], kr_trade: ['반도체'],
   kr_activity: ['반도체', '자동차', '철강', '에너지·화학', '식품·생활용품', '유통', '기계', '건설'],
+  kr_gdp: ['반도체', '자동차', '유통', '식품·생활용품', '건설'],
 };
 export const firstSectors = (k: Indicator | null): readonly string[] => (k && FIRST[k]) || [];
 export const reachText = (k: Indicator | null): string | undefined => (k ? REACH[k] : undefined);
@@ -219,3 +221,52 @@ export function reachSpots(k: Indicator | null, list: readonly SectorSpot[] | un
 /** 글에 옮기기 좋게 정수로(글이 '35% 빠진'이라고 쓰면 숫자 검사가 34.9와 다르다고 뺐다, 2026-12-27) */
 const signedPct = (v: number) => `${Math.round(v) < 0 ? '−' : Math.round(v) > 0 ? '+' : ''}${Math.abs(Math.round(v))}%`;
 export const spotLines = (list: readonly SectorSpot[]): string[] => list.map((s) => `${s.name}: 한 달 ${signedPct(s.m1)}, 석 달 ${signedPct(s.m3)}`);
+
+// ---- 글 속 업종 등락 대조 ----
+
+const DOWN_WORD = /빠|내린|내려|내렸|하락|밀린|밀려|떨어|급락|−|-\d/;
+const UP_WORD = /오른|올라|올랐|상승|뛴|뛰어|급등|\+/;
+/** '한 달 새 23% 올라'·'석 달 새 35% 하락'·'스무 거래일 …'의 숫자 */
+const SPOT_MOVE = /(한\s?달|석\s?달|세\s?달|3개월|1개월)\s?(?:새|동안|간|사이)?\s?(?:에\s?)?(?:약\s?|각각\s?)?([+−-]?\d+(?:\.\d+)?)\s?%(?=([^.]{0,14}))/g;
+
+/**
+ * 업종 이름과 등락 숫자가 짝이 맞는지(2026-12-27 시험: '석 달 새 24% 내린 코스피 건설주'. −24%는 코스피이고 건설은 −11%였다. 숫자가 자료 어딘가에 있기만 하면 통과했다).
+ * 한 문장 안에서 그 숫자 가까이에 적힌 업종 하나의 값과 반올림해 견준다. 업종 이름이 있으면 '코스피'·'코스닥'은 시장 이름으로 본다. 어긋난 구절(없으면 null)
+ */
+export function spotClash(text: string, list: readonly SectorSpot[] | undefined): string | null {
+  if (!list?.length || !/달|개월/.test(text)) return null;
+  const names = list.map((s) => s.name).sort((a, b) => b.length - a.length);
+  // '에너지·화학'은 '화학주'로, '제약·바이오'는 '바이오주'로도 쓴다
+  const at = (part: string) =>
+    names.flatMap((name) => [name, ...(name.includes('·') ? name.split('·').filter((x) => x.length > 1) : [])].flatMap((n) => [...part.matchAll(new RegExp(n.replace('·', '[·・]?'), 'g'))].map((m) => ({ name, i: m.index! }))));
+  // 앞 문장이 말한 업종('반도체주는 …. 석 달 새 35% 밀려 …'의 뒤 문장은 반도체 이야기다)
+  let before: string | null = null;
+  for (const part of text.split(/(?<=[^\d])\.\s*|\n/)) {
+    const all = at(part);
+    const sectors = all.filter((x) => x.name !== '코스피' && x.name !== '코스닥');
+    for (const m of part.matchAll(SPOT_MOVE)) {
+      const near = (list0: typeof all) => list0.reduce((a, b) => (Math.abs(b.i - m.index!) < Math.abs(a.i - m.index!) ? b : a)).name;
+      // '석 달 새 12% 오른 은행주'는 뒤에 바로 붙은 업종의 숫자다('건설주와 달리 석 달 새 12% 오른 은행주', 2026-12-27 검토)
+      const rest = part.slice(m.index! + m[0].length);
+      const verb = /^\s?(?:넘게\s|가까이\s|가량\s)?(?:오른|내린|빠진|뛴|밀린|떨어진|(?:하락|상승|급등|급락)한)\s(?!사이|뒤|후|동안|반면|데|가운데|만큼|상태|것)/.exec(rest);
+      const owner = verb && sectors.find((x) => { const gap = x.i - (part.length - rest.length + verb[0].length); return gap >= 0 && gap <= 4; });
+      const names0 = owner ? [owner.name] : sectors.length ? [near(sectors)] : [...(before ? [before] : []), ...(all.length ? [near(all)] : [])];
+      // '코스피가 석 달 새 24% 빠진 사이 건설주는 11% 하락'의 24%는 코스피 값이다(2026-12-27 검토). 앞에 '코스피가'·'코스닥은'이 있고 그 값과 맞으면 맞는 말
+      const said = owner ? undefined : [...part.slice(0, m.index!).matchAll(/(코스피|코스닥)(?:\s?지수)?(?:가|는|은|이|도)\s/g)].at(-1);
+      const lead = said && !sectors.some((x) => x.i > said.index! && x.i < m.index!) ? said[1] : undefined;
+      const check = (name: string) => {
+        const spot = list.find((s) => s.name === name)!;
+        const value = /^(?:한|1)/.test(m[1]!) ? spot.m1 : spot.m3;
+        const tail = m[3]!;
+        const off = Math.abs(Math.abs(Number(m[2]!.replace('−', '-'))) - Math.abs(value)) > 1.01;
+        const turned = (DOWN_WORD.test(tail) && !UP_WORD.test(tail) && value > 0.5) || (UP_WORD.test(tail) && !DOWN_WORD.test(tail) && value < -0.5);
+        return off || turned ? `${name} ${m[0].trim()}(실제 ${signedPct(value)})` : null;
+      };
+      if (lead && list.some((s) => s.name === lead) && !check(lead)) continue;
+      const wrong = names0.map(check);
+      if (wrong.length && wrong.every(Boolean)) return wrong[0]!;
+    }
+    before = sectors.at(-1)?.name ?? before;
+  }
+  return null;
+}

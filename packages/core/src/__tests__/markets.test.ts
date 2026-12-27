@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatChange, formatMarket, marketChange, marketPromptLine, parseEcos, weekPoints, type ReportMarket } from '../markets';
+import { formatChange, formatMarket, marketChange, marketPromptLine, MARKET_SERIES, parseEcos, parseFxClose, weekPoints, type ReportMarket } from '../markets';
 
 test('ECOS 응답 읽기: 날짜·값만, 숫자가 아니면 버리고 날짜 순으로', () => {
   const json = {
@@ -84,4 +84,17 @@ test('ECOS 월별 응답: YYYYMM → YYYY-MM', () => {
     { date: '2026-09', value: 4.1 },
     { date: '2026-10', value: 4.25 },
   ]);
+});
+
+test('원/달러는 오후 3시 30분 종가 통계로, 마감 속보 제목도 같은 값으로 읽는다', () => {
+  // 매매기준율(731Y001)은 앞 거래일 평균이라 '그날 마감'으로 쓰면 방향까지 뒤집힌다(2026-12-24)
+  assert.equal(`${MARKET_SERIES.usdkrw.stat}/${MARKET_SERIES.usdkrw.item}`, '731Y003/0000003');
+  assert.deepEqual(parseFxClose('[외환] 원/달러 환율 3.5원 내린 1,335.4원(15:30 기준가)'), { value: 1335.4, change: -3.5 });
+  assert.deepEqual(parseFxClose('[외환] 원/달러 환율 22.1원 오른 1,344.4원(15:30 기준가)'), { value: 1344.4, change: 22.1 });
+  assert.deepEqual(parseFxClose('[외환] 원/달러 환율 1,334.1원 보합(15:30 기준가)'), { value: 1334.1, change: 0 });
+  for (const t of ['[외환] 원/달러 환율 1.2원 오른 1,340.1원(9:10 기준가)', '원/달러 환율 1,335.4원(15:30 기준가)', '원/달러 환율 300원 내린 1,335.4원(15:30 기준가)']) assert.equal(parseFxClose(t), null, t);
+});
+
+test('한국은행 분기 통계는 분기 이름 그대로 읽는다', () => {
+  assert.deepEqual(parseEcos({ StatisticSearch: { row: [{ TIME: '2026Q3', DATA_VALUE: '1.1' }, { TIME: '2026Q2', DATA_VALUE: '0.6' }] } }), [{ date: '2026Q2', value: 0.6 }, { date: '2026Q3', value: 1.1 }]);
 });

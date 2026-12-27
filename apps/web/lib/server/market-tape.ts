@@ -35,6 +35,7 @@ import {
 } from '../market-tape';
 import type { MarketKey } from '../market-board';
 import { db } from './db';
+import { fxCloseOf } from './fx-close';
 
 // 장 앞뒤 숫자판(lib/market-tape.ts 머리말). 이슈 분석을 만들 때 한 번 받아 AI에게 데이터 줄로 준다.
 // 네이버 증권 JSON(키 없음, 비공식, lib/server/markets.ts liveClose와 같은 곳)이라 실패하면 그 줄 없이 간다. 공통 브리핑이라 같은 숫자를 10분 동안 다시 쓴다.
@@ -96,6 +97,16 @@ const usCloses = (code: string) => closes((p) => `https://api.stock.naver.com/in
 const ewyCloses = () => closes((p) => `https://api.stock.naver.com/stock/EWY/price?page=${p}&pageSize=60`);
 const krCloses = (code: 'KOSPI' | 'KOSDAQ') => closes((p) => `https://m.stock.naver.com/api/index/${code}/price?pageSize=60&page=${p}`);
 const fxCloses = () => closes((p) => `https://m.stock.naver.com/front-api/marketIndex/prices?category=exchange&reutersCode=FX_USDKRW&page=${p}&pageSize=60`);
+
+/**
+ * 그날 원/달러를 오후 3시 30분 마감 값으로(2026-12-27). 네이버 값은 은행 고시라 마감 뒤에도 새벽까지 움직여 뉴스의 '3.5원 내린 1,335.4원'과 달랐다
+ * (12-24: 17시 5분 −3.1원, 새벽 +1.7원). 마감 값을 못 찾으면 네이버 값 그대로
+ */
+export async function fxAtClose(date: string, live: Quote | null): Promise<Quote | null> {
+  const c = await fxCloseOf(date).catch(() => null);
+  if (!c) return live;
+  return { value: c.value, change: c.change, pct: Math.round((c.change / (c.value - c.change)) * 10_000) / 100, day: date, time: '15:30', closed: true };
+}
 
 /** 칸마다 기록 계산: 칸 아래 작은 줄(이름 → 글)과 AI에게 줄 기록 줄. 값이 없거나 장이 안 끝난 칸은 뺀다 */
 function records(list: readonly { name: string; q: Quote | null; h: DailyClose[]; kind?: 'index' | 'fx'; closed?: boolean }[]): { notes: Map<string, string | undefined>; line: string | null } {
@@ -232,6 +243,7 @@ export async function closeTape(date: string): Promise<Tape> {
     krDaily('KOSPI'),
     Promise.all([krCloses('KOSPI'), krCloses('KOSDAQ'), fxCloses()]),
   ]);
+  const fxQ = await fxAtClose(date, parseQuote(fx));
   const flow = parseTrend(kospiTrend);
   const today = flow?.day === date ? flow : null;
   // 업종 등락은 장이 끝난 뒤 값만(장중이면 마감 시황이 아니다)
@@ -246,10 +258,10 @@ export async function closeTape(date: string): Promise<Tape> {
   const rec = records([
     { name: '코스피', q: todayQ(kospi), h: hKospi },
     { name: '코스닥', q: todayQ(kosdaq), h: hKosdaq },
-    { name: '원/달러', q: parseQuote(fx)?.day === date ? parseQuote(fx) : null, h: hFx, kind: 'fx', closed: false },
+    { name: '원/달러', q: fxQ?.day === date ? fxQ : null, h: hFx, kind: 'fx', closed: false },
   ]);
   const board = closeBoard(
-    { kospi: parseQuote(kospi), kosdaq: parseQuote(kosdaq), fx: parseQuote(fx), flow: today, streak: today ? foreignStreak([...history, today], days) : null, sectors: closed ? sectors : null },
+    { kospi: parseQuote(kospi), kosdaq: parseQuote(kosdaq), fx: fxQ, flow: today, streak: today ? foreignStreak([...history, today], days) : null, sectors: closed ? sectors : null },
     date,
   );
   const close = board && { ...board, quotes: withNotes(board.quotes, rec.notes) };
@@ -264,7 +276,7 @@ export async function closeTape(date: string): Promise<Tape> {
       today ? flowStreakLine('코스피', [...history, today], tradingDays(date, 6)) : null,
       flowLine('코스닥', kosdaqTrend, date),
       closed ? sectorLine(sectors) : null,
-      fxLine(parseQuote(fx), date),
+      fxLine(fxQ, date),
     ].filter((x): x is string => !!x),
     flow: today,
   };

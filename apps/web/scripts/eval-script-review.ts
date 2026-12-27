@@ -10,6 +10,7 @@ import { scriptSentences } from "@/lib/script-review";
 import { sharedInput } from "@/lib/server/anchor";
 import { dayLine } from "@/lib/server/briefing-insight";
 import { db } from "@/lib/server/db";
+import { ratesNow } from "@/lib/server/markets";
 import { reviewScript, type ScriptReviewAsk } from "@/lib/server/script-review";
 
 const ask: ScriptReviewAsk = (req) =>
@@ -45,7 +46,8 @@ const out = await Promise.all(
     if (!input) return null;
     const source = briefingScriptPrompt(input);
     const bad = flip(r.data.paragraphs);
-    const [plain, flipped] = await Promise.all([reviewScript(r.data.paragraphs, source, dayLine(r.date, r.slot === "pm"), { ask }), bad ? reviewScript(bad.paragraphs, source, dayLine(r.date, r.slot === "pm"), { ask }) : null]);
+    const opts = { ask, rates: await ratesNow(r.date) };
+    const [plain, flipped] = await Promise.all([reviewScript(r.data.paragraphs, source, dayLine(r.date, r.slot === "pm"), opts), bad ? reviewScript(bad.paragraphs, source, dayLine(r.date, r.slot === "pm"), opts) : null]);
     return { r, plain, bad, flipped };
   }),
 );

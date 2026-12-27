@@ -1,4 +1,5 @@
 import { db, check, inChunks } from '../lib/db';
+import { faceOf, inScope } from '@maengo/core/feed';
 import { isYoutubeFeedUrl, LINK_VIDEO_WINDOW_HOURS } from '@maengo/core/topics';
 import { freshEntries, latestOf, LINK_MAX_PER_FETCH, parseFeed, type FeedEntry } from '../lib/feed';
 import { fetchText } from '../lib/http';
@@ -73,6 +74,15 @@ export async function storeEntries(ctx: Ctx, pairs: { source: SourceRow; entry: 
   return { entries: byUrl.size, inserted: rows.length, insertedIds, popularityUpdated: stale.length };
 }
 
+const FACES = new Map(SOURCES.map((s) => [s.url, faceOf(s)]));
+
+/**
+ * 경제·증시·코인 이야기만 받는다(core/feed/scope). 사용자가 넣은 링크와 영상은 거르지 않고, 목록에 없는 출처는 세계·IT 면처럼 좁게 본다
+ */
+export function wanted(source: Pick<SourceRow, 'kind' | 'url' | 'custom'>, title: string): boolean {
+  return source.custom || source.kind !== 'rss' || inScope(title, FACES.get(source.url) ?? 'other');
+}
+
 /** 1. collect: 출처 피드에서 창(기본 72시간) 안의 새 글을 items에 넣는다. 같은 주소는 한 번만 */
 export async function collect(ctx: Ctx) {
   check(
@@ -84,6 +94,7 @@ export async function collect(ctx: Ctx) {
   // 내 관심 링크 유튜브 채널은 1주일 안 영상까지(요약은 채널당 하루 1편이라 밀린 영상이 그 안에서 차례로 온다)
   const sinceOf = (s: SourceRow) => (s.custom && isYoutubeFeedUrl(s.url) ? ctx.now.getTime() - LINK_VIDEO_WINDOW_HOURS * HOUR : since);
   const failed: string[] = [];
+  let off = 0;
 
   const perSource = await mapLimit(sources, 8, async (s) => {
     try {
@@ -96,7 +107,9 @@ export async function collect(ctx: Ctx) {
         .from('sources')
         .update({ last_ok_at: ctx.now.toISOString(), fail_count: 0, last_error: null, ...(latest ? { last_item_at: latest } : {}) })
         .eq('id', s.id);
-      return fresh.map((entry) => ({ source: s, entry }));
+      const mine = fresh.filter((entry) => wanted(s, entry.title));
+      off += fresh.length - mine.length;
+      return mine.map((entry) => ({ source: s, entry }));
     } catch (e) {
       failed.push(`${s.name}: ${String((e as Error).message ?? e).slice(0, 80)}`);
       await db.from('sources').update({ fail_count: s.fail_count + 1, last_error: String((e as Error).message ?? e).slice(0, 300) }).eq('id', s.id);
@@ -105,7 +118,7 @@ export async function collect(ctx: Ctx) {
   });
 
   const { entries, inserted, popularityUpdated } = await storeEntries(ctx, perSource.flat());
-  ctx.stats.collect = { sources: sources.length, failed: failed.length, entries, inserted, popularityUpdated };
-  ctx.log(`collect: 출처 ${sources.length}곳(실패 ${failed.length}) · 글 ${entries}개 중 새 글 ${inserted}개 · 조회수·점수 갱신 ${popularityUpdated}개`);
+  ctx.stats.collect = { sources: sources.length, failed: failed.length, entries, inserted, popularityUpdated, off };
+  ctx.log(`collect: 출처 ${sources.length}곳(실패 ${failed.length}) · 글 ${entries}개 중 새 글 ${inserted}개 · 경제 밖이라 안 받음 ${off}개 · 조회수·점수 갱신 ${popularityUpdated}개`);
   for (const f of failed) ctx.log(`  수집 실패 ${f}`);
 }

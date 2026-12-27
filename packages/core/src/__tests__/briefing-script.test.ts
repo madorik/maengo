@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexPeriod } from '../index-period';
-import { anchorFull, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, fixScriptPeriods, heldSentences, keepSentences, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, spokenNumbers } from '../briefing-script';
+import { anchorFull, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, HOLLOW_CLOSE, fixScriptPeriods, heldSentences, keepSentences, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, scriptSentenceOk, spokenNumbers, spokenRanges, spokenZero, tidyJoins, withClose, withoutHollow, withUsDay } from '../briefing-script';
 
 test('앵커 브리핑 끝까지: Premium은 늘, Free는 출근길만(2026-12-25)', () => {
   assert.equal(anchorFull(true, 'pm'), true);
@@ -167,6 +167,10 @@ test('빠질 문장은 까닭과 함께 돌려줘 고쳐 쓰게 한다', () => {
   assert.match(got[0]!.problem, /자료에 없는 숫자/);
   assert.match(got[1]!.problem, /이름부터/);
   assert.deepEqual(heldSentences({ paragraphs: ['삼성전자 주가가 5% 올랐습니다.'] }, '삼성전자 주가 5% 상승'), []);
+  // 공사 일정(2026-12-27 사용자 '완공이 왜들어가'). 반도체 공장은 둔다
+  const build = '현대차그룹은 새만금 데이터센터를 2027년 3월 착공해 2029년 완공하고 서비스를 시작하는 것을 목표로 하고 있습니다.';
+  assert.match(heldSentences({ paragraphs: [`투자 규모는 10조 원입니다. ${build}`] }, `10조 원 ${build}`)[0]!.problem, /공사를 언제/);
+  assert.deepEqual(heldSentences({ paragraphs: ['SK하이닉스가 내년 용인 반도체 공장을 착공합니다.'] }, ''), []);
 });
 
 test('원고의 한 주 등락도 우리 종가로 고친다', () => {
@@ -175,4 +179,114 @@ test('원고의 한 주 등락도 우리 종가로 고친다', () => {
   assert.match(out.paragraphs[0]!, /1\.8% 상승했습니다\. 거래는 한산했습니다\.$/);
   assert.equal(out.notes.length, 1);
   assert.deepEqual(fixScriptPeriods(['거래는 한산했습니다.'], [sp]).notes, []);
+});
+
+test('받은 자료 이야기는 방송에서 하지 않는다(2026-12-27 연습)', () => {
+  const ok = scriptSentenceOk('FOMC 의사록 12월 30일 12월 31일 코스피 0.4% 상승');
+  for (const bad of ['연준의 FOMC 의사록 공개일은 자료마다 12월 30일과 31일로 달라 확인이 필요합니다.', '제공된 소식에는 상승 폭이 나오지 않습니다.', '기사별로 숫자가 다릅니다.']) assert.equal(ok(bad), false, bad);
+  for (const good of ['보도에 따르면 두 나라가 협상을 이어 가고 있습니다.', '코스피는 0.4% 올랐습니다.', '회사가 낸 자료에서 확인된 내용입니다.']) assert.equal(ok(good), true, good);
+  const held = heldSentences({ paragraphs: ['코스피는 0.4% 올랐습니다. 공개일은 자료마다 달라 확인이 필요합니다.'] }, '코스피 0.4% 상승');
+  assert.equal(held.length, 1);
+  assert.match(held[0]!.problem, /받은 자료 이야기/);
+});
+
+test('시장 운영·다음 주 일정: 자료가 있을 때만 규칙과 재료에 들어간다', () => {
+  const base = { dateLabel: '12월 27일 일요일', slotLabel: '오후', headline: '', issues: [], items: [] };
+  const p = briefingScriptPrompt({ ...base, ops: ['올해 결산배당은 내일 산 주식까지'], ahead: ['12월 31일 목요일 새벽, FOMC 의사록'] });
+  assert.match(p, /\[시장 운영\]\n- 올해 결산배당은 내일 산 주식까지\n\[다음 주 일정\]\n- 12월 31일 목요일 새벽, FOMC 의사록\n\[소식\]/);
+  assert.doesNotMatch(briefingScriptPrompt(base), /시장 운영|다음 주 일정/);
+  assert.match(briefingScriptSystem({ ops: true, ahead: true }), /\[시장 운영\][\s\S]*\[다음 주 일정\]/);
+  assert.doesNotMatch(briefingScriptSystem(), /\[시장 운영\]|\[다음 주 일정\]/);
+});
+
+test('다음에 볼 것: 날짜가 있는 것이 하나라도 있으면 날짜 없는 것은 주지 않는다', () => {
+  const issue = (watch: { text: string; date?: string }[]) => ({ title: '물가', watch });
+  const input = (over: object) => ({ dateLabel: '12월 21일 월요일', slotLabel: '출근길', issues: [issue([{ text: '비우량 회사채 지원이 확대될지' }])], items: [], ...over }) as unknown as Parameters<typeof briefingScriptPrompt>[0];
+  assert.match(briefingScriptPrompt(input({})), /비우량/);
+  assert.doesNotMatch(briefingScriptPrompt(input({ issues: [issue([{ text: '비우량 회사채 지원이 확대될지' }]), issue([{ text: '11월 개인소비지출 물가', date: '12월 23일' }])] })), /비우량/);
+  assert.match(briefingScriptPrompt(input({ issues: [issue([{ text: '11월 개인소비지출 물가', date: '12월 23일' }])] })), /다음에 볼 것: 12월 23일 11월/);
+  assert.doesNotMatch(briefingScriptPrompt(input({ ops: ['올해 결산배당은 내일 산 주식까지'] })), /비우량/);
+  // 회사 안 행사는 날짜가 있어도 볼 것이 아니다(12-21 연습이 '12월 23일 삼성전자 DS 전략회의가 열립니다'로 끝났다)
+  assert.doesNotMatch(briefingScriptPrompt(input({ issues: [issue([{ text: '삼성전자 DS 전략회의', date: '12월 23일' }])] })), /전략회의/);
+  const soon = briefingScriptPrompt(input({ soon: ['오늘 밤 10시 30분, 미국 GDP'] }));
+  assert.match(soon, /\[곧 나올 숫자\]\n- 오늘 밤 10시 30분, 미국 GDP/);
+  assert.doesNotMatch(soon, /비우량/);
+  assert.match(briefingScriptSystem({ soon: true }), /\[곧 나올 숫자\]/);
+  assert.doesNotMatch(briefingScriptSystem({}), /\[곧 나올 숫자\]/);
+});
+
+test('내용 없는 끝맺음 문장은 뺀다. 무엇이 어떻게 될지 말한 문장은 둔다(12-24 출근길 연습)', () => {
+  for (const s of ['물가와 반도체 관련 정책 결정이 시장에 미칠 영향을 살펴볼 필요가 있습니다.', '연말 물가 흐름을 확인할 지표인 만큼 발표 내용이 주목됩니다.', '앞으로의 흐름을 지켜봐야 합니다.']) assert.ok(HOLLOW_CLOSE.test(s), s);
+  for (const s of ['트럼프 대통령이 거부권을 행사할지가 주목됩니다.', '이번 주에는 3.5%를 넘는지 확인할 필요가 있습니다.', '코스피는 이틀 연속 올랐습니다.']) assert.ok(!HOLLOW_CLOSE.test(s), s);
+});
+
+test('자료가 천을 섞어 적어도 같은 수면 원고 문장을 버리지 않는다(2026-12-27)', () => {
+  const ok = scriptSentenceOk('비트코인은 4만4천619달러에 거래됐다. 휘발유는 L당 2천500원, 배달비는 1만2천원이다. 고용은 5만9천명 늘었다.');
+  for (const s of ['비트코인은 4만 4,619달러입니다.', '비트코인은 약 4만 5,000달러입니다.', '휘발유는 2,500원입니다.', '배달비는 1만 2,000원입니다.', '고용은 5만 9,000명 늘었습니다.']) assert.ok(ok(s), s);
+  for (const s of ['비트코인은 4만 9,619달러입니다.', '휘발유는 2,900원입니다.', '배달비는 1만 7,000원입니다.', '고용은 7만 9,000명 늘었습니다.']) assert.ok(!ok(s), s);
+});
+
+test('퇴근길 원고가 코스피 마감을 한 번도 말하지 않으면 첫 문단 끝에 붙인다(12-17 연습)', () => {
+  const close = { line: '코스피 5,153.66(+2.26%, 약 2.3%)', say: '코스피는 약 2.3% 오른 채 마감했습니다.' };
+  const input = { dateLabel: '12월 17일 목요일', slotLabel: '퇴근길', headline: '', issues: [], items: [], close };
+  assert.match(briefingScriptPrompt(input), /\[오늘 우리 증시 마감\]\n- 코스피 5,153\.66/);
+  assert.match(briefingScriptSystem({ close: true }), /\[오늘 우리 증시 마감\]/);
+  assert.doesNotMatch(briefingScriptSystem({ close: true, marketClosed: true }), /\[오늘 우리 증시 마감\]/);
+  assert.deepEqual(withClose(['인사. 환율이 내렸습니다.', '둘째.'], close), ['인사. 환율이 내렸습니다. 코스피는 약 2.3% 오른 채 마감했습니다.', '둘째.']);
+  const said = ['인사.', '국내 증시도 올랐습니다.'];
+  assert.equal(withClose(said, close), said);
+  assert.equal(withClose(said, undefined), said);
+});
+
+test('물결표 범위는 말로 바꿔 문장을 살린다(12-20 연습)', () => {
+  assert.equal(spokenRanges('내년 비트코인은 1만~6만 달러로 전망했습니다.'), '내년 비트코인은 1만에서 6만 달러로 전망했습니다.');
+  assert.equal(spokenRanges('12월 11~18일 코스닥이 올랐습니다.'), '12월 11일부터 18일까지 코스닥이 올랐습니다.');
+  assert.equal(spokenRanges('17~18일까지 회의가 열립니다.'), '17일부터 18일까지 회의가 열립니다.');
+  assert.equal(spokenRanges('금리는 3.5~3.75%입니다.'), '금리는 3.5에서 3.75%입니다.');
+  assert.equal(spokenRanges('2~3주 뒤 반영됩니다.'), '2에서 3주 뒤 반영됩니다.');
+  const source = '맥글론은 내년 비트코인 가격을 1만~6만 달러로 전망했다.';
+  assert.ok(scriptSentenceOk(source)(spokenRanges('맥글론은 내년 비트코인 가격을 1만~6만 달러로 전망했습니다.')));
+});
+
+test("'0.0%'는 '전월과 같다'로 읽는다(12-20 오후 연습)", () => {
+  assert.equal(spokenZero('11월 개인소비지출 물가지수는 전월 대비 0.0%로 예상되는 가운데 발표됩니다.'), '11월 개인소비지출 물가지수는 전월과 같을 것으로 예상되는 가운데 발표됩니다.');
+  assert.equal(spokenZero('성장률은 전분기보다 0%일 것으로 전망됩니다.'), '성장률은 전분기와 같을 것으로 전망됩니다.');
+  assert.equal(spokenZero('소매판매는 전월 대비 0.0%를 기록했습니다.'), '소매판매는 전월과 같았습니다.');
+  assert.equal(spokenZero('전월 대비 0.2%로 예상됩니다.'), '전월 대비 0.2%로 예상됩니다.');
+});
+
+test('밤사이 뉴욕 장이 없던 출근길은 뉴욕 증시에 요일을 붙인다(12-14 월요일 연습)', () => {
+  const day = '지난 금요일';
+  assert.deepEqual(withUsDay(['연준이 금리를 올렸습니다.', '한편 뉴욕 증시에서는 전날 급락 뒤 기술주 매수세가 들어오며 필라델피아 반도체지수가 4.24% 상승했습니다. 다우는 0.3% 하락했습니다.'], day), [
+    '연준이 금리를 올렸습니다.',
+    '한편 지난 금요일 뉴욕 증시에서는 앞선 급락 뒤 기술주 매수세가 들어오며 필라델피아 반도체지수가 4.24% 상승했습니다. 다우는 0.3% 하락했습니다.',
+  ]);
+  assert.deepEqual(withUsDay(['밤사이 나스닥이 1.1% 올랐습니다.'], day), ['지난 금요일 나스닥이 1.1% 올랐습니다.']);
+  assert.deepEqual(withUsDay(['금요일 뉴욕 증시는 상승 마감했습니다.'], day), ['금요일 뉴욕 증시는 상승 마감했습니다.']);
+  assert.deepEqual(withUsDay(['밤사이 나스닥이 1.1% 올랐습니다.'], undefined), ['밤사이 나스닥이 1.1% 올랐습니다.']);
+});
+
+test('내용 없는 끝맺음은 빼되 앞 마디의 사실은 남긴다(12-14 실제 원고)', () => {
+  assert.equal(withoutHollow('국산 승용차 판매 부진이 영향을 준 것으로 분석되는데, 앞서 증가하던 분기별 판매가 감소로 돌아선 만큼 소비 흐름을 살펴볼 필요가 있습니다.'), '국산 승용차 판매 부진이 영향을 준 것으로 분석됩니다.');
+  assert.equal(withoutHollow('외국인이 이틀째 주식을 사들였는데요, 이런 움직임을 지켜볼 필요가 있습니다.'), '외국인이 이틀째 주식을 사들였습니다.');
+  assert.equal(withoutHollow('물가 결정이 시장에 미칠 영향을 살펴볼 필요가 있습니다.'), '');
+  assert.equal(withoutHollow('코스피는 올랐습니다.'), '코스피는 올랐습니다.');
+});
+
+test('억지 다리 문장은 빼고, 이어지는 문단이 같은 잇는 말로 시작하지 않는다(12-27 연습)', () => {
+  assert.deepEqual(tidyJoins(['이런 부담은 자동차 가격에서도 나타납니다. 하이브리드 승용차 물가는 8.3% 올랐습니다.', '한편 휘발유값은 32주째 하락했습니다.', '한편 국회입법조사처는 점검을 의무화하자고 제안했습니다.', '한편 코스피는 올랐습니다.']), [
+    '하이브리드 승용차 물가는 8.3% 올랐습니다.',
+    '한편 휘발유값은 32주째 하락했습니다.',
+    '국회입법조사처는 점검을 의무화하자고 제안했습니다.',
+    '코스피는 올랐습니다.',
+  ]);
+  // 사실이 든 문장은 그대로
+  const p = ['이런 매도세는 코스닥에서도 이어져 외국인이 2천억 원을 팔았습니다. 기관은 샀습니다.'];
+  assert.deepEqual(tidyJoins(p), p);
+});
+
+test('검수에서 근거 없다고 나온 말은 쓰지 않는 말로 넘긴다(2026-12-27)', () => {
+  const base = { dateLabel: '12월 23일 수요일', slotLabel: '출근길', headline: '', issues: [{ title: '수출규제 강화' }], items: [{ title: 'a', short: 'b', body: [] }] };
+  assert.match(briefingScriptPrompt({ ...base, avoid: ['신용등급 하향은 하락 원인으로 나오지 않음'] }), /\[쓰지 않는 말\][^\n]*\n- 신용등급 하향은/);
+  assert.doesNotMatch(briefingScriptPrompt(base), /쓰지 않는 말/);
 });

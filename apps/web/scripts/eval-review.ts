@@ -11,6 +11,7 @@ import { advises, dayLine, type BriefingInsight } from "@/lib/server/briefing-in
 import { reviewBriefing, type ReviewAsk } from "@/lib/server/briefing-review";
 import { db } from "@/lib/server/db";
 import { pastBriefingItems } from "@/lib/server/feed";
+import { ratesNow } from "@/lib/server/markets";
 import { loadProfile } from "@/lib/server/profile";
 import type { TodayData } from "@/lib/types";
 import type { TapeQuote } from "@/lib/market-tape";
@@ -81,7 +82,7 @@ for (const [k, list] of [...byBriefing].sort((a, b) => a[0].localeCompare(b[0]))
   }
   const insight = { ...base, ...(BEFORE_HAND_FIX[k] ?? {}) } as BriefingInsight;
   delete (insight as { review?: unknown }).review;
-  const reviewed = await reviewBriefing(insight, { items, known: knownOf(insight), date, pm: slot === "pm", dayLine: dayLine(date, slot === "pm"), advises, ask });
+  const reviewed = await reviewBriefing(insight, { items, known: knownOf(insight), date, pm: slot === "pm", dayLine: dayLine(date, slot === "pm"), advises, rates: await ratesNow(date), ask });
   const r = reviewed.review;
   tally.briefings++;
   if (!r || r.error) {

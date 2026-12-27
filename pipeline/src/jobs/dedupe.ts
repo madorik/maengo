@@ -1,9 +1,11 @@
 import { db, check, fromVector, selectAll, toVector } from '../lib/db';
+import { canMerge } from '../lib/assign';
 import { cosine } from '../lib/vec';
 import { HOUR, type Ctx } from '../lib/ctx';
 
 // 7-1. dedupe: 요약이 끝난 묶음끼리 한국어 요약 벡터를 비교해 같은 소식을 합친다.
 // 원문 임베딩은 영어 기사와 한국어 기사가 0.79 정도로 갈려 cluster 단계에서 못 묶는 경우가 있다.
+// 날이 다른 시세 기사와 36시간 넘게 떨어진 소식은 말이 같아도 합치지 않는다(lib/assign.ts canMerge, 2026-12-27).
 // 2026-10-09 실측: 같은 소식의 한국어 요약끼리 0.90, 다른 소식은 0.56~0.65.
 const DUP_THRESHOLD = Number(process.env.PIPELINE_DUP_THRESHOLD) || 0.86;
 
@@ -13,6 +15,8 @@ interface Row {
   short: string;
   clusters: { first_seen_at: string; size: number; summary_vec: unknown; skip_reason: string | null };
 }
+
+const seenAt = (r: Row) => ({ title: r.title, at: Date.parse(r.clusters.first_seen_at) });
 
 export async function dedupe(ctx: Ctx) {
   const since = new Date(ctx.now.getTime() - 7 * 24 * HOUR).toISOString();
@@ -49,6 +53,7 @@ export async function dedupe(ctx: Ctx) {
     let best: { keep: Row; cos: number } | null = null;
     for (const k of kept) {
       if (!freshIds.has(r.cluster_id) && !freshIds.has(k.cluster_id)) continue; // 이미 비교한 쌍
+      if (!canMerge(seenAt(r), seenAt(k))) continue;
       const c = cosine(v, fromVector(k.clusters.summary_vec)!);
       if (c >= DUP_THRESHOLD && (!best || c > best.cos)) best = { keep: k, cos: c };
     }

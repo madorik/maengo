@@ -1,4 +1,5 @@
 // 묶기(jobs/cluster.ts)의 붙이기 차례. DB 없이 시험할 수 있게 따로 둔다(__tests__/assign.test.ts).
+import { quoteWindow, sameSession } from '@maengo/core/feed';
 import { add, cosine, normalize } from './vec';
 
 export interface VecGroup {
@@ -24,6 +25,21 @@ export const CLUSTER_SPAN_HOURS = 36;
  */
 export const inSpan = (itemAt: number, firstSeen: number): boolean => itemAt - firstSeen <= CLUSTER_SPAN_HOURS * 3_600_000;
 
+/** 새 글이 그 묶음에 붙어도 되는 때인지: 36시간 안이고, 시세 기사면 같은 장의 묶음일 때만(core/feed/market.ts quoteWindow) */
+export function canJoin(item: { title: string; at: number }, firstSeen: number): boolean {
+  if (!inSpan(item.at, firstSeen)) return false;
+  const w = quoteWindow(item.title, item.at);
+  return !w || (w.from <= firstSeen && firstSeen < w.to);
+}
+
+/**
+ * 요약이 거의 같은 두 묶음을 합쳐도 되는지(jobs/dedupe.ts). 묶을 때와 같은 기준이다.
+ * 전엔 이레 안이면 합쳐, 엿새 전 묶음에 붙은 새 전개와 나흘 전 사이드카에 붙은 오늘 사이드카가 브리핑 후보(사흘 치)에서 사라졌다(2026-12-27)
+ */
+export function canMerge(a: { title: string; at: number }, b: { title: string; at: number }): boolean {
+  return inSpan(Math.max(a.at, b.at), Math.min(a.at, b.at)) && sameSession(a, b);
+}
+
 /**
  * 새 글을 오래된 것부터 하나씩 가장 가까운 묶음에 붙인다(코사인 ≥ threshold, 같은 출처가 이미 있는 묶음은 건너뜀). 못 붙으면 새 묶음을 만든다.
  * 이번에 만든 새 묶음에도 다음 글이 붙을 수 있다.
@@ -32,7 +48,7 @@ export const inSpan = (itemAt: number, firstSeen: number): boolean => itemAt - f
  * 이번 실행에 바뀐 묶음(붙어서 중심이 움직인 기존 묶음·새 묶음)만 견준다. 결과는 같다:
  * - 기존 묶음이 처음 붙을 때는 중심이 그대로라, 붙는 글과 처음 상태 코사인이 기준 이상이어야 한다 → 그 글의 near에 들어 있다.
  * - 한 번도 안 붙은 묶음은 중심이 그대로라 near 밖이면 기준 아래 → 최댓값이 되어도 붙지 않으니 결과에 영향이 없다.
- * joinable을 주면 그 묶음에 붙어도 되는지도 본다(때가 지난 묶음은 건너뜀, inSpan).
+ * joinable을 주면 그 묶음에 붙어도 되는지도 본다(때가 지난 묶음·다른 장의 시세 묶음은 건너뜀, canJoin).
  * existing에는 near에 나온 기존 묶음만 넣으면 된다. pending은 오래된 것부터 정렬해서 넘긴다.
  */
 export function assignPending<G extends VecGroup>(

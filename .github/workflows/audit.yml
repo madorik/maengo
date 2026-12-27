@@ -1,0 +1,28 @@
+# 외부 부품 보안 점검(2026-12-27 서비스 점검: 본문 읽기 부품과 Firebase가 데려온 부품에 '높음' 취약점이 있었는데 손으로 돌려 보기 전엔 몰랐다).
+# 일주일에 한 번(월요일 10:00 KST)과 부품 목록이 바뀔 때 본다. '높음' 이상이 있으면 실패로 끝나 GitHub가 메일을 보낸다.
+# 고치는 법: 바로 쓰는 부품이면 올리고, 다른 부품이 데려온 것이면 맨 위 package.json의 pnpm.overrides에 고친 판을 적는다. 손으로는 pnpm audit:prod
+name: audit
+
+on:
+  schedule:
+    - cron: "0 1 * * 1"
+  push:
+    branches: [main]
+    paths: ["pnpm-lock.yaml", ".github/workflows/audit.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # 설치하지 않고 잠금 파일만 읽는다
+      - run: pnpm audit:prod

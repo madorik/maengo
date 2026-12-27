@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DRIVERS, driverBoost, headlineBoost, isBoardItem, isMarketHeadline, marketDriver, NO_DRIVER_BOOST, priorityRules } from '../feed/driver';
+import { DRIVERS, driverBoost, headlineBoost, isBoardItem, isForecast, isMarketHeadline, marketDriver, NO_DRIVER_BOOST, priorityRules } from '../feed/driver';
 
 test('증시 영향 갈래: 12-18~24 실제 제목', () => {
   const cases: [string, ReturnType<typeof marketDriver>][] = [
@@ -105,4 +105,58 @@ test('큰 증시 소식은 그대로 잡는다(낱말 규칙을 좁히다 놓치
     ['OPEC+ 감산 연장 합의…국제유가 3% 상승', 'energy'],
   ];
   for (const [title, kind] of cases) assert.equal(marketDriver(title), kind, title);
+});
+
+// 2026-12-27 평일(12-24) 연습: 소비심리 소식은 '집값' 말 때문에 갈래가 없어지고, 개인투자용 국채 안내가 시장금리로 잡혀 SK하이닉스 13조 원 출자보다 앞섰다
+test('갈래를 놓치거나 잘못 잡던 실제 제목(12-18~27)', () => {
+  const cases: [string, ReturnType<typeof marketDriver>][] = [
+    ['소비자심리지수 102로 하락, 집값 전망도 12포인트 내려', 'macro'],
+    ['소비심리 석 달째 후퇴…집값 상승 기대 9개월 만에 최대폭 하락', 'macro'],
+    ["'심리적 지갑' 닫혔다…28개월만 소비 최대 감소", 'macro'],
+    ['내수 부진에…개인사업자 연체율 ‘역대 최고’', 'macro'],
+    ['美 소비자심리 10개월 만에 최고…물가 상승 우려는 여전', 'macro'],
+    ['올해 232조 던진 외국인, 또 1兆 ‘팔자’…코스피 5200선 무너졌다', 'index'],
+    ['9일 연속 코스피 쓸어담은 기관…‘6조’ 장바구니 들여다보니 [마켓시그널]', 'flows'],
+    ['외국인 팔자에도 ‘빚투’ 증가 조짐…신용융자잔고 15거래일 연속 증가', 'flows'],
+    ['오만 앞바다서 유조선, 미확인 발사체에 피격…선원 모두 안전', 'trade'],
+    ['SK하이닉스, AI·반도체 펀드에 13조4천억 원 출자', 'chips'],
+    ['충북 12월 소비자심리지수 102.0…석달 연속 하락', null],
+    ["전남광주 소비자심리지수 6월이후 하락…이달 '100' 무너져", null],
+    ['내년 개인투자용 국채 3조원 이상 발행…1월 2천800억원', null],
+    ['편의점서 의식 잃은 외국인…점주가 만든 크리스마스의 기적', null],
+    ['강원 고유가 피해지원금 집행 우수…특교세 13억5천만원', null],
+    ['금감원, 카카오뱅크·국민은행 등 포용금융 우수기관 포상', null],
+    ['전직 금통위원·한은 동우회 "한은, 금융 중심지에 있어야"(종합)', null],
+    ['세이셸 중앙은행, 1분기 기준금리 1.75% 유지', null],
+    ['스위스 중앙은행, 기준금리 동결', 'policy-rate'],
+    ['각국 중앙은행 금리 인상 행렬', 'policy-rate'],
+    ['유럽중앙은행 기준금리 인상', 'policy-rate'],
+    ['튀르키예 중앙은행 기준금리 인하', null],
+    ['정부와 중앙은행, 기준금리 인상 놓고 엇박자', 'policy-rate'],
+    ['모건스탠리 “S&P500 조정 끝났다… 내년 8700까지 강력 랠리”', null],
+    ['뉴욕증시, 내년 금리 인상 우려에 하락 마감', 'index'],
+    ['아르헨 실업률 8.3%…밀레이 긴축정책에 산업·기업 붕괴 가속', null],
+  ];
+  for (const [title, kind] of cases) assert.equal(marketDriver(title), kind, title);
+});
+
+test('2026-12-27 독립 검토에서 잘못 잡힌 제목', () => {
+  // '대전'은 도시일 때만 지역 소식이다
+  for (const t of ['AI 대전환에 생산자물가 상승', '반도체 대전 속 수출 증가…무역수지 흑자', '관세 대전 여파에 미국 소비자물가 상승']) assert.equal(marketDriver(t), 'macro', t);
+  for (const t of ['대전 12월 소비자심리지수 하락', '대전지역 소비자심리지수 하락']) assert.equal(marketDriver(t), null, t);
+  // 나라 이름이 아닌 말이 '중앙은행' 앞에 온 것
+  for (const t of ['선진국 중앙은행 기준금리 인하 마무리', '내년 중앙은행 금리 인상 이어진다', '일제히 중앙은행 금리 인하 멈췄다', '호주 이어 연준도 기준금리 인상']) assert.equal(marketDriver(t), 'policy-rate', t);
+  for (const t of ['세이셸 중앙은행, 기준금리 1.75% 유지', '태국 중앙은행 기준금리 인하', '우루과이 중앙은행 기준금리 인하']) assert.equal(marketDriver(t), null, t);
+  // 마감 소식을 지수 예상으로 본 것
+  for (const t of ['[뉴욕증시] 월가 AI 거품론에 나스닥 급락…연말 랠리 흔들', '뉴욕증시, 산타랠리 기대 속 상승 마감…월가 "내년에도 강세"', '코스피 상승 마감, 증권주 강세에 4100까지 올라']) {
+    assert.equal(isForecast(t), false, t);
+    assert.equal(marketDriver(t), 'index', t);
+  }
+  assert.equal(isForecast('모건스탠리 "S&P500 상승 이어 내년 8700까지 강력 랠리"'), true);
+  assert.equal(isForecast('KB증권, 내년 코스피 목표 5000 제시'), true);
+});
+
+test('[특징주] 표시가 붙어도 삼성전자·SK하이닉스 마감은 반도체 소식이다(2026-12-27: 갈래가 없다고 뒤로 밀렸다)', () => {
+  assert.equal(marketDriver('[특징주] 삼전·닉스, 트럼프 반도체 수출통제 제동에 상승 마감(종합)'), 'chips');
+  assert.equal(marketDriver('[특징주] 아이로보틱스, 최대주주 변경 기대에 상한가'), null);
 });

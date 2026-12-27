@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { marketDays } from '@maengo/core/market-days';
-import { dayClose, eventDays, firstDay, kospiMove, nextWeekNumbers, roundLine, shortTitle, sinceCell, slashDate, splitTitle, tinyTitle, weekDays, weekRows } from '../report-view';
+import { dayClose, eventDays, firstDay, kospiMove, nextWeekNumbers, roundLine, shortTitle, sinceCell, slashDate, soonNumbers, spokenAhead, spokenSoon, splitTitle, tinyTitle, weekDays, weekRows } from '../report-view';
 
 const events = [
   { k: 0, date: '2026-11-30', title: '증안펀드 논의', teaser: '금융권 논의가 열려요. 둘째 문장.', watch: undefined },
@@ -183,4 +183,50 @@ test('다음 주 숫자에 투자자 날짜도: 새해 첫 거래일은 오전 1
   const first = list.find((x) => x.date === '2027-01-04');
   assert.ok(first);
   assert.equal(first!.time, '오전 10시');
+});
+
+test('앵커 원고에 넘기는 다음 주 일정: 요일과 시각을 말로', () => {
+  const list = spokenAhead(nextWeekNumbers('2026-12-21', [{ id: 10, date: '2026-12-30' }]));
+  assert.ok(list.includes('12월 31일 목요일 새벽, FOMC 의사록'), list.join(' / '));
+  assert.ok(list.some((x) => x.startsWith('12월 30일 수요일 밤 10시 30분, ')), list.join(' / '));
+});
+
+test('곧 나올 숫자: 다음 같은 때 브리핑 전에 나오는 것만, 오늘·내일과 시각으로', () => {
+  const us = [
+    { id: 53, date: '2026-12-23' },
+    { id: 54, date: '2026-12-23' },
+    { id: 10, date: '2026-12-25' },
+  ];
+  // 12-23 퇴근길: 그날 밤 두 지표가 한 줄로
+  assert.deepEqual(spokenSoon(soonNumbers('2026-12-23', 'pm', us), '2026-12-23'), ['오늘 밤 10시 30분, 미국 GDP·미국 개인소비지출(PCE) 물가']);
+  assert.deepEqual(soonNumbers('2026-12-24', 'am', us), []);
+  // 12-30 출근길: 그날 아침 8시 국내 지표, 그날 퇴근길엔 이미 나왔으니 없고 다음 날 새벽 의사록이 온다
+  const am = spokenSoon(soonNumbers('2026-12-30', 'am', []), '2026-12-30');
+  assert.ok(am.some((x) => /^오늘 오전 8시, .*산업활동/.test(x)), am.join(' / '));
+  const pm = spokenSoon(soonNumbers('2026-12-30', 'pm', []), '2026-12-30');
+  assert.ok(pm.some((x) => /^내일 새벽, FOMC 의사록$/.test(x)), pm.join(' / '));
+  assert.ok(!pm.some((x) => /산업활동/.test(x)));
+});
+
+test('미국 발표 시각은 서머타임이면 한 시간 당겨진다', () => {
+  assert.equal(nextWeekNumbers('2027-07-05', [{ id: 10, date: '2027-07-14' }]).find((x) => /소비자물가/.test(x.label))?.time, '밤 9:30');
+  assert.equal(nextWeekNumbers('2027-07-19', []).find((x) => /FOMC 금리/.test(x.label))?.time, '새벽 3시');
+  assert.equal(nextWeekNumbers('2027-01-04', [{ id: 10, date: '2027-01-13' }]).find((x) => /소비자물가/.test(x.label))?.time, '밤 10:30');
+});
+
+test("앵커가 말하는 오늘 나올 숫자에 일본은행 결정이 든다(2027-01-22 금)", () => {
+  assert.ok(spokenSoon(soonNumbers("2027-01-22", "am", []), "2027-01-22").includes("오늘 낮 12시쯤, 일본은행 금리 결정"));
+  assert.ok(!soonNumbers("2027-01-22", "pm", []).some((x) => /일본은행/.test(x.label)));
+});
+
+test("같은 날 일정은 나오는 시각 차례(12-31 새벽 의사록 → 오전 8시 물가)", () => {
+  const events = [
+    { k: 0, date: "2026-12-31", title: "한국 12월 소비자물가", source: "calendar", teaser: "물가. 확인.", watch: undefined },
+    { k: 1, date: "2026-12-31", title: "미국 FOMC 의사록 공개", source: "calendar", teaser: "의사록. 확인.", watch: undefined },
+    { k: 2, date: "2026-12-30", title: "한국 11월 산업활동동향", source: "calendar", teaser: "산업. 확인.", watch: undefined },
+  ];
+  assert.deepEqual(eventDays(events as never).map((d) => d.ks), [[2], [1, 0]]);
+  assert.deepEqual(weekRows(events as never, "2026-12-28", () => undefined).map((r) => r.k), [2, 1, 0]);
+  const mar = nextWeekNumbers("2027-03-08", []).filter((x) => x.date === "2027-03-18").map((x) => x.label);
+  assert.deepEqual(mar, ["FOMC 금리 결정", "일본은행 금리 결정"]);
 });

@@ -1,5 +1,5 @@
 import {
-  FRED_RELEASE, indicatorOf, KR_TRADE_SEED, krLast, monthBefore, pastReleases, reactionOf, reportedMonth, splitFor,
+  FRED_RELEASE, indicatorOf, KR_TRADE_SEED, krGdpLast, krLast, monthBefore, pastReleases, reactionOf, reportedMonth, splitFor,
   type EventFacts, type EventLast, type Indicator,
 } from '@maengo/core/event-facts';
 import { printsOf, recordsOf, sideOf, splitMode, type PathRecords, type SectorSpot, type SidedRelease } from '@maengo/core/event-record';
@@ -17,6 +17,7 @@ import { krxContext } from './krx-index';
 
 const TIMEOUT_MS = 8_000;
 const ymd = (d: string) => d.replaceAll('-', '');
+const quarterOf = (d: string) => `${d.slice(0, 4)}Q${Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1}`;
 const quiet = async <T>(what: string, job: Promise<T>): Promise<T | undefined> => {
   try {
     return await job;
@@ -27,7 +28,7 @@ const quiet = async <T>(what: string, job: Promise<T>): Promise<T | undefined> =
   }
 };
 
-async function ecos(stat: string, cycle: 'D' | 'M', from: string, to: string, items: string): Promise<MarketPoint[]> {
+async function ecos(stat: string, cycle: 'D' | 'M' | 'Q', from: string, to: string, items: string): Promise<MarketPoint[]> {
   if (!env.ecosKey) return [];
   const res = await fetch(`https://ecos.bok.or.kr/api/StatisticSearch/${encodeURIComponent(env.ecosKey)}/json/kr/1/1000/${stat}/${cycle}/${from}/${to}/${items}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -128,6 +129,8 @@ export async function eventFacts(targets: readonly FactsTarget[], start: string,
       }
       case 'kr_cpi':
         return one(krLast(k, date, await monthly('901Y009', '0')));
+      case 'kr_gdp':
+        return one(krGdpLast(date, (await once('ECOS 성장률', () => ecos('200Y102', 'Q', quarterOf(addDays(date, -400)), quarterOf(addDays(date, -1)), '10111'))) ?? []));
       case 'kr_activity':
         return one(krLast(k, date, await monthly('901Y033', 'A00/2')));
       case 'kr_trade': {

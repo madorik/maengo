@@ -223,6 +223,8 @@ test('알림 본문: 같은 이슈의 사실 한 줄, 길거나 제목과 같거
   assert.equal(cleanPushNote('장 초반 매도 사이드카까지 발동했다!', source, '코스피 4.6% 급락'), '장 초반 매도 사이드카까지 발동했다');
   assert.equal(cleanPushNote('장 초반 매도 사이드카까지 발동했어요', source, '코스피 4.6% 급락'), '');
   assert.equal(cleanPushNote('코스피 4.6% 급락', source, '코스피 4.6% 급락'), '');
+  // 쉼표·띄어쓰기만 다른 되풀이도 비운다(2026-12-27 연습)
+  assert.equal(cleanPushNote('코스피 장중 4.6% 급락', source, '코스피, 장중 4.6% 급락'), '');
   assert.equal(cleanPushNote('가'.repeat(PUSH_NOTE_MAX + 1), source, '제목'), '');
   assert.equal(cleanPushNote('출근길 브리핑 · 소식 10개', source, '제목'), '');
   assert.equal(cleanPushNote('외국인 7조 원 순매도', source, '제목'), '');
@@ -424,5 +426,47 @@ test("결과에 따라의 조건은 '…면'까지, 낱말 가운데서 자르�
   assert.equal(branchWhen('산업활동이 개선되면, 경기 흐름 확인에 참고할 지표 추가 확인 필요'), '산업활동이 개선되면');
   assert.equal(branchWhen('10만 명 이상이면'), '10만 명 이상이면');
   assert.equal(branchWhen('화면 결함이 다시 나오면'), '화면 결함이 다시 나오면');
+  // 명사 꼴은 '~면'으로, 이미 조건이거나 명사가 아닌 끝은 말이 안 되게 붙이지 않는다(12-27 검토)
+  for (const [was, want] of [['추가 인상 의견 우세', '추가 인상 의견 우세하면'], ['예상치 상회', '예상치 상회면'], ['법안 통과', '법안 통과면'], ['거부권 행사 결정', '거부권 행사 결정이면'], ['예상보다 높게', '예상보다 높게 나오면'], ['예상보다 낮음', '예상보다 낮으면'], ['물가 부담이 커짐', '물가 부담이 커지면'], ['20만 명을 넘을 땐', '20만 명을 넘을 땐'], ['예상을 밑돌 경우에', '예상을 밑돌 경우에'], ['기준금리를 동결하고', '기준금리를 동결하고']] as const) assert.equal(branchWhen(was), want);
+  // 명사로 끝난다고 아는 말에만 붙인다: '빠르게면'·'밑도는이면'이 됐다(2026-12-27 검토)
+  for (const t of ['예상보다 빠르게', '10% 넘게', '예상 웃돌고', '내년 인하 횟수 줄여', '반대 많아', '예상 밑도는']) assert.equal(branchWhen(t), t);
   assert.equal(branchWhen('조건을 끝없이 길게 늘어놓아 서른 글자를 훌쩍 넘기는 바람에 맺지 못한 말'), '');
+});
+
+test('알림 제목: 넘친 줄은 앞 마디로, 다 안 되면 첫 이슈 줄 제목으로', async () => {
+  const { pickPushLine } = await import('../insight-rules');
+  const source = '코스피 2.72% 상승 마감, 기관 1조 2,962억 원 순매수. 현대차 15.23% 상승, 5,290.34';
+  assert.equal(pickPushLine(['코스피 2.72% 껑충, 기관이 끌었다'], '코스피 2.72% 반등', source), '코스피 2.72% 껑충, 기관이 끌었다');
+  assert.equal(pickPushLine(['현대차 15.23% 급등, 코스피 2.72%↑ 마감'], '코스피 2.72% 반등', source), '현대차 15.23% 급등');
+  // 말이 이어지다 만 앞 마디는 쓰지 않는다(2026-12-27 검토)
+  for (const t of ['현대차 15.23% 급등에도, 코스피는 2.72% 반등에 그쳐', '현대차 15.23% 급등했지만, 코스피는 2.72% 반등에 그쳐', '현대차 15.23% 급등했는데, 코스피는 2.72% 반등에 그쳐', '현대차 15.23% 급등 속, 코스피는 2.72% 반등에 그쳐']) assert.equal(pickPushLine([t], '코스피 2.72% 반등', source), '코스피 2.72% 반등', t);
+  assert.equal(pickPushLine(['코스피 2.72% 뛰며 사상 최고, 현대차 15.23% 급등'], '코스피 2.72% 반등', source), '코스피 2.72% 뛰며 사상 최고');
+  assert.equal(pickPushLine(['코스피 9% 급등!', ''], '코스피 2.72% 반등', source), '코스피 2.72% 반등');
+  assert.equal(pickPushLine(['코스피 2.72% 껑충'], '코스피 2.72% 반등', source, [], () => true), '');
+});
+
+test('알림 한 줄: 연말에 적은 새해 날짜는 지난 일이 아니다', async () => {
+  const { stalePush } = await import('../insight-rules');
+  assert.equal(stalePush('1월 4일 증시 10시 개장', '새해 첫 거래일은 1월 4일, 10시 개장', '2026-12-30'), false);
+  assert.equal(stalePush('2027년 1월 10일 휴전 종료', '미중 휴전은 2027년 1월 10일까지', '2026-12-30'), false);
+  assert.equal(stalePush('12월 4일 코스피 5.01% 하락', '코스피는 12월 4일 5.01% 하락', '2026-12-07'), true);
+});
+
+test('자료가 천을 섞어 적어도 같은 수면 지어낸 숫자로 보지 않는다(2026-12-27)', async () => {
+  const { unknownNumber } = await import('../insight-rules');
+  const src = '비트코인은 4만4천619달러, 휘발유는 2천500원, 배달비는 1만2천원';
+  for (const s of ['4만 4,619달러', '2,500원', '1만 2,000원', '12,000원']) assert.equal(unknownNumber(s, src), false, s);
+  for (const s of ['4만 9,619달러', '2,900원', '1만 7,000원']) assert.equal(unknownNumber(s, src), true, s);
+});
+
+test('코인 전망은 일요일 오전에도 앞에 세우지 않고, 코인이 크게 움직인 날은 둔다(12-20 연습)', () => {
+  const rest = ['산타 랠리 기대 속 PCE 물가 주목', '외국인 11거래일 연속 순매도'];
+  const list = (first: string) => [first, ...rest].map((title, k) => ({ clusterId: k + 1, title }));
+  assert.match(sideStoryRules(list('맥글론 “S&P500 20% 하락세 길어지면 비트코인 1만달러 가능”(종합)'), '2026-12-20', false), /소식 id 1는/);
+  assert.equal(sideStoryRules(list('비트코인 하루 새 9% 급락, 4만 달러 붕괴'), '2026-12-20', false), '');
+  // 시세가 아닌 코인 숫자(채굴·거래량·기간 등락)는 급변으로 보지 않는다(12-27 오후 연습: 해시레이트가 일요일 큰 제목이 됐다)
+  for (const t of ['비트코인 해시레이트 14% 하락, 채굴업체 매각 이어져', '코인 거래량 31% 하락', '비트코인 한 달 새 19% 하락']) assert.match(sideStoryRules(list(t), '2026-12-27', true), /소식 id 1는/, t);
+  assert.equal(sideStoryRules(list('이더리움 12% 폭락'), '2026-12-27', true), '');
+  // 일요일 오전의 정책·생활 소식은 전처럼 주인공이 될 수 있다
+  assert.equal(sideStoryRules(list('출산 가구 국민연금 가입 기간 더 인정'), '2026-12-20', false), '');
 });

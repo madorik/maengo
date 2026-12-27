@@ -7,7 +7,7 @@ import { ANDROID_LATEST_VERSION, APP_STORE_ID } from "@/lib/site";
 
 async function iosLatest(): Promise<string | null> {
   try {
-    const r = await fetch(`https://itunes.apple.com/lookup?id=${APP_STORE_ID}&country=kr`, { next: { revalidate: 3600 } });
+    const r = await fetch(`https://itunes.apple.com/lookup?id=${APP_STORE_ID}&country=kr`, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(5_000) });
     if (!r.ok) return null;
     const j = (await r.json()) as { results?: { version?: string }[] };
     return j.results?.[0]?.version ?? null;

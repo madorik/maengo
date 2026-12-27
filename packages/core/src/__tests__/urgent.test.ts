@@ -59,6 +59,9 @@ test('본문 다듬기: 겁주는 말·권유·기사에 없는 숫자가 든 �
     source,
   );
   assert.deepEqual(out, good);
+  // 기사·배경은 추가 긴축인데 원고가 거꾸로 '인하 기대'를 말하면 그 문장을 뺀다(2026-12-27)
+  const rate = urgentPrompt([{ title: '코스피 급락', outlet: '연합뉴스', at: '2026-12-04T05:15:00Z', body: `${source} 연준이 기준금리를 추가 인상할 것이라는 우려도 커졌다.` }]);
+  assert.deepEqual(cleanUrgentBody({ paragraphs: [good[0], `${good[1]} 기준금리 인하 기대가 약해진 것도 부담이 됐습니다.`, good[2]] }, rate), good);
   assert.equal(cleanUrgentBody({ paragraphs: ['코스피가 크게 떨어졌습니다.'] }, source), null);
   assert.equal(cleanUrgentBody(null, source), null);
 });

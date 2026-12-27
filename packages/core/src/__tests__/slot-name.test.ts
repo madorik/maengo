@@ -9,6 +9,10 @@ test('브리핑 이름: 평일은 출근길·퇴근길, 주말(토·일)은 오�
   assert.equal(slotName('am', '2026-12-05'), '오전'); // 토
   assert.equal(slotName('pm', '2026-12-06'), '오후'); // 일
   assert.equal(slotName('am', '2026-12-07'), '출근길'); // 월
+  // 평일 공휴일도 오전·오후, 거래소만 쉬는 연말 휴장은 출근길(2026-12-27)
+  assert.equal(slotName('am', '2027-01-01'), '오전');
+  assert.equal(slotName('pm', '2027-02-09'), '오후');
+  assert.equal(slotName('am', '2026-12-31'), '출근길');
 });
 
 test('브리핑 알림은 평일에만, 금·토에 묻는 다음 알림 날은 월요일(2026-12-13)', () => {

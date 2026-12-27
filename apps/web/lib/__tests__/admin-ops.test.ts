@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deliverySpike, failureReasons, opsAlerts, type OpsInput, type TaskState } from '../admin-ops';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { deliverySpike, failureReasons, opsAlerts, sourceAlert, TASK_LABEL, type OpsInput, type SourceState, type TaskState } from '../admin-ops';
 
 const kst = (s: string) => new Date(`${s}+09:00`);
 const iso = (s: string) => kst(s).toISOString();
@@ -88,4 +90,56 @@ test('실패 알림에 이유를 많은 것부터 적는다(2026-11-27 iOS 6건�
   // 이유를 못 읽었으면 예전처럼 볼 곳만
   const [b] = opsAlerts(base({ today: { total: 20, failed: 3, noDevice: 0 } }));
   assert.match(b!.detail, /delivery_jobs\(status='failed'\)/);
+});
+
+// 2026-12-27 서비스 점검: 종은 아침 수집 하나만 봐서 다른 작업이 실패해도 아무 데도 안 떴다
+const next = iso('2026-10-18T10:00:00');
+test('어떤 자동 작업이든 실패·멈춤·차례 넘김이 뜬다. 이름을 모르는 새 작업도', () => {
+  const ok = { daily: task({ nextRunAt: next }), report_deep: task({ nextRunAt: next }), deliveries: task({ enabled: false, nextRunAt: iso('2026-10-15T00:00:00') }) };
+  assert.deepEqual(titles(base({ tasks: ok })), []);
+  const failed = task({ lastStatus: 'failed', lastError: 'collect: 타임아웃', nextRunAt: next, lastStats: { fails: 2, retryAt: iso('2026-10-18T09:20:00') } });
+  assert.deepEqual(titles(base({ tasks: { ...ok, ingest_pm: failed, brand_new: failed } })), ['오후 수집 작업이 실패했어요(2번)', 'brand_new 작업이 실패했어요(2번)']);
+  assert.match(opsAlerts(base({ tasks: { reports: failed } }))[0]!.detail, /collect: 타임아웃\. .*에 다시 해요/);
+  assert.match(opsAlerts(base({ tasks: { reports: { ...failed, lastStats: { fails: 4, retryAt: null } } } }))[0]!.detail, /다시 하기를 다 써서/);
+  // 꺼 둔 작업은 보지 않는다
+  assert.deepEqual(titles(base({ tasks: { summarize: { ...failed, enabled: false } } })), []);
+  assert.deepEqual(titles(base({ tasks: { report_result: task({ nextRunAt: next, runningSince: iso('2026-10-18T08:40:00') }) } })), ['일정 결과 알림 작업이 멈춰 있어요']);
+  assert.deepEqual(titles(base({ tasks: { report_result: task({ nextRunAt: iso('2026-10-18T08:50:00'), runningSince: iso('2026-10-18T08:58:00') }) } })), []);
+});
+
+test('여러 작업이 같이 차례를 넘기면 스케줄러가 멈춘 것이라 한 줄로 묶는다', () => {
+  const late = task({ nextRunAt: iso('2026-10-18T08:10:00') });
+  const [a, ...rest] = opsAlerts(base({ tasks: { daily: late, report_deep: late } }));
+  assert.equal(rest.length, 0);
+  assert.equal(a!.title, '자동 작업 2개가 차례를 넘겼어요');
+  assert.match(a!.detail, /하루 정리.*딥리서치 만들기/);
+  assert.deepEqual(titles(base({ tasks: { daily: task({ nextRunAt: iso('2026-10-18T08:30:00') }) } })), []);
+});
+
+test('성공으로 끝났어도 안에서 실패한 것이 있으면 알린다', () => {
+  assert.deepEqual(titles(base({ tasks: { report_deep: task({ nextRunAt: next, lastStats: { made: 1, failed: 0, watchFailed: 0 } }) } })), []);
+  const [a] = opsAlerts(base({ tasks: { report_deep: task({ nextRunAt: next, lastStats: { made: 1, failed: 2 } }) } }));
+  assert.equal(a!.title, '딥리서치 만들기에서 일부가 실패했어요');
+  assert.match(a!.detail, /2건 실패/);
+  assert.match(opsAlerts(base({ tasks: { daily: task({ nextRunAt: next, lastStats: { snapshot: { ok: false, error: '표 없음' } } }) } }))[0]!.detail, /표 없음/);
+});
+
+test('막히거나 멈춘 기사 출처를 알린다(한국경제가 16일 동안 403이었는데 몰랐다)', () => {
+  const src = (over: Partial<SourceState> = {}): SourceState => ({ name: '연합뉴스 경제', failCount: 0, lastOkAt: iso('2026-10-18T06:40:00'), lastItemAt: iso('2026-10-18T06:30:00'), lastError: null, ...over });
+  assert.equal(sourceAlert(NOW, [src()]), null);
+  // 한두 번 실패는 봐준다
+  assert.equal(sourceAlert(NOW, [src({ failCount: 2, lastOkAt: iso('2026-10-17T16:40:00'), lastError: 'HTTP 503' })]), null);
+  const dead = src({ name: '한국경제 증권', failCount: 5, lastOkAt: iso('2026-10-16T06:40:00'), lastError: 'HTTP 403' });
+  const quiet = src({ name: '멈춘 피드', lastItemAt: iso('2026-10-08T06:30:00') });
+  const a = sourceAlert(NOW, [src(), dead, quiet, src({ name: '새 출처', failCount: 4, lastOkAt: null, lastItemAt: null, lastError: 'HTTP 404' })]);
+  assert.equal(a!.title, '기사 출처 3곳이 막혔거나 멈췄어요');
+  assert.match(a!.detail, /한국경제 증권 2일째 못 받음\(HTTP 403\).*새 출처 4번 못 받음.*멈춘 피드 10일째 새 글 없음/);
+  assert.equal(titles(base({ sources: [dead] })).length, 1);
+});
+
+test('스케줄러가 돌리는 작업마다 관리자에게 보일 이름이 있다', () => {
+  const code = readFileSync(join(import.meta.dirname, '../../../../pipeline/src/scheduler.ts'), 'utf8');
+  const names = [.../const ORDER = \[(.+?)\]/.exec(code)![1]!.matchAll(/'(\w+)'/g)].map((m) => m[1]!);
+  assert.ok(names.length >= 11);
+  assert.deepEqual(names.filter((n) => !TASK_LABEL[n]), []);
 });

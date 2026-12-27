@@ -18,6 +18,7 @@ import {
   rateMove,
 } from "@maengo/core/money";
 import { SECTION_LABEL, isSection } from "@maengo/core/sections";
+import { pressTitle } from "@maengo/core/title";
 import { IconChevronRight, IconExternal, IconPlay, IconSparkles } from "@/components/icons";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { useProfile } from "@/components/providers/ProfileProvider";
@@ -584,7 +585,7 @@ function NumbersTab({ flow }: { flow: Flow }) {
           <SubHead title={flow.title} note="소식에 나온 숫자" />
           <ul className="mt-1.5 border-b border-line">
             {numbers.map((n) => {
-              const parts = figureParts(n.value);
+              const parts = figureParts(figureText(n.value));
               return (
                 <li
                   key={`${n.label}${n.value}`}
@@ -946,7 +947,7 @@ function Related({
               const body = (
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 break-keep text-[14.5px] font-bold leading-[1.45] tracking-[-0.02em] text-ink">
-                    {m.title}
+                    {pressTitle(m.title)}
                   </span>
                   <span className="mt-0.5 block truncate text-[12.5px] font-medium text-sub">
                     {[m.outlet, m.at ? publishedLabel(m.at) : ""]

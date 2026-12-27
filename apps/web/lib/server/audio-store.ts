@@ -30,6 +30,12 @@ function hourStamp(now = new Date()): string {
   return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 }
 
+/**
+ * 음성 보관소가 답하지 않을 때 기다리는 최대 시간(2026-12-27 점검). 없으면 듣기를 누른 사람이 함수 제한 시간(5분)까지 기다린다.
+ * aws4fetch는 5xx·429를 열 번까지 다시 해 보는데, 이 시간이 되면 그것도 멈춘다
+ */
+const WAIT_MS = { head: 8_000, get: 20_000, put: 30_000 } as const;
+
 function r2Store(env: { account: string; bucket: string; id: string; secret: string }): AudioStore {
   const client = new AwsClient({ accessKeyId: env.id, secretAccessKey: env.secret, service: 's3', region: 'auto' });
   const base = `https://${env.account}.r2.cloudflarestorage.com/${env.bucket}`;
@@ -43,17 +49,18 @@ function r2Store(env: { account: string; bucket: string; id: string; secret: str
         method: 'PUT',
         body,
         headers: { 'content-type': contentType, 'content-length': String(bytes.byteLength), 'cache-control': IMMUTABLE },
+        signal: AbortSignal.timeout(WAIT_MS.put),
       });
       if (!res.ok) throw new Error(`R2 업로드 실패 ${res.status}: ${(await res.text()).slice(0, 200)}`);
     },
     async get(key) {
-      const res = await client.fetch(objectUrl(key));
+      const res = await client.fetch(objectUrl(key), { signal: AbortSignal.timeout(WAIT_MS.get) });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`R2 읽기 실패 ${res.status}`);
       return new Uint8Array(await res.arrayBuffer());
     },
     async exists(key) {
-      const res = await client.fetch(objectUrl(key), { method: 'HEAD' });
+      const res = await client.fetch(objectUrl(key), { method: 'HEAD', signal: AbortSignal.timeout(WAIT_MS.head) });
       if (res.status === 404) return false;
       if (!res.ok) throw new Error(`R2 확인 실패 ${res.status}`);
       return true;

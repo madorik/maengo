@@ -3,7 +3,7 @@
 // 숫자는 모두 통계 원자료로 코드가 센다(한국은행 ECOS·미국 FRED, 받는 쪽은 pipeline/src/lib/event-facts.ts). AI는 이 값을 받아 뜻만 쓴다.
 // 여기는 순수 함수(DB·네트워크 없음). outlook·outlook-review·deep이 쓰므로 그 셋을 들이지 않는다.
 
-import { BOK_RATE_DECISIONS, FOMC_DECISIONS, KR_RELEASES, daysBetween, plusDays, releaseClock } from './calendar';
+import { BOJ_DECISIONS, BOK_RATE_DECISIONS, FOMC_DECISIONS, KR_RELEASES, daysBetween, plusDays, releaseClock } from './calendar';
 import { basisOf, BASIS_LABEL } from './expect-prev';
 import { openingLabel, type DayMove } from './market-days';
 import type { PathRecords } from './event-record';
@@ -13,7 +13,7 @@ import { isMarketClosedDate } from './util/kst';
 export type Indicator =
   | 'us_jobs' | 'us_cpi' | 'us_ppi' | 'us_retail' | 'us_gdp' | 'us_pce' | 'us_gdp_pce'
   | 'fomc' | 'minutes' | 'bok' | 'boj' | 'ecb'
-  | 'kr_cpi' | 'kr_activity' | 'kr_trade';
+  | 'kr_cpi' | 'kr_activity' | 'kr_trade' | 'kr_gdp';
 
 const nameOf = (title: string) => title.split(/[,，]/)[0]!;
 
@@ -37,10 +37,11 @@ export function indicatorOf(title: string): Indicator | null {
     if (/소매\s?판매/.test(n)) return 'us_retail';
     return null;
   }
-  if (/중국|일본|유럽|독일|영국|대만/.test(n)) return null;
+  if (/중국|일본|유럽|유로|독일|프랑스|영국|대만|인도|베트남|캐나다|호주|싱가포르|브라질|멕시코|러시아/.test(n)) return null;
   if (/산업활동|산업\s?생산|광공업/.test(n)) return 'kr_activity';
+  if (/(?:GDP|국내총생산|성장률).*(?:속보|발표)|(?:한국|국내)\s?(?:\d분기\s?)?(?:실질\s?)?(?:GDP|국내총생산|성장률)/.test(n) && !/전망|목표|잠정/.test(n)) return 'kr_gdp';
   if (/소비자물가|^(?:한국|국내)\s?(?:\d+월\s?)?물가$/.test(n.trim())) return 'kr_cpi';
-  if (/수출입\s?(?:동향|실적)?|수출\s?(?:동향|실적)|^(?:한국|국내)?\s?(?:\d+월\s?)?수출$/.test(n.trim())) return 'kr_trade';
+  if (/수출입\s?(?:동향|실적)?|수출\s?(?:동향|실적)|^(?:한국|국내)?\s?(?:\d+월\s?)?수출(?:\s?(?:발표|통계|집계|지표))?$/.test(n.trim())) return 'kr_trade';
   return null;
 }
 
@@ -52,7 +53,7 @@ export function indicatorOf(title: string): Indicator | null {
  */
 const WEIGHT: Readonly<Record<Indicator, number>> = {
   fomc: 1.4, bok: 1.4, us_cpi: 1.31, us_jobs: 1.26, kr_trade: 1.08, boj: 1.05, minutes: 1.0,
-  us_ppi: 0.87, us_gdp_pce: 0.85, us_pce: 0.81, kr_cpi: 0.8, kr_activity: 0.8, ecb: 0.8, us_gdp: 0.76, us_retail: 0.72,
+  us_ppi: 0.87, us_gdp_pce: 0.85, us_pce: 0.81, kr_cpi: 0.8, kr_activity: 0.8, kr_gdp: 0.8, ecb: 0.8, us_gdp: 0.76, us_retail: 0.72,
 };
 /** 코스피·나스닥 방향을 한 회사가 바꾸는 실적 */
 const BIG_EARNINGS = /(?:삼성전자|SK하이닉스|엔비디아|TSMC|마이크론).*(?:실적|어닝)/;
@@ -75,6 +76,8 @@ export interface EventLast {
   basis?: string;
   /** 무슨 달 값인지 '11월'·'3분기' */
   period?: string;
+  /** 숫자의 기준이 달라졌을 때 한마디('새 지수 기준') */
+  note?: string;
 }
 
 /** 자료·글에 쓰는 꼴: '11월 2.7%(전년 대비)' */
@@ -84,7 +87,7 @@ export function nextPeriod(period: string): string | null {
   return m ? `${(m % 12) + 1}월` : null;
 }
 
-export const lastText = (l: EventLast): string => `${[l.name, l.period].filter(Boolean).join(' ')} ${l.value}${l.basis ? `(${l.basis})` : ''}`.trim();
+export const lastText = (l: EventLast): string => `${[l.name, l.period].filter(Boolean).join(' ')} ${l.value}${l.basis ? `(${[l.basis, l.note].filter(Boolean).join(', ')})` : ''}`.trim();
 
 /** 그 지표가 이번에 발표하는 달('YYYY-MM', 국내 월 지표). 소비자물가는 월말에 나오면 그달(12월·연간), 월초면 지난달. 나머지는 지난달 */
 export function reportedMonth(k: 'kr_cpi' | 'kr_activity' | 'kr_trade', date: string): string {
@@ -97,9 +100,26 @@ const monthName = (ym: string) => `${Number(ym.slice(5, 7))}월`;
 /** 변화율 글: 늘고 주는 지표는 '2.1% 감소', 물가는 오름이면 값만('2.7%') */
 const change = (v: number, up: string, down: string) => (Math.abs(v) < 0.05 ? '0.0%' : `${Math.abs(v).toFixed(1)}%${v < 0 ? ` ${down}` : up && ` ${up}`}`);
 
+/**
+ * 소비자물가 기준 연도를 바꾼 달의 직전 값(2026-12-27). 통계 당국이 12-18에 2025년 기준 새 지수를 내면서 11월 상승률이 2.7%에서 2.8%가 됐고, 12-31 발표부터 새 지수를 쓴다.
+ * 한국은행 통계는 아직 2020년 기준이라 그대로 계산하면 2.7%와 견주게 된다(2.8%가 나오면 그대로인데 '높게'가 된다)
+ */
+const KR_CPI_REBASED: Readonly<Record<string, string>> = { '2026-11': '2.8%' };
+
+/** 국내 성장률 속보의 직전 값: 바로 앞 분기의 전 분기 대비(계절조정 실질). points는 한국은행 분기 통계('2026Q3'). 앞 분기 값이 없으면 없다(2027-01-21 4분기 속보부터) */
+export function krGdpLast(date: string, points: readonly { date: string; value: number }[]): EventLast | undefined {
+  // 속보는 분기가 끝난 다음 달에 나온다(1월 → 지난해 4분기). 직전 값은 그 앞 분기
+  const [y, m] = [Number(date.slice(0, 4)), Number(date.slice(5, 7))];
+  const said = y * 4 + Math.floor((m - 1) / 3) - 1;
+  const want = `${Math.floor((said - 1) / 4)}Q${((said - 1) % 4) + 1}`;
+  const v = points.find((p) => p.date === want)?.value;
+  return v === undefined ? undefined : { value: change(v, '', '감소'), basis: '전 분기 대비', period: `${want.slice(-1)}분기` };
+}
+
 /** 국내 월 지표의 직전 값: 이번에 발표하는 달의 앞 달 값이 있을 때만(묵은 달을 직전이라 하지 않게). points는 지수나 금액('YYYY-MM') */
 export function krLast(k: 'kr_cpi' | 'kr_activity' | 'kr_trade', date: string, points: readonly { date: string; value: number }[]): EventLast | undefined {
   const want = monthBefore(reportedMonth(k, date));
+  if (k === 'kr_cpi' && KR_CPI_REBASED[want]) return { value: KR_CPI_REBASED[want], basis: '전년 대비', period: monthName(want), note: '새 지수 기준' };
   const base = k === 'kr_activity' ? monthBefore(want) : `${Number(want.slice(0, 4)) - 1}${want.slice(4)}`;
   const [a, b] = [want, base].map((m) => points.find((p) => p.date === m)?.value);
   if (!a || !b) return undefined;
@@ -142,8 +162,9 @@ export function splitFor(k: Indicator | null, last: readonly EventLast[] | undef
     case 'us_pce':
     case 'kr_cpi':
     case 'us_gdp':
+    case 'kr_gdp':
       if (expected) return versus(expected, '예상 ');
-      if (l && WORSE.test(l.value)) return k === 'us_gdp' ? ['다시 성장하면', '또 뒷걸음치면'] : ['물가가 다시 오르면', '또 내리면'];
+      if (l && WORSE.test(l.value)) return k === 'us_gdp' || k === 'kr_gdp' ? ['다시 성장하면', '또 뒷걸음치면'] : ['물가가 다시 오르면', '또 내리면'];
       return l ? versus(percentIn(l.value)) : undefined;
     case 'us_gdp_pce': {
       const p = last?.find((x) => x.name === '물가');
@@ -223,6 +244,13 @@ const KR_PAST: Readonly<Record<'kr_cpi' | 'kr_activity' | 'bok', readonly string
   bok: ['2026-08-27', '2026-10-22', '2026-11-26'],
 };
 
+/** 일본은행 지난 회의 둘째 날(boj.or.jp 회의 일정, 2026-12-27 확인). 결과는 한국 시각 낮 12시쯤, 우리 장 가운데 나온다 */
+const BOJ_PAST = [
+  '2024-01-23', '2024-03-19', '2024-04-26', '2024-06-14', '2024-07-31', '2024-09-20', '2024-10-31', '2024-12-19',
+  '2025-01-24', '2025-03-19', '2025-05-01', '2025-06-17', '2025-07-31', '2025-09-19', '2025-10-30', '2025-12-19',
+  '2026-01-23', '2026-03-19', '2026-04-28', '2026-06-16', '2026-07-31', '2026-09-18', '2026-10-30',
+];
+
 /** 미국 지표의 FRED 발표 번호(지난 발표일을 받는다). 묶은 GDP·PCE는 물가 쪽 */
 export const FRED_RELEASE: Partial<Record<Indicator, number>> = { us_jobs: 50, us_cpi: 10, us_ppi: 46, us_retail: 9, us_gdp: 53, us_pce: 54, us_gdp_pce: 54 };
 
@@ -237,6 +265,8 @@ export function pastReleases(k: Indicator, before: string, us: readonly string[]
       return { dates: old([...MINUTES_PAST, ...FOMC_DECISIONS.map((d) => plusDays(d, 21))]).filter((d) => plusDays(d, 1) < before), after: true };
     case 'bok':
       return { dates: old([...KR_PAST.bok, ...BOK_RATE_DECISIONS]), after: false };
+    case 'boj':
+      return { dates: old([...BOJ_PAST, ...BOJ_DECISIONS]), after: false };
     case 'kr_cpi':
     case 'kr_activity':
       return { dates: old([...KR_PAST[k], ...KR_RELEASES.filter((r) => indicatorOf(r.label) === k).map((r) => r.date)]), after: false };

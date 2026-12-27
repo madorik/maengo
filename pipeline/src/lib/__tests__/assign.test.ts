@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assignPending, CLUSTER_SPAN_HOURS, inSpan, type PendingVec, type VecGroup } from '../assign';
+import { assignPending, CLUSTER_SPAN_HOURS, canJoin, canMerge, inSpan, type PendingVec, type VecGroup } from '../assign';
 import { add, cosine, normalize } from '../vec';
 
 // 같은 씨앗이면 같은 수열(시험이 매번 같게)
@@ -152,4 +152,41 @@ test('때가 지난 묶음에는 붙지 않고 새 묶음이 된다: 며칠 이�
   // 같은 때의 새 글끼리는 새 묶음 하나로 모인다
   assert.equal(split.assigned.get(1), split.assigned.get(2));
   assert.equal(run(at - 10 * H).created.length, 0);
+});
+
+const kst = (s: string) => Date.parse(`2026-${s}:00+09:00`);
+
+test('시세 기사는 같은 장의 묶음에만 붙는다: 12-18 마감이 전날 마감·아침 출발과 한 묶음이던 것', () => {
+  const close = { title: '코스피, 0.06% 내려 5,150선 마감…코스닥 0.5% 상승', at: kst('12-18T15:41') };
+  assert.ok(!canJoin(close, kst('12-17T15:50')));
+  assert.ok(!canJoin(close, kst('12-18T09:05')));
+  assert.ok(canJoin(close, kst('12-18T15:33')));
+  assert.ok(!canJoin({ title: '코스피, 0.2% 하락 출발 후 보합권서 등락', at: kst('12-18T09:20') }, kst('12-17T15:50')));
+  // 늦게 들어온 아침 기사가 마감 묶음에 붙어 '처음 나온 때'를 아침으로 돌리지 않는다
+  assert.ok(!canJoin({ title: '코스피, 장중 5200선 회복', at: kst('12-18T11:00') }, kst('12-18T15:33')));
+  // 뉴욕 장은 우리 시각으로 밤 10시부터 새벽 5시까지가 한 장, 마감 기사는 새벽 5시부터
+  const ny = { title: '[뉴욕증시 마감] 엔비디아 11%·AMD 10%↑…나스닥 4.1% 상승', at: kst('12-17T06:20') };
+  assert.ok(canJoin(ny, kst('12-17T05:58')));
+  assert.ok(!canJoin(ny, kst('12-16T06:10')));
+  assert.ok(canJoin({ title: '뉴욕증시, 약보합 출발', at: kst('12-18T00:10') }, kst('12-17T23:40')));
+  // 단축장(12-24)은 새벽 3시에 끝난다: 마감 기사가 출발 기사와 섞이지 않고, 아침 정리 기사와는 한 묶음
+  const eve = { title: "뉴욕증시, 일제히 상승 마감…'산타랠리' 기대감", at: kst('12-25T03:20') };
+  assert.ok(!canJoin(eve, kst('12-24T23:36')));
+  assert.ok(canJoin({ title: "뉴욕증시, '산타 랠리' 첫날 일제히 상승", at: kst('12-25T07:28') }, eve.at));
+  // 여름엔 새벽 5시에 끝난다
+  assert.ok(!canJoin({ title: '뉴욕증시, 혼조 마감', at: Date.parse('2026-07-15T05:10:00+09:00') }, Date.parse('2026-07-15T04:30:00+09:00')));
+  // 시세차익·주가가 나온 회사·사람 소식은 시세가 아니다
+  assert.ok(canJoin({ title: '서장훈, 다 팔면 시세차익만 482억', at: kst('12-23T08:26') }, kst('12-22T00:26')));
+  // 시세가 아닌 소식은 전처럼 36시간
+  assert.ok(canJoin({ title: '여야 예산안 합의…4.1조원 증액', at: kst('12-18T15:41') }, kst('12-17T15:50')));
+});
+
+test('요약이 같아도 다른 날 시세·36시간 넘은 소식은 합치지 않는다', () => {
+  const at = (title: string, s: string) => ({ title, at: kst(s) });
+  const sidecar = '코스피·코스닥 5%대 급등…양 시장 동시 매수 사이드카';
+  assert.ok(!canMerge(at(sidecar, '12-16T09:20'), at(sidecar, '12-12T09:10')));
+  assert.ok(canMerge(at(sidecar, '12-16T09:20'), at('코스피 5% 급등, 매수 사이드카 발동', '12-16T09:06')));
+  assert.ok(!canMerge(at('뉴욕증시, 기술주 강세에 나흘 연속 상승…S&P 0.7%↑', '12-24T06:40'), at('코스피, 성탄연휴 앞두고 0.4% 상승 마감…코스닥은 하락', '12-24T15:40')));
+  assert.ok(!canMerge(at('日, 핵추진잠수함 도입 검토 공식화', '12-24T10:00'), at('日, 2027년부터 5년간 방위비 66.3조엔', '12-18T10:00')));
+  assert.ok(canMerge(at('한전, 고객 개인정보 150여만건 유출', '12-24T10:00'), at('개보위, 한전 유출 조사 착수', '12-23T12:00')));
 });

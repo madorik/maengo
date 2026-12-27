@@ -4,18 +4,24 @@ import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
 import { PREVIEW_PUBLIC } from '@maengo/core/market-call';
-import { anchorFull, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
-import { periodLine, type IndexPeriod } from '@maengo/core/index-period';
-import { addDays, isMarketClosedDate, kstDate } from '@maengo/core/kst';
+import { anchorFull, spokenOps, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, withClose, withUsDay, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { periodLine, todayClose, type IndexPeriod } from '@maengo/core/index-period';
+import { addDays, isMarketClosedDate, isWeekendDate, kstDate } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
 import { COMMON_BRIEFING, slotName } from '@maengo/core/sections';
 import { isLinkTopicId } from '@maengo/core/topics';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
 import { scriptBoard } from '../market-tape';
+import { nextWeekNumbers, soonNumbers, spokenAhead, spokenSoon } from '../report-view';
+import { lastUsSession } from '@maengo/core/market-days';
 import type { ScriptReview } from '../script-review';
+import { avoidLines } from '../briefing-review';
 import { basicTts, logUsage, premiumTts, ttsEngineFor, type TtsEngine } from './ai';
+import { alignOfficialDates, tonightUs } from '@maengo/core/issue-watch';
+import { plainItem } from '@maengo/core/plain-terms';
 import { audioStore } from './audio-store';
+import { usReleaseDates } from './us-releases';
 import { dayLine, type BriefingInsight } from './briefing-insight';
 import { db } from './db';
 import { pastBriefingItems } from './feed';
@@ -24,6 +30,7 @@ import { encodeMp3 } from './mp3';
 import { openAiKey, openaiJson } from './openai';
 import { loadProfile, type Profile } from './profile';
 import { indexPeriods } from './market-tape';
+import { ratesNow } from './markets';
 import { reviewScript } from './script-review';
 
 // 앵커 브리핑(2026-12-05 사용자 '너가 얘기한 대로 진행해 봐, 구현까지 시작해', 이름 '앵커 브리핑'). Premium만 → 2026-12-25부터 Free도 출근길은 끝까지(core/briefing-script anchorFull).
@@ -94,7 +101,7 @@ export interface ScriptRun {
 export async function writeScriptWith(input: BriefingScriptInput, mode: AnchorEditMode, kinds = { draft: 'anchor', edit: 'anchor_edit' }): Promise<ScriptRun> {
   const run = await writeScriptRun(input, mode, kinds);
   // 토·일 원고는 '오전·오후' 경제 브리핑(2026-12-19 사용자 '주말인데 무슨 출근길이야')
-  if (run.paragraphs) run.paragraphs = slotWords(run.paragraphs, input.slotLabel);
+  if (run.paragraphs) run.paragraphs = withUsDay(withClose(slotWords(run.paragraphs, input.slotLabel, /[토일]요일/.test(input.dateLabel)), input.close), input.usDay);
   return run;
 }
 
@@ -104,7 +111,7 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
   if (!apiKey) return run;
   const source = briefingScriptPrompt(input);
   let t = Date.now();
-  const draft = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, week: !!input.week }), user: source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
+  const draft = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, close: !!input.close, week: !!input.week, ops: !!input.ops?.length, ahead: !!input.ahead?.length, soon: !!input.soon?.length, usDay: !!input.usDay }), user: source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
   run.ms.draft = Date.now() - t;
   run.draft = ((draft as { paragraphs?: unknown }).paragraphs as unknown[] | undefined)?.filter((p): p is string => typeof p === 'string') ?? [];
   if (!run.draft.length) return run;
@@ -202,6 +209,40 @@ function boardOf(slot: 'am' | 'pm', row: Pick<BriefingInsight, 'overnight' | 'ta
   return board.length ? { board } : {};
 }
 
+/** 화면 글 검수에서 소식에 근거가 없다고 나온 말(lib/briefing-review avoidLines, 2026-12-27) */
+function avoidOf(row: Pick<BriefingInsight, 'review'>): { avoid?: string[] } {
+  const avoid = avoidLines(row.review);
+  return avoid.length ? { avoid } : {};
+}
+
+/** 평일 출근길인데 밤사이 뉴욕 장이 없었으면(월요일·미국 휴장 다음 날) 마지막 장의 요일(core/market-days lastUsSession, 2026-12-27) */
+export function usDayOf(date: string, slot: 'am' | 'pm'): { usDay?: string } {
+  const usDay = slot === 'am' && !isMarketClosedDate(date) ? lastUsSession(date) : null;
+  return usDay ? { usDay } : {};
+}
+
+/** 퇴근길, 장이 열린 날 원고에 넘기는 오늘 우리 증시 마감(core/index-period todayClose, 2026-12-27). 종가를 못 받았으면 넣지 않는다 */
+export function closeOf(date: string, slot: 'am' | 'pm', periods: readonly IndexPeriod[]): { close?: { line: string; say: string } } {
+  const close = slot === 'pm' && !isMarketClosedDate(date) ? todayClose(periods, date) : null;
+  return close ? { close } : {};
+}
+
+/**
+ * 원고에 넘기는 달력: 시장 운영 소식(화면 줄과 같은 글, 이슈 분석에 저장된 값)과, 일요일 오후엔 다음 주 일정(2026-12-27).
+ * 그 밖의 날엔 다음 같은 때 브리핑 전에 나올 숫자(soon): 전엔 이슈 분석이 볼 것으로 적었을 때만 말해,
+ * 12-23 퇴근길 연습이 그날 밤 물가 발표를 '다음으로 … 발표됩니다'라고만 했다. 발표일을 못 읽어도 원고는 쓴다
+ */
+export async function calendarOf(date: string, slot: 'am' | 'pm', ops: readonly string[] | undefined): Promise<{ ops?: string[]; ahead?: string[]; soon?: string[] }> {
+  const sunday = slot === 'pm' && new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
+  const releases = await usReleaseDates(date).catch(() => []);
+  const said = (ops ?? []).join(' ');
+  const week = sunday ? nextWeekNumbers(addDays(date, -6), releases) : [];
+  const soon = sunday ? [] : spokenSoon(soonNumbers(date, slot, releases), date);
+  // 시장 운영 줄에 이미 있는 것(배당 막차·첫 거래일)과, 휴장 바로 앞 '마지막 거래일'은 빼서 고를 것을 줄인다
+  const ahead = spokenAhead(week.filter((x) => !(/결산배당/.test(x.label) && /결산배당/.test(said)) && !(/첫 거래일/.test(x.label) && /첫 거래일/.test(said)) && !(/마지막 거래일/.test(x.label) && week.some((y) => /휴장/.test(y.label)))));
+  return { ...(ops?.length ? { ops: spokenOps(ops) } : {}), ...(ahead.length ? { ahead } : {}), ...(soon.length ? { soon } : {}) };
+}
+
 async function heardFunds(userId: string, date: string, slot: 'am' | 'pm'): Promise<Set<string>> {
   const { data, error } = await db.from('briefing_insights').select('date,slot,funds:data->anchor->funds').eq('user_id', userId).gte('date', addDays(date, -FUND_REPEAT_DAYS)).lte('date', date);
   if (error) {
@@ -237,6 +278,10 @@ export async function anchorInput(profile: Profile, date: string, slot: 'am' | '
     dateLabel: dateLabel(date),
     slotLabel: slotName(slot, date),
     ...(isMarketClosedDate(date) ? { marketClosed: true } : boardOf(slot, data)),
+    ...usDayOf(date, slot),
+    ...avoidOf(data),
+    ...closeOf(date, slot, slot === 'pm' ? await indexPeriods(date, true).catch(() => []) : []),
+    ...(await calendarOf(date, slot, data.ops)),
     headline: data.headline ?? '',
     issues: withPreview(
       data.flows.map((f) => ({
@@ -250,7 +295,7 @@ export async function anchorInput(profile: Profile, date: string, slot: 'am' | '
       })),
       data.preview,
     ),
-    items: list.map((i) => ({ title: i.title, short: i.short, body: i.body })),
+    items: list.map((i) => plainItem(i, date)).map((i) => ({ title: i.title, short: i.short, body: i.body })),
   };
 }
 
@@ -297,7 +342,7 @@ async function readShared(date: string, slot: 'am' | 'pm'): Promise<SharedAnchor
   }
   const a = (data as { data?: SharedAnchor } | null)?.data;
   // 12-19 전에 쓴 주말 원고의 '토요일 출근길 경제 브리핑'도 '오전'으로(음성은 글이 바뀌면 새로 만든다)
-  return a && okParagraphs(a.paragraphs) ? { ...a, paragraphs: slotWords(a.paragraphs, slotName(slot, date)), topics: Array.isArray(a.topics) ? a.topics : [] } : null;
+  return a && okParagraphs(a.paragraphs) ? { ...a, paragraphs: slotWords(a.paragraphs, slotName(slot, date), isWeekendDate(date)), topics: Array.isArray(a.topics) ? a.topics : [] } : null;
 }
 
 const idsOf = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n)) : []);
@@ -352,7 +397,11 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
         dateLabel: dateLabel(date),
         slotLabel: slotName(slot, date),
         ...(isMarketClosedDate(date) ? { marketClosed: true } : boardOf(slot, row)),
+        ...usDayOf(date, slot),
+        ...avoidOf(row),
+        ...closeOf(date, slot, periods),
         ...(week ? { week } : {}),
+        ...(await calendarOf(date, slot, row.ops)),
         headline: '',
         issues: withPreview(
           chosen.map((f) => ({
@@ -365,7 +414,7 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
           })),
           row.preview,
         ),
-        items: items.map((i) => ({ title: i.title, short: i.short, body: i.body })),
+        items: items.map((i) => plainItem(i, date)).map((i) => ({ title: i.title, short: i.short, body: i.body })),
       },
       topics: topicsOf(chosen),
       ids: chosen.map((f) => f.ids[0]!),
@@ -395,7 +444,10 @@ export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<Sha
       return null;
     }
     // 음성을 만들기 전에 자료와 견줘 틀린 문장만 고치거나 뺀다(못 하면 쓴 그대로)
-    const { paragraphs, review } = await reviewScript(draft, briefingScriptPrompt(built.input), dayLine(date, slot === 'pm'), { periods: built.periods });
+    const { paragraphs: reviewed, review } = await reviewScript(draft, briefingScriptPrompt(built.input), dayLine(date, slot === 'pm'), { periods: built.periods, rates: await ratesNow(date) });
+    // 공식 발표 날짜는 한국 날짜로(2026-12-27, 12-26 오후 원고가 의사록을 30일이라고 읽었다)
+    const releases = await usReleaseDates(date);
+    const paragraphs = reviewed.map((p) => alignOfficialDates(p, date, releases)).map((p) => (slot === 'am' ? tonightUs(p) : p));
     const anchor: SharedAnchor = { v: VERSION, paragraphs, topics: built.topics, ids: built.ids, rows: built.rows, at: new Date().toISOString(), review };
     const { error } = await db.from('briefing_anchors').upsert({ date, slot, data: anchor }, { onConflict: 'date,slot', ignoreDuplicates: true });
     if (error) {
@@ -419,7 +471,7 @@ export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<Sha
 /** 그 회원 줄에 예전 방식으로 이미 써 둔 원고(공통 원고 전에 만든 것, 다시 쓰지 않고 그대로 쓴다) */
 function ownSaved(row: Row['data'], date: string, slot: 'am' | 'pm'): string[] | null {
   // 주말 원고인데 '출근길·퇴근길'로 쓴 것(2026-12-06 오전·오후로 바꾸기 전, 12-19 예시 탓에 다시 나옴)은 그 말만 '오전·오후'로 바꿔 쓴다
-  return row?.anchor?.v === VERSION && row.anchor.paragraphs.length ? slotWords(row.anchor.paragraphs, slotName(slot, date)) : null;
+  return row?.anchor?.v === VERSION && row.anchor.paragraphs.length ? slotWords(row.anchor.paragraphs, slotName(slot, date), isWeekendDate(date)) : null;
 }
 
 /**

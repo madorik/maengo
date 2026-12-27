@@ -46,7 +46,7 @@ export default async function MarketPage() {
             {focus.source && <p className="mt-1 text-[12px] text-[#B9BED4]">{focus.source}</p>}
           </Link>
           {(kosdaq || fx) && (
-            <div className="mt-3.5 flex justify-between gap-3 border-t border-white/15 pt-3.5 text-[14px] text-[#B9BED4]">
+            <div className="mt-3.5 flex flex-wrap justify-between gap-x-3 gap-y-1.5 border-t border-white/15 pt-3.5 text-[14px] text-[#B9BED4]">
               {[kosdaq, fx].map(
                 (r) =>
                   r && (

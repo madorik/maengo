@@ -13,11 +13,11 @@ test('확인거리 날짜: M월 D일·D일·내일, 기간을 뜻하는 숫자�
   assert.equal(dueOf('3일 연속 하락 이후 반등 여부', '2026-11-28'), null);
   assert.equal(dueOf('내일 미국 물가 발표', '2026-11-28'), '2026-11-29');
   assert.equal(dueOf('다음 금통위 기준금리 결정', '2026-11-28'), '2027-01-14');
-  assert.equal(dueOf('연준 FOMC 금리 결정', '2026-11-28'), '2026-12-09');
-  assert.equal(dueOf('12월 FOMC 회의', '2026-11-28'), '2026-12-09');
+  assert.equal(dueOf('연준 FOMC 금리 결정', '2026-11-28'), '2026-12-10'); // 한국 날짜(새벽 4시)
+  assert.equal(dueOf('12월 FOMC 회의', '2026-11-28'), '2026-12-10');
   assert.equal(dueOf('FOMC 의사록 공개', '2026-11-28'), null);
   // 2027년 일정(연준 2026-11-12 발표)을 넣은 뒤로는 다음 회의, 표가 끝나면 null
-  assert.equal(dueOf('연준 FOMC 금리 결정', '2026-12-10'), '2027-01-27');
+  assert.equal(dueOf('연준 FOMC 금리 결정', '2026-12-10'), '2027-01-28');
   assert.equal(dueOf('연준 FOMC 금리 결정', '2027-11-18'), null);
   assert.equal(dueOf('반도체 업황 개선 여부', '2026-11-28'), null);
   assert.equal(dueOf('2월 30일 발표', '2026-11-28'), null);
@@ -139,4 +139,21 @@ test('관련 기사: 이슈가 그 이야기가 아니면 지역·코인·장중
   const titles = ['코스피, 2%대 강세…외국인 순매수 전환', '[코스닥] 3.74p 내린 740.53(장종료) 코스피', '대구 상장사 코스피 비중 감소', '코스피 급락에 아파트 거래 뚝', '코스피 추천주 다섯'];
   const list = titles.map((title, i) => ({ clusterId: i, sim: 0.85, title, outlet: 'x', url: 'https://example.com' }));
   assert.deepEqual(pickRelated(flow, [], list, new Set()), []);
+});
+
+test("'FOMC 전 …자료 공개'에 회의 날짜를 붙이지 않는다(12-17 퇴근길 연습)", () => {
+  const releases = [{ id: 50, date: '2027-01-08' }, { id: 10, date: '2027-01-13' }];
+  assert.equal(dueOf('1월 FOMC 전 12월 고용·물가 자료 공개', '2026-12-17'), null);
+  assert.equal(usReleaseFor('1월 FOMC 전 12월 고용·물가 자료 공개', releases), '2027-01-08');
+  assert.equal(usReleaseFor('FOMC를 앞두고 나올 미국 소비자물가', releases), '2027-01-13');
+  // 회의 자체와 날짜가 적힌 글은 그대로
+  assert.equal(dueOf('1월 FOMC 금리 결정', '2026-12-17'), '2027-01-28');
+  // 달을 말하면 그 달 회의(2026-12-27), 이미 지난 달 회의면 날짜 없음
+  assert.equal(dueOf('3월 FOMC 점도표', '2026-12-17'), '2027-03-18');
+  assert.equal(dueOf('2월 금통위 금리 결정', '2026-12-17'), '2027-02-25');
+  assert.equal(dueOf('12월 FOMC 회의 뒤 달러 흐름', '2026-12-17'), null);
+  assert.equal(dueOf('내년 1월 미국 추가 금리 인상 여부', '2026-12-24'), '2027-01-28');
+  assert.equal(dueOf('미국 금리 인상 뒤 달러 강세 지속 여부', '2026-12-24'), null);
+  assert.equal(dueOf('금통위 전원 동결 여부', '2026-12-17'), '2027-01-14');
+  assert.equal(dueOf('1월 8일 금통위 전 고용보고서', '2026-12-17'), '2027-01-08');
 });

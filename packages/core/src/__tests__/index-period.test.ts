@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dropWrongPeriods, fixPeriodPair, fixPeriods, fixSummaryPeriods, indexPeriod, periodLine, periodRules, periodsFromNotes, type PeriodClose } from '../index-period';
+import { dropWrongPeriods, fixPeriodPair, fixPeriods, fixSummaryPeriods, indexPeriod, periodLine, periodRules, periodsFromNotes, todayClose, type PeriodClose } from '../index-period';
 
 // 2026-12-11~24 실제 종가(네이버 증권)
 const DAYS = ['2026-12-11', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'];
@@ -18,7 +18,7 @@ test('한 주 등락은 앞 주 마지막 종가부터 센다', () => {
   assert.equal(kospi!.week!.pct.toFixed(2), '1.86');
   assert.equal(kospi!.day!.toFixed(2), '0.44');
   assert.match(periodLine(periods())!, /S&P500 \+1\.78%\(약 1\.8%, 12\/18~12\/24\)/);
-  assert.match(periodRules(periods()), /한 주 등락' 줄의 값만/);
+  assert.match(periodRules(periods()), /'한 주 등락'·'이번 주 들어 등락' 줄의 값만/);
 });
 
 test('기록이 낡았거나 앞 주가 없으면 말하지 않는다', () => {
@@ -127,4 +127,41 @@ test('틀린 것으로 밝혀진 숫자는 기간 없이 되풀이해도 고친�
   assert.equal(fixPeriods('S&P 500 7% 상승, 사상 최고치보다 5% 가까이 낮은 수준', periods(), { known: first.wrong! }).text, 'S&P 500 한 주 1.8% 상승, 사상 최고치보다 5% 가까이 낮은 수준');
   assert.deepEqual(fixPeriods('S&P 500 7% 상승', periods()).notes, []);
   assert.deepEqual(fixPeriods('코스닥은 같은 기간 1.30% 하락', periods()).notes, []);
+});
+
+test("주중에는 '이번 주 들어', 월요일 하루뿐이면 한 주라 하지 않는다", () => {
+  // 화요일 아침: 뉴욕은 월요일(12/21) 하루만 열렸다. 12-22 연습의 'S&P500은 한 주간 0.66% 상승'
+  const tue = [indexPeriod('S&P500', SP, '2026-12-21')!];
+  assert.equal(tue[0]!.weekDays, 1);
+  assert.equal(periodLine(tue), null);
+  assert.match(periodRules(tue), /하루 움직임을 '한 주'/);
+  const f = fixPeriods('뉴욕증시에서 S&P500은 한 주간 0.66% 상승했고, 주요 지수는 연속 상승했습니다.', tue);
+  assert.equal(f.text, '뉴욕증시에서 S&P500은 하루 0.66% 상승했고, 주요 지수는 연속 상승했습니다.');
+  assert.equal(fixPeriods('S&P 500 한 주 0.66% 상승, 12월 18~21일', tue).text, 'S&P 500 하루 0.66% 상승, 12월 18~21일');
+  assert.equal(fixPeriods('S&P500은 주간으로 0.66% 상승', tue).text, 'S&P500은 하루 0.66% 상승');
+  // 지난주 등락(3.3%)과 '이번 주'는 그대로
+  assert.deepEqual(fixPeriods('S&P 500 지난주 3.3% 상승', tue).notes, []);
+  assert.deepEqual(fixPeriods('S&P 500 이번 주 0.66% 상승', tue).notes, []);
+  const wed = [indexPeriod('S&P500', SP, '2026-12-23')!];
+  assert.match(periodLine(wed)!, /^이번 주 들어 등락/);
+  // 금요일이 쉬는 날이어도 금요일까지의 기록이면 한 주가 끝났다
+  assert.match(periodLine([indexPeriod('S&P500', SP, '2026-12-25')!])!, /^한 주 등락/);
+});
+
+test("날짜 범위와 '한 주'를 같이 적으면 날짜 범위를 뗀다(12-21 연습)", () => {
+  const f = fixPeriods('12월 18~24일 코스피 한 주 1.86% 상승', periods());
+  assert.equal(f.text, '코스피 한 주 1.86% 상승');
+  assert.equal(f.bad, false);
+  assert.equal(f.notes.length, 1);
+  assert.deepEqual(fixPeriods('12월 18~24일 코스피 1.86% 상승', periods()).notes, []);
+});
+
+test('퇴근길 원고에 줄 오늘 마감: 오늘 종가가 있을 때만, 방향이 갈리면 은·는으로(2026-12-27)', () => {
+  const day = (date: string) => todayClose([indexPeriod('코스피', KOSPI, date)!, indexPeriod('코스닥', KOSDAQ, date)!], date);
+  assert.equal(day('2026-12-17')!.say, '코스피는 약 2.3% 오른 채 마감했고, 코스닥도 올랐습니다.');
+  assert.match(day('2026-12-17')!.line, /^코스피 5,153\.66\(\+2\.26%, 약 2\.3%\) · 코스닥 /);
+  assert.equal(day('2026-12-24')!.say, '코스피는 약 0.4% 오른 채 마감했고, 코스닥도 올랐습니다.');
+  assert.equal(day('2026-12-23')!.say, '코스피는 약 1% 오른 채 마감했고, 코스닥은 내렸습니다.');
+  assert.equal(day('2026-12-18')!.say, '코스피는 약 0.1% 내린 채 마감했고, 코스닥은 올랐습니다.');
+  assert.equal(day('2026-12-26'), null);
 });

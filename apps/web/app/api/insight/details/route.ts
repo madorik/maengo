@@ -3,11 +3,11 @@ import { insightDetails, type BriefingInsight } from "@/lib/server/briefing-insi
 import { db } from "@/lib/server/db";
 import { currentProfile } from "@/lib/server/session";
 
-// 두 번째를 기다리거나 직접 받는다(AI 한 번, 10초 안팎)
-export const maxDuration = 60;
+// 두 번째를 기다리거나 직접 받는다. 본 호출 10초 안팎 + 갈래 다시 쓰기·재검토까지 가장 길면 2분 남짓(2026-12-27 재검토를 더하며 60초에서 늘림: 끊기면 아무것도 저장되지 않는다)
+export const maxDuration = 180;
 
 /** 화면을 보낸 뒤 도는 두 번째가 보통 이 안에 끝난다. 그동안은 직접 부르지 않고 저장되길 기다린다(같은 일을 두 번 하지 않게) */
-const WAIT_MS = 20_000;
+const WAIT_MS = 45_000;
 
 /**
  * GET ?d=YYYY-MM-DD&slot=am|pm → 그 브리핑 이슈 분석의 시트 안 항목이 다 됐는지(2026-12-06 두 번에 나눠 받기, lib/server/briefing-insight.ts insightDetails).

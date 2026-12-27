@@ -1,3 +1,6 @@
+import { plusDays, usEarlyCloses, usSummerTime } from '../calendar';
+import { KR_INDEX, US_INDEX } from './impact';
+
 // 시세·증시 마감 기사: 지수·환율·유가·코인·주가가 오르내린 소식. 지나면 틀린 정보라 주지 않는다(2026-10-23 사용자 결정 이틀, 2026-12-25부터 20시간).
 // 하루 소식이 모자라 한 달 전까지 찾다가 10-15 '코스피 7.57% 급락'이 10-23 소식으로 나간 일이 있었다(배송 178건 중 이틀 넘은 묶음 35건).
 // 대표 글 제목(요약이 있으면 요약 제목)만 보고 판정한다. 실적(순이익 68% 급증)·정책·재판처럼 지수가 없는 소식은 시세가 아니다.
@@ -45,4 +48,59 @@ export function isMinorCoinTick(title: string): boolean {
   if (!COIN.test(title) || !isMarketQuote(title) || COIN_LANDMARK.test(title)) return false;
   const moves = [...title.matchAll(/(\d+(?:\.\d+)?)\s?%/g)].map((m) => Number(m[1]));
   return moves.length ? moves.every((x) => x < COIN_ISSUE_MOVE) : !COIN_STRONG.test(title);
+}
+
+const H = 3_600_000;
+const KST = 9 * H;
+/** 국내 장이 끝나 마감 기사가 나오기 시작하는 때(15:20)와 밤사이 뉴욕 장의 처음(22:00). 한국 시각 */
+const KR_CLOSE = 15 * H + 20 * 60_000;
+const US_OPEN = 22 * H;
+/** 뉴욕 마감 기사가 나오기 시작하는 때(그날 새벽, 10분 먼저): 겨울 6시·여름 5시, 단축장은 3시(12-25 새벽 3시 20분에 '일제히 상승 마감'이 나왔다) */
+const usClose = (date: string): number => {
+  const ny = plusDays(date, -1);
+  return (usEarlyCloses(Number(ny.slice(0, 4))).includes(ny) ? 3 : usSummerTime(ny) ? 5 : 6) * H - 10 * 60_000;
+};
+/** 장이 따로 없는 시세(코인·환율·유가)를 같은 소식으로 볼 때 차이(시간) */
+const QUOTE_SPAN = 12 * H;
+
+/** 국내·미국 지수 말고 날마다 값이 나오는 것. '주가'·'시세차익'은 회사·부동산 소식에도 나와 보지 않는다 */
+const DAILY_QUOTE = /(비트코인|이더리움|리플|솔라나|닛케이|항셍|상하이종합|[日中]\s?증시|(?:일본|중국|대만|아시아|유럽)\s?증시|환율|원[·ㆍ/-]?달러|달러[·ㆍ/-]?원|엔화|유가(?!족|증권)|금값|금 시세|국채 금리|시황|시세\s?브리핑)/;
+
+/** 어느 시장의 시세 기사인지. 국내 지수가 나오면 국내다('美증시 하락에도 코스피, 5200선 회복'). 시세 기사가 아니면 null */
+export function quoteMarket(title: string): 'kr' | 'us' | 'other' | null {
+  // 사이드카·서킷브레이커는 등락 말이 없어도 그 장의 소식이다
+  if (!isMarketQuote(title) && !(KR_INDEX.test(title) && /(사이드카|서킷\s?브레이커)/.test(title))) return null;
+  if (KR_INDEX.test(title)) return 'kr';
+  if (US_INDEX.test(title) && !/(비트코인|이더리움|코인)/.test(title)) return 'us';
+  return DAILY_QUOTE.test(title) ? 'other' : null;
+}
+
+/**
+ * 시세 기사가 말하는 장의 때(ms, from 이상 to 미만). 이때 처음 나온 묶음에만 붙는다. 시세 기사가 아니면 null(때를 따지지 않음).
+ * 날마다 같은 말로 나오는 시세 기사는 벡터가 거의 같아, 다른 날·다른 장의 기사가 한 묶음이 됐다(2026-12-27 확인):
+ * 12-18 마감 기사 셋이 12-17 마감·12-18 아침 출발 기사와 한 묶음이 돼 대표 제목이 '코스피, 0.2% 하락 출발'이었고, 그날 퇴근길에 마감 소식이 빠졌다.
+ * 12-16 '양 시장 동시 매수 사이드카'는 나흘 전 사이드카와 같은 소식으로 합쳐져 사라졌다.
+ */
+export function quoteWindow(title: string, at: number): { from: number; to: number } | null {
+  const market = quoteMarket(title);
+  if (!market) return null;
+  if (market === 'other') return { from: at - QUOTE_SPAN, to: at + QUOTE_SPAN + 1 };
+  const day = Math.floor((at + KST) / (24 * H)) * 24 * H - KST;
+  const t = at - day;
+  if (market === 'kr') return t < KR_CLOSE ? { from: day, to: day + KR_CLOSE } : { from: day + KR_CLOSE, to: day + 24 * H };
+  const date = new Date(day + KST).toISOString().slice(0, 10);
+  const close = day + usClose(date);
+  if (at < close) return { from: day - 24 * H + US_OPEN, to: close };
+  return t < US_OPEN ? { from: close, to: day + US_OPEN } : { from: day + US_OPEN, to: day + 24 * H + usClose(plusDays(date, 1)) };
+}
+
+/** 두 소식(제목·처음 나온 때)이 시장과 장까지 같은지. 하나라도 시세 기사면 서로의 때 안에 있어야 한다 */
+export function sameSession(a: { title: string; at: number }, b: { title: string; at: number }): boolean {
+  const [ma, mb] = [quoteMarket(a.title), quoteMarket(b.title)];
+  if (ma && mb && ma !== mb) return false;
+  const inside = (x: { title: string; at: number }, y: { at: number }) => {
+    const w = quoteWindow(x.title, x.at);
+    return !w || (w.from <= y.at && y.at < w.to);
+  };
+  return inside(a, b) && inside(b, a);
 }

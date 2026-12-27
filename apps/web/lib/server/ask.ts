@@ -10,6 +10,7 @@ import type { BriefingInsight, InsightTone } from './briefing-insight';
 import { db } from './db';
 import { findFeedItem } from './feed';
 import { openAiKey, openaiStream } from './openai';
+import { askNow } from './ask-now';
 import { recordUse, usesToday } from './limits';
 import type { Profile } from './profile';
 
@@ -38,7 +39,8 @@ const SYSTEM = `너는 '맹고' 앱의 AI '맹고 AI'다. 회원은 아래 [읽�
 - 해요체(-해요, -이에요, -있어요)로 쓴다. '-습니다', '-거든요'는 쓰지 않는다.
 - 마크다운(굵게, 제목, 표, 코드 블록 표시)과 이모지 없이 평문으로 쓴다. 단계나 여러 가지를 나열할 때는 "1." "2."처럼 한 줄에 하나씩 쓴다(줄을 바꿔 쓴다).
 - 방법을 물으면 바로 따라 할 수 있게 쓴다(코드·명령은 그대로 옮겨 쓸 수 있는 짧은 예를 한 줄로 넣는다).
-- 모르거나 확실하지 않은 것은 지어내지 않고 모른다고 말한다. 너는 실시간 검색을 하지 않는다. 소식에 없는 최신 정보(지금 가격·환율·날씨·오늘 일정·최근 결과)는 확인할 수 없다고 짧게 말하고 어디서 확인하면 되는지 알려 준다.
+- 모르거나 확실하지 않은 것은 지어내지 않고 모른다고 말한다. 오늘 날짜, 최근 마감 지수·환율, 기준금리, 다음 금통위·FOMC와 앞으로 일정은 [지금]에 적힌 것으로 답하고, 숫자는 언제 값인지 함께 말한다(지금 이 순간의 값이라고 하지 않는다). 너는 실시간 검색을 하지 않는다. [지금]과 소식에 없는 최신 정보(장중 가격·날씨·최근 결과)는 확인할 수 없다고 짧게 말하고 어디서 확인하면 되는지 알려 준다.
+- 기준금리 이야기는 [지금]의 '기준금리 방향'과 어긋나지 않게 답한다. 언제 내리거나 올릴지는 단정하지 않는다.
 - 소식을 근거로 쓸 때 숫자·이름은 소식에 적힌 그대로 쓴다. 뉴스·기사는 '소식'이라고 부른다.
 - 주식·코인의 특정 종목을 사라·팔라는 권유와 가격 예측은 하지 않는다. 대신 판단에 쓸 사실과 따져 볼 점을 정리해 주고, 투자 결정은 본인이 해야 한다고 한 문장으로 말한다.
 - 의료·법률·세금처럼 전문가 판단이 필요한 질문은 일반적인 정보로 답하고, 중요한 결정은 전문가와 확인하라고 한 문장 덧붙인다.
@@ -160,8 +162,9 @@ export async function startAsk(profile: Profile, ref: AskRef, question: string, 
     };
   }
 
-  const [system, used] = await Promise.all([systemFor(profile, ref), usesToday(profile.id, 'ask')]);
-  if (!system) return { ok: false, error: 'not_found' };
+  const [context, used, now] = await Promise.all([systemFor(profile, ref), usesToday(profile.id, 'ask'), askNow()]);
+  if (!context) return { ok: false, error: 'not_found' };
+  const system = `${context}\n\n${now}`;
   if (used >= ASK_DAILY[profile.plan]) return { ok: false, error: 'daily_limit' };
 
   const openai = openAiKey();

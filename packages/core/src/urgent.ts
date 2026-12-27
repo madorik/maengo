@@ -1,7 +1,9 @@
+import { spokenDots } from './ai/speech';
 import { ADVICE_TO } from './context';
 import { numbersOk, sourceNumbers } from './deep';
 import { PRICE_CALL } from './outlook';
 import { sameAmounts } from './briefing-script';
+import { rateClash } from './rate-way';
 
 // 1분 긴급 브리핑(2026-12-09 사용자 '흔들리는 날 앵커 설계 보여줘봐' → '1번 1분 긴급 브리핑, 2번 종 알림에만 추가(옆엔 프리미엄 아이콘), 3번 띄워').
 // 장중 급변 알림(pipeline/src/breaking.ts)이 코스피·코스닥 급변을 찾으면, 통신사 기사로 앵커가 1분 남짓 읽는 원고를 쓴다.
@@ -116,7 +118,7 @@ const SYMBOLS = /[()[\]{}:;~•※#*|<>→←▲▼!]/;
 export const META_WORDS = /기사(에|는|가|로|만|에서)|보도(는|에|만|로는|에서)|언급(되지|이\s?없)|제시되지|확인된\s?것은|단정(할|하기|짓기)|발동\s?여부|알려지지\s?않/;
 const sentencesOf = (p: string) => p.split(/(?<=[.?])\s+/).filter(Boolean);
 /** 띄어쓰기를 하나로, 낱말 사이 가운뎃점은 쉼표로 */
-const tidy = (p: string) => p.replace(/\s+/g, ' ').replace(/(?<=[가-힣A-Za-z])·(?=[가-힣A-Za-z])/g, ', ').trim();
+const tidy = (p: string) => spokenDots(p.replace(/\s+/g, ' ')).trim();
 
 /**
  * AI 본문 다듬기: 기호·권유·가격 단정·겁주는 말·기사에 없는 숫자가 든 문장을 빼고, 남은 길이를 본다.
@@ -127,6 +129,8 @@ export function cleanUrgentBody(raw: unknown, source: string): string[] | null {
   if (!Array.isArray(list)) return null;
   const index = sourceNumbers(sameAmounts(source));
   const ok = (s: string) =>
+    // 기사는 '추가 긴축 우려'인데 원고가 '금리 인하 기대'로 거꾸로 쓰면 그 문장을 뺀다(core/rate-way, 2026-12-27: 다른 글에만 걸려 있었다)
+    !rateClash(s, { own: source }) &&
     !SYMBOLS.test(s) && !ADVICE_TO.test(s) && !PRICE_CALL.test(s) && !FEAR_WORDS.test(s) && !META_WORDS.test(s) && numbersOk(sameAmounts(s), index, { rounded: true });
   const out = list
     .map((p) => (typeof p === 'string' ? tidy(p) : ''))

@@ -132,7 +132,7 @@ function UrgentToastHost() {
     }
     let live = true;
     fetch(withBase(`/api/urgent?d=${pick}`), { cache: "no-store" })
-      .then((r) => (r.ok ? (r.json() as Promise<Urgent>) : null))
+      .then((r) => (r.ok && r.status !== 204 ? (r.json() as Promise<Urgent>) : null))
       .then((d) => {
         if (!live || !d) return;
         if (pick === "now") {

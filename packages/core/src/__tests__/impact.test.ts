@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { impactOf, isAiModelRelease, isKoreaMarketShock, isSecurityThreat, isUsMarketShock, titleImpact } from '../feed/impact';
+import { impactOf, isAiModelRelease, isKoreaMarketShock, isMarketShock, isSecurityThreat, isUsMarketShock, titleImpact } from '../feed/impact';
 
 test('새 AI 모델 출시는 제목으로 알아본다', () => {
   for (const t of [
@@ -166,4 +166,14 @@ test('밤사이 미국 급변(2026-12-17): 12-11 새벽 제목들, 국내가 먼
   assert.equal(titleImpact('[뉴욕증시 마감] 엔비디아 연중 최저에 다우 1.62%↓…오라클은 10% 상승'), null);
   assert.equal(titleImpact('뉴욕증시, 추가 긴축·AI 투자 불안에 일제히 급락…다우 3.1%↓'), 'major');
   assert.equal(titleImpact('[속보] 뉴욕증시, 고물가·긴축 우려에 일제히 약 3% 급락'), 'major');
+});
+
+test('조건을 단 예상은 급변이 아니다(2026-12-27)', () => {
+  assert.equal(isMarketShock('맥글론 “S&P500 20% 하락세 길어지면 비트코인 1만달러 가능”(종합)'), false);
+  assert.equal(isMarketShock("골드만 '나스닥 10% 하락 가능'"), false);
+  // 지수에 든 종목의 등락이다(12-22)
+  assert.equal(isMarketShock('앤트로픽, 나스닥100 편입 첫날 한때 12% 급락'), false);
+  assert.equal(isUsMarketShock('앤트로픽, 나스닥100 편입 첫날 한때 12% 급락'), false);
+  assert.equal(isMarketShock('코스피 4.8% 급락…외국인 2조 팔면서 5,000선 붕괴'), true);
+  assert.equal(isMarketShock('뉴욕증시, 긴축 우려에 나스닥 3% 급락'), true);
 });

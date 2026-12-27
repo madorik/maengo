@@ -237,7 +237,7 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
                   </li>
                   <li className="flex items-center gap-2.5 py-2.5">
                     <span aria-hidden="true" className="size-[22px] shrink-0 rounded-full border-2 border-line" />
-                    <span className="text-[15px] font-semibold text-faint">예상에 못 미치면</span>
+                    <span className="text-[15px] font-semibold text-sub">예상에 못 미치면</span>
                   </li>
                 </ul>
               </div>
@@ -255,7 +255,7 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
                 <th scope="col" className="h-[52px]">
                   <span className="sr-only">항목</span>
                 </th>
-                <th scope="col" className="w-[78px] text-center text-[14px] font-extrabold text-faint">
+                <th scope="col" className="w-[78px] text-center text-[14px] font-extrabold text-sub">
                   Free
                 </th>
                 <th scope="col" className="w-[96px] text-center text-[14px] font-extrabold text-mango-deep">
@@ -283,7 +283,7 @@ export default async function PremiumPage({ searchParams }: { searchParams: Prom
                   </th>
                   <td className="text-center">
                     {r.free === "part" ? (
-                      <span className="text-[14px] font-bold text-faint">일부</span>
+                      <span className="text-[14px] font-bold text-sub">일부</span>
                     ) : (
                       <span className="inline-flex text-faint">
                         <IconClose className="size-[18px]" />

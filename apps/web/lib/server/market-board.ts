@@ -1,7 +1,7 @@
 import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { bigDays, chartGeo, headText, latestNote, MARKET_KEYS, moveText, noteFor, signOf, titleKey, valueText, whenText, type BigDay, type ChartGeo, type MarketKey, type MarketNote, type NoteSource } from '../market-board';
-import type { MarketDetail } from '../market-review';
+import { tidyDetail, type MarketDetail } from '../market-review';
 import type { DailyClose, Quote } from '../market-tape';
 import { db } from './db';
 import { marketCloses, marketQuote, officialCloses } from './market-tape';
@@ -68,6 +68,8 @@ async function readNotes(key?: MarketKey): Promise<MarketNote[]> {
 /** 네이버 값, 없으면 적어 둔 마감 값과 공식 종가 가운데 새것. 유가는 장이 닫힌 동안 등락이 안 와서 적어 둔 것으로 채운다 */
 function quoteOr(q: Quote | null, notes: readonly MarketNote[], key: MarketKey, backup: readonly DailyClose[] = []): Quote | null {
   const last = notes.filter((n) => n.key === key).sort((a, b) => b.day.localeCompare(a.day))[0];
+  // 그날 원/달러는 까닭과 같은 오후 3시 30분 마감 값으로(은행 고시는 마감 뒤에도 움직여 '하락' 까닭 옆에 다른 숫자가 섰다). 날이 바뀌면 지금 값
+  if (q && key === 'usdkrw' && last?.day === q.day && last.change != null) return { value: last.value, pct: last.pct, change: last.change, day: last.day, time: '15:30', closed: true };
   if (q) return q.change == null && last?.change != null && last.value === q.value ? { ...q, pct: last.pct, change: last.change } : q;
   const [prev, now] = backup.slice(-2);
   if (prev && now && (!last || now.day > last.day)) {
@@ -123,7 +125,7 @@ async function articlesOf(sources: readonly NoteSource[]): Promise<MarketArticle
 async function whyOf(n: MarketNote, premium: boolean, open: boolean): Promise<MarketWhy> {
   const base = { day: n.day, value: valueText(n.key, n.value), move: moveText(n.key, n), sign: signOf(n) };
   if (!premium && !open) return { ...base, why: '', detail: null, locked: true, articles: [] };
-  return { ...base, why: n.why, detail: premium ? (n.detail ?? null) : null, locked: !premium && !!n.detail, articles: await articlesOf(n.sources) };
+  return { ...base, why: n.why, detail: premium && n.detail ? tidyDetail(n.detail) : null, locked: !premium && !!n.detail, articles: await articlesOf(n.sources) };
 }
 
 /** 시장 하나: 그래프, 마지막 날의 까닭·분석·기사, 크게 움직인 날 */

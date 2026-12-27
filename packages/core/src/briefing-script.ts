@@ -3,6 +3,9 @@
 // 틀은 딥리서치 듣기 대본(deep.ts DEEP_SCRIPT_SYSTEM)과 같다: AI가 문단을 쓰고, 기호·권유·자료에 없는 숫자를 걸러 길이를 본다.
 // 길이: Premium 목소리는 1초에 7.8자(deep.ts scriptMinutes, 957자 → 2분 3초) → 3분 = 약 1,400자. 대본은 1,350자 안으로.
 
+import { spokenDots } from './ai/speech';
+import { isBuildTalk, UNCHECKABLE_EVENT } from './calendar';
+import { rightAgency } from './issue-watch';
 import { numbersOk, sourceNumbers } from './deep';
 import { fixPeriods, type IndexPeriod } from './index-period';
 import { ADVICE_TO } from './context';
@@ -33,6 +36,21 @@ export interface BriefingScriptInput {
   board?: string[];
   /** 지수의 한 주 등락 줄(index-period periodLine, 우리 종가로 계산). 소식에 적힌 한 주 등락이 틀린 일이 있어 이 값을 쓴다(2026-12-27) */
   week?: string;
+  /**
+   * 퇴근길, 장이 열린 날만: 오늘 우리 증시 마감(우리 종가). 마감 기사가 소식에 못 들면 원고에 코스피가 한 번도 안 나왔다(12-17 퇴근길 연습, 코스피 2.26% 오른 날).
+   * say는 그래도 빠졌을 때 첫 문단 끝에 붙이는 문장
+   */
+  close?: { line: string; say: string };
+  /** 시장 운영 소식(core/market-days briefingOps: 휴장·배당 막차·배당락·동시만기·늦은 개장). 화면 큰 제목 아래 줄과 같은 글 */
+  ops?: string[];
+  /** 일요일 오후만: 다음 주 일정(날짜·시각·이름). 2026-12-27 연습에서 연말 휴장·의사록이 있는 주를 앞두고 '1월 27일 캐나다 금리 결정'으로 끝났다 */
+  ahead?: string[];
+  /** 다음 같은 때 브리핑 전에 나올 숫자('오늘 밤 10시 30분, 미국 GDP'). 일요일 오후엔 ahead가 대신한다 */
+  soon?: string[];
+  /** 평일 출근길인데 밤사이 뉴욕 장이 없었을 때 마지막 장의 요일('지난 금요일', core/market-days lastUsSession) */
+  usDay?: string;
+  /** 화면 글 검수에서 소식에 근거가 없다고 나온 말(apps/web/lib/briefing-review avoidLines, 숫자 없는 것만) */
+  avoid?: string[];
   /** 토·일 브리핑이라 국내·미국 증시가 쉰다(2026-12-13 주말 브리핑: 금요일 급락을 일요일에도 지금 일처럼 말했다) */
   marketClosed?: boolean;
 }
@@ -75,32 +93,99 @@ const BOARD_SCRIPT_RULE = `
 - [이슈]에 우리 기업·업종에 닿는 소식이 있으면 이 문단이 그 소식을 받아 잇는다.
 - 오늘 우리 장이 오를지 내릴지, 강세·약세 출발인지는 말하지 않는다. 숫자에 없는 까닭을 붙이지 않는다.`;
 
+/** 오늘 우리 증시 마감(BriefingScriptInput.close)을 말하는 규칙(2026-12-27) */
+const CLOSE_SCRIPT_RULE = `
+
+[오늘 우리 증시 마감] 퇴근길에 듣는 사람은 오늘 코스피가 어떻게 끝났는지부터 궁금하다. [이슈]에 국내 증시 마감이 있으면 그 문단에서 한 번만 말한다. 없으면 첫 문단 끝에 코스피가 오늘 얼마나 오르거나 내려 마감했는지 한 문장을 넣는다(숫자는 코스피 등락률 하나). 자료에 까닭이 없으면 까닭을 붙이지 않는다.`;
+
+/** 밤사이 뉴욕 장이 없던 평일 출근길(BriefingScriptInput.usDay) 규칙(2026-12-27) */
+const US_DAY_SCRIPT_RULE = `
+
+[마지막 뉴욕 장] 밤사이 뉴욕 증시는 열리지 않았다. 뉴욕 증시와 미국 주가·금리 움직임을 처음 말할 때 이 자료의 요일을 꼭 붙이고, '밤사이'·'간밤'·'어제'·'전날'이라고 하지 않는다. 그 앞날의 움직임은 '앞선 급락 뒤'처럼 말한다.`;
+
+/** 시장 운영 소식·다음 주 일정(BriefingScriptInput.ops·ahead)을 말하는 규칙(2026-12-27) */
+const OPS_SCRIPT_RULE = `
+
+[시장 운영] 이 자료는 증시가 어떻게 도는 날인지 적은 달력이라 투자하는 사람이 꼭 알아야 한다. 빠뜨리지 않고, 다음에 볼 일정을 말하는 문단에서 한두 문장으로 전한다. 적힌 날과 조건을 그대로 말한다('배당 기준일이 12월 말인 회사는 내일 산 주식까지 올해 결산배당을 받습니다', '국내 증시는 내일 쉬고, 다음 장은 1월 4일 월요일 오전 10시에 열립니다'). 사라·팔라는 말은 붙이지 않는다. 날짜와 시각은 숫자 수에 세지 않는다.`;
+const AHEAD_SCRIPT_RULE = `
+
+[다음 주 일정] 한 주를 앞둔 브리핑이라, 닫는 말 바로 앞에 다음 주 미리 보기 한 문단을 꼭 넣는다. 국내 증시에 크게 닿는 것 셋만 골라(넷을 넘으면 귀에 남지 않는다. 물가·금리·고용·의사록과 휴장이 먼저) 요일과 함께 두세 문장으로 잇고('수요일에는 …, 목요일 새벽에는 …'), 그날 무엇을 보면 되는지 한마디를 붙인다. [이슈]의 '다음에 볼 것'은 다음 주 안의 일정만 여기에 함께 말하고, 그보다 먼 일정은 말하지 않는다. [시장 운영]에서 말한 것은 되풀이하지 않는다. 결과를 짐작하지 않는다. 날짜와 시각은 숫자 수에 세지 않는다.`;
+const SOON_SCRIPT_RULE = `
+
+[곧 나올 숫자] 다음 브리핑 전에 발표되는 지표다. 다음에 볼 일정을 말하는 문단에서 이것부터, 적힌 때를 그대로 붙여 말한다('오늘 밤 10시 30분에는 미국 개인소비지출 물가가 나옵니다'). 셋이 넘으면 물가·금리·고용을 먼저 골라 둘까지. [이슈]의 '다음에 볼 것'과 같은 일정이면 한 번만 말한다. 그 숫자가 오늘 다룬 이슈와 어떻게 닿는지 [브리핑]에 있는 말로 한마디를 붙이고, 결과를 짐작하지 않는다. 날짜와 시각은 숫자 수에 세지 않는다.`;
+
 /** 지수의 한 주 등락(BriefingScriptInput.week)을 말하는 규칙(2026-12-27: 원고가 'S&P 500이 지난주 7% 상승했습니다'라고 읽었다. 실제 1.8%) */
 const WEEK_SCRIPT_RULE = `
 
-[지수의 한 주 등락] 지수가 한 주 동안 얼마나 움직였는지는 '한 주 등락' 줄의 값(반올림한 '약 1.9%')만 말한다. [이슈]나 [소식]에 적힌 값이 이 줄과 다르면 이 줄을 따른다. 지수 등락률을 말할 땐 하루인지 한 주인지 꼭 붙인다.`;
+[지수의 한 주 등락] 지수가 한 주 동안 얼마나 움직였는지는 '한 주 등락'·'이번 주 들어 등락' 줄의 값(반올림한 '약 1.9%')만 말하고, 줄 이름대로 '한 주'나 '이번 주 들어'를 붙인다. [이슈]나 [소식]에 적힌 값이 이 줄과 다르면 이 줄을 따른다. 지수 등락률을 말할 땐 하루인지 한 주인지 꼭 붙인다.`;
 
 /**
  * 원고 지시문. slotLabel은 그 브리핑 이름('출근길'·'퇴근길', 토·일은 '오전'·'오후', core/kst slotName).
  * 2026-12-19 사용자 '12월19일은 주말인데 무슨 출근길이야': 여는 말 예시가 '출근길'로 박혀 있어 토요일 원고가 '토요일 출근길 경제 브리핑입니다'로 나갔다
  */
-export function briefingScriptSystem(opts: { marketClosed?: boolean; slotLabel?: string; board?: boolean; week?: boolean } = {}): string {
-  return `${scriptSystem(opts.slotLabel || '출근길')}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}${opts.board && !opts.marketClosed ? BOARD_SCRIPT_RULE : ''}${opts.week ? WEEK_SCRIPT_RULE : ''}`;
+export function briefingScriptSystem(opts: { marketClosed?: boolean; slotLabel?: string; board?: boolean; close?: boolean; week?: boolean; ops?: boolean; ahead?: boolean; soon?: boolean; usDay?: boolean } = {}): string {
+  return `${scriptSystem(opts.slotLabel || '출근길')}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}${opts.board && !opts.marketClosed ? BOARD_SCRIPT_RULE : ''}${opts.close && !opts.marketClosed ? CLOSE_SCRIPT_RULE : ''}${opts.week ? WEEK_SCRIPT_RULE : ''}${opts.ops ? OPS_SCRIPT_RULE : ''}${opts.ahead ? AHEAD_SCRIPT_RULE : ''}${opts.soon ? SOON_SCRIPT_RULE : ''}${opts.usDay && !opts.marketClosed ? US_DAY_SCRIPT_RULE : ''}`;
+}
+
+/** 원고가 오늘 코스피 마감을 한 번도 말하지 않았으면 첫 문단 끝에 붙인다(자료에 있으면 그대로) */
+export function withClose(paragraphs: string[], close: BriefingScriptInput['close']): string[] {
+  if (!close?.say || !paragraphs.length || paragraphs.some((p) => /코스피|국내\s?증시|우리\s?증시/.test(p))) return paragraphs;
+  return [`${paragraphs[0]!} ${close.say}`, ...paragraphs.slice(1)];
+}
+
+const US_MARKET = /(?:뉴욕\s?(?:증시|3대\s?지수)|미국\s?증시|나스닥|다우|S&P\s?500|필라델피아\s?반도체)/;
+const US_MOVED = /올랐|내렸|올라|내려|상승|하락|급등|급락|마감|반등|반락|약세|강세/;
+/** 지난 일을 말한 문장(앞날 전망에는 붙이지 않는다) */
+const PAST = /[랐렸했났냈았었였겼졌쳤켰췄뛰뛴]/;
+/** 이미 때를 말한 문장 */
+const DATED = /요일|\d일|지난주|이번\s?주|한\s?주|지난달/;
+/** 하루 움직임이 아니라 긴 기간을 말한 문장('올해 들어 나스닥은 크게 올랐습니다'). 요일을 붙이면 말이 깨진다 */
+const SPAN = /올해|올\s?들어|연초|최근|그동안|이달|지난해|작년|개월|분기/;
+/**
+ * 밤사이 뉴욕 장이 없던 평일 출근길에 뉴욕 증시를 때 없이('전날 급락 뒤 …상승했습니다') 또는 '밤사이'로 말한 첫 문장에 그 요일을 붙인다(2026-12-27).
+ * 앞 문장이 이미 요일을 말했으면 그대로 둔다
+ */
+export function withUsDay(paragraphs: string[], usDay: string | undefined): string[] {
+  if (!usDay) return paragraphs;
+  let done = false;
+  return paragraphs.map((p) =>
+    p
+      .split(/(?<=[.?!]) /)
+      .map((s) => {
+        // '밤사이 중동에서 충돌이…'의 밤사이는 뉴욕 장 이야기가 아닐 수 있어, 바로 뒤가 미국 시장일 때만 요일로 바꾼다(2026-12-27 검토)
+        const night = /(?:밤사이|간밤에?|지난밤)\s?(?=뉴욕|미국|나스닥|다우|S&P|필라델피아)/;
+        if (!US_MARKET.test(s) || !US_MOVED.test(s) || !PAST.test(s) || SPAN.test(s)) return s;
+        if (!night.test(s) && /밤사이|간밤|지난밤/.test(s)) return s;
+        const plain = night.test(s) ? s.replace(night, done ? '' : `${usDay} `) : s;
+        const text = plain.replace(/전날\s?((?:급락|급등|하락|상승|약세|강세)(?:세)?)/g, '앞선 $1');
+        if (done || DATED.test(text)) {
+          done = true;
+          return text;
+        }
+        done = true;
+        return text.replace(US_MARKET, (m) => `${usDay} ${m}`);
+      })
+      .join(' '),
+  );
 }
 
 /**
  * 토·일 원고에서 방금 끝난 거래 주를 '지난주'라고 한 것(2026-12-26 토요일 '지난주 코스닥은 12월 17일보다 0.8% 낮은 수준에서 마감했습니다',
  * 사용자 '작은 고장 셋 다 고치고'). 바로 뒤에 지수·수급 주어가 올 때만 '이번 주'로 바꾼다('지난주보다'·'지난주 발표된'은 그대로)
  */
-const LAST_WEEK_MARKET = /지난주(\s*)(?=(?:코스피|코스닥|국내\s?증시|뉴욕\s?증시|미국\s?증시|증시|나스닥|다우|S&P|원\/달러|원·달러|환율|외국인|기관|개인)(?:은|는|이|가|도|의|에서|\s))/g;
+const LAST_WEEK_MARKET = /지난주(\s*)(?=(?:코스피|코스닥|국내\s?증시|뉴욕\s?증시|미국\s?증시|증시|나스닥|다우|S&P(?:\s?500)?|필라델피아\s?반도체(?:\s?지수)?|뉴욕\s?3대\s?지수|원\/달러|원·달러|환율|외국인|기관|개인)(?:은|는|이|가|도|의|에서|\s))/g;
 
 /**
  * 주말 원고의 '출근길·퇴근길'을 그 브리핑 이름('오전'·'오후')으로(모델이 지시를 어겨도, 예전에 저장한 원고도). '출퇴근길'은 그대로.
  * 방금 끝난 거래 주를 가리킨 '지난주 코스닥은'도 '이번 주 코스닥은'으로(LAST_WEEK_MARKET). 평일 이름이면 그대로 돌려준다
  */
-export function slotWords(paragraphs: string[], slotLabel: string): string[] {
+/** weekend: 토·일인지. 평일 공휴일(2/9 화)의 '지난주 코스닥은'은 정말 지난주라 바꾸지 않는다(2026-12-27) */
+export function slotWords(paragraphs: string[], slotLabel: string, weekend = true): string[] {
   if (!slotLabel || slotLabel === '출근길' || slotLabel === '퇴근길') return paragraphs;
-  return paragraphs.map((p) => p.replace(/(?<!출)(?:출근길|퇴근길)/g, slotLabel).replace(LAST_WEEK_MARKET, '이번 주$1'));
+  return paragraphs.map((p) => {
+    const named = p.replace(/(?<!출)(?:출근길|퇴근길)/g, slotLabel);
+    return weekend ? named.replace(LAST_WEEK_MARKET, '이번 주$1') : named;
+  });
 }
 
 function scriptSystem(slot: string): string {
@@ -120,7 +205,7 @@ function scriptSystem(slot: string): string {
   · 두 사실이 이어지면 이음 어미로 한 문장에 담는다('~했는데', '~하면서', '~인 만큼', '~라서', '~지만'). 다만 한 문장에 생각은 둘까지.
   · 명사를 '의'·'과'로 길게 잇는 글말 대신 서술어로 푼다. 나쁜 예 '데이터센터 신규 용량 계획과 수요 전망의 차이를 확인해야 합니다' → 좋은 예 '데이터센터를 짓겠다는 계획이 실제 수요보다 얼마나 앞서 있는지가 관건입니다'. 나쁜 예 '칩 위치 확인 적용이 주목됩니다' → 좋은 예 '이 확인 절차가 실제로 언제부터 적용될지도 지켜볼 부분입니다'.
   · 표현은 경제 방송 뉴스에서 실제로 쓰는 말로, 정확하게 쓴다. 구어·속된 말·모호한 비유('싸 보이는 숫자', '볼 게 아니라', '반토막', '마이너스로 돌아섰다')는 쓰지 않는다 → '주가수익비율이 낮아졌다는 이유만으로', '~만으로 판단하기보다', '절반 넘게 떨어졌다', '감소로 돌아섰다'. 경제 용어는 방송에서 쓰는 이름 그대로 쓴다('잉여현금흐름', '주가수익비율'). 영어 줄임말은 우리말 이름이 있으면 그것으로('PER' → '주가수익비율'). 다만 'AI'처럼 말로도 그렇게 부르는 말은 그대로 쓴다.
-  · 다음에 볼 것은 두 가지까지만 골라 '~가 ~할지', '~에서 ~가 나올지'처럼 말로 푼다. 나열하지 않는다. 이 문단에도 명사를 '과'·'의'로 잇는 말('A와 B의 차이')을 쓰지 않는다.
+  · 다음에 볼 것은 자료에 '다음에 볼 것'이나 일정으로 적힌 것만, 두 가지까지 골라 '~가 ~할지', '~에서 ~가 나올지'처럼 말로 푼다. 자료에 없는 '지켜볼 대목'을 이슈에서 새로 만들어 붙이지 않는다. 나열하지 않는다. 이 문단에도 명사를 '과'·'의'로 잇는 말('A와 B의 차이')을 쓰지 않는다.
   · 다 쓴 뒤 소리 내어 읽듯 다시 보고, 숨이 막히는 긴 명사 덩어리나 앞뒤가 안 이어지는 문장이 있으면 고친다.
 - 의미와 영향은 [브리핑]의 핵심·의미·근거·사실에 있는 것만 전문가 시각으로 다듬는다. 새 전망이나 사실을 지어내지 않는다.
 - 말투 예시(경제 뉴스 앵커 원고). 말투와 문장 잇는 법만 따르고, ○○ 자리의 내용·숫자는 쓰지 않는다:
@@ -229,6 +314,11 @@ const ITEM_BODY_MAX = 700;
 export function briefingScriptPrompt(input: BriefingScriptInput): string {
   const lines = ['[브리핑]', `날짜: ${input.dateLabel}, ${input.slotLabel}`];
   if (input.headline) lines.push(`오늘의 한 줄: ${input.headline}`);
+  // 날짜가 있는 볼 것이 하나라도 있으면 날짜 없는 것은 주지 않는다. 귀로 듣는 마무리는 '언제 무엇이 나오는지'라야 남는데,
+  // 12-21 연습은 '소비 증가가 개인 서비스 물가에 반영될지, 비우량 회사채 지원이 확대될지도 지켜볼 대목입니다'로 끝났다(2026-12-27)
+  // 회사 안 행사('삼성전자 DS 전략회의')·분양 일정은 결과가 밖으로 나오지 않아 볼 것으로 세지 않는다(core/calendar UNCHECKABLE_EVENT)
+  const watchOf = (f: BriefingScriptInput['issues'][number]) => (f.watch ?? []).filter((w) => w.text && !UNCHECKABLE_EVENT.test(w.text));
+  const hasDate = !!input.ops?.length || !!input.ahead?.length || !!input.soon?.length || input.issues.some((f) => watchOf(f).some((w) => w.date));
   input.issues.forEach((f, k) => {
     lines.push(`이슈 ${k + 1}: ${f.title}`);
     if (f.claim) lines.push(`핵심: ${f.claim}`);
@@ -238,12 +328,18 @@ export function briefingScriptPrompt(input: BriefingScriptInput): string {
     const reasons = (f.reasons ?? []).filter(Boolean);
     if (reasons.length) lines.push(`근거: ${reasons.join(' / ')}`);
     if (f.figure?.value) lines.push(`숫자: ${f.figure.label} ${f.figure.value}`);
-    const watch = (f.watch ?? []).filter((w) => w.text);
+    const watch = watchOf(f).filter((w) => w.date || !hasDate);
     if (watch.length) lines.push(`다음에 볼 것: ${watch.map((w) => (w.date ? `${w.date} ${w.text}` : w.text)).join(' / ')}`);
     if (f.fund) lines.push(`자금 한 줄: ${f.fund}`);
   });
+  if (input.close) lines.push('[오늘 우리 증시 마감]', `- ${input.close.line}`);
+  if (input.usDay) lines.push('[마지막 뉴욕 장]', `- ${input.usDay}(한국 시각으로는 다음 날 새벽에 끝남)`);
   if (input.week) lines.push('[지수의 한 주 등락]', `- ${input.week}`);
   if (input.board?.length) lines.push('[우리 장 앞 숫자]', ...input.board.map((x) => `- ${x}`));
+  if (input.ops?.length) lines.push('[시장 운영]', ...input.ops.map((x) => `- ${x}`));
+  if (input.ahead?.length) lines.push('[다음 주 일정]', ...input.ahead.map((x) => `- ${x}`));
+  if (input.soon?.length) lines.push('[곧 나올 숫자]', ...input.soon.map((x) => `- ${x}`));
+  if (input.avoid?.length) lines.push('[쓰지 않는 말](소식에 근거가 없다고 확인된 것. 원고에 이 까닭·방향을 쓰지 않는다)', ...input.avoid.map((x) => `- ${x}`));
   lines.push('[소식]');
   for (const it of input.items) {
     const body = it.body.join(' ').slice(0, ITEM_BODY_MAX);
@@ -252,7 +348,19 @@ export function briefingScriptPrompt(input: BriefingScriptInput): string {
   return lines.join('\n');
 }
 
-/** 듣기 어색한 기호(있으면 그 문단을 뺀다). 가운뎃점은 빼지 않고 쉼표로 바꾼다(소리로 만들 때도 core/ai/speech.ts가 그렇게 읽는다) */
+/**
+ * 방송에서 꺼내지 않는 뒷이야기: 받은 자료끼리 어긋난다는 말(2026-12-27 연습 '공개일은 자료마다 12월 30일과 31일로 달라 확인이 필요합니다').
+ * '보도에 따르면'은 괜찮다
+ */
+export const SOURCE_TALK = /(?:자료|소식|기사|보도|매체)(?:마다|별로)|제공(?:된|받은)\s?(?:자료|소식)|브리핑\s?자료|이슈\s?분석(?:에|상)|(?:수치|숫자|자료|마감)[^.]{0,14}(?:거래일|종가)\s?기준/;
+
+/**
+ * 시장 운영 줄을 귀로 듣는 꼴로: 화면의 '뉴욕 마감 숫자는 그 전 거래일 기준'은 숫자판 옆에서만 뜻이 있다
+ * (12-26 오전 연습 원고가 '뉴욕 마감 수치는 직전 거래일 기준입니다'로 끝났다). 휴장 소식만 남긴다
+ */
+export const spokenOps = (ops: readonly string[]): string[] => ops.map((x) => x.replace(/,\s?뉴욕\s?마감\s?(?:숫자|수치)는[^,]*기준$/, ''));
+
+/** 듣기 어색한 기호(있으면 그 문단을 뺀다). 가운뎃점은 빼지 않고 듣기 좋은 말로 바꾼다(core/ai/speech.ts spokenDots, 소리로 만들 때도 같다) */
 const SCRIPT_SYMBOLS = /[()[\]{}:;~•※#*|<>→←▲▼!]/;
 
 /**
@@ -278,7 +386,7 @@ export const VAGUE_OPEN = /(?:핵심|화두)입니다\.?$|부각되고 있습니
 /** 원고에 둘 수 있는 문장인지 보는 거르기: 기호·권유·자료에 없는 숫자면 거짓. 반올림해 말한 값('2.08%' → '약 2%')은 받는다(2026-12-09 숫자 줄이기) */
 export function scriptSentenceOk(source: string): (s: string) => boolean {
   const index = sourceNumbers(sameAmounts(source));
-  return (s) => !SCRIPT_SYMBOLS.test(s) && !ADVICE_TO.test(s) && !PRICE_CALL.test(s) && numbersOk(sameAmounts(s), index, { rounded: true });
+  return (s) => !SCRIPT_SYMBOLS.test(s) && !SOURCE_TALK.test(s) && !isBuildTalk(s) && !ADVICE_TO.test(s) && !PRICE_CALL.test(s) && numbersOk(sameAmounts(s), index, { rounded: true });
 }
 
 /**
@@ -326,6 +434,10 @@ export function heldSentences(raw: unknown, source: string): BriefingIssue[] {
         ? '앞 문장이 빠지면 무엇을 가리키는지 알 수 없다. 이름부터 말해 혼자서도 뜻이 통하게 고친다'
         : VAGUE_OPEN.test(sentence)
           ? '주제만 내거는 말이라 뺀다'
+          : SOURCE_TALK.test(sentence)
+          ? '받은 자료 이야기는 듣는 사람에게 하지 않는다. 그 말을 빼고 확인된 사실만 말하거나 문장을 뺀다'
+          : isBuildTalk(sentence)
+          ? '공사를 언제 시작하고 끝내는지는 증시 소식이 아니다. 그 말을 빼고 투자 규모나 회사에 닿는 영향만 말하거나 문장을 뺀다'
           : '자료에 없는 숫자나 쓰지 않는 기호·권유가 들어 있다. 자료에 있는 숫자로 바꾸거나 숫자 없이 고친다',
     }));
   });
@@ -348,25 +460,86 @@ export function fixScriptPeriods(paragraphs: readonly string[], periods: readonl
   return { paragraphs: out.filter(Boolean), notes };
 }
 
-const tidyParagraph = (p: string) => p.replace(/\s+/g, ' ').replace(/(?<=[가-힣A-Za-z])·(?=[가-힣A-Za-z])/g, ', ').trim();
+/**
+ * 물결표 범위를 말로: '1만~6만 달러' → '1만에서 6만 달러', '12월 11~18일' → '12월 11일부터 18일까지'. 물결표가 든 문장은 거르기에서 통째로 빠져
+ * 12-20 연습 원고가 첫 소식의 핵심 문장 없이 '제시한 범위의 상단에…'로 시작했다
+ */
+export const spokenRanges = (s: string) =>
+  s
+    // 달을 넘기는 날짜와 시각: '12월 30일~1월 2일' → '12월 30일부터 1월 2일까지', '오전 10시~오후 3시 30분에' → '…부터 …까지'
+    .replace(/(\d{1,2}월\s?\d{1,2}일)\s?[~∼]\s?(\d{1,2}월\s?\d{1,2}일)(?:까지)?/g, '$1부터 $2까지')
+    .replace(/(\d{1,2}시(?:\s?\d{1,2}분)?)\s?[~∼]\s?((?:(?:오전|오후|밤|새벽|낮)\s?)?\d{1,2}시(?:\s?\d{1,2}분)?)(?:까지|에(?=\s))?/g, '$1부터 $2까지')
+    .replace(/(?:(\d{1,2}월)\s?)?(?<![\d.])(\d{1,2})일?\s?[~∼]\s?(\d{1,2})일(?:까지)?/g, (_m, month: string | undefined, a: string, b: string) => `${month ? `${month} ` : ''}${a}일부터 ${b}일까지`)
+    .replace(/(\d[\d,.]*(?:%|[천백십]?[만억조]|월)?(?:\s?원)?)\s?[~∼]\s?(?=\d)/g, '$1에서 ');
+
+/** '전월 대비 0.0%로 예상되는' → '전월과 같을 것으로 예상되는'(12-20 오후 연습): 귀로 들으면 0.0%가 무슨 뜻인지 바로 들어오지 않는다 */
+const withJosa = (when: string) => `${when}${when.endsWith('기') ? '와' : '과'}`;
+export const spokenZero = (s: string) =>
+  s
+    .replace(/(전월|전달|전분기|전년|지난달)(?:\s?(?:대비|보다))\s?0(?:\.0+)?%(?:로|일\s?것으로|가\s?될\s?것으로)\s?(예상|전망)/g, (_m, when: string, tail: string) => `${withJosa(when)} 같을 것으로 ${tail}`)
+    .replace(/(전월|전달|전분기|전년|지난달)(?:\s?(?:대비|보다))\s?0(?:\.0+)?%(?:를 기록했|로 집계됐|로 나타났|로 나왔)/g, (_m, when: string) => `${withJosa(when)} 같았`);
+
+const tidyParagraph = (p: string) => spokenDots(spokenZero(spokenRanges(rightAgency(p))).replace(/\s+/g, ' ')).trim();
+
+/**
+ * 내용 없는 끝맺음('…정책 결정이 시장에 미칠 영향을 살펴볼 필요가 있습니다'·'발표 내용이 주목됩니다', 12-24 출근길 연습). 무엇이 어떻게 될지를 말한 문장('거부권을 행사할지가 주목됩니다')과 숫자가 든 문장은 둔다
+ */
+export const HOLLOW_CLOSE = /^(?!.*\d)(?!.*(?:할지|될지|을지|일지|ㄹ지|올지|낼지|설지)).*(?:(?:살펴볼|지켜볼|주시할|눈여겨볼|확인할|점검할) 필요가 있(?:습니다|겠습니다)|(?:살펴|지켜)봐야 (?:합니다|하겠습니다)|(?:내용|결과|흐름|행보|추이|움직임)(?:이|가) 주목됩니다)\.?$/;
+
+const CLOSED: Readonly<Record<string, string>> = { 되: '됩니다', 하: '합니다', 인: '입니다' };
+/**
+ * 내용 없는 끝맺음은 빼되, 앞 마디에 사실이 있으면 그 마디만 남긴다
+ * ('국산 승용차 판매 부진이 영향을 준 것으로 분석되는데, … 소비 흐름을 살펴볼 필요가 있습니다' → '…것으로 분석됩니다.', 12-14 실제 원고)
+ */
+export function withoutHollow(sentence: string): string {
+  if (!HOLLOW_CLOSE.test(sentence)) return sentence;
+  // '매도 흐름이 이어지고 있어 수급을 점검할 필요가 있습니다' → '매도 흐름이 이어지고 있습니다.'
+  const going = /^(.{8,}?고)\s있(?:어|는\s?만큼),?\s/.exec(sentence);
+  if (going) return `${going[1]} 있습니다.`;
+  const m = /^(.{9,}?)(되|하|인|했|됐|났|왔|있|없|졌|렸|였|었|았)(?:는데|데)(?:요)?,\s/.exec(sentence);
+  const kept = m ? `${m[1]}${CLOSED[m[2]!] ?? `${m[2]}습니다`}.` : '';
+  if (kept && !HOLLOW_CLOSE.test(kept)) return kept;
+  // 앞에 지난 사실이 붙어 있는데 떼어 낼 수 없으면 사실을 잃느니 문장을 그대로 둔다(2026-12-27 검토)
+  return /[했됐었았였렸졌]지만|게\s?돼|(?:이어|줄어|늘어)(?:가|들어|나)\s/.test(sentence) ? sentence : '';
+}
+
+/** 앞 이슈의 까닭을 다음 이슈에 억지로 잇는 다리 문장('이런 부담은 자동차 가격에서도 나타납니다', 대출 이자 다음 하이브리드차 값, 12-27 연습). 사실이 없어 빼도 다음 문장이 홀로 선다 */
+const BRIDGE = /^(?:이런|이\s?같은|이러한)\s(?!가운데|기간|날)[^.,\d]{1,14}(?:은|는|이|가)\s[^.,\d]{0,26}(?:에서도|에도|으로도|로도)\s(?:나타(?:납|났습)|이어(?:집|졌습)|드러(?:납|났습)|보(?:입|였습)|확인(?:됩|됐습)|번(?:집|졌습))니다\.$/;
+const JOINER = /^(한편|이런 가운데|이와 함께|이 밖에|또한)[,\s]\s*/;
+/** 다리 문장을 빼고, 앞 문단과 같은 잇는 말로 또 시작하면 뒤엣것에서 뗀다('한편 …' '한편 …', 12-27 연습) */
+export function tidyJoins(paragraphs: readonly string[]): string[] {
+  let last: string | undefined;
+  return paragraphs.map((p) => {
+    const list = sentencesOf(p);
+    const text = list.length > 1 && BRIDGE.test(list[0]!) ? list.slice(1).join(' ') : p;
+    const join = JOINER.exec(text)?.[1];
+    const same = !!join && join === last;
+    last = join;
+    return same ? text.replace(JOINER, '') : text;
+  });
+}
 
 export function cleanBriefingScript(raw: unknown, source: string): string[] | null {
   const list = raw && typeof raw === 'object' ? (raw as { paragraphs?: unknown }).paragraphs : null;
   if (!Array.isArray(list)) return null;
   const okSentence = scriptSentenceOk(source);
-  const out = list
-    .map((p) => (typeof p === 'string' ? tidyParagraph(p) : ''))
+  const out = tidyJoins(list.map((p) => (typeof p === 'string' ? tidyParagraph(p) : '')))
     .map((p, k) => keepSentences(sentencesOf(p), (s, j) => okSentence(s) && !(k === 0 && j > 0 && VAGUE_OPEN.test(s))).kept.join(' '))
     .filter((p) => p.length >= 15 && p.length <= 360);
-  const total = out.reduce((n, p) => n + p.length, 0);
   // 소식이 적은 브리핑(다섯 개, 이슈 둘)은 400자 안팎이라 300자부터 받는다
-  return out.length >= 3 && total >= 300 && total <= BRIEFING_SCRIPT_MAX_CHARS + 100 ? out.slice(0, 10) : null;
+  const fits = (list0: readonly string[]) => {
+    const total = list0.reduce((n, p) => n + p.length, 0);
+    return list0.length >= 3 && total >= 300 && total <= BRIEFING_SCRIPT_MAX_CHARS + 100;
+  };
+  const dense = out.map((p) => sentencesOf(p).map(withoutHollow).filter(Boolean).join(' ')).filter(Boolean);
+  if (fits(dense)) return dense.slice(0, 10);
+  return fits(out) ? out.slice(0, 10) : null;
 }
 
 /** 날짜는 숫자로 세지 않는다('12월 9일', '2027년 1월', '9일') */
 const DATE_PART = /\d{4}년(?=\s*\d{1,2}월)|\d{1,2}월(?:\s*\d{1,2}일)?|\d{1,2}일(?![가-힣])|\d{1,2}일(?=[에은는의부까,.])/g;
 /** 숫자 한 번 말하기: '4만7,667달러'·'503억 6,000만 달러'는 하나로 센다 */
-const NUMBER_SAID = /\d[\d,]*(?:\.\d+)?(?:\s?[천백십]?\s?(?:[조억]|만(?![기큼약에]))(?:\s?\d[\d,]*(?:\.\d+)?)?)*/g;
+const NUMBER_SAID = /\d[\d,]*(?:\.\d+)?(?:\s?[천백십]?\s?(?:[조억]|만(?![기큼약]|에(?!서)))(?:\s?\d[\d,]*(?:\.\d+)?)?)*/g;
 
 /** 귀로 듣는 숫자 수(날짜 빼고). 원고 숫자 줄이기(2026-12-09)를 재는 데 쓴다 */
 export const spokenNumbers = (text: string) => text.replace(DATE_PART, ' ').match(NUMBER_SAID)?.length ?? 0;

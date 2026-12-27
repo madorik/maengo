@@ -15,6 +15,10 @@ export interface IndexPeriod {
   last: PeriodClose;
   /** 마지막 종가가 든 주(앞 주 마지막 종가에서) */
   week: { pct: number; from: PeriodClose } | null;
+  /** 그 주에 장이 열린 날 수. 하루뿐이면 한 주 등락이 곧 하루 등락이다 */
+  weekDays: number;
+  /** 그 주가 끝났는지(금요일까지의 기록이거나 다음 주에 본다). 끝나지 않았으면 '한 주'가 아니라 '이번 주 들어'다 */
+  weekDone: boolean;
   /** 그 앞 주 */
   prevWeek: { pct: number; from: PeriodClose; to: PeriodClose } | null;
   /** 마지막 날 하루 등락 */
@@ -62,6 +66,8 @@ export function indexPeriod(name: string, closes: readonly PeriodClose[], date: 
     name,
     last,
     week: { pct: pctOf(base.close, last.close), from: base },
+    weekDays: all.filter((c) => c.day >= weekStart).length,
+    weekDone: [0, 5, 6].includes(new Date(at(date)).getUTCDay()) || monday(date) > weekStart,
     prevWeek: prevBase ? { pct: pctOf(prevBase.close, base.close), from: prevBase, to: base } : null,
     day: all.length > 1 ? pctOf(all.at(-2)!.close, last.close) : null,
     weekLike: [five, seven].filter((c): c is PeriodClose => !!c).map((c) => pctOf(c.close, last.close)),
@@ -75,15 +81,23 @@ const signed = (n: number, digits: number) => `${n < 0 ? '−' : '+'}${Math.abs(
 
 /** AI와 숫자 확인에 줄 줄: '한 주 등락(…): 코스피 +1.86%(약 1.9%, 12/18~12/24)·…'. 값이 없으면 null */
 export function periodLine(periods: readonly IndexPeriod[]): string | null {
-  const parts = periods.flatMap((p) => (p.week ? [`${p.name} ${signed(p.week.pct, 2)}(약 ${Math.abs(p.week.pct).toFixed(1)}%, ${md(p.week.from.day)}~${md(p.last.day)})`] : []));
-  return parts.length ? `한 주 등락(일별 종가로 서버 계산, 앞 주 마지막 종가부터): ${parts.join(' · ')}` : null;
+  const line = (list: readonly IndexPeriod[]) => list.map((p) => `${p.name} ${signed(p.week!.pct, 2)}(약 ${Math.abs(p.week!.pct).toFixed(1)}%, ${md(p.week!.from.day)}~${md(p.last.day)})`).join(' · ');
+  // 월요일 하루만 지난 주의 '한 주'는 하루 등락이다(12-22 연습: 원고가 '나스닥 한 주 0.52% 상승, 12월 18~21일'이라고 했다). 주중에는 '이번 주 들어'로 준다
+  const done = periods.filter((p) => p.week && p.weekDone);
+  const open = periods.filter((p) => p.week && !p.weekDone && p.weekDays > 1);
+  const parts = [
+    ...(done.length ? [`한 주 등락(일별 종가로 서버 계산, 앞 주 마지막 종가부터): ${line(done)}`] : []),
+    ...(open.length ? [`이번 주 들어 등락(아직 한 주가 끝나지 않아 '한 주'라고 쓰지 않고 '이번 주 들어'라고 쓴다. 앞 주 마지막 종가부터): ${line(open)}`] : []),
+  ];
+  return parts.length ? parts.join('\n') : null;
 }
 
 /** 기간 등락을 받은 지시문에 붙일 규칙. 줄이 없으면 빈 글 */
 export function periodRules(periods: readonly IndexPeriod[]): string {
-  if (!periodLine(periods)) return '';
+  if (!periods.length) return '';
+  if (!periodLine(periods)) return "[지수의 한 주 등락] 이번 주는 장이 하루만 열려 한 주 등락이 없다. 어제 하루 움직임을 '한 주'·'주간'이라고 쓰지 않는다.";
   return [
-    "[지수의 한 주 등락] 지수가 한 주 동안 얼마나 움직였는지는 '한 주 등락' 줄의 값만 쓴다. 소식에 적힌 한 주·지난주 등락률이 이 줄과 다르면 소식의 값을 쓰지 않는다(외신을 옮긴 기사는 기준일이 다르거나 틀린 일이 있다).",
+    "[지수의 한 주 등락] 지수가 한 주 동안 얼마나 움직였는지는 '한 주 등락'·'이번 주 들어 등락' 줄의 값만 쓴다. 소식에 적힌 한 주·지난주 등락률이 이 줄과 다르면 소식의 값을 쓰지 않는다(외신을 옮긴 기사는 기준일이 다르거나 틀린 일이 있다).",
     "- 지수 등락률에는 언제부터의 등락인지를 꼭 같이 쓴다: '코스피 한 주 1.86% 상승'·'코스피 금요일 0.4% 하락'. 기간 없이 '코스피 1.86% 상승'이라고 쓰면 하루 등락으로 읽힌다.",
   ].join('\n');
 }
@@ -130,6 +144,9 @@ interface Claim {
   /** '%' 뒤 '대'·'넘게' 같은 어림말 */
   hedge: string;
   hedgeEnd: number;
+  /** 기간 말과 그 자리('한 주') */
+  word: string;
+  wordAt: number;
 }
 
 /** 지수 이름과 등락률이 짝을 이룬 곳. 사이에 다른 주어나 다른 지수가 끼면 그 지수의 숫자로 보지 않는다 */
@@ -162,8 +179,9 @@ function claimsIn(s: string): Claim[] {
       // '1.86% 오른 한 주'처럼 뒤에 붙는 꼴
       const inTail = inGap || inHead ? undefined : [...after.matchAll(SPANS)][0];
       const hit = inGap ?? inHead ?? inTail;
+      const wordAt = !hit ? -1 : inGap ? from + hit.index : inHead ? Math.max(head.lastIndexOf('%') + 1, 0) + hit.index : end + hit.index;
       const span: Span = !hit ? 'none' : hit[1] ? 'week' : hit[2] ? 'month' : hit[3] ? 'year' : 'other';
-      out.push({ name, span, start, sign: pct[1]!.length, raw: pct[2]!, value: Number(pct[2]), dir, strong: STRONG.test(after) || STRONG.test(gap), hedge: pct[3] ?? '', hedgeEnd: end });
+      out.push({ name, span, start, sign: pct[1]!.length, raw: pct[2]!, value: Number(pct[2]), dir, strong: STRONG.test(after) || STRONG.test(gap), hedge: pct[3] ?? '', hedgeEnd: end, word: hit?.[0] ?? '', wordAt });
     }
   }
   return out.sort((a, b) => a.start - b.start);
@@ -185,6 +203,9 @@ function matches(c: Claim, want: number, tol: number, slack = 0): boolean {
 
 /** 숫자 바로 뒤의 센 말 하나를 보통 말로('7% 급등' → '1.8% 상승') */
 const calmer = (tail: string, want: number) => tail.replace(/^(.{0,8}?)(급등|폭등|껑충|급락|폭락|추락)/, (_m, head: string) => `${head}${want > 0 ? '상승' : '하락'}`);
+
+/** 같은 기간을 두 번 적은 앞말: '12월 11~17일 나스닥 이번 주 들어 3.53% 상승'(12-18·21 연습). 날짜 범위를 뗀다 */
+const DATED_WEEK = /\d{1,2}월\s?\d{1,2}일?\s?[~∼-]\s?(?:\d{1,2}월\s?)?\d{1,2}일\s(?=(?:코스피|코스닥|나스닥|S&P\s?500|다우|필라델피아 반도체)(?:\s지수)?(?:은|는|이|가|의)?\s(?:이번 주 들어|한 주|주간)\s)/g;
 
 const WEEK_TOL = 0.12;
 const MONTH_TOL = 0.6;
@@ -239,6 +260,13 @@ export function fixPeriods(text: string, periods: readonly IndexPeriod[], opts: 
       if (!p) continue;
       const again = c.span === 'none' && !!opts.known?.some((k) => k.name === c.name && k.raw === c.raw);
       if ((c.span === 'week' || again) && p.week) {
+        // 한 주에 하루만 열렸으면 '한 주 0.66%'는 하루 등락을 잘못 부른 것이다: '하루'로 바꾼다('이번 주'는 맞는 말이라 둔다)
+        const oneDay = !again && p.weekDays === 1 && !p.weekDone && !/^이번/.test(c.word);
+        if (oneDay && matches(c, p.week.pct, WEEK_TOL) && ![...(p.prevWeek ? [p.prevWeek.pct] : []), ...p.weekLike].some((w) => matches(c, w, 0.02))) {
+          notes.push(`${c.name} ${c.raw}%는 한 주가 아니라 하루 등락`);
+          next = `${next.slice(0, c.wordAt)}하루${/^(?:간|으로|\s?동안|\s?새)/.test(next.slice(c.wordAt + c.word.length)) ? next.slice(c.wordAt + c.word.length).replace(/^(?:간|으로|\s?동안|\s?새)/, '') : next.slice(c.wordAt + c.word.length)}`;
+          continue;
+        }
         const likes = [p.week.pct, ...(p.prevWeek ? [p.prevWeek.pct] : []), ...p.weekLike];
         if (likes.some((w) => matches(c, w, WEEK_TOL, slack))) continue;
         const want = p.week.pct;
@@ -266,7 +294,9 @@ export function fixPeriods(text: string, periods: readonly IndexPeriod[], opts: 
         next = `${next.slice(0, spot)}한 주${/(?:다|요)\.?$/.test(s) ? ' 동안' : ''} ${next.slice(spot)}`;
       }
     }
-    return next;
+    const once = next.replace(DATED_WEEK, '');
+    if (once !== next) notes.push("날짜 범위와 '한 주'를 같이 적음");
+    return once;
   });
   return { text: out.map((s, i) => s + seps[i]!).join(''), notes, bad, ...(wrong.length ? { wrong } : {}) };
 }
@@ -341,4 +371,19 @@ export function fixPeriodPair<T extends { label: string; value: string }>(pair: 
   if (!f.notes.length) return { pair, notes: [] };
   const m = f.bad ? null : /^(.*?)\s*([+\-−]?\d+(?:\.\d+)?\s?%.*)$/.exec(f.text.slice(head.length));
   return { pair: m ? { ...pair, label: m[1]!, value: m[2]! } : null, notes: f.notes };
+}
+
+/** 퇴근길 원고에 넘기는 오늘 우리 증시 마감(briefing-script BriefingScriptInput.close). 오늘 종가 기록이 없으면 null */
+export function todayClose(periods: readonly IndexPeriod[], date: string): { line: string; say: string } | null {
+  const of = (name: string) => periods.find((p) => p.name === name && p.last.day === date && p.day != null);
+  const [kospi, kosdaq] = [of('코스피'), of('코스닥')];
+  if (!kospi) return null;
+  const cell = (p: IndexPeriod) => `${p.name} ${p.last.close.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}(${signed(p.day!, 2)}, 약 ${Math.abs(p.day!).toFixed(1)}%)`;
+  const flat = (n: number) => Math.abs(n) < 0.05;
+  const say = (p: IndexPeriod) => (flat(p.day!) ? '거의 제자리에서' : `약 ${Math.abs(p.day!).toFixed(1).replace(/\.0$/, '')}% ${p.day! > 0 ? '오른 채' : '내린 채'}`);
+  const both = kosdaq && !flat(kosdaq.day!) ? `, 코스닥${flat(kospi.day!) || Math.sign(kosdaq.day!) !== Math.sign(kospi.day!) ? '은' : '도'} ${kosdaq.day! > 0 ? '올랐습니다' : '내렸습니다'}` : '';
+  return {
+    line: [kospi, ...(kosdaq ? [kosdaq] : [])].map(cell).join(' · '),
+    say: both ? `코스피는 ${say(kospi)} 마감했고${both}.` : `코스피는 ${say(kospi)} 마감했습니다.`,
+  };
 }

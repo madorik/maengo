@@ -1,6 +1,7 @@
 import { firstDayOf } from '@maengo/core/briefing-script';
 import { freeBriefingKey, type BriefingGroup } from '../listen-free';
 import 'server-only';
+import { tidyAmount } from '@maengo/core/amount';
 import { briefText } from '@maengo/core/josa';
 import { isNotPhoto } from '../photo';
 import { articleToken } from './share-token';
@@ -12,6 +13,7 @@ import { assembleClusterInfo, partsOfEmbedded, TIERS, type ClusterInfo, type Emb
 import { libraryTerms } from '../library-search';
 import { beforeNotify, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, notifyTimeLabel, notifyTimeMs, publishedLabel } from '@maengo/core/kst';
 import { daysBefore } from '@maengo/core/plans';
+import { pressName } from '@maengo/core/title';
 import { isLinkTopicId, rankingWeights, whyLead } from '@maengo/core/topics';
 import { briefingSlot, COMMON_BRIEFING, FOCUS_SECTIONS, isSection, SECTIONS, sectionOf, sectionOfTopic, type BriefingSlot, type SectionId } from '@maengo/core/sections';
 import { youtubeId, youtubeThumbnail } from '@maengo/core/youtube';
@@ -820,7 +822,7 @@ export async function storyPhotos(ids: number[]): Promise<Map<number, { url: str
   const rep = new Map((reps ?? []).map((c) => [c.id as number, c.rep_item_id as number | null]));
   const rows = (items ?? []) as unknown as { id: number; cluster_id: number; image_url: string; sources: { name: string } | null }[];
   rows.sort((a, b) => Number(b.id === rep.get(b.cluster_id)) - Number(a.id === rep.get(a.cluster_id)));
-  for (const it of rows) if (!out.has(it.cluster_id) && !isNotPhoto(it.image_url)) out.set(it.cluster_id, { url: it.image_url, source: it.sources?.name ?? '' });
+  for (const it of rows) if (!out.has(it.cluster_id) && !isNotPhoto(it.image_url)) out.set(it.cluster_id, { url: it.image_url, source: pressName(it.sources?.name ?? '') });
   return out;
 }
 
@@ -916,12 +918,12 @@ export async function getLibrary(
       clusterId: e.cluster_id,
       token: articleToken(e.cluster_id),
       feedDate: e.date,
-      title: e.title,
+      title: tidyAmount(e.title),
       short: briefText(e.short, true),
       kind: e.kind,
       category: isCategory(e.category) ? e.category : 'etc',
-      sourceLabel: e.source,
-      author: e.author ?? e.source,
+      sourceLabel: pressName(e.source),
+      author: e.author ?? pressName(e.source),
       publishedLabel: e.published_at ? publishedLabel(e.published_at, now) : '',
       read: e.read,
       listened: e.listened,
@@ -1042,7 +1044,7 @@ export async function briefingArchive(profile: Profile): Promise<BriefingArchive
     allIds.length ? db.from('reads').select('cluster_id,read_at,listened_at').eq('user_id', profile.id).in('cluster_id', allIds) : Promise.resolve({ data: [], error: null }),
     storyPhotos(allIds),
   ]);
-  const sum = new Map(((sums.data ?? []) as { cluster_id: number; title: string; short: string | null; body: string[] | null }[]).map((r) => [r.cluster_id, r]));
+  const sum = new Map(((sums.data ?? []) as { cluster_id: number; title: string; short: string | null; body: string[] | null }[]).map((r) => [r.cluster_id, { ...r, title: tidyAmount(r.title) }]));
   const reads = new Map(((readRes.data ?? []) as { cluster_id: number; read_at: string | null; listened_at: string | null }[]).map((r) => [r.cluster_id, r]));
 
   const groups: BriefingArchive['groups'] = [];

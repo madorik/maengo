@@ -1,12 +1,12 @@
 import { itemQuality, langBoost } from '@maengo/core/feed';
 import { db, check, fromVector, inChunks, selectAfterId, toVector } from '../lib/db';
 import { add, cosine, normalize } from '../lib/vec';
-import { assignPending, inSpan, type PendingVec, type VecGroup } from '../lib/assign';
+import { assignPending, canJoin, type PendingVec, type VecGroup } from '../lib/assign';
 import { HOUR, type Ctx } from '../lib/ctx';
 
 // 4. cluster: 창 안의 글을 묶음 중심 벡터와 비교해 코사인 ≥ 0.82이면 같은 소식으로 묶는다.
 // 2026-10-09 첫 수집분(391개)으로 맞췄다. 제목+RSS 설명 임베딩에서 출처가 다른 같은 소식(한·영 기사 쌍)은 0.81~0.87에 몰려 있었다.
-// 처음 나온 지 36시간이 지난 묶음에는 새 글을 붙이지 않는다(lib/assign.ts inSpan, 2026-12-27).
+// 처음 나온 지 36시간이 지난 묶음과 다른 장의 시세 묶음(어제 마감·오늘 출발)에는 새 글을 붙이지 않는다(lib/assign.ts canJoin, 2026-12-27).
 // 같은 출처의 글끼리는 묶지 않는다. 같은 유튜브 채널의 다른 영상, 같은 블로그의 연재 글이 설명란 상투어 때문에 0.84~0.9까지 올라간다.
 // 2026-12-25부터 창 안 글 벡터를 모두 읽어 와 견주지 않는다(Supabase 무료 egress의 약 35%, 사용자 '수집 묶는 방식 고쳐줘').
 // DB가 새 글마다 기준 가까이 있는 기존 묶음만 고르고(cluster_candidates), 그 묶음의 벡터 합만 받아(cluster_window_sums) 같은 차례로 붙인다(lib/assign.ts).
@@ -79,6 +79,7 @@ export async function cluster(ctx: Ctx) {
     return v ? [{ id: it.id, sourceId: it.source_id, vec: v }] : [];
   });
   const rowById = new Map(pendingRows.map((r) => [r.id, r]));
+  const titles = await titlesOf(pendingRows.map((i) => i.id));
 
   // 붙을 수 있는 기존 묶음만 벡터 합·크기를 받아 묶음으로 만든다. 구성원(창 안)·출처는 위에서 읽은 글 정보로
   const { near, known, legacy } = await nearGroups(since, pending);
@@ -99,7 +100,7 @@ export async function cluster(ctx: Ctx) {
     sources: new Set(),
     touched: true,
     firstSeen: memberOf(rowById.get(it.id)!).at,
-  }), (it, g) => inSpan(memberOf(rowById.get(it.id)!).at, g.firstSeen));
+  }), (it, g) => canJoin({ title: titles.get(it.id) ?? '', at: memberOf(rowById.get(it.id)!).at }, g.firstSeen));
   // 붙은 차례대로 구성원을 적는다(새 묶음의 첫 구성원 = 만든 글, 아래 insert가 이것으로 짝을 맞춘다)
   for (const it of pending) {
     const g = assigned.get(it.id)!;
@@ -152,6 +153,16 @@ export async function cluster(ctx: Ctx) {
 
   ctx.stats.cluster = { pending: pending.length, joined, created: fresh.length, touched: touched.length, compared: known.size, ...(legacy ? { legacy: 1 } : {}) };
   ctx.log(`cluster: 새 글 ${pending.length}개 → 기존 묶음에 ${joined}개, 새 묶음 ${fresh.length}개(견준 기존 묶음 ${known.size}개${legacy ? ', 마이그레이션 전이라 벡터를 다 읽음' : ''})`);
+}
+
+/** 새 글 제목(시세 기사의 장을 가르는 데만 쓴다). 창 안 글 전부가 아니라 새 글만 읽는다 */
+async function titlesOf(ids: number[]): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  await inChunks(ids, 200, async (chunk) => {
+    const rows = check(await db.from('items').select('id,title').in('id', chunk), 'pending titles') as { id: number; title: string | null }[];
+    for (const r of rows) out.set(r.id, r.title ?? '');
+  });
+  return out;
 }
 
 /** 새 글 벡터: 이번 실행 임베딩(ctx.vectors)에 있으면 그것, 없으면(앞 실행에서 임베딩만 하고 못 묶은 글 등) 그 글만 DB에서 */

@@ -1,4 +1,6 @@
+import { tidyAmount } from "@maengo/core/amount";
 import { fixPeriods, type IndexPeriod } from "@maengo/core/index-period";
+import { neutralRate, rateClash, rateProblem, type RateNow } from "@maengo/core/rate-way";
 import { newNumberPhrase, REVIEW_KINDS, reviewSchema, type BriefingReview, type ReviewKind, type ReviewNote } from "./briefing-review";
 import { ADVICE_TO, levelMismatch, unknownNumber } from "./insight-rules";
 import { cleanWhy, type MarketKey } from "./market-board";
@@ -41,12 +43,23 @@ export const plainEnd = (t: string) =>
     .replace(/([가-힣])다(?=\.|$)/g, (m, c: string) => ((c.charCodeAt(0) - 0xac00) % 28 === 20 ? `${c}음` : m))
     .replace(/\.$/, "");
 
+/** 저장된 분석의 금액 표기를 칸 숫자와 같게('1조273억원' → '1조 273억 원'). 새 글은 cleanDetailText가 이미 맞춘다 */
+export const tidyDetail = (d: MarketDetail): MarketDetail => ({ lead: tidyAmount(d.lead), points: d.points.map((p) => ({ title: tidyAmount(p.title), text: tidyAmount(p.text) })), counter: tidyAmount(d.counter) });
+
+/**
+ * 기사를 옮겼다는 말('기사에서는 …라고 설명', '…것으로 기사 설명', '기사는 …에 주목'): 읽는 사람에겐 어느 기사인지 없어 어색하다. 지시문이 막는데도
+ * 2026-12-14~24 분석 40개 가운데 다섯 칸에 남아 있었다(2026-12-27). 언론 보도 자체가 소식인 글('…추진한다는 보도')은 둔다
+ */
+const PRESS_TALK = /기사(?:는|에서는|에서|에 따르면|에선)\s|기사\s?설명|기사가?\s(?:설명|전함|분석)/;
+
 /** 분석 칸 하나 거르기: 길이·말투·앞날·권유·기사와 숫자판에 없는 숫자. 어긋나면 빈 글 */
 export function cleanDetailText(raw: unknown, kind: keyof typeof LEN, source: string): string {
-  const t = plainEnd(String(raw ?? "").replace(/\s+/g, " ").replace(/\[\d+\]/g, "").trim());
+  // 숫자는 기사 표기('1조1천357억원')와 다듬은 표기('1조 1,357억 원') 어느 쪽으로 써도 있는 숫자로 본다
+  const t = tidyAmount(plainEnd(String(raw ?? "").replace(/\s+/g, " ").replace(/\[\d+\]/g, "").trim()));
+  const known = `${source} ${tidyAmount(source)}`;
   const [min, max] = LEN[kind];
   if (t.length < min || t.length > max || POLITE.test(t) || FUTURE.test(t) || ADVICE_TO.test(t)) return "";
-  if (unknownNumber(t, source) || newNumberPhrase(t, source, "")) return "";
+  if (unknownNumber(t, known) || newNumberPhrase(t, known, "")) return "";
   return t;
 }
 
@@ -166,6 +179,9 @@ export interface MarketFacts {
   /** 그날 지수들의 연속 일수('이틀째'). 지수가 아닌 시장은 비워 둔다 */
   streaks: readonly string[];
   periods: readonly IndexPeriod[];
+  /** 기사와 숫자 글, 연준·한국은행이 가장 최근에 바꾼 방향: 금리 이야기의 방향을 견준다(2026-12-27, @maengo/core/rate-way) */
+  source?: string;
+  rates?: RateNow;
 }
 
 /** 연속 일수 뒤에 지수의 방향이 오는 말('사흘째 하락'). '외국인 11거래일째 매도'는 지수 이야기가 아니다 */
@@ -194,6 +210,8 @@ export function marketProblems(why: string, detail: MarketDetail | null, f: Mark
     if (wrong.length) return [{ key: t.key, kind: "number", problem: `${wrong.join("·")} 등락률이 시장 숫자와 다름`, must: true }];
     const period = fixPeriods(t.text, f.periods);
     if (period.notes.length) return [{ key: t.key, kind: "number", problem: period.notes.join(", ").slice(0, 80), must: true }];
+    const way = f.source ? rateClash(t.text, { own: f.source, now: f.rates }) : null;
+    if (way) return [{ key: t.key, kind: "logic", problem: rateProblem(way), must: true }];
     if (f.streaks.length && t.key !== "why") {
       const run = [...t.text.matchAll(RUN_WORD)].find((m) => !NOT_INDEX.test(t.text.slice(0, m.index)) && !runs.has(runDays(m[1]!)));
       if (run) return [{ key: t.key, kind: "consistency", problem: `'${run[0]}'이 실제 연속 일수(${[...new Set(f.streaks)].filter(Boolean).join("·") || "연속 아님"})와 다름`, must: true }];
@@ -201,6 +219,7 @@ export function marketProblems(why: string, detail: MarketDetail | null, f: Mark
     if (t.key.startsWith("p") && f.sign < 0 && CAPS_UP.test(t.text)) return [{ key: t.key, kind: "logic", problem: "내린 날의 까닭인데 상승을 막았다고 씀", must: true }];
     if (t.key.startsWith("p") && f.sign > 0 && CAPS_DOWN.test(t.text)) return [{ key: t.key, kind: "logic", problem: "오른 날의 까닭인데 하락을 막았다고 씀", must: true }];
     if (t.key === "why" && f.keys.some((k) => CIRCULAR[k]?.test(t.text))) return [{ key: t.key, kind: "logic", problem: "그 지수를 이루는 종목이 움직였다는 말뿐이라 왜인지가 없음(기사에 까닭이 있으면 그것으로)", must: false }];
+    if (PRESS_TALK.test(t.text)) return [{ key: t.key, kind: "wording", problem: "기사를 옮겼다는 말('기사는·기사에서는·기사 설명')이 있음. 그 말만 빼고 사실로 바로 씀", must: false }];
     if ((t.key === "why" || t.key === "lead") && f.size < FLAT_PCT && LOUD.test(t.text) && !/보합|맞서/.test(t.text)) return [{ key: t.key, kind: "logic", problem: `거의 움직이지 않은 날(${f.size.toFixed(2)}%)인데 크게 움직인 것처럼 씀`, must: false }];
     return [];
   });
@@ -213,7 +232,8 @@ export function dropMarketProblems(why: string, detail: MarketDetail | null, f: 
   const cell = new Map(marketTargets(why, detail).map((t) => [t.key, t.text]));
   const problems = left.map((p) => {
     const period = fixPeriods(cell.get(p.key)!, f.periods);
-    return { key: p.key, kind: p.kind, problem: p.problem, evidence: "", fix: period.notes.length && !period.bad ? period.text : "" };
+    const way = f.source ? rateClash(cell.get(p.key)!, { own: f.source, now: f.rates }) : null;
+    return { key: p.key, kind: p.kind, problem: p.problem, evidence: "", fix: period.notes.length && !period.bad ? period.text : way ? neutralRate(cell.get(p.key)!, way) : "" };
   });
   const out = applyMarketReview(why, detail, { problems }, { ...opts, source: `${opts.source} ${problems.map((p) => p.fix).join(" ")}` });
   return out;

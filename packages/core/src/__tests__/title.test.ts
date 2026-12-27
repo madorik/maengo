@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { badTitle, nameFirst, tidyEllipsis } from '../util/title';
+import { badTitle, nameFirst, pressName, pressTitle, tidyEllipsis } from '../util/title';
 
 // 2026-12-10 사용자 '좋은글에 … 붙이니까 나쁜 의미같잖아' → '나쁜 소식에만 ... 붙여도 돼'
 test('제목 말줄임표: 좋은 일·그저 알리는 일은 쉼표로', () => {
@@ -43,4 +43,23 @@ test('일정 제목: 첫 구분은 쉼표(일정 이름이 갈라지게)', () =>
   assert.equal(nameFirst('미국 FOMC…긴축 공포'), '미국 FOMC, 긴축 공포');
   assert.equal(nameFirst('미국 FOMC, 인상 확률 95%…긴축 공포'), '미국 FOMC, 인상 확률 95%…긴축 공포');
   assert.equal(nameFirst('미국 CPI, 물가 시험대'), '미국 CPI, 물가 시험대');
+});
+
+test('언론사 이름: 지면 이름을 뗀다(요약이 신문사를 증권사로 쓰지 않게)', () => {
+  const cases: [string, string][] = [
+    ['매일경제 증권', '매일경제'], ['연합뉴스 마켓', '연합뉴스'], ['한국경제 IT·과학', '한국경제'], ['동아일보 IT/의학', '동아일보'],
+    ['뉴시스 IT·바이오', '뉴시스'], ['경향신문 과학·환경', '경향신문'], ['SBS 경제', 'SBS'], ['한국경제 경제', '한국경제'],
+    ['ZDNet Korea', 'ZDNet Korea'], ['서울경제', '서울경제'], ['AI타임스', 'AI타임스'], ['인베스팅닷컴', '인베스팅닷컴'], ['', ''],
+  ];
+  for (const [from, to] of cases) assert.equal(pressName(from), to, from);
+});
+
+test('원문 제목: 통신사 꼬리표만 뗀다', () => {
+  assert.equal(pressTitle('코스피, 미중휴전 연장에 상승 출발…장중 상승 탄력 둔화(종합)'), '코스피, 미중휴전 연장에 상승 출발…장중 상승 탄력 둔화');
+  assert.equal(pressTitle('美 과잉생산 관세 이르면 오늘 발표(종합2보)'), '美 과잉생산 관세 이르면 오늘 발표');
+  assert.equal(pressTitle('[속보] 코스피, 2.2% 하락해 5,173 마감'), '코스피, 2.2% 하락해 5,173 마감');
+  assert.equal(pressTitle('[단독] 관세사 수석도 수사'), '[단독] 관세사 수석도 수사');
+  assert.equal(pressTitle('다우 5만선 회복 (상보)'), '다우 5만선 회복');
+  assert.equal(pressTitle('나스닥(기술주)'), '나스닥(기술주)');
+  assert.equal(pressTitle('[속보]'), '[속보]');
 });

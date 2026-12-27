@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyMarketReview, cleanDetail, dropMarketProblems, marketProblems, marketReviewPrompt, marketTargets, plainEnd, type MarketDetail, type MarketFacts } from "../market-review";
+import { applyMarketReview, cleanDetail, dropMarketProblems, marketProblems, marketReviewPrompt, marketTargets, plainEnd, type MarketDetail, type MarketFacts, cleanDetailText, tidyDetail } from "../market-review";
 
 const source =
   "코스피 5,173.41, 전일보다 −2.21% (하락) 미국 하원이 반도체 수출통제법을 찬성 331표로 가결했다. 삼성전자는 3.61%, SK하이닉스는 5.21% 내렸다. 외국인은 1조1천357억원을 순매도했다. 자동차주는 올랐다.";
@@ -17,7 +17,10 @@ const why = "수출통제법 가결에 하락";
 const problem = (key: string, kind: string, fix: string) => ({ key, kind, problem: "틀림", evidence: "", fix });
 
 test("분석: 기사에 있는 숫자만 있으면 그대로 통과", () => {
-  assert.deepEqual(cleanDetail(detail, source), detail);
+  // 금액 표기만 칸 숫자와 같게 맞춘다
+  assert.deepEqual(cleanDetail(detail, source), tidyDetail(detail));
+  // 다듬은 표기를 AI가 그대로 옮겨도 있는 숫자다
+  assert.deepEqual(cleanDetail(tidyDetail(detail), source), tidyDetail(detail));
 });
 
 test("분석: 기사에 없는 숫자·앞날·권유가 든 까닭은 빠지고, 하나도 안 남으면 없음", () => {
@@ -108,4 +111,26 @@ test("AI가 놓친 어긋남은 마지막에 규칙으로 뺀다", () => {
   assert.deepEqual(out.detail!.points.map((p) => p.title), ["반도체주 급락"]);
   assert.deepEqual(out.notes.map((n) => n.action), ["dropped"]);
   assert.deepEqual(dropMarketProblems(why, detail, facts(), opts).notes, []);
+});
+
+test("금리 방향: 기사·공식 방향과 반대인 까닭은 짚고, 방향 없는 말로 바꾸거나 그 까닭을 뺀다", () => {
+  const f = facts({ source: "미국 물가가 예상보다 높게 나왔다. 연준 이야기에 나스닥이 내렸다.", rates: { us: "up", kr: "up" } });
+  const d: MarketDetail = { ...detail, points: [{ title: "물가 부담", text: "미국 물가가 예상을 웃돌며 금리 인하 기대 약화" }, detail.points[1]!] };
+  const found = marketProblems(why, d, f);
+  assert.deepEqual(found.map((p) => p.key), ["p1.text"]);
+  assert.match(found[0]!.problem, /인상 쪽인데 인하/);
+  assert.equal(dropMarketProblems(why, d, f, opts).detail!.points[0]!.text, "미국 물가가 예상을 웃돌며 금리 부담 지속");
+  assert.deepEqual(marketProblems(why, { ...d, points: [{ title: "물가 부담", text: "추가 금리 인상 우려에 기술주 하락" }] }, f), []);
+});
+
+test("말투: 기사를 옮겼다는 말은 AI에게 고치라고 알린다(뺄 만큼은 아님), 보도가 소식인 글은 둔다", () => {
+  const talk = (text: string) => marketProblems(why, one({ points: [{ title: "매도 우위", text }] }), facts()).map((p) => `${p.kind} ${p.must}`);
+  for (const t of ["기사는 두 투자 주체의 순매도를 하락 배경으로 제시하며 매도 우위에 주목", "되사려는 매수세가 반등을 이끈 것으로 기사 설명", "기사에서는 법안 반대가 주가 하단을 받쳤다고 설명"]) assert.deepEqual(talk(t), ["wording false"], t);
+  assert.deepEqual(talk("앤트로픽이 엔비디아 칩을 사려고 대규모 대출을 추진한다는 보도가 나오며 매수 확대"), []);
+});
+
+test("금액 표기: 새 분석과 저장된 분석 모두 칸 숫자와 같게", () => {
+  const source = "기관은 1조273억원을 순매수하고 개인은 457억원을 순매도했다";
+  assert.equal(cleanDetailText("기관은 1조273억원을 순매수하고 개인은 457억원을 순매도", "text", source), "기관은 1조 273억 원을 순매수하고 개인은 457억 원을 순매도");
+  assert.equal(tidyDetail({ lead: "기관 1조273억원 순매수", points: [{ title: "기관 457억원 순매도", text: "678억원" }], counter: "" }).points[0]!.title, "기관 457억 원 순매도");
 });

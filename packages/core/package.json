@@ -29,6 +29,7 @@
     "./sections": "./src/sections.ts",
     "./context": "./src/context.ts",
     "./calendar": "./src/calendar.ts",
+    "./places": "./src/places.ts",
     "./market-days": "./src/market-days.ts",
     "./event-facts": "./src/event-facts.ts",
     "./event-record": "./src/event-record.ts",
@@ -46,7 +47,13 @@
     "./title": "./src/util/title.ts",
     "./market-call": "./src/market-call.ts",
     "./dart": "./src/dart.ts",
-    "./index-period": "./src/index-period.ts"
+    "./index-period": "./src/index-period.ts",
+    "./rate-way": "./src/rate-way.ts",
+    "./issue-watch": "./src/issue-watch.ts",
+    "./plain-terms": "./src/plain-terms.ts",
+    "./amount": "./src/util/amount.ts",
+    "./condition-size": "./src/condition-size.ts",
+    "./intraday": "./src/intraday.ts"
   },
   "dependencies": {
     "@google/genai": "^2.28.0"

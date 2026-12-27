@@ -15,7 +15,7 @@ test('핵심 숫자: 앞의 -는 빼기 기호로', () => {
   assert.equal(figureText('+15.5만원'), '▲15.5만 원');
   assert.equal(figureText('9만3,332명'), '9만 3,332명');
   assert.equal(figureText('+2만 5,000 원'), '▲2만 5,000원');
-  assert.equal(figureText('820조9000억원'), '820조 9000억 원');
+  assert.equal(figureText('820조9000억원'), '820조 9,000억 원');
   assert.equal(figureText('97%'), '97%');
   assert.equal(figureText(' 552명 '), '552명');
 });
@@ -45,4 +45,24 @@ test('큰 제목은 뜻 단위로: 마지막 조사 낱말 뒤 서술 덩어리�
   // 서술 덩어리가 길면 끝 낱말만 붙인다
   assert.equal(keepTail('코스피가 외국인 매도와 반도체 실적 걱정으로 크게 흔들리며 떨어졌어요.'), `코스피가 외국인 매도와 반도체 실적 걱정으로 크게 흔들리며${nb}떨어졌어요.`);
   assert.equal(keepTail('금리 동결'), `금리${nb}동결`);
+});
+
+test('칸 숫자의 쉼표·띄어쓰기를 하나로(2026-12-27 점검)', async () => {
+  const { figureParts } = await import('../issue-view');
+  const cases: [string, string, string][] = [
+    ['8조5000억원', '8조 5,000', '억 원'],
+    ['1만7000명', '1만 7,000', '명'],
+    ['1천100만명', '1,100', '만 명'],
+    ['5만9천여명', '5만 9천', '여 명'],
+    ['580여개사', '580', '여 개사'],
+    ['20곳이상', '20', '곳 이상'],
+    ['10억달러이상', '10', '억 달러 이상'],
+    ['25%이상', '25%', '이상'],
+    ['약87조원', '약 87', '조 원'],
+    ['1만~6만달러', '1만~6만', '달러'],
+    ['3천대', '3천', '대'],
+    ['43만호', '43', '만 호'],
+  ];
+  for (const [raw, num, unit] of cases) assert.deepEqual([figureParts(figureText(raw)).num, figureParts(figureText(raw)).unit], [num, unit], raw);
+  for (const same of ['2027년', '5000선 회복', '제3여객터미널', '4000~9300', '2026년 12월']) assert.equal(figureText(same), same);
 });

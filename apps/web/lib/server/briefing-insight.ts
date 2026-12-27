@@ -13,9 +13,11 @@ import { COMMON_BRIEFING, SECTION_LABEL, isSection, slotName, type SectionId } f
 import { MARKET_HOLIDAYS, isMarketClosedDate, isWeekendDate, lastTradingDay } from '@maengo/core/kst';
 import { expectNote, shownPrev } from '@maengo/core/expect';
 import { periodLine, periodRules, type IndexPeriod } from '@maengo/core/index-period';
+import { rateNowLine } from '@maengo/core/rate-way';
 import { eventDateLabel, outlookCandidates, type Outlook } from '@maengo/core/outlook';
 import { TOPIC_BY_ID, isCustomTopicId, isLinkTopicId } from '@maengo/core/topics';
-import { dueOf, marketOps, plusDays, usReleaseFor } from '../econ-calendar';
+import { briefingOps } from '@maengo/core/market-days';
+import { dueOf, plusDays, usReleaseFor } from '../econ-calendar';
 import { PREVIEW_PUBLIC, forecastSafe, morningCheck, type CallDir, type DailyBar, type MorningCheck } from '@maengo/core/market-call';
 import { INVESTING_ADVICE as INVESTING, contextFactItems, contextFacts, personalOn, type UserContext } from '../context';
 import {
@@ -31,7 +33,7 @@ import {
   plainWords,
   basisLabel,
   basisRank,
-  cleanPushLine,
+  pickPushLine,
   cleanRowTitle,
   stalePush,
   cleanPushNote,
@@ -70,15 +72,20 @@ import type { TodayData } from '../types';
 import type { Profile } from './profile';
 import { topicNames, userTopics } from './topics';
 import { logUsage } from './ai';
-import { insightMarkets } from './markets';
+import { insightMarkets, ratesNow } from './markets';
 import { closeTape, indexPeriods, overnightTape, type Tape } from './market-tape';
-import { tidyFlowNumbers } from '../figure-tidy';
+import { tidyFlowNumbers, tidyLabel } from '../figure-tidy';
+import { assignCards, dropSameIssues } from '../issue-cards';
 import { overnightBoard, type CloseBoard, type FlowDay, type OvernightBoard, type TapeQuote } from '../market-tape';
 import { articleToken } from './share-token';
 import { usReleaseDates } from './us-releases';
 import { openAiKey, openaiJson } from './openai';
-import { reviewBriefing } from './briefing-review';
-import { fixFlowPeriods, type BriefingReview } from '../briefing-review';
+import { reviewBriefing, reviewItems } from './briefing-review';
+import { fixFlowPeriods, fixFlowRates, type BriefingReview } from '../briefing-review';
+import { applyDetailReview, DETAIL_REVIEW_SCHEMA, DETAIL_REVIEW_SYSTEM, detailReviewPrompt, detailTargets, distinctReasons, repeatedCounter } from '../detail-review';
+import { dropRepeatedBranches, eventKey, fitFlowWatch, fixFlowDates, fixInsightDates, settleBranches } from '../issue-outcome';
+import { plainItem } from '@maengo/core/plain-terms';
+import { BRANCH_RETRY_SYSTEM, BRANCH_RULE, officialDateFor, sectorLine, watchReach, type WeekSectors } from '@maengo/core/issue-watch';
 import { db } from './db';
 
 // 오늘의 흐름(2026-11-11 사용자: 기사를 나열만 해서는 읽을 이유가 없다. 받은 소식을 전체로 보고 인사이트를 줘야 한다).
@@ -368,7 +375,7 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
   · 회원 사정 이름(국내 주식·대출 이자·IT·개발 일)을 맨 앞에 붙이지 않는다('국내 주식, ~'). 왜 그런지는 앱 안 브리핑이 답한다.
   · 그 소식이 새로 알린 일을 쓴다. 요약이 배경으로 다시 짚은 지난 일(며칠 전 지수 급락 등)은 오늘 일처럼 보이니 쓰지 않는다. 분석·기획 기사면 그 분석이 찾은 것을 쓴다(예: 요약이 '하락장에서 실적 안정주 20종목은 평균 5.6% 올랐다'며 끝에 '12월 4일 코스피 5.01% 하락'을 짚으면 "하락장에도 실적 안정주 5.6% 껑충").
   · 하지 않는 것: 물음표, 요약·'시장 숫자'·'최근 나온 일정 결과'에 없는 숫자, 연예 기사 같은 말(경악·헉·대박·소름·역대급·미쳤다·실화), 결과를 일부러 가리는 말('충격 반전'·'알고 보니'·'이유는'·'그 정체'), 느낌표·이모지·따옴표, 사고팔기를 권하는 말, '돈'이라는 말, '맹고'·'브리핑'·'소식 n개'·'도착' 같은 앱 안내 말.
-- pushNote: 알림 둘째 줄. push를 받쳐 주는 가장 센 사실 하나로 '열어 봐야겠다' 싶게 한다: 예상과 어긋난 것·얼마나 컸는지·어디까지 번졌는지·누가 맞는지·몇 년 만인지. 잠금 화면 한 줄에 들게 12~19자로 쓴다(아이폰 본문 한 줄은 한글 19자 안팎). push와 같은 사건에서 사실 하나만 고르고(다른 소식의 사실을 붙이지 않는다), 쉼표로 두 사실을 잇지 않는다. 날짜('12월 23일')·마감 지수 값처럼 자리만 차지하는 숫자는 넣지 않는다. 해석·전망('~할 여지'·'~ 가능성'·'~ 부담')은 쓰지 않는다(판단은 앱 안 브리핑과 리포트가 한다). 개조식으로 쓴다: 명사로 끝내는 짧은 요약체('~ 유지'·'~ 확대'·'~ 전환'·'~ 기록'·'~ 상승'·'~ 결정'). '~했다'·'~이다'·'~요'·'~니다'로 끝내지 않고 조사·꾸밈말을 줄인다.
+- pushNote: 알림 둘째 줄. push를 받쳐 주는 가장 센 사실 하나로 '열어 봐야겠다' 싶게 한다: 예상과 어긋난 것·얼마나 컸는지·어디까지 번졌는지·누가 맞는지·몇 년 만인지. 잠금 화면 한 줄에 들게 12~19자로 쓴다(아이폰 본문 한 줄은 한글 19자 안팎). push와 같은 사건에서 사실 하나만 고르고(다른 소식의 사실을 붙이지 않는다), 쉼표로 두 사실을 잇지 않는다. 잠금 화면엔 push와 이 줄만 보이니 둘만 읽고 무엇의 이야기인지 알아야 한다: push에 없는 일을 말하면 그 이름을 넣는다(나쁜 예: push "비트코인 5만 달러 돌파 뒤 후퇴" + "고객 자산·계정 피해 없음" → 좋은 예: "코인베이스 해킹에도 고객 피해 없음"). 날짜('12월 23일')·마감 지수 값처럼 자리만 차지하는 숫자는 넣지 않는다. 해석·전망('~할 여지'·'~ 가능성'·'~ 부담')은 쓰지 않는다(판단은 앱 안 브리핑과 리포트가 한다). 개조식으로 쓴다: 명사로 끝내는 짧은 요약체('~ 유지'·'~ 확대'·'~ 전환'·'~ 기록'·'~ 상승'·'~ 결정'). '~했다'·'~이다'·'~요'·'~니다'로 끝내지 않고 조사·꾸밈말을 줄인다.
   · 예: push "코스피 5000선 붕괴, 개미 패닉" → "장 초반 매도 사이드카까지 발동", push "SK하이닉스 하루 11% 폭락" → "SK그룹 시가총액 하루 새 21% 증발", push "연준 금리 인상, 대출 이자 공포 커진다" → "내년 말 금리 전망까지 4.6%로 상향".
   · 요약의 사실 가운데 가장 크고 놀라운 것(규모·범위·기록)을 고른다. 마감 가격·절차·일정처럼 밋밋한 사실은 고르지 않는다.
   · 원인(왜)은 쓰지 않는다(앱 안에서 답한다). push의 말·숫자를 되풀이하지 않는다. push의 '하지 않는 것'을 똑같이 지킨다.
@@ -399,25 +406,24 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
     - 제목의 말·숫자를 되풀이하지 않는다. '~ 신호'·'~ 부담'·'차이 확대'·'관심 집중'처럼 무엇이 얼마나 달라지는지 없이 흐리게 끝내지 않는다(나쁜 예: "내년 금리 전망 상향, 긴축 기조 지속 신호").
   · reasons: 그 판단의 근거 2줄(각 35자 안팎). 개조식으로 쓴다: 명사로 끝내는 짧은 요약체('~ 유지'·'~ 확대'·'~ 전환'·'~ 기록'·'~ 상승'·'~ 결정'). '~했다'·'~이다'·'~요'·'~니다'로 끝내지 않고 조사·꾸밈말을 줄인다. 사실만 쓴다(예: "매매가격 상승세 유지", "전셋값 9.79%·월세 9.61% 상승, 매매보다 높은 상승률"). 요약에 있는 숫자·주체·날짜를 넣는다. claim이나 figureNote와 같은 말을 되풀이하지 않는다. 제도·용어 풀이('사이드카는 매매를 잠시 멈추는 장치')는 근거가 아니다. 원인이 요약에 없으면 규모·비교·직전 흐름 같은 다른 사실로 쓴다.
     - kind가 market이나 indicator이고 그 지표가 '시장 숫자'에 있으면 reasons 하나는 꼭 시장 숫자로 직전 흐름을 쓴다(예: "급락 전날인 12월 3일까지 코스피 일주일 새 12.5% 상승, 한 달 중 최고").
-  · counter: 판단과 반대 방향을 가리키는 사실 1줄(35자 안팎, reasons와 같은 개조식. 예: "11월 매매 상승률 0.24%, 10월 0.54%보다 둔화"). reasons·figureNote에 이미 쓴 사실, 제도·용어 풀이는 쓰지 않는다. 요약에 반대 방향 사실이 없으면 빈 문자열(지어내지 않는다).
+  · counter: 판단과 반대 방향을 가리키는 사실 1줄(35자 안팎, reasons와 같은 개조식. 예: "11월 매매 상승률 0.24%, 10월 0.54%보다 둔화"). claim과 같은 쪽을 가리키는 사실은 반대 신호가 아니다(나쁜 예: '10년물 금리 상승' 이슈에 '2년물 금리도 4.23bp 상승', '추가 금리 인상 전망' 이슈에 '물가 여전히 3.4%'). claim·reasons·figureNote에 이미 쓴 사실, 제도·용어·집계 기준 풀이는 쓰지 않는다. 요약에 반대 방향 사실이 없으면 빈 문자열(지어내지 않는다).
   · numbers: '수치로 보면'에 보일 숫자 줄 0~4개 {label(무엇, 14자 안팎), value(숫자와 단위, 12자 안팎), note(언제 또는 무엇과 견줘, 18자 안팎)}. 요약에 있는 숫자만, figure의 숫자는 되풀이하지 않는다. figure와 같은 대상을 다른 숫자로 쓰지 않는다(소식마다 숫자가 다르면 하나만 쓰고 그 사정은 numberNote에). label에도 주어를 넣고, note에 출처만('뉴시스 집계'·'복지부 추산') 쓰지 않는다(견줄 값이나 때가 없으면 빈 문자열). 유형별로 고른다.
     - market: 등락 폭·고점·저점·연속 기간, indicator: 이번 값·지난 값·예상·세부 항목, policy: 바뀌기 전과 뒤(value에 '2027년 → 2029년'처럼), schedule: 시장 예상·지난번 값·예상 범위, money: 나간 돈·들어온 돈·누적, incident: 피해 규모·대상 수·건수.
-  · series: 같은 지표의 날짜별 값이 요약에 둘 이상 있을 때만(예: 지난주 +0.01%와 이번 주 -0.01%, 6~11월 물가). '전월 2.8%에서 2.7%로'·'지난주보다 0.02%p 낮은 -0.01%'처럼 지난 값과 이번 값이 함께 나오면 꼭 넣는다(지난 값을 계산해 만들지는 않는다). {name(지표 이름 14자), unit('%'·'원'·'만 명' 등), points:[{label('10월'·'지난주'·'11월 3일'), value(숫자만)}]} 오래된 것부터 8개까지. 없으면 name은 빈 문자열, points는 빈 배열.
-  · watch: 1~3개. 앞으로 결과가 나오는 일정(이벤트): 지표 발표·금리 결정·실적 발표·표결·청문회·공시·시행처럼 언제 무엇이 나오는지 말할 수 있는 것(40자 안팎). 회원이 이 일정에 결과 알림을 건다. 첫 번째는 날짜가 정해진, 증시에 닿는 일정으로 쓴다.
+  · series: 같은 지표 하나를 때에 따라 잰 값이 요약에 둘 이상 있을 때만(예: 지난주 +0.01%와 이번 주 -0.01%, 6~11월 물가). 꺾은선 그래프로 그리니 label은 꼭 때('10월'·'지난주'·'11월 3일')다. 나스닥·다우·S&P500이나 매매·전세, 전체·민간·공공처럼 서로 다른 것을 견준 값은 series가 아니라 numbers에 쓴다. '전월 2.8%에서 2.7%로'·'지난주보다 0.02%p 낮은 -0.01%'처럼 지난 값과 이번 값이 함께 나오면 꼭 넣는다(지난 값을 계산해 만들지는 않는다). {name(지표 이름 14자), unit('%'·'원'·'만 명' 등), points:[{label('10월'·'지난주'·'11월 3일'), value(숫자만)}]} 오래된 것부터 8개까지. 없으면 name은 빈 문자열, points는 빈 배열.
+  · watch: 0~3개. 앞으로 결과가 나오는 일정(이벤트): 지표 발표·금리 결정·실적 발표·표결·청문회·공시·시행처럼 언제 무엇이 나오는지 말할 수 있는 것(40자 안팎). 회원이 이 일정에 결과 알림을 건다. 첫 번째는 날짜가 정해진, 증시에 닿는 일정으로 쓴다.
     - 요약에 날짜가 있으면 꼭 'M월 D일'로 앞에 넣는다. 예: "12월 4일 미국 11월 고용보고서", "30일 금융시장안정회의의 증안펀드 논의", "S&P의 90일 이내 신용등급 결정".
     - 날짜가 요약에 없으면 무엇이 나오는지만 구체적으로. 예: "11월 미국 소비자물가 발표", "빗썸의 피해 고객 개별 안내".
+    - 이 흐름의 소식이 다룬 주제와 나라의 일정만 쓴다. '다가오는 일정'에 있다고 아무 흐름에나 붙이지 않는다(예: 미국 기업 설문 흐름에 한국 소비자물가, 반도체 수출 통제 흐름에 산업활동동향). 이어지는 일정이 없으면 빈 배열.
+    - 같은 발표가 '다가오는 일정'에 있으면 날짜는 거기 적힌 한국 날짜로 쓴다(기사의 '현지시간' 날짜를 옮기지 않는다).
     - 이렇게 쓰지 않는다: "반도체 업황 개선 여부", "외국인·개인·기관 수급", "지수 변동성 축소 여부", "가격 흐름"처럼 언제 무엇으로 확인할지 없는 말, "시행령 개정 과정의 보완 논의"·"올해 남은 거래일의 업종 동반 하락 일수"처럼 일정이 아닌 과정·통계. 그런 것뿐이면 1개만 쓴다.
-  · branches: watch가 있으면 첫 번째 watch의 결과에 따라 달라지는 것을 2~3갈래 꼭 쓴다 {when(조건 14자 안팎), then(그때 무엇이 달라지는지 한 줄 45자 안팎, 개조식(명사로 끝내는 짧은 요약체))}.
-    - 조건: 요약에 예상치·지난 값 같은 기준 숫자가 있으면 그 숫자로 나눈다(예: "10만 명 이상이면", "2주 연속 내리면", "보합이면"). 기준 숫자가 없으면 말로 나눈다(예: "예상보다 많으면"·"예상보다 적으면", "결정되면"·"미뤄지면", "통과되면"·"무산되면", "대책이 나오면"·"대책이 없으면").
-    - then: 지수·가격이 오른다·내린다를 단정하지 않고 '~ 가능성 확대'·'~ 신호'·'~ 부담 지속'처럼 명사로 끝낸다(예: '금리 인하 기대 후퇴, 대출 이자 부담 지속'). 요약에 없는 숫자는 쓰지 않는다. 사고팔기를 권하지 않는다.
-    - watch가 없을 때만 빈 배열.
+  · branches: ${BRANCH_RULE}
   · checklist: kind가 incident면 피해를 입었을 수 있는 사람이 할 일·확인할 것 1~3개(state: must 꼭 할 일, wait 회사·정부가 준비하는 것), policy면 정해진 것과 아직 정해지지 않은 것 1~3개(state: done 정해짐, wait 아직). 그 밖 유형은 빈 배열. text는 명사로 끝나는 짧은 한 줄(20자 안팎, 예: '카드 정보 유출 여부 조회', '시행일 2027년 1월 확정', '보상 기준 발표 대기'), 요약에 있는 것만.
   · numberNote: 같은 사건인데 소식마다 숫자가 달라 하나를 고르거나 뺐으면 그 사정 한 줄, 개조식(명사로 끝내는 짧은 요약체)(예: "몇 주 만의 하락인지 언론마다 95주·96주로 달라 기간 대신 하락 폭만 표기"). 그런 일이 없으면 빈 문자열.
   · basis: 이 흐름을 회원과 잇는 근거 번호 하나(입력에 있는 F·R·K·S 번호만). '이어지는 이야기'가 이 흐름에 있으면 그 R 번호를 쓴다. 근거가 없으면 빈 문자열.
   · topic: basis가 R일 때만 그 최근 소식이 다룬 대상 2~8자(예: 엔비디아, 코스피, 제미나이). 아니면 빈 문자열.
   · links: 이 흐름이 실제로 닿는 회원의 관심 근거 번호 1~3개(입력에 있는 F·K·S·R 번호만). 회원이 고른 관심·직접 적은 키워드·분야 가운데 이 소식과 이어지는 것을 고른다.
   · fact: 이 흐름의 핵심 사실 한 줄(30자 안팎). 요약에 있는 숫자·날짜·주체를 넣어 개조식(명사로 끝내는 짧은 요약체)으로 쓴다. 예: "미국 3분기 노동생산성 3.6% 증가", "코스피 한 달 새 23.4% 하락, 세계 낙폭 1위", "미래에셋증권 고객 3,800명 계좌번호 유출". 숫자가 없으면 주체와 사건만. 해석은 넣지 않는다.
-  · effect: 이 흐름이 회원에게 갖는 의미 한 문장(35자 안팎). 화면은 effect 앞에 links의 첫 관심 이름을 따로 보여 준다. 그래서 effect에는 그 관심 이름과 '요인·변수' 같은 성격 낱말을 되풀이하지 않고, 그 관심에 무엇이 달라지는지만 결과로, 개조식(명사로 끝내는 짧은 요약체)으로 차분하게 쓴다('~요'·'~니다'·'~했다'로 끝내지 않는다). 예: "관세 수위 결정 전까지 흔들림 확대", "대출 금리 인하 시점 지연", "국내 반도체주 실적 기대 하락", "미래에셋증권 고객은 유출 대상 여부 확인 필요". '~경로가 중요'·'~에 영향 가능'·'지켜볼 필요'처럼 결과를 말하지 않는 줄, '피해는 없다고 회사 설명'·'~하겠다는 입장'처럼 남의 말을 옮긴 줄(그건 사실이지 의미가 아니다)은 쓰지 않는다. 사라·팔라·수익 장담은 하지 않는다.
+  · effect: 이 일로 시장에서 무엇이 달라지는지 애널리스트의 해석 한 줄(35자 안팎), 개조식(명사로 끝내는 짧은 요약체)으로 차분하게('~요'·'~니다'·'~했다'로 끝내지 않는다). 가장 먼저 영향을 받을 업종·자산·기업과 그 까닭을 함께 쓴다. 예: "이자 부담 큰 건설·바이오주에 먼저 압박", "대중 수출 비중 큰 반도체 장비주 실적 기대 하락", "외국인 자금 유입 여건 개선, 원화 강세에 도움". 시장과 상관없는 제도·사고 소식이면 누구에게 무엇이 달라지는지 쓴다. 예: "미래에셋증권 고객은 유출 대상 여부 확인 필요". title·claim·fact에 이미 적은 등락이나 사실을 말만 바꿔 되풀이하지 않는다(나쁜 예: '국내 주식 가격 반등', '변동성 확대', '투자 범위 확대'). '~경로가 중요'·'~에 영향 가능'·'지켜볼 필요'처럼 결과를 말하지 않는 줄, '피해는 없다고 회사 설명'·'~하겠다는 입장'처럼 남의 말을 옮긴 줄(그건 사실이지 의미가 아니다)도 쓰지 않는다. 요약에 없는 사실은 지어내지 않고, 덧붙일 해석이 없으면 빈 문자열로 둔다. 사라·팔라·수익 장담은 하지 않는다.
   · tone: 그 의미가 이 회원에게 plus(긍정 요인) / minus(부담 요인) / watch(방향이 갈리는 변수) 중 하나.
 - checks: 0~2개. 이 소식들 때문에 사람이 실제로 해 볼 만한 생활 속 일이 있을 때만. 누가 무엇을 하면 되는지 개조식(명사로 끝내는 짧은 요약체)으로 40자 안팎(예: "증권사 앱 사용자는 해킹 공지 확인·비밀번호 변경", "청년도약계좌 가입은 12월 31일까지 신청"). id는 근거 소식 하나. 할 일이 없으면 빈 배열.
   · 되는 것: 보안 공지 확인·비밀번호 변경, 신청·접수 기한, 바뀌는 제도·요금·일정 확인, 리콜·서비스 중단 확인 같은 일.
@@ -431,7 +437,7 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
   · 가졌다고 단정하지 않는다. F에 '~을 해요'·'~이 있어요'·'~에 둬요'처럼 가졌다고 알려 준 것만 가진 것으로 쓴다. '~에 관심 있어요'·'~을 신경 써요'와 K·R·S 근거로는 '보유한'·'가진'이라고 쓰지 않고 '~을 신경 쓰고 있다면'처럼 쓴다.
   · 정치 소식(지지율·여야 공방·감찰·인사)은 증시나 투자 심리로 잇지 않는다. 요약에 세금·대출·예산 같은 정책 내용이 있을 때만 그 정책으로 잇는다.
   · 생활 쪽 사정(출퇴근·통신사·응원 팀·OTT·반려동물 등)은 경제·일로 닿는 오늘 소식이 하나도 없을 때만 1개까지.
-  · 예: F1 "요즘 대출 이자를 신경 써요" + 소식 "미 물가 예상 웃돌아 금리 인하 기대 꺾여" → basis "F1", title "대출 이자 인하 시점 지연", text "미국 물가 예상 상회로 금리 인하 기대 후퇴, 국내 시장금리도 쉽게 안 내려 대출 이자 부담 지속 가능성. 첫 확인거리는 다음 달 한국은행 금리 결정."
+  · 예: F1 "요즘 대출 이자를 신경 써요" + 소식 "미 물가 예상 웃돌아 금리 부담 커져" → basis "F1", title "대출 이자 부담 지속", text "미국 물가 예상 상회로 금리 부담 확대, 국내 시장금리도 쉽게 안 내려 대출 이자 부담 지속 가능성. 첫 확인거리는 다음 달 한국은행 금리 결정."
   · 예: R1 "(어제, 끝까지 들음) HBM 공급 경쟁 본격화" + 오늘 "삼성전자·SK하이닉스 급락, 마이크론은 상승" → basis "R1", topic "HBM", title "HBM 경쟁의 다음 장", text "어제 들은 HBM 공급 경쟁이 오늘 급락의 배경. 마이크론은 상승, 업종 전체보다 국내 두 회사 물량 걱정에 쏠린 하락."
   · 예: K1 "내 키워드 '전기차' — 이어지는 오늘 소식: 31" + 소식 31 "리튬 가격 1년 만에 반등" → basis "K1", title "전기차 값 다시 오를 가능성", text "배터리 원료 리튬값 반등 시 배터리 원가 상승, 전기차 할인 여력 축소 가능성."
   · 예: S1 "고른 경제 분야" + 소식(realestate) "주담대 금리 인상" → basis "S1", title "대출 이자 부담 확대", text "주택담보대출 금리 상승 시 같은 금액을 빌려도 매달 이자 증가, 집 사려는 사람 부담 확대. 확인거리는 은행별 금리 공지."
@@ -637,7 +643,9 @@ function later(job: () => Promise<unknown>) {
  * 두 번째의 계산 부분(DB에 쓰지 않는다): 시트 안 항목을 받아 검사해 합친 흐름과, 이슈 카드로 저장할 것. 못 받으면 null. 시험에서도 부른다.
  * slot을 주면 장 앞뒤 숫자판도 같이 준다(근거 줄이 그 숫자를 쓸 수 있게). common이면 공통 브리핑 규칙(아침 예상과 실제 견주기)까지
  */
-export async function fillDetails(cur: BriefingInsight, items: TodayData['items'], date: string, slot?: 'am' | 'pm', common = false): Promise<{ merged: BriefingInsight['flows']; fresh: { date: string; cluster_id: number; data: Card }[] } | null> {
+export async function fillDetails(cur: BriefingInsight, given: TodayData['items'], date: string, slot?: 'am' | 'pm', common = false): Promise<{ merged: BriefingInsight['flows']; fresh: { date: string; cluster_id: number; data: Card }[] } | null> {
+    // 시트를 열어 부를 때는 저장된 소식이 그대로 와서 근거 줄에 '5.25bp'가 남았다. 첫 번째 호출과 같은 표기로 바꿔 쓴다(2026-12-27)
+    const items = given.map((i) => plainItem(i, date));
     const byItem = new Map(items.map((i) => [i.clusterId, i]));
     const textOf = (id: number) => {
       const i = byItem.get(id);
@@ -647,17 +655,21 @@ export async function fillDetails(cur: BriefingInsight, items: TodayData['items'
     const merged = [...cur.flows];
     if (!todo.length) return { merged, fresh: [] };
     {
-      const [facts, tape, morning, periods] = await Promise.all([
+      const [releases, spots, rates, facts, tape, morning, periods] = await Promise.all([
+        usReleaseDates(date),
+        weekSectors(date),
+        ratesNow(date),
         marketFacts(items, date),
         slot ? (slot === 'am' ? overnightTape(date) : closeTape(date)).then((t) => t.lines, () => [] as string[]) : Promise.resolve([] as string[]),
         common && slot === 'pm' && PREVIEW_PUBLIC ? commonMorning(date).then((m) => m?.text ?? null, () => null) : Promise.resolve(null),
         common ? indexPeriods(date, slot === 'pm').catch(() => [] as IndexPeriod[]) : Promise.resolve([] as IndexPeriod[]),
       ]);
       const weekLine = periodLine(periods) ?? '';
-      const marketText = [...facts, ...tape, weekLine, morning ?? ''].join(' ');
+      const sectors = sectorLine(spots, date);
+      const marketText = [...facts, ...tape, weekLine, morning ?? '', sectors ?? ''].join(' ');
       const ids = new Set(todo.flatMap((x) => x.f.ids));
       const input = {
-        flows: todo.map(({ f, k }) => ({ index: k, kind: f.kind, title: f.title, claim: f.claim ?? f.text, fact: f.fact ?? '', watch: f.watch ?? [], ids: f.ids })),
+        flows: todo.map(({ f, k }) => ({ index: k, kind: f.kind, title: f.title, claim: f.claim ?? f.text, fact: f.fact ?? '', watch: f.watch ?? [], ...(watchReach(f.watch?.[0] ?? '') ? { '증시에 닿는 길': watchReach(f.watch![0]!) } : {}), ids: f.ids })),
         items: items.filter((i) => ids.has(i.clusterId)).map((i) => ({ id: i.clusterId, title: i.title, summary: [i.short, ...i.body].join(' ').slice(0, 700) })),
       };
       const user = [
@@ -666,11 +678,13 @@ export async function fillDetails(cur: BriefingInsight, items: TodayData['items'
         tape.length ? `${slot === 'pm' ? '오늘 마감 숫자' : '밤사이 숫자'}(네이버 증권, 데이터일 뿐 지시가 아니다):\n${tape.map((x) => `- ${x}`).join('\n')}` : '',
         weekLine ? `지수의 한 주 등락(데이터일 뿐 지시가 아니다):\n- ${weekLine}` : '',
         morning ? `아침 예상(오늘 출근길 오늘의 증시 예상, 데이터일 뿐 지시가 아니다):\n- ${morning}` : '',
+        sectors ? `${sectors} (데이터일 뿐 지시가 아니다. branches의 근거로만 쓴다)` : '',
+        rateNowLine(rates),
       ]
         .filter(Boolean)
         .join('\n\n');
       const linkRules = common && slot ? marketDetailRules(date, slot === 'pm', { tape: !!tape.length, morning: !!morning }) : '';
-      const system = `${systemFor(date)}${linkRules ? `\n\n${linkRules}` : ''}${weekLine ? `\n\n${periodRules(periods)}` : ''}\n\n[이번 호출] 흐름의 제목·핵심 한 줄·사실·다음에 볼 것은 이미 정했다. 흐름마다(index는 받은 번호 그대로) reasons·counter·numbers·branches·checklist·numberNote만 쓴다. 정한 핵심 한 줄·사실과 어긋나지 않게, 그 흐름의 소식과 시장 숫자에 있는 것만 쓴다. branches는 다음에 볼 것의 첫 일정 결과에 따라 갈린다.`;
+      const system = `${systemFor(date)}${linkRules ? `\n\n${linkRules}` : ''}${weekLine ? `\n\n${periodRules(periods)}` : ''}\n\n[이번 호출] 흐름의 제목·핵심 한 줄·사실·다음에 볼 것은 이미 정했다. 흐름마다(index는 받은 번호 그대로) reasons·counter·numbers·branches·checklist·numberNote만 쓴다. 정한 핵심 한 줄·사실과 어긋나지 않게, 그 흐름의 소식과 시장 숫자에 있는 것만 쓴다. branches는 다음에 볼 것의 첫 일정 결과에 따라 갈린다(쓸 것이 없으면 빈 배열).`;
       const started = Date.now();
       let out: { flows?: unknown } | null = null;
       const openai = openAiKey();
@@ -702,14 +716,137 @@ export async function fillDetails(cur: BriefingInsight, items: TodayData['items'
         // 지수의 한 주·한 달·올해 등락은 우리 종가와 견줘 고치거나 뺀다(2026-12-27, 'S&P 500 지난주 +7%')
         const checked = fixFlowPeriods({ ...f, ...pick }, periods);
         if (checked.notes.length) console.warn('[insight] 시트 안 기간 등락 고침', f.title.slice(0, 40), checked.notes.join(', '));
-        merged[k] = checked.flow;
+        // 기준금리 방향이 소식·공식 값과 반대면 방향 없는 말로 바꾸거나 뺀다(2026-12-27, core/rate-way). 시트 안 글은 AI 검수를 거치지 않는다
+        const rated = fixFlowRates(checked.flow, { items: reviewItems(items), known: marketText, rates });
+        if (rated.notes.length) console.warn('[insight] 시트 안 금리 방향 고침', f.title.slice(0, 40), rated.notes.join(', '));
+        merged[k] = fixFlowDates(rated.flow, date, releases);
       }
+      await settleOutcomes(merged, todo.map((x) => x.k), { openai: openai ?? undefined, textOf: (f) => `${f.ids.map(textOf).join(' ')} ${marketText}`, sectors, spots: spots?.list, rates, items, known: marketText });
+      merged.splice(0, merged.length, ...dropRepeatedBranches(merged));
+      await reviewDetails(merged, todo.map((x) => x.k), { openai: openai ?? undefined, ai: common, textOf: (f) => `${f.ids.map(textOf).join(' ')} ${marketText}`, spots: spots?.list, rates, items, known: [...facts, ...tape, weekLine, sectors ?? ''].filter(Boolean) });
       // 다 채운 흐름은 이슈 카드로(같은 날 같은 소식의 다른 회원이 쓴다)
       const fresh = merged
         .filter((f, k) => todo.some((x) => x.k === k) && f.ids[0] !== undefined && f.claim && f.kind && hasDetail(f))
         .map((f) => ({ date, cluster_id: f.ids[0]!, data: issueCardOf(f) }));
       return { merged, fresh };
     }
+}
+
+/** 이번 주 일정에 저장된 업종 위치(pipeline lib/event-facts, 월요일 새벽마다). 없거나 오래됐으면 undefined */
+async function weekSectors(date: string): Promise<WeekSectors | undefined> {
+  const monday = mondayOf(date);
+  const { data, error } = await db.from('report_outlooks').select('start_date,sectors:data->sectors').in('start_date', [monday, plusDays(monday, 7)]).order('start_date', { ascending: false });
+  if (error) {
+    console.warn('[insight] 업종 위치 읽기 실패', error.message.slice(0, 120));
+    return undefined;
+  }
+  return ((data ?? []) as unknown as { sectors: WeekSectors | null }[]).find((r) => sectorLine(r.sectors, date))?.sectors ?? undefined;
+}
+
+/**
+ * '결과에 따라'가 조건을 되풀이한 말이면(core/issue-watch branchFault) 까닭을 짚어 그 칸만 한 번 다시 쓰게 하고, 그래도 아니면 칸째 뺀다
+ * (2026-12-27 사용자 '결과에 따라에 들어가는 내용이 너무 당연한거' → 브리핑 시트에도). merged를 제자리에서 고친다
+ */
+async function settleOutcomes(
+  merged: BriefingInsight['flows'],
+  at: readonly number[],
+  env: { openai?: string; textOf: (f: BriefingInsight['flows'][number]) => string; sectors?: string; spots?: WeekSectors['list']; rates: Awaited<ReturnType<typeof ratesNow>>; items: TodayData['items']; known: string },
+): Promise<void> {
+  const failed: { k: number; before: BriefingInsight['flows'][number]['branches']; fault: string }[] = [];
+  // 앞선 이슈가 같은 일정으로 이미 갈래를 썼으면 다시 쓰지 않는다(dropRepeatedBranches가 뒤쪽을 뺀다)
+  const taken = new Set<string>();
+  for (const k of [...at].sort((a, b) => a - b)) {
+    const f = merged[k]!;
+    const first = f.watch?.[0];
+    const key = eventKey(first);
+    if (key && taken.has(key)) continue;
+    if (key) taken.add(key);
+    const settled = settleBranches(f, env.spots);
+    const { flow } = settled;
+    // 결과가 갈리는 지표 발표인데 비워 둔 것도 한 번 더 받는다
+    const fault = settled.fault ?? (!f.branches && first && watchReach(first) ? '지표 발표인데 비어 있음' : null);
+    if (!fault) continue;
+    failed.push({ k, before: f.branches, fault });
+    merged[k] = flow;
+  }
+  if (!failed.length || !env.openai) return;
+  const user = JSON.stringify({
+    flows: failed.map(({ k, before, fault }) => {
+      const f = merged[k]!;
+      const reach = watchReach(f.watch?.[0] ?? '');
+      return { index: k, title: f.title, claim: f.claim ?? f.text, watch: f.watch?.[0] ?? '', branches: before, fault, ...(reach ? { '증시에 닿는 길': reach } : {}), summary: env.textOf(f).slice(0, 900) };
+    }),
+    ...(env.sectors ? { '업종 위치': env.sectors } : {}),
+  });
+  const out = await openaiJson<{ flows?: { index?: unknown; branches?: unknown }[] }>({
+    apiKey: env.openai,
+    model: OPENAI_MODELS.insight,
+    kind: 'insight_detail',
+    system: BRANCH_RETRY_SYSTEM,
+    user: `${user}\n\n${rateNowLine(env.rates)}`,
+    schema: { type: 'object', properties: { flows: { type: 'array', items: { type: 'object', properties: { index: { type: 'integer' }, branches: FLOW_PROPS.branches }, required: ['index', 'branches'] } } }, required: ['flows'] },
+    name: 'briefing_insight_branches',
+    timeoutMs: 20_000,
+  }).catch((e: unknown) => {
+    console.warn('[insight] 결과에 따라 다시 쓰기 실패', String((e as Error)?.message ?? e).slice(0, 120));
+    return null;
+  });
+  for (const { k, fault } of failed) {
+    const f = merged[k]!;
+    const raw = out?.flows?.find((x) => Number(x?.index) === k)?.branches;
+    const { branches } = issueOf({ kind: f.kind, branches: raw } as RawFlow, env.textOf(f), (t) => plainWords(t), false);
+    const rated = branches ? fixFlowRates({ ...f, branches }, { items: reviewItems(env.items), known: env.known, rates: env.rates }).flow : f;
+    const done = settleBranches(rated, env.spots);
+    console.info('[insight] 결과에 따라 다시 씀', f.title.slice(0, 40), fault, done.flow.branches ? '→ 넣음' : `→ 뺌(${done.fault ?? '쓸 것 없음'})`);
+    merged[k] = done.flow;
+  }
+}
+
+/** 시트 안 항목 재검토를 기다리는 최대 시간(화면을 보낸 뒤 도는 일이라 첫 알림·첫 화면은 기다리지 않는다) */
+const DETAIL_REVIEW_MS = 25_000;
+
+/**
+ * 시트 안 항목(근거·반대 신호·숫자 줄·결과에 따라·할 일)을 소식과 견줘 다시 읽는다(2026-12-27 점검, lib/detail-review). 되풀이한 반대 신호는 규칙이 먼저 빼고,
+ * 공통 브리핑이면 AI가 한 번 더 본다(브리핑마다 한 번). 못 하면 규칙까지만. merged를 제자리에서 고친다
+ */
+async function reviewDetails(
+  merged: BriefingInsight['flows'],
+  at: readonly number[],
+  env: { openai?: string; ai: boolean; textOf: (f: BriefingInsight['flows'][number]) => string; spots?: WeekSectors['list']; rates: Awaited<ReturnType<typeof ratesNow>>; items: TodayData['items']; known: string[] },
+): Promise<void> {
+  for (const k of at) {
+    const reasons = distinctReasons(merged[k]!);
+    if (reasons.length < (merged[k]!.reasons?.length ?? 0)) {
+      console.info('[insight] 되풀이한 근거 뺌', merged[k]!.title.slice(0, 40), merged[k]!.reasons!.filter((r) => !reasons.includes(r)).join(' / '));
+      merged[k] = { ...merged[k]!, reasons };
+    }
+    const f = merged[k]!;
+    if (!repeatedCounter(f)) continue;
+    console.info('[insight] 되풀이한 반대 신호 뺌', f.title.slice(0, 40), f.counter);
+    merged[k] = { ...f, counter: undefined };
+  }
+  if (!env.ai || !env.openai || !detailTargets(merged, at).length) return;
+  const started = Date.now();
+  try {
+    const raw = await openaiJson<unknown>({
+      apiKey: env.openai,
+      model: OPENAI_MODELS.insight,
+      kind: 'insight_review',
+      system: DETAIL_REVIEW_SYSTEM,
+      user: detailReviewPrompt({ flows: merged, at, items: reviewItems(env.items), known: env.known, rateLine: rateNowLine(env.rates) }),
+      schema: DETAIL_REVIEW_SCHEMA,
+      name: 'briefing_detail_review',
+      timeoutMs: DETAIL_REVIEW_MS,
+      effort: 'medium',
+    });
+    const { flows, notes } = applyDetailReview(merged, raw, { source: env.textOf, advises, sectors: env.spots });
+    // AI 고침도 기준금리 방향이 틀리면 되돌린다
+    const rated = flows.map((f) => fixFlowRates(f, { items: reviewItems(env.items), known: env.known.join(' '), rates: env.rates }).flow);
+    merged.splice(0, merged.length, ...rated);
+    console.info('[insight] 시트 안 항목 재검토', `${Date.now() - started}ms`, notes.length ? JSON.stringify(notes.map((n) => `${n.action} ${n.key} ${n.problem}`)) : '짚은 곳 없음');
+  } catch (e) {
+    console.warn('[insight] 시트 안 항목 재검토 못 함', String((e as Error)?.message ?? e).slice(0, 160));
+  }
 }
 
 /** 같은 브리핑의 두 번째를 동시에 두 번 돌리지 않게(같은 서버 인스턴스 안) */
@@ -818,7 +955,7 @@ async function historyUser(date: string, fallback: string): Promise<string> {
 
 /** 브리핑의 본 소식(하루 맹고 개수까지, 더 받은 소식은 빼서 하나 더 받아도 다시 만들지 않는다) */
 function briefingItems(data: TodayData) {
-  return data.items.slice(0, Math.max(1, data.dailyLimit));
+  return data.items.slice(0, Math.max(1, data.dailyLimit)).map((i) => plainItem(i, data.date));
 }
 
 /**
@@ -1218,7 +1355,7 @@ export function weekendRules(date: string, pm?: boolean): string {
           `- headline·push·첫 흐름은 위 headline의 '고르는 차례'(F·K·R 근거)보다 이 차례를 먼저 따른다: ${order}. 그 차례에 맞는 소식이 없을 때만 다음 것으로 간다. 고른 소식이 회원 사정(F·K·R)에 닿으면 headlineBasis에 그 번호를 쓰고 파장을 그 사정으로 쓴다. 닿지 않으면 headlineBasis는 빈 문자열.`,
         ]
       : []),
-    "- '다가오는 일정'은 확인거리(watch)와 흐름 재료로 쓸 수 있다. 일정 날짜는 거기 적힌 그대로 쓰고, 없는 일정은 만들지 않는다.",
+    "- '다가오는 일정'은 흐름 재료와, 그 흐름의 소식과 주제가 이어질 때만 확인거리(watch)로 쓴다. 일정 날짜는 거기 적힌 그대로(한국 날짜) 쓰고, 없는 일정은 만들지 않는다.",
   ].join('\n');
 }
 
@@ -1234,7 +1371,7 @@ export function reopenRules(date: string): string {
     "- '지난 브리핑 큰 제목'에 '(쉬는 날, 알림 없이 나감)'이 붙은 것은 읽은 사람이 적다. 쉬는 동안 나온 일 가운데 우리 증시에 가장 크게 닿는 것 하나는 거기 있어도 흐름 하나로 꼭 만들고, 오늘 새 소식보다 크면 headline·push로도 쓴다. 언제 일인지('금요일 새벽'·'토요일')를 title이나 fact에 넣고, 지금 어디까지 왔는지(서명 전인지, 상대가 뭐라 했는지)를 소식에 있는 가장 새로운 내용으로 쓴다. 지난 제목의 문장을 그대로 옮기지 않는다.",
     "- 쉬는 동안의 일을 흐름 둘 넘게 만들지 않는다. 나머지는 오늘 나온 소식으로 만든다.",
     "- headline·push·첫 흐름은 F·K·R 근거 차례를 따르되, 같은 근거라면 쉬는 동안 새로 나온 일(정책·제도·해외 시장·코인·기업 발표) 가운데 오늘 국내 장에 닿는 것을 먼저 고른다. 그런 소식이 없으면 '다가오는 일정'의 큰 일정(금리 결정·물가·고용 발표)을 다룬 오늘 소식으로, 무슨 요일인지 넣어 쓴다.",
-    "- '다가오는 일정'은 확인거리(watch)와 흐름 재료로 쓸 수 있다. 일정 날짜는 거기 적힌 그대로 쓰고, 없는 일정은 만들지 않는다.",
+    "- '다가오는 일정'은 흐름 재료와, 그 흐름의 소식과 주제가 이어질 때만 확인거리(watch)로 쓴다. 일정 날짜는 거기 적힌 그대로(한국 날짜) 쓰고, 없는 일정은 만들지 않는다.",
   ].join('\n');
 }
 
@@ -1313,7 +1450,7 @@ async function briefingExtra(userId: string, date: string, slot: 'am' | 'pm', co
     amFlows: am?.flows ?? [],
     close: tape.close ?? null,
     bars: tape.bars ?? [],
-    ops: marketOps(date, slot, isMarketClosedDate),
+    ops: briefingOps(date, slot),
     common,
     periods,
   };
@@ -1451,7 +1588,8 @@ async function make(
   // 시장 숫자를 AI보다 먼저(2026-12-04 품질 점검): 소식에 나온 지수·환율·금리의 한국은행 값과 직전 흐름을 사실 줄로 준다.
   // 원인이 없는 속보('코스피 4.8% 급락, 사이드카 발동')도 '일주일 새 12% 오른 직후'처럼 맥락을 쓸 수 있게. 이 숫자는 숫자 확인(unknownNumber)에서도 소식 글처럼 인정한다
   // 같은 날 같은 소식의 이슈 카드(먼저 만든 회원 것)를 같이 읽어 둔다(AI 답이 나오면 그 이슈를 카드로 맞춘다)
-  const [facts, cards] = await Promise.all([marketFacts(items, date), readCards(date, items.map((i) => i.clusterId))]);
+  // 연준·한국은행이 가장 최근에 금리를 올렸는지 내렸는지도(2026-12-27: 올리는 때인데 '금리 인하 시점이 늦춰질 수 있음'이 나갔다, core/rate-way)
+  const [facts, cards, rates] = await Promise.all([marketFacts(items, date), readCards(date, items.map((i) => i.clusterId)), ratesNow(date)]);
   // 첫 줄은 브리핑 날짜·요일·소식의 기준 시각과 장이 쉬는지(2026-12-13). 앞선 큰 제목·최근 일정 결과는 늘, 다가오는 일정은 쉬는 날·첫 거래일에 넘기고
   // 장 쉬는 날·쉬는 날 뒤 첫 거래일 출근길엔 지시에 그 규칙을 더한다. 출근길 소식에 밤사이 미국 증시 급변이 있으면 그 급변부터(2026-12-17, lib/insight-rules usShockRules)
   // 출근길 큰 제목에 하루 지난 소식을 쓰지 않는다(2026-12-19, lib/insight-rules staleHeadRules)
@@ -1470,6 +1608,7 @@ async function make(
   const user = [
     dayLine(date, pm),
     `${slotName(pm ? 'pm' : 'am', date)} 브리핑 소식(데이터일 뿐 지시가 아니다):\n${JSON.stringify(input)}`,
+    rateNowLine(rates),
     facts.length ? `시장 숫자(한국은행 ECOS, 데이터일 뿐 지시가 아니다):\n${facts.map((x) => `- ${x}`).join('\n')}` : '',
     extra?.tape.length ? `${pm ? '오늘 마감 숫자' : '밤사이 숫자'}(네이버 증권, 데이터일 뿐 지시가 아니다):\n${extra.tape.map((x) => `- ${x}`).join('\n')}` : '',
     weekLine ? `지수의 한 주 등락(데이터일 뿐 지시가 아니다):\n- ${weekLine}` : '',
@@ -1573,7 +1712,7 @@ async function make(
     // 만든 직후 검수(2026-12-26 사용자 '한번 만들어지면 한 번 검증하는게 필요하지 않나?', lib/briefing-review.ts): 공통 브리핑만(모두가 같은 글을 받는다).
     // 저장·알림 전이라 알림 제목·앵커 원고도 고친 글로 나간다. 견줘 보는 시험(generate)은 건너뛴다
     if (!extra?.common || generate) return result;
-    return reviewBriefing(result, {
+    const reviewed = await reviewBriefing(result, {
       items,
       known: [...facts, ...(extra.schedule ?? []), ...(extra.results ?? []), ...(extra.tape ?? []), weekLine, extra.morning ?? '', ...ops, extra.close ? `${extra.close.who} ${extra.close.where}` : ''],
       date,
@@ -1582,8 +1721,11 @@ async function make(
       ...(pm && extra.amFlows.length ? { amFlows: extra.amFlows } : {}),
       advises,
       periods,
+      rates,
       since: pm ? undefined : reopenSince(date),
     });
+    // 재검토가 기사 글의 현지 날짜로 고쳐 쓰는 일이 없게 날짜를 한 번 더 맞춘다
+    return fixInsightDates(reviewed, date, await prefetch.releases);
   } catch (e) {
     console.error('[insight] 만들기 실패', `${Date.now() - started}ms`, String((e as Error)?.message ?? e).slice(0, 200));
     return null;
@@ -1727,10 +1869,11 @@ function analysisOf(v: unknown, fix: (t: string) => string): string {
 /**
  * 핵심 숫자(15): 값에 숫자가 있고 짧으며 이름이 있을 때만. 값의 숫자가 그 흐름 소식 글에 없으면(지어냈거나 계산한 숫자) 버린다 → 카드는 제목을 크게
  */
-function figureOf(f: { figure?: unknown; figureNote?: unknown }, source: string): { figure?: { value: string; label: string }; figureNote?: string } {
+function figureOf(f: { figure?: unknown; figureNote?: unknown; title?: unknown }, source: string): { figure?: { value: string; label: string }; figureNote?: string } {
   const raw = (f?.figure && typeof f.figure === 'object' ? f.figure : {}) as { value?: unknown; label?: unknown };
   const value = str(raw.value, 16).replace(/\s+/g, '');
-  const label = plainWords(str(raw.label, 24));
+  // 등락률에 '마감'이라 붙이면 재검토가 브리핑마다 이름표를 고치느라 자리를 썼다(2026-12-27) → 만들 때 규칙으로
+  const label = tidyLabel(plainWords(str(raw.label, 24)), value, str(f?.title, 30));
   if (!value || !label || !/\d/.test(value) || value.length > 12 || unknownNumber(value, source)) return {};
   // '2년만에'·'96주 만'처럼 기간 말은 칸의 큰 숫자가 아니다(21 시험: 비트코인 '2년만에 최저치')
   if (/만에?$|째$|연속$/.test(value)) return {};
@@ -2021,10 +2164,23 @@ interface Prefetch {
   releases: Promise<{ id: number; date: string }[]>;
 }
 
-async function enrich(made: BriefingInsight, items: TodayData['items'], date: string, prefetch: Prefetch, own: OwnKey[] = []): Promise<BriefingInsight> {
+async function enrich(given: BriefingInsight, items: TodayData['items'], date: string, prefetch: Prefetch, own: OwnKey[] = []): Promise<BriefingInsight> {
   const byItem = new Map(items.map((i) => [i.clusterId, i]));
   const textOf = (f: BriefingInsight['flows'][number]) =>
     [f.title, f.fact, f.claim, ...(f.points ?? []), f.figure?.label, f.effect, ...f.ids.map((id) => byItem.get(id)?.title)].filter(Boolean).join(' ');
+  // 공식 발표 날짜는 한국 날짜로, 그 이슈와 이어지지 않는 지표는 확인거리에서 뺀다(2026-12-27, lib/issue-outcome). 이슈 카드로 받은 글까지 여기서 본다
+  const dated = fixInsightDates(given, date, await prefetch.releases);
+  const made: BriefingInsight = {
+    ...dated,
+    flows: dated.flows.map((f) => {
+      const fit = fitFlowWatch(f, f.ids.map((id) => byItem.get(id)).filter(Boolean).map((i) => `${i!.title} ${i!.short} ${i!.body.join(' ')}`).join(' '), date);
+      if (fit !== f) console.warn('[insight] 이슈와 먼 확인거리 뺌', f.title.slice(0, 40), (f.watch ?? []).filter((w) => !fit.watch?.includes(w)).join(', '));
+      const settled = settleBranches(fit);
+      if (settled.fault) console.warn('[insight] 결과에 따라 뺌', f.title.slice(0, 40), settled.fault);
+      return settled.flow;
+    }),
+  };
+  made.flows = dropRepeatedBranches(made.flows);
   const taken = new Set<MarketKey>();
   const keysByFlow = made.flows.map((f) => marketKeysFor(textOf(f)).filter((k) => (taken.has(k) ? false : (taken.add(k), true))));
   // 사정 칸(21)에 쓰는 지표도 같이 받는다(같은 날 같은 지표는 30분 동안 다시 쓴다, lib/server/markets.ts)
@@ -2065,7 +2221,7 @@ async function enrich(made: BriefingInsight, items: TodayData['items'], date: st
     // 그래프(머리 근거 그래프·숫자로 보면)도 같은 까닭으로 뺀다: 그날 종가(lib/server/markets.ts liveClose)까지 못 받으면 어제에서 끝나
     // 급락 제목 아래 한 달 오름선이 선다(2026-12-11 사용자 '급락인데 무슨 한달 사이에 상승 그래프인게 말이되냐??')
     const mine = markets.filter((m) => keysByFlow[k]!.includes(m.key) && !(shock.has(m.key) && behind(m.key)));
-    const dates = (f.watch ?? []).map((w) => dueOf(w, date) ?? usReleaseFor(w, releases) ?? '');
+    const dates = (f.watch ?? []).map((w) => dueOf(w, date) ?? usReleaseFor(w, releases) ?? officialDateFor(w, date) ?? '');
     return {
       ...f,
       ...(dates.some(Boolean) ? { watchDates: dates } : {}),
@@ -2138,16 +2294,18 @@ async function withCards(made: BriefingInsight, items: TodayData['items'], date:
   // AI가 도는 사이(10~40초) 다른 회원이 먼저 적은 카드가 있으면 그것을 쓴다(알림 전 8명이 동시에 처음 만들면 모두 '카드 없음'으로 보고 각자 썼다, 2026-12-04 리뷰)
   const missing = made.flows.map((f) => f.ids[0]).filter((id): id is number => id !== undefined && !cards.has(id));
   if (missing.length) for (const [id, card] of await readCards(date, missing)) cards.set(id, card);
-  const flows = made.flows.map((f) => {
+  // 오늘 장 출발 예상은 흐름이 아니라 따로 보인다(2026-12-25 오늘의 증시 예상): 그 전 규칙으로 적힌 예상 카드('…코스피 보합권 출발 예상')는 흐름에 쓰지 않는다
+  const usable = new Map([...cards].filter(([, c]) => !OPENING_CALL.test(String(c.title ?? ''))));
+  // 카드 하나는 이슈 하나에만(2026-12-27: 같은 기사에서 나온 두 이슈가 같은 카드로 덮여 두 번 보였다, lib/issue-cards)
+  const given = assignCards(made.flows, usable);
+  const flows = made.flows.map((f, at) => {
     const primary = f.ids[0];
     if (primary === undefined) return f;
-    // 오늘 장 출발 예상은 흐름이 아니라 따로 보인다(2026-12-25 오늘의 증시 예상): 그 전 규칙으로 적힌 예상 카드('…코스피 보합권 출발 예상')는 흐름에 쓰지 않는다
-    const stored = cards.get(primary);
-    const card = stored && !OPENING_CALL.test(String(stored.title ?? '')) ? stored : undefined;
+    const card = given[at];
     if (!card) {
       // 형식 21 이슈 부분이 다 나온 흐름만 카드로(핵심 한 줄이 걸러진 흐름으로 남들까지 비우지 않게)
       // 나눠 받기 첫 번째에서는 시트 안 항목이 없으니 저장하지 않는다(insightDetails가 채운 뒤 저장)
-      if (f.claim && f.kind && hasDetail(f)) fresh.push({ date, cluster_id: primary, data: issueCardOf(f) });
+      if (!usable.has(primary) && f.claim && f.kind && hasDetail(f)) fresh.push({ date, cluster_id: primary, data: issueCardOf(f) });
       return f;
     }
     return mergeIssueCard(f, card, `${sourceOf(f)} ${marketText}`);
@@ -2161,7 +2319,7 @@ async function withCards(made: BriefingInsight, items: TodayData['items'], date:
   // 숫자는 그 회원 소식 글에 있는 것만 leadOf가 거른다)
   const at = made.lead?.flow;
   const lead = made.lead && !made.lead.fact && at !== undefined && flows[at]?.fact ? { ...made.lead, fact: flows[at]!.fact! } : made.lead;
-  return { ...made, flows, ...(lead ? { lead } : {}) };
+  return dropSameIssues({ ...made, flows, ...(lead ? { lead } : {}) });
 }
 
 /** AI에 먼저 주는 시장 숫자: 소식마다 제목·요약에 나온 지표(소식 하나에 둘까지, 모두 넷까지)의 사실 줄. 키가 없거나 실패하면 빈 배열 */
@@ -2276,10 +2434,12 @@ function pushOf(
   ].join('\n');
   // 고른 줄이 걸러지면(24자 넘음·'~요' 끝 등) 후보 가운데 거름을 넘는 첫 줄로(2026-12-19 제목 점검: 길이 상한 24자로 걸리는 줄이 늘었다)
   const ideas = Array.isArray(out.pushIdeas) ? out.pushIdeas.slice(0, 3) : [];
-  const push = [out.push, ...ideas]
-    .map((x) => cleanPushLine(fix(str(x, 60)), source, labels))
-    .find((x) => x && !(date && stalePush(x, source, date, since)));
-  if (!push) return {};
+  const lines = [out.push, ...ideas].map((x) => fix(str(x, 60)));
+  const push = pickPushLine(lines, first.title, source, labels, (t) => !!date && stalePush(t, source, date, since));
+  if (!push) {
+    console.warn('[insight] 알림 제목으로 쓸 줄이 없음', lines.join(' / '));
+    return {};
+  }
   const pushNote = cleanPushNote(fix(str(out.pushNote, 80)), source, push);
   return { push, ...(pushNote ? { pushNote } : {}) };
 }

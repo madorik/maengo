@@ -1,4 +1,4 @@
-import { bestTopic, COIN_CAP, cosine, DRIVER_CAP, driverBoost, eventOutlets, HEADLINE_CAP, HEADLINE_OUTLETS, headlineBoost, isMarketHeadline, marketDriver, isBoardItem, isCoin, isMarketQuote, isMarketShock, isPromo, isSideStory, linkCap, rankDistinct, REOPEN_CAP, reopenCandidates, reorderPicked, sameStory, SIDE_CAP, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
+import { bestTopic, COIN_CAP, cosine, DRIVER_CAP, driverBoost, eventOutlets, HEADLINE_CAP, HEADLINE_OUTLETS, headlineBoost, isMarketHeadline, marketDriver, nextBatch, isBoardItem, isCoin, inScope, isMarketQuote, isMarketShock, isOldDecision, isOldIntraday, isPromo, isSideStory, linkCap, rankDistinct, REOPEN_CAP, reopenCandidates, reorderPicked, sameStory, SIDE_CAP, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
 import { addDays, isMarketClosedDate, isPushDay, kstDate, lastTradingDay } from '@maengo/core/kst';
 import { weekStart } from '@maengo/core/report';
@@ -516,10 +516,12 @@ export async function commonFeed(
   };
   /** 증시 헤드라인(지수 마감·기업 하나의 소식은 뺀다) */
   const isExtraOrOwn = (c: Candidate) => isMarketHeadline(c.title, outletsOf(c.id)) && marketDriver(c.title) !== 'index';
-  const unfit = (c: Candidate) => isPromo(c.title) || isBoardItem(c.title, slot);
+  /** 경제·증시·코인 밖 소식. 수집에서 거르지만(core/feed/scope), 거르기 전에 받은 글까지 여기서 한 번 더(어느 면인지 모르니 넓은 기준으로) */
+  const offTopic = (title: string | null | undefined) => !!title && !inScope(title, 'market');
+  const unfit = (c: Candidate) => isPromo(c.title) || offTopic(c.title) || isBoardItem(c.title, slot) || isOldIntraday(c, slot) || isOldDecision(c.title, ctx.now);
   const dropPromo = () => {
     for (const c of seen.values()) {
-      if (isPromo(c.title) || (trial?.boost !== false && isBoardItem(c.title, slot))) exclude.add(c.id);
+      if (isPromo(c.title) || offTopic(c.title) || (trial?.boost !== false && (isBoardItem(c.title, slot) || isOldIntraday(c, slot) || isOldDecision(c.title, ctx.now)))) exclude.add(c.id);
       if (trial?.boost !== false) c.boost = driverBoost(c.title) * headlineBoost(c.title, outletsOf(c.id));
       if (!extra.has(c.id) && !bestTopic(c.topics, a.weights) && isExtra(c)) extra.add(c.id);
     }
@@ -658,8 +660,9 @@ export async function commonFeed(
   let coins = 0;
   let i = 0;
   while (i < ranked.length && got.length < rest) {
-    const batch = ranked.slice(i, i + (rest - got.length));
-    i += batch.length;
+    // 어차피 못 넣을 코인은 요약하지 않는다(제목으로 먼저 안다)
+    const { batch, next } = nextBatch(ranked, i, rest - got.length, (r) => { const c = seen.get(r.clusterId); return !!c && isCoin(c); }, COIN_CAP - coins);
+    i = next;
     const ok = await Promise.all(batch.map((r) => ensureSummary(r.clusterId)));
     batch.forEach((r, k) => {
       const c = seen.get(r.clusterId);

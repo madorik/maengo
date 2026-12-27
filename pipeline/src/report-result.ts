@@ -29,6 +29,7 @@ import { mapLimit } from './lib/limit';
 import { marketsFor } from './lib/markets';
 import { pushToUser, rememberNotification } from './lib/push';
 import { recordOpenAiUsage } from './lib/usage';
+import { pressName } from '@maengo/core/title';
 import { reviewDue, weekLineIssue } from '@maengo/core/outlook-review';
 import { reviewPeriods, reviewResult, type ReviewRun } from './report-review';
 import { outlookOf, withExpectPrev } from './reports';
@@ -107,7 +108,6 @@ async function recentResultNames(userIds: string[], now: Date): Promise<Map<stri
 
 /** 이 이름의 결과를 최근에 이미 알렸는지 */
 const toldAlready = (told: Map<string, string[]>, userId: string, name: string) => (told.get(userId) ?? []).some((t) => sameStory(t, name));
-const outletOf = (name: string) => name.replace(/\s+(정치|경제|사회|세계|국제|마켓|증권|부동산|산업|IT)$/, '').trim();
 
 async function ask<T>(req: { system: string; user: string; schema: object; name: string; timeoutMs: number }, onUsage: (u: OpenAiUsage) => void): Promise<T> {
   if (!env.openaiKey) throw new Error('OpenAI 키 없음');
@@ -153,7 +153,7 @@ async function candidates(keywords: readonly string[], since: Date, primary: rea
     for (const r of data as unknown as { title: string; canonical_url: string; published_at: string | null; fetched_at: string; source: { name: string } | null }[]) {
       const at = r.published_at ?? r.fetched_at;
       if (Date.parse(at) < since.getTime() || out.has(r.canonical_url)) continue;
-      out.set(r.canonical_url, { url: r.canonical_url, title: r.title, outlet: outletOf(r.source?.name ?? '') || '기사', at });
+      out.set(r.canonical_url, { url: r.canonical_url, title: r.title, outlet: pressName(r.source?.name ?? '') || '기사', at });
     }
   }
   const first = (title: string) => (titleHits(title, primary) ? 1 : 0);

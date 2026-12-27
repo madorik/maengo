@@ -1,4 +1,4 @@
-import { MARKET_SERIES, type InsightMarket, type MarketKey, type MarketPoint } from './markets';
+import { AVERAGE_FX, MARKET_SERIES, type InsightMarket, type MarketKey, type MarketPoint } from './markets';
 import { MONEY_EXAMPLE, amountText } from './money';
 import { hasBatchim } from './util/josa';
 import type { UserContext } from './context';
@@ -234,5 +234,7 @@ export function marketFactLine(m: InsightMarket): string | null {
   const prev = m.points.at(-2)!;
   const before = m.points[Math.max(0, m.points.length - 6)]!;
   const edge = monthEdge(m.points);
-  return `${name}(한국은행 ECOS, 그날 마감 값): ${dayLabel(last.date)} ${fmt(m.key, last.value)}, 전 거래일(${dayLabel(prev.date)})보다 ${moveWord(m.key, prev.value, last.value, 2)}. 일주일 전(${dayLabel(before.date)}) ${fmt(m.key, before.value)}보다 ${moveWord(m.key, before.value, last.value)}.${edge ? ` ${edge}.` : ''}`;
+  // 달러 말고는 종가 통계가 없다. 매매기준율을 '그날 마감'이라고 하지 않는다
+  const basis = AVERAGE_FX.has(m.key) ? '매매기준율, 앞 거래일 거래의 평균이라 그날 마감 값이 아님' : m.key === 'usdkrw' ? '오후 3시 30분 마감 값' : '그날 마감 값';
+  return `${name}(한국은행 ECOS, ${basis}): ${dayLabel(last.date)} ${fmt(m.key, last.value)}, 전 거래일(${dayLabel(prev.date)})보다 ${moveWord(m.key, prev.value, last.value, 2)}. 일주일 전(${dayLabel(before.date)}) ${fmt(m.key, before.value)}보다 ${moveWord(m.key, before.value, last.value)}.${edge ? ` ${edge}.` : ''}`;
 }

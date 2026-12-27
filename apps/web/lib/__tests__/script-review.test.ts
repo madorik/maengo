@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyScriptReview, rateProblems, scriptProblemsOf, scriptReviewPrompt, scriptSentences } from "../script-review";
+import { applyScriptReview, echoes, periodFixes, rateProblems, scriptProblemsOf, scriptReviewPrompt, scriptSentences } from "../script-review";
 
 const source = "날짜: 12월 24일 목요일, 출근길\n이슈 1: 뉴욕증시 상승\n나스닥 1.14% 상승. 미국에 상장된 한국 증시 ETF(+2.19%). 전 거래일(12월 23일) 코스피 기관 순매수 9,596억 원. 11월 물가 3.8% 상승, 예상 3.7%.";
 const script = [
@@ -67,4 +67,35 @@ test("문장을 빼면 그 문장에 기대는 다음 문장도 같이 뺀다", 
 
 test("가리키는 이름이 없는 문장(referent)도 짚을 수 있다", () => {
   assert.deepEqual(scriptProblemsOf({ problems: [problem("3-1", "", "referent")] }, script).map((x) => x.kind), ["referent"]);
+});
+
+test("금리 방향: 자료에 방향이 없으면 공식 최근 방향으로, AI 고침도 반대면 비운다", () => {
+  // 12-26 퇴근길 앵커에 실제로 나간 문장
+  const p = ["날짜입니다.", "물가가 다시 오르면 금리 인하 경로를 제약할 수 있는데요.", "지금까지 퇴근길 경제 브리핑이었습니다."];
+  const src = "미국 물가가 3.4% 올랐습니다.";
+  assert.deepEqual(rateProblems(p, src), []);
+  assert.deepEqual(rateProblems(p, src, [], { us: "up", kr: "up" }).map((x) => [x.key, x.fix]), [["2-1", ""]]);
+  const ai = [{ key: "2-1", kind: "direction" as const, problem: "방향", fix: "금리 인하 시점이 늦어질 수 있습니다." }];
+  assert.deepEqual(rateProblems(p, src, ai, { us: "up", kr: "up" }).map((x) => x.fix), [""]);
+});
+
+test("고친 문장이 앞 문장의 되풀이면 넣지 않고 뺀다", () => {
+  const first = "주유소 휘발유 가격은 32주 연속 하락했습니다.";
+  assert.ok(echoes("이번 주에도 주유소 휘발유 가격 하락세가 이어졌습니다.", [first]));
+  assert.ok(!echoes("정유사 공급가격도 함께 내렸습니다.", [first]));
+  assert.ok(!echoes("서울 휘발유 가격은 1,850원입니다.", [first]));
+  const paragraphs = ["12월 27일 일요일 오후 경제 브리핑입니다. 자영업자 대출 잔액이 늘었습니다.", `${first} 국제유가가 시차를 두고 반영된 결과입니다.`, "한편 전기차 가격은 내렸습니다. 판매는 늘었습니다. 업체 사이의 할인 경쟁이 이어진 데다 새로 나온 차가 싼값에 팔리면서 평균 구입 가격도 낮아졌다는 설명입니다.", "한국은행은 대출금리가 오르면 자영업자의 이자 부담이 커질 수 있다고 밝혔습니다. 여러 금융기관에서 빚을 진 다중채무자의 비중이 절반을 넘어, 취약한 차주의 상환 여건을 살펴야 한다는 지적도 나옵니다. 저소득 자영업자의 연체율은 최근 몇 해 사이 가장 높은 수준까지 올랐습니다.", "지금까지 오후 경제 브리핑이었습니다."];
+  const source = paragraphs.join(" ");
+  const r = applyScriptReview(paragraphs, [{ key: "2-2", kind: "fact", problem: "까닭이라 단정할 수 없음", fix: "이번 주에도 주유소 휘발유 가격 하락세가 이어졌습니다." }], source);
+  assert.equal(r.notes[0]!.action, "dropped", JSON.stringify(r.notes));
+  assert.equal(r.paragraphs[1], first);
+});
+
+test("숫자의 조건에서 크기가 빠진 문장은 자료의 크기를 넣는다(2026-12-27 일요일 오후 연습)", () => {
+  const src = `${source} 금리가 0.25%p 오르면 자영업자의 연간 이자 부담은 1조 9천억 원 늘어난다.`;
+  const given = [...script.slice(0, 3), "자영업자 대출 금리가 오를 경우 연간 이자 부담이 1조 9천억 원 늘어날 것으로 한국은행이 추산했습니다.", ...script.slice(3)];
+  const out = periodFixes(given, [], src);
+  assert.equal(out.paragraphs[3], "자영업자 대출 금리가 0.25%포인트 오를 경우 연간 이자 부담이 1조 9천억 원 늘어날 것으로 한국은행이 추산했습니다.");
+  assert.equal(out.notes.length, 1);
+  assert.deepEqual(periodFixes(script, [], src), { paragraphs: script, notes: [] });
 });

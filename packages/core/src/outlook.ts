@@ -1,6 +1,6 @@
 import type { CategoryId } from './categories';
 import { EARNINGS_WEEK_MAX, type EarningsDate } from './dart';
-import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween, dueOf, majorEvent, plusDays, eventPlainName, eventShortName, gateText, type Gate, fomcMinutesDays, krReleasesOn, releaseAt, withKnownReleases } from './calendar';
+import { BOJ_DECISIONS, BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween, dueOf, majorEvent, plusDays, eventPlainName, eventShortName, gateText, type Gate, fomcMinutesDays, krReleasesOn, releaseAt, usSummerTime, withKnownReleases } from './calendar';
 
 export { MARKET_EVENT, UNCHECKABLE_EVENT, majorEvent } from './calendar';
 import { ADVICE_TO } from './context';
@@ -296,11 +296,12 @@ export function outlookCandidates(start: string, input: { us: readonly { id: num
   for (const r of input.us) {
     if (r.id === 54 && both(r.date)) continue;
     const label = r.id === 53 && both(r.date) ? '미국 GDP·개인소비지출(PCE) 물가' : US_RELEASE_LABEL[r.id];
-    if (label && inWeek(r.date)) put({ date: r.date, text: `${label} 발표(한국 시간 밤 10시 30분)`, source: 'calendar', mentions: 0, ids: [] });
+    if (label && inWeek(r.date)) put({ date: r.date, text: `${label} 발표(한국 시간 밤 ${usSummerTime(r.date) ? 9 : 10}시 30분)`, source: 'calendar', mentions: 0, ids: [] });
   }
   for (const d of BOK_RATE_DECISIONS) if (inWeek(d)) put({ date: d, text: '한국은행 기준금리 결정(금융통화위원회)', source: 'calendar', mentions: 0, ids: [] });
-  // FOMC 결정은 미국 날짜 오후 2시 → 한국 시각 다음 날 새벽 4시
-  for (const d of FOMC_DECISIONS) if (inWeek(plusDays(d, 1))) put({ date: plusDays(d, 1), text: '미국 FOMC 기준금리 결정 발표(한국 시간 새벽 4시)', source: 'calendar', mentions: 0, ids: [] });
+  for (const d of BOJ_DECISIONS) if (inWeek(d)) put({ date: d, text: '일본은행 기준금리 결정(대개 낮 12시 앞뒤)', source: 'calendar', mentions: 0, ids: [] });
+  // FOMC 결정은 미국 날짜 오후 2시 → 한국 시각 다음 날 새벽 4시. 미국 서머타임(3~11월)이면 모두 한 시간 당겨진다(2026-12-27)
+  for (const d of FOMC_DECISIONS) if (inWeek(plusDays(d, 1))) put({ date: plusDays(d, 1), text: `미국 FOMC 기준금리 결정 발표(한국 시간 새벽 ${usSummerTime(d) ? 3 : 4}시)`, source: 'calendar', mentions: 0, ids: [] });
   // 국내 큰 지표와 FOMC 의사록(2026-12-26: 미국 큰 지표가 없는 주에도 볼 일정이 있게)
   for (let k = 0; k < 7; k++) {
     const day = plusDays(start, k);
@@ -372,7 +373,7 @@ export const OUTLOOK_SYSTEM = `이번 주를 앞두고 미리 알아 둘 경제 
 
 출력은 JSON {headline, pushTitle, events, recap, economy}
 
-- events: [일정 후보]에서 이번 주 증시(코스피·코스닥·뉴욕 증시)를 크게 움직일 만한 주요 일정 3~7개, 중요한 차례로. 고르는 것: 중앙은행 금리 결정(연준·한국은행·일본은행·유럽중앙은행), 미국·한국의 물가·고용·성장·소비·제조업 지표, 수출입 동향, 시가총액 상위·업종 대표 기업의 실적(엔비디아·애플·삼성전자·SK하이닉스 같은), 선물·옵션 동시 만기, 관세·세제·예산·신용등급처럼 시장 전체에 닿는 결정. 개별 중소형 기업의 상장·공모·공시·행사, 생활 정책, 산업 행사, 스포츠·연예·재판은 고르지 않는다.
+- events: [일정 후보]에서 이번 주 증시(코스피·코스닥·뉴욕 증시)를 크게 움직일 만한 주요 일정 3~7개, 중요한 차례로. 고르는 것: 중앙은행 금리 결정(연준·한국은행·일본은행·인민은행), 미국·한국의 물가·고용·성장·소비·제조업 지표, 수출입 동향, 시가총액 상위·업종 대표 기업의 실적(엔비디아·애플·삼성전자·SK하이닉스 같은), 선물·옵션 동시 만기, 관세·세제·예산·신용등급처럼 시장 전체에 닿는 결정. 한국·미국·중국·일본 밖 나라의 금리·지표(유럽·영국·캐나다 같은), 개별 중소형 기업의 상장·공모·공시·행사, 생활 정책, 산업 행사, 스포츠·연예·재판은 고르지 않는다.
   · 결과가 그날 숫자·결정·발표로 공개돼 다음 날 기사로 확인되는 일정만 고른다: 지표 발표, 금리 결정, 실적 발표, 법안·예산 표결, 정부가 날짜를 정해 수치와 함께 내놓는 발표. 이런 일정은 고르지 않는다: 결과가 공개되지 않는 회의(사내 전략회의·간담회·비공개 회의), 날짜 전에 이미 정해진 일(지수 편입·편출·지수 산정 중단·리밸런싱), 결과를 숫자나 결정 한 줄로 말하기 어려운 방향·논의, 부동산 일정(분양·청약·입주·부동산 대책, 맹고는 부동산을 다루지 않는다). 결과를 다음 날 확인할 수 없는 일정으로 수를 채우지 않는다. 고를 일정이 3개가 안 되면 적게 고른다. 다만 비워 두지 않는다: 딱 맞는 것이 없는 주면 후보 가운데 증시에 가장 가까운 것 1~2개를 고른다. 후보의 '발표 일정'(지표 발표·금리 결정·의사록)은 이 기준에 맞는 것이다.
   · 후보 줄에 '이번 주 승부처'라고 적힌 일정은 꼭 고르고 맨 앞에 둔다. headline과 pushTitle도 이 일정 이야기로 쓴다.
   - ref: [일정 후보]의 번호 하나(C1 같은). 같은 일정이 여러 줄이면 하나만 고른다. 후보에 없는 일정은 만들지 않는다(날짜는 후보의 날짜를 그대로 쓴다).
@@ -516,6 +517,7 @@ export function laterLines(start: string): string[] {
   const list = [
     ...FOMC_DECISIONS.map((d) => ({ date: plusDays(d, 1), text: 'FOMC 금리 결정(새벽)' })).filter((x) => inside(x.date)),
     ...BOK_RATE_DECISIONS.filter(inside).map((date) => ({ date, text: '한국은행 금리 결정' })),
+    ...BOJ_DECISIONS.filter(inside).map((date) => ({ date, text: '일본은행 금리 결정' })),
     ...withKnownReleases([], from, 13).map((r) => ({ date: r.date, text: US_RELEASE_LABEL[r.id] ?? '' })).filter((x) => x.text),
     ...Array.from({ length: 14 }, (_, i) => plusDays(from, i)).flatMap((date) => krReleasesOn(date).map((r) => ({ date, text: r.label }))),
   ].sort((a, b) => a.date.localeCompare(b.date));
@@ -581,7 +583,7 @@ export function markIn(v: unknown, text: string): string | undefined {
 
 /** 갈래 둘을 다듬는다. 하나라도 모양이 안 맞거나 권유·오르내림 판단이 있으면 빈 배열(그 일정은 '결과에 따라' 없이 보인다) */
 /** 자료에서 쓰는 이름('갈래'·'기록상')이 화면 글로 새어 나오면 읽는 말로 */
-export const plainPath = (s: string): string => s.replace(/갈래/g, '결과').replace(/(?:과거\s)?기록상\s?/g, '');
+export const plainPath = (s: string): string => s.replace(/갈래/g, '결과').replace(/던\s기록상\s?/g, '던 만큼 ').replace(/(?:과거\s)?기록상\s?/g, '');
 
 export function cleanPaths(v: unknown): OutlookPath[] {
   if (!Array.isArray(v) || v.length < 2) return [];

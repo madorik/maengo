@@ -31,7 +31,7 @@ export function NotificationItem({ n, now, onOpen, compact = false }: { n: Notif
           {!n.read && <span className="size-1.5 rounded-full bg-cherry" aria-label="안 읽음" />}
         </span>
         <span className={`mt-0.5 block font-bold leading-snug tracking-[-0.02em] text-balance ${compact ? "text-[14.5px]" : "text-[15.5px]"} ${n.read && compact ? "text-ink/70" : ""}`}>{n.title}</span>
-        {text && <span className={`mt-0.5 block font-medium leading-[1.55] text-ink/75 ${compact ? "line-clamp-2 text-[13px]" : "text-[14px]"}`}>{text}</span>}
+        {text && <span className={`mt-0.5 block font-medium leading-[1.55] text-ink/75 text-pretty ${compact ? "line-clamp-2 text-[13px]" : "text-[14px]"}`}>{text}</span>}
       </span>
     </>
   );

@@ -3,6 +3,10 @@
 // GTX '보강 기둥 80개'와 숫자 줄 '보강 대상 8개'(같은 것을 다른 숫자로), '뉴시스 집계'(출처만 적은 줄), 의미 줄에 '…없다고 회사 설명'(남의 말 옮김)이 있었다.
 // 새로 만드는 글은 지시문(lib/server/briefing-insight.ts)이 막고, 이미 저장한 14일치와 지시를 어긴 답은 화면에 보내기 전에 여기서 고친다(plainInsight)
 
+import { tidyAmount } from "@maengo/core/amount";
+import { hollowEffect } from "@maengo/core/issue-watch";
+import { hasBatchim } from "@maengo/core/josa";
+
 /** 날짜를 큰 숫자로 쓴 값: '12월28일'·'2027년2월'·'16일'·'2026.12.28'. 연도만('2029년')은 미룬 시행 연도로 쓰여 그대로 둔다 */
 export function isDateValue(value: string): boolean {
   const v = value.replace(/\s+/g, "");
@@ -21,12 +25,12 @@ export function subjectOf(title: string): string {
 }
 
 /**
- * 숫자 이름표 고치기: % 값을 '종가·마감가'라 부르면 '등락'으로('24일 종가 +2.7%' → '24일 등락'), 주어 없는 이름('전일 대비')엔 제목의 주어를 붙인다('엔비디아 전일 대비').
+ * 숫자 이름표 고치기: % 값을 '종가·마감가·마감'이라 부르면 '등락'으로('24일 종가 +2.7%' → '24일 등락'), 주어 없는 이름('전일 대비')엔 제목의 주어를 붙인다('엔비디아 전일 대비').
  * 주어를 못 찾으면 그대로
  */
 export function tidyLabel(label: string, value: string, title = ""): string {
   let out = label.trim();
-  if (/%p?$/.test(value.trim())) out = out.replace(/\s?(?:종가|마감가)(?=$|\s)/, " 등락").trim();
+  if (/%p?$/.test(value.trim())) out = out.replace(/\s?(?:종가|마감가|마감)(?=$|\s)/, " 등락").trim();
   if (NO_SUBJECT.test(out)) {
     const who = subjectOf(title);
     if (who && !out.startsWith(who)) out = `${who} ${out}`;
@@ -69,12 +73,27 @@ export function conflictsFigure(item: { label: string; value: string }, figure: 
 
 type Flow = {
   title: string;
+  claim?: string;
+  fact?: string;
   figure?: { value: string; label: string };
   figureNote?: string;
   numbers?: { label: string; value: string; note: string }[];
   effect?: string;
   tone?: unknown;
 };
+
+const JOSA_PAIRS: Readonly<Record<string, readonly [string, string]>> = { 은: ["은", "는"], 는: ["은", "는"], 이: ["이", "가"], 가: ["이", "가"], 을: ["을", "를"], 를: ["을", "를"], 과: ["과", "와"], 와: ["과", "와"] };
+/**
+ * 의미 줄에 나란히 낀 '부동산'만 뺀다: '성장주·부동산에 부담' → '성장주에 부담'(2026-12-18 퇴근길 연습, 부동산은 2026-12-24부터 다루지 않는다).
+ * 부동산이 그 줄의 하나뿐인 대상이면('부동산 시장에 부담') 뜻이 바뀌어 건드리지 않는다
+ */
+export function withoutHousingItem(text: string): string {
+  // '은행·부동산 PF'·'성장주·부동산 관련주'는 부동산이 뒷말에 걸리고, '증시·부동산 모두'는 둘을 묶은 말이라 떼면 뜻이 바뀐다
+  if (/부동산\s?(?:PF|관련|시장|자산|투자|업|금융|프로젝트|경기|대출)|모두|양쪽|둘\s?다/.test(text)) return text;
+  return text
+    .replace(/([가-힣A-Za-z]+)\s?·\s?부동산(은|는|이|가|을|를|과|와)?(?=[\s,·에의로도]|$)/g, (_, w: string, j?: string) => w + (j ? JOSA_PAIRS[j]![hasBatchim(w) ? 0 : 1] : ""))
+    .replace(/(^|[\s,])부동산\s?·\s?(?=[가-힣A-Za-z])/g, "$1");
+}
 
 /**
  * 흐름 하나의 숫자 칸을 다듬는다: 날짜가 큰 숫자면 빼고(칸 아래 줄도), 이름표를 고치고, 큰 숫자와 어긋나는 숫자 줄을 빼고,
@@ -83,6 +102,12 @@ type Flow = {
 export function tidyFlowNumbers<T extends Flow>(f: T): T {
   let changed = false;
   const out = { ...f };
+  // 옆의 큰 숫자와 같은 표기로: 줄 제목은 '5만9천여 명', 칸은 '5만 9천여 명'이었다(2026-12-27)
+  const title = tidyAmount(out.title);
+  if (title !== out.title) {
+    out.title = title;
+    changed = true;
+  }
   if (out.figure) {
     if (isDateValue(out.figure.value)) {
       out.figure = undefined;
@@ -109,7 +134,13 @@ export function tidyFlowNumbers<T extends Flow>(f: T): T {
       changed = true;
     }
   }
-  if (out.effect && reportedSpeech(out.effect)) {
+  const effect = out.effect && withoutHousingItem(out.effect);
+  if (effect !== out.effect) {
+    out.effect = effect;
+    changed = true;
+  }
+  // 남의 말을 옮긴 줄, 이미 말한 등락을 되풀이한 줄('국내 주식 가격 반등')은 의미가 아니다(2026-12-27)
+  if (out.effect && (reportedSpeech(out.effect) || hollowEffect(out.effect, [out.title, out.claim, out.fact].filter(Boolean).join(" ")))) {
     out.effect = undefined;
     out.tone = undefined;
     changed = true;

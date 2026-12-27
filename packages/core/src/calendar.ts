@@ -1,6 +1,7 @@
 // 경제 일정 날짜. 오늘의 이슈 분석 '다음에 확인할 것'(2026-11-28 사용자: 정리한 할 일 다 해 — 내일로 이어지는 확인거리)과
 // 이번 주 리포트의 일정 후보(2026-11-29, pipeline/src/reports.ts)가 같이 쓴다. 웹은 apps/web/lib/econ-calendar.ts로 가져다 쓴다.
 // fetchUsReleases 말고는 순수 함수(DB·네트워크 없음). 날짜는 KST 'YYYY-MM-DD'(미국 지표 발표일만 미국 날짜).
+import { isElsewhere } from './places';
 
 /**
  * 한국은행 통화정책방향 결정회의(기준금리 결정) 날짜. 확인거리에 '금통위'만 있고 날짜가 없으면 이 표에서 다음 회의를 찾는다.
@@ -18,12 +19,25 @@ export const BOK_RATE_DECISIONS: readonly string[] = ["2027-01-14", "2027-02-25"
 export const FOMC_DECISIONS: readonly string[] = ["2026-12-09", "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28", "2027-09-15", "2027-11-17"];
 
 /**
+ * 일본은행 금융정책결정회의 결과가 나오는 날(회의 둘째 날, 한국과 같은 날짜, 대개 낮 12시 앞뒤). 엔화 금리는 빌린 엔화로 산 주식이 되돌아오는 길이라
+ * 국내 증시에도 닿는데, 날짜 표가 없어 소식이 날짜를 말한 주에만 일정에 들었다(2026-12-27). 일본은행 공식 일정으로 확인:
+ * boj.or.jp/en/mopo/mpmsche_minu (2027: 1/21~22, 3/17~18, 4/27~28, 6/10~11, 7/21~22, 9/21~22, 10/28~29, 12/16~17)
+ */
+export const BOJ_DECISIONS: readonly string[] = ["2026-12-18", "2027-01-22", "2027-03-18", "2027-04-28", "2027-06-11", "2027-07-22", "2027-09-22", "2027-10-29", "2027-12-17"];
+
+const KR_GDP = /성장률|GDP|국내총생산/;
+/**
  * 국내 큰 지표 발표일(국가데이터처, 모두 오전 8시). 2026-12-26 점검: 12-28 주 리포트에 넣을 발표 일정이 하나도 없어(미국 큰 지표가 없는 주) 세 번 중 두 번 못 만들었다.
  * 12월 소비자물가는 국가데이터처 공표일정(mods.go.kr cpiOaSchdlView), 11월 산업활동은 연합뉴스 '다음주 경제' 12-26로 확인. 2027년 날짜는 공표일정이 올라오면 더한다
+ * (2026-12-27에 다시 봤지만 아직 2026년 표만 있다). 성장률 속보는 한국은행 '2027년중 경제통계1·2국 작성 통계 공표 일정'(2026-12-11 보도자료, 모두 오전 8시)으로 확인
  */
 export const KR_RELEASES: readonly { date: string; label: string; re: RegExp }[] = [
   { date: "2026-12-30", label: "한국 11월 산업활동동향", re: /산업활동|산업\s?생산|광공업|생산.*소비|소비.*투자/ },
   { date: "2026-12-31", label: "한국 12월·연간 소비자물가", re: /물가/ },
+  { date: "2027-01-21", label: "한국 4분기·연간 성장률(GDP) 속보", re: KR_GDP },
+  { date: "2027-04-22", label: "한국 1분기 성장률(GDP) 속보", re: KR_GDP },
+  { date: "2027-07-22", label: "한국 2분기 성장률(GDP) 속보", re: KR_GDP },
+  { date: "2027-10-26", label: "한국 3분기 성장률(GDP) 속보", re: KR_GDP },
 ];
 /** 한국 수출입 동향: 산업통상부가 매달 1일(휴일에도) 오전 9시쯤. 이름에 몇 월 것인지 적는다('지난달'은 12월 말에 보면 11월로 읽힌다, 2026-12-27) */
 const krTrade = (date: string) => ({ label: `한국 ${Number(plusDays(date, -1).slice(5, 7))}월 수출입 동향`, re: /수출|무역/ });
@@ -64,6 +78,9 @@ const valid = (y: number, m: number, d: number) => {
 /** 날짜 뒤에 오면 날짜가 아닌 말('3일 연속', '90일 내', '7일째', '5일 만에') */
 const NOT_DAY = /^\s?(연속|째|간|동안|만에|만|내|이내|새|전|뒤|후|치|분|평균)/;
 
+/** 회의 '전'의 일을 말하는 글 */
+const BEFORE_MEETING = /(?:금통위|FOMC|연준|회의|금리\s?결정)\s?(?:회의\s?)?(?:직전|이전|전(?=\s|에|까지|$)|(?:을|를)?\s?앞두고|에?\s?앞서)/;
+
 /**
  * 확인거리 글에 든 날짜(브리핑 날짜 base 기준). 'M월 D일'은 그 날(반년 넘게 지난 달이면 다음 해), 'D일'만 있으면 이번 달(이미 지났으면 다음 달),
  * '오늘·내일·모레', 날짜 없이 금통위·기준금리 결정이면 다음 결정회의. 못 찾으면 null
@@ -73,11 +90,13 @@ export function dueOf(text: string, base: string): string | null {
   const m = Number(base.slice(5, 7));
   const d = Number(base.slice(8, 10));
   // 'M월 D일', 기간이면 끝나는 날('11월 25~27일' → 27일)
-  const md = /(\d{1,2})월\s?(\d{1,2})(?:\s?[~∼-]\s?(\d{1,2}))?일/.exec(text);
+  // 해가 적혀 있으면 그 해로('2027년 12월 31일 외환스와프 만료'가 나흘 뒤 일정으로 붙었다, 2026-12-27 연습)
+  const md = /(?:(\d{4})년\s?|(내년|내후년|올해|지난해|작년)\s?)?(\d{1,2})월\s?(\d{1,2})(?:\s?[~∼-]\s?(\d{1,2}))?일/.exec(text);
   if (md) {
-    const M = Number(md[1]);
-    const D = Number(md[3] ?? md[2]);
-    const Y = M < m - 6 ? y + 1 : M > m + 6 ? y - 1 : y;
+    const M = Number(md[3]);
+    const D = Number(md[5] ?? md[4]);
+    const named: Record<string, number> = { 내년: y + 1, 내후년: y + 2, 올해: y, 지난해: y - 1, 작년: y - 1 };
+    const Y = md[1] ? Number(md[1]) : md[2] ? named[md[2]]! : M < m - 6 ? y + 1 : M > m + 6 ? y - 1 : y;
     return valid(Y, M, D) ? iso(Y, M, D) : null;
   }
   // 'D일' 하나만(앞이 숫자·'월'·기간 표시가 아니고, 뒤가 기간을 뜻하는 말이 아닐 때). '25~27일'은 끝나는 날
@@ -95,11 +114,25 @@ export function dueOf(text: string, base: string): string | null {
   if (/모레/.test(text)) return plusDays(base, 2);
   if (/내일/.test(text)) return plusDays(base, 1);
   if (/(^|\s)오늘/.test(text)) return base;
-  if (/금통위|통화정책방향|기준금리 결정/.test(text) && !/연준|미국|FOMC|ECB|일본은행/.test(text)) {
-    return BOK_RATE_DECISIONS.find((x) => x >= base) ?? null;
+  // '1월 FOMC 전 12월 고용·물가 자료 공개'의 날은 회의 날이 아니다(12-17 퇴근길 연습: 앵커가 '1월 27일에는 1월 FOMC에 앞서 고용과 물가 자료가 공개될 예정'이라고 했다)
+  if (BEFORE_MEETING.test(text)) return null;
+  if (/금통위|통화정책방향|기준금리 결정/.test(text) && !/연준|미국|FOMC|ECB|일본은행/.test(text)) return meetingOn(BOK_RATE_DECISIONS, text, base);
+  if (/(?:일본은행|BOJ)[^.]{0,10}(?:회의|금리\s?결정|결정회의)/.test(text) && !/의사록|요약/.test(text)) return meetingOn(BOJ_DECISIONS, text, base);
+  if ((/FOMC|연준\s?(?:회의|금리\s?결정|통화정책)/.test(text) || US_RATE_CALL.test(text)) && !/의사록/.test(text)) {
+    // 표는 미국 날짜이고 결과는 한국 시각 다음 날 새벽에 나온다. 일정 화면·앵커와 같게 한국 날짜로 준다(전에는 브리핑만 하루 이르게 1/27로 적었다, 2026-12-27)
+    const us = meetingOn(FOMC_DECISIONS, text, base);
+    return us && plusDays(us, 1);
   }
-  if (/FOMC|연준\s?(?:회의|금리\s?결정|통화정책)/.test(text) && !/의사록/.test(text)) return FOMC_DECISIONS.find((x) => x >= base) ?? null;
   return null;
+}
+/** 회의 이름 없이 미국 금리 결정을 묻는 말('내년 1월 미국 추가 금리 인상 여부'). 12-24 출근길 연습에서 날짜가 비어 있었다 */
+const US_RATE_CALL = /(?:미국|美|연준)[^.,]{0,8}금리\s?(?:추가\s?)?(?:인상|인하|동결)\s?(?:여부|결정)/;
+/** 회의 이름에 바로 붙은 달. '12월 고용을 반영한 FOMC'의 12월은 지표의 달이라 세지 않는다 */
+const MEETING_MONTH = /(\d{1,2})월\s?(?:미국\s?|美\s?|추가\s?|다음\s?)*(?:FOMC|연준|금통위|한은|한국은행|일본은행|BOJ|통화정책|기준금리|금리|금융통화|회의)/g;
+/** 다음 회의. 글이 회의의 달을 말하면 그 달 회의만('3월 FOMC'를 1월 회의로 적지 않게) */
+function meetingOn(days: readonly string[], text: string, base: string): string | null {
+  const months = [...text.matchAll(MEETING_MONTH)].map((m) => Number(m[1]));
+  return days.find((x) => x >= base && (!months.length || months.includes(Number(x.slice(5, 7))))) ?? null;
 }
 
 /**
@@ -108,7 +141,7 @@ export function dueOf(text: string, base: string): string | null {
  */
 const US_RELEASES: { re: RegExp; id: number; us: boolean }[] = [
   { re: /고용보고서|비농업/, id: 50, us: false }, // Employment Situation
-  { re: /고용\s?지표|실업률/, id: 50, us: true },
+  { re: /고용\s?지표|고용\s?[·과]\s?물가|실업률/, id: 50, us: true },
   { re: /PCE|개인소비지출/, id: 54, us: false }, // Personal Income and Outlays
   { re: /생산자물가|PPI/, id: 46, us: true }, // Producer Price Index
   { re: /소비자물가|CPI/, id: 10, us: true }, // Consumer Price Index
@@ -174,10 +207,18 @@ export async function fetchUsReleases(
 /** 날짜가 없는 미국 지표 확인거리의 다음 발표일(FRED 발표 일정 releases, 미국 날짜). 한국 지표 이야기('국내'·'한국'·'한은')는 잇지 않는다. 못 찾으면 null */
 export function usReleaseFor(text: string, releases: readonly { id: number; date: string }[]): string | null {
   if (!releases.length || /국내|한국|한은|우리나라/.test(text)) return null;
-  const us = /미국|美|연준/.test(text);
+  const us = /미국|美|연준|FOMC/.test(text);
   const hit = US_RELEASES.find((r) => r.re.test(text) && (us || !r.us));
   if (!hit) return null;
-  return releases.find((r) => r.id === hit.id)?.date ?? null;
+  const days = releases.filter((r) => r.id === hit.id).map((r) => r.date);
+  // 'N월 지표'라고 달을 말했으면 그 달 치가 나오는 날만. 12-21 퇴근길 연습은 발표 일정을 못 받은 채 '11월 근원 PCE'에 다음 달 치 발표일(1/28)을 붙여
+  // 앵커가 '내년 1월 28일에는 미국 11월 근원 개인소비지출 물가지수가 발표돼'라고 읽었다. GDP는 분기라 보지 않는다
+  const said = [...text.matchAll(/(\d{1,2})월(?!\s?\d{1,2}일)/g)].map((m) => Number(m[1]));
+  if (!said.length || hit.id === 53 || !days.length) return days[0] ?? null;
+  const month = (d: string) => Number(d.slice(5, 7));
+  const about = (d: string) => (month(d) === 1 ? 12 : month(d) - 1);
+  if (said.includes(about(days[0]!)) || said.includes(month(days[0]!))) return days[0]!;
+  return days.find((d) => said.includes(about(d))) ?? null;
 }
 
 /**
@@ -202,6 +243,31 @@ export function dueLabel(due: string, today: string, withDate = false): string {
 export const MARKET_EVENT = /금리|금통위|금융통화|FOMC|연준|파월|중앙은행|일본은행|BOJ|ECB|인민은행|CPI|PPI|PCE|물가|고용|실업|비농업|GDP|성장률|소매판매|ISM|PMI|구매관리자|수출|무역수지|경상수지|산업활동|실적|어닝|만기|증안펀드|시장\s?안정|관세|예산|세제|국채|신용등급|OPEC|산유국|잭슨홀|베이지북|의사록|MSCI/i;
 
 /**
+ * 공사 일정 이야기(착공·완공). 반도체 공장 말고는 증시 소식이 아니다(2026-12-27 사용자 '완공이 왜들어가': 12-18 퇴근길 연습 원고
+ * '새만금 데이터센터를 2027년 3월 착공해 2029년 완공하고 …'). 수집(feed/scope)·원고(briefing-script)·근거 줄(web detail-review)이 같이 쓴다
+ */
+export const isBuildTalk = (text: string): boolean => /완공|준공|착공|기공식|첫\s?삽/.test(text) && !/반도체|HBM|파운드리|팹(?![가-힣])/.test(text);
+
+/** 확인거리로 두는 가장 먼 날(날수). FOMC·금통위 사이가 길어야 8주라 다음 회의는 들어간다 */
+const WATCH_HORIZON_DAYS = 60;
+/**
+ * '다음에 볼 것'으로 두기엔 너무 먼 일인지. 2026-12-18 퇴근길 연습의 원고가 '2027년 3월 데이터센터 착공, 2029년 완공도 지켜볼 대목입니다'로 끝났다.
+ * 날이 적혀 있으면 그 날, 달까지면 그달 1일, 해만 있으면 1월 1일('말'·'까지'·'연말'은 그해 끝)로 본다. 날짜를 못 읽으면 멀지 않은 것으로 둔다
+ */
+export function isFarWatch(text: string, base: string): boolean {
+  const limit = plusDays(base, WATCH_HORIZON_DAYS);
+  const day = /\d{1,2}월\s?\d{1,2}(?:\s?[~∼-]\s?\d{1,2})?일/.test(text) ? dueOf(text, base) : null;
+  if (day) return day > limit;
+  const y = Number(base.slice(0, 4));
+  const near = [...text.matchAll(/(?:(20\d{2})년|(내년|내후년))(?:\s?(\d{1,2})월)?(?:\s?(\d)분기)?(?:\s?(상반기|하반기))?(\s?말|\s?까지|\s?연말)?/g)].map((m) => {
+    const Y = m[1] ? Number(m[1]) : m[2] === '내년' ? y + 1 : y + 2;
+    const M = m[3] ? Number(m[3]) : m[4] ? Number(m[4]) * 3 - 2 : m[5] === '하반기' ? 7 : m[6] ? 12 : 1;
+    return `${Y}-${String(M).padStart(2, '0')}-01`;
+  });
+  return near.length > 0 && near.every((d) => d > limit);
+}
+
+/**
  * 결과를 다음 날 기사로 확인하기 어려운 일정: 브리핑 확인거리·소식에서 나온 후보는 이런 글이면 뺀다(발표 일정은 견주지 않는다).
  * 2026-12-25 운영 2주 일정 10개 가운데 결과를 못 찾은 5개가 지수 편입·지수 산정 중단·분양·사내 전략회의·정책 방향이었다(찾은 것은 물가·소매판매·일본은행·GDP·상장).
  * 편입·편출은 날짜 전에 이미 정해진 일이라 그날 나올 결과가 없고(편입 여부·결정 발표는 둔다), 회의는 결과가 공개되지 않는다.
@@ -210,7 +276,8 @@ export const MARKET_EVENT = /금리|금통위|금융통화|FOMC|연준|파월|�
 export const UNCHECKABLE_EVENT = /분양|청약|입주|재건축|재개발|아파트|부동산\s?대책|주택\s?공급|전략\s?회의|사장단|간담회|워크숍|비공개|편입(?!\s?(?:여부|결정|심사|관찰))|편출|지수\s?산정|산정\s?중단|리밸런싱/;
 
 /** 리포트에 넣을 만한 일정 글인지: 증시를 움직이는 일정이고(MARKET_EVENT) 결과를 다음 날 확인할 수 있는 것(UNCHECKABLE_EVENT 아님) */
-export const majorEvent = (text: string) => MARKET_EVENT.test(text) && !UNCHECKABLE_EVENT.test(text);
+/** 한국·미국·중국·일본 밖 일정은 우리 증시로 바로 이어질 때만(places, 2026-12-27) */
+export const majorEvent = (text: string) => MARKET_EVENT.test(text) && !UNCHECKABLE_EVENT.test(text) && !isElsewhere(text);
 
 /** 이벤트가 아니라 과정·통계인 확인거리('업종 동반 하락 일수'·'외국인 매수 흐름'·'투자 심리'). 날짜가 붙어도 결과 기사로 집을 수 없다 */
 const NOT_EVENT = /일수|흐름|추이|분위기|심리|변동성/;
@@ -530,6 +597,8 @@ export function nextGate(
   if (bok) return gate(bok, "한국은행 금리 결정", "한국은행 금리 결정");
   const next = releases.filter((r) => inside(r.date) && GATE_RANK.includes(r.id)).sort((a, b) => GATE_RANK.indexOf(a.id) - GATE_RANK.indexOf(b.id) || a.date.localeCompare(b.date))[0];
   if (!next) {
+    const boj = BOJ_DECISIONS.find(inside);
+    if (boj) return gate(boj, "일본은행 금리 결정", "일본은행 금리 결정");
     // 미국 큰 지표가 없는 주면 국내 지표
     for (let k = 7; k <= 13; k++) {
       const date = plusDays(start, k);

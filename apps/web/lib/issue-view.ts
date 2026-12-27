@@ -53,8 +53,9 @@ export function figureParts(value: string): { num: string; unit: string; dir: Di
   const v = arrowSign(value);
   // 범위('1.9~2.5%')와 '9만 3,332명'·'1억 5천만 원'처럼 만·억·천 뒤에 숫자가 이어지면 한 덩어리, '▼62억 달러'·'9.3만 명'처럼 끝나면 '억 달러'·'만 명'은 작은 단위.
   // '천'은 뒤에 만·억·조나 단위가 오면 숫자에 붙인다('5천' + '만 원', '8만 5천' + '명'), %p는 숫자와 함께 크게(2026-12-04 리뷰)
-  const NUM = "(?:[\\d,.]+[만억조]\\s?(?=\\d))*[\\d,.]+(?:천(?=[만억조]|\\s?[명원개가구]|$))?";
-  const m = new RegExp(`^([▲▼−-]?${NUM}(?:[~∼]−?${NUM})?(?:%p|%)?)\\s*(.*)$`).exec(v);
+  // '약 87조 원'의 '약', '1만~6만 달러'의 앞 '만', '5만 9천여 명'의 '천'도 숫자에 붙인다(2026-12-27 점검)
+  const NUM = "(?:[\\d,.]+[만억조]\\s?(?=\\d))*[\\d,.]+(?:천(?=[만억조]|여|대|\\s?[명원개가구]|$))?";
+  const m = new RegExp(`^([▲▼−-]?(?:약\\s)?${NUM}(?:[만억조천]?[~∼]−?${NUM}[만억조]?)?(?:%p|%)?)\\s*(.*)$`).exec(v);
   const dir: Dir = v.startsWith("▲") ? "up" : v.startsWith("▼") ? "down" : "flat";
   if (!m) return { num: v, unit: "", dir };
   return { num: m[1]!, unit: m[2]!.trim(), dir };
@@ -125,6 +126,21 @@ function seriesValue(v: number, unit: string, change: boolean): string {
   return `${sign}${num}${unit}`;
 }
 
+/** 때를 가리키는 말('10월'·'3분기'·'지난주'·'올해 9월 말') */
+const TIME_WORD =
+  /(?:첫|둘|셋|넷|다섯)째\s?주|(?<!\d)\d{1,2}\/\d{1,2}(?!\d)|(?:한|두|세|네|석|넉)\s?(?:주|달|해)\s전|일주일\s전|(?:지난|이번)?\s?[월화수목금토일]요일|\d{4}년|(?<!\d)20\d{2}(?!\d)|\d{1,2}월|[1-4]\s?(?:[~∼]\s?[1-4]\s?)?분기|상반기|하반기|\d{1,2}일|\d+\s?(?:주일?|달|개월|년|일|분기)\s?전|(?:지난|이번|전|직전)\s?(?:해|달|주|분기)|올해|내년|내후년|작년|재작년|전년|전월|전주|전일|전날|최근|현재|이전|이달|어제|오늘|직전/g;
+/** 때에 붙어도 되는 말('2027년 전망'·'9월 말') */
+const TIME_TAIL = /전망|예상|추정|잠정|확정|실제|기준|누적|초순|중순|하순|말|초|까지|들어|부터|이후|[\d\s~∼.,·()-]/g;
+/**
+ * 점들이 한 가지 것을 때 차례로 잰 값인지. '나스닥·S&P500·다우'나 '전체·민간·공공'처럼 서로 다른 것을 견준 값은 선으로 이으면 흐름처럼 읽힌다
+ * (2026-12-27 점검: 건설 계약액 시트가 전체 +28.4% → 민간 +37.8% → 공공 −5.6%를 꺾은선으로 그려 계약액이 뚝 떨어진 것처럼 보였다)
+ */
+export function isTimeline(labels: readonly string[]): boolean {
+  if (new Set(labels).size < labels.length) return false;
+  const rest = labels.map((l) => (l.match(TIME_WORD) ? l.replace(TIME_WORD, "").replace(TIME_TAIL, "") : null));
+  return rest.every((r) => r !== null && r === rest[0]);
+}
+
 /** 머리 그래프 오른쪽 글을 하루 등락으로 바꾸는 지수와 그 크기(2%) */
 const DAY_MOVE_KEYS: MarketKey[] = ["kospi", "kosdaq"];
 const DAY_MOVE = 0.02;
@@ -166,7 +182,7 @@ export function headRows(flow: Flow | undefined): HeadRow[] {
   const norm = (t: string) => t.replace(/\s|지수/g, "");
   const drawn = (flow.markets ?? []).filter((m) => rows.some((r) => r.key === m.key)).map((m) => norm(SHORT_NAME[m.key]));
   const dup = !!s && drawn.some((n) => norm(s.name).includes(n) || n.includes(norm(s.name)));
-  if (s && !dup && s.points.length >= 3 && rows.length < 2) {
+  if (s && !dup && s.points.length >= 3 && rows.length < 2 && isTimeline(s.points.map((p) => p.label))) {
     const vals = s.points.map((p) => p.value);
     const first = s.points[0]!;
     const last = s.points.at(-1)!;

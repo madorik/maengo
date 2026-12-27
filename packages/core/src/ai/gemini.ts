@@ -12,7 +12,7 @@ import type {
   AiClient, ClassifyInput, MapTopicsInput, ScreenInterestInput, ScreenSiteInput, SiteVerdict, SpeakInput, SpeakOutput, SummarizeInput, SummarizeOutput, UsageEvent, UsageKind, WhyInput,
 } from './types';
 import { SITE_VERDICTS } from './types';
-import { tidyEllipsis } from '../util/title';
+import { pressName, tidyEllipsis } from '../util/title';
 
 // Gemini API(AI Studio 키) 구현. 파이프라인은 summarize·embed를, 웹은 speak(듣기)를 쓴다.
 // 듣기 대본은 LLM 없이 템플릿(script.ts)으로 만들고, 음성만 Gemini TTS로 만든다.
@@ -388,7 +388,7 @@ export function sourceBlock(input: SummarizeInput): string {
       ].filter(Boolean);
       return [
         `[글 ${i + 1}] ${s.title}`,
-        `출처: ${s.sourceName}${s.author ? ` / 글쓴이: ${s.author}` : ''}${s.publishedAt ? ` / 작성: ${s.publishedAt}` : ''}`,
+        `출처: ${pressName(s.sourceName)}${s.author ? ` / 글쓴이: ${s.author}` : ''}${s.publishedAt ? ` / 작성: ${s.publishedAt}` : ''}`,
         ...(signals.length ? [signals.join(' / ')] : []),
         `주소: ${s.url}`,
         s.text ? `본문:\n${s.text}` : '본문: (없음)',

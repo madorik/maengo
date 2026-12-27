@@ -6,6 +6,8 @@ import { isCustomTopicId, isLinkTopicId, isNewsSection, NEWS_SECTIONS, TOPIC_BY_
 import { FOCUS_SECTIONS, focusFactor } from '@maengo/core/sections';
 import { fixSummaryPeriods } from '@maengo/core/index-period';
 import { isMarketClosedDate, kstDate } from '@maengo/core/kst';
+import { plainItem } from '@maengo/core/plain-terms';
+import { pressName } from '@maengo/core/title';
 import { KRX_STORY, closeFirst } from '../lib/close-first';
 import type { SummarizeSource } from '@maengo/core/ai';
 import type { Tier } from '@maengo/core/types';
@@ -166,7 +168,9 @@ export async function summarizeCluster(
   // 말투(~습니다 → ~요)를 맞추고, 원문에 없는 기간 숫자('약 96주 만에', 원문은 95주) 문장도 뺀다(같은 날 데이터 점검)
   const tidied = tidySummary({ short: out.short, body: out.body }, sources.map((x) => `${x.title} ${x.text}`).join(' '));
   // 지수의 한 주·한 달·올해 등락은 우리가 적어 둔 종가와 견줘 크게 다르면 뺀다(2026-12-27, 외신을 옮긴 기사의 'S&P 500 한 주 7% 반등'. 실제 1.8%)
-  const { summary: tidy, notes: periodNotes } = fixSummaryPeriods({ title: out.title, ...tidied }, await indexPeriodsAt(rep.published_at));
+  const { summary: fixed, notes: periodNotes } = fixSummaryPeriods({ title: out.title, ...tidied }, await indexPeriodsAt(rep.published_at));
+  // 연준 의사록처럼 현지 날짜로 적힌 공식 발표는 한국 날짜로(2026-12-27)
+  const tidy = plainItem(fixed, kstDate(rep.published_at ? new Date(rep.published_at) : new Date()));
   if (periodNotes.length) ctx.log(`지수 기간 등락 고침 #${clusterId}: ${periodNotes.join(', ').slice(0, 160)}`);
   check(
     await db.from('summaries').upsert(
@@ -176,7 +180,7 @@ export async function summarizeCluster(
         title: tidy.title,
         short: tidy.short,
         body: tidy.body,
-        author: out.author || rep.author || rep.sources?.name || null,
+        author: out.author || rep.author || pressName(rep.sources?.name ?? '') || null,
         category: out.category,
         impact: out.impact,
         published_at: rep.published_at,

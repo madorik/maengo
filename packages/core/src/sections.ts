@@ -6,7 +6,7 @@ import type { CategoryId } from './categories';
 import { TOPIC_BY_ID } from './topics/dictionary';
 import { isCustomTopicId } from './topics/interests';
 import { isLinkTopicId } from './topics/links';
-import { isWeekendDate } from './util/kst';
+import { isPushDay } from './util/kst';
 
 export const SECTIONS = [
   { id: 'politics', label: '정치' },
@@ -157,10 +157,11 @@ export const SLOT_LABEL: Readonly<Record<BriefingSlot, string>> = { am: '출근�
 
 /**
  * 그 브리핑을 부르는 이름. 주말(그 브리핑 날짜가 토·일)에는 출근길·퇴근길 대신 오전·오후(2026-12-06 사용자 '주말에는 출근길이라고 하지 말고 오전 오후로').
+ * 평일 공휴일(신정·설 연휴)도 회사에 가지 않는 날이라 같다(2026-12-27, 알림을 쉬는 날과 한 규칙). 연말 휴장(12-31)은 나가는 날이라 그대로 출근길.
  * date는 'YYYY-MM-DD'(KST 날짜). 소개·마케팅 문구('출퇴근길 듣기')는 그대로 두고, 그날 브리핑 이름(오늘 화면·플레이어·보관함·알림·앵커 원고·도장)에 쓴다
  */
 export function slotName(slot: BriefingSlot, date: string): string {
-  if (isWeekendDate(date)) return slot === 'am' ? '오전' : '오후';
+  if (!isPushDay(date)) return slot === 'am' ? '오전' : '오후';
   return SLOT_LABEL[slot];
 }
 

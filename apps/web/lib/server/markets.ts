@@ -1,6 +1,8 @@
 import 'server-only';
 import { MARKET_SERIES, parseEcos, type InsightMarket, type MarketKey, type MarketPoint } from '@maengo/core/markets';
+import { fetchRateNow, type RateNow } from '@maengo/core/rate-way';
 import { plusDays } from '../econ-calendar';
+import { fxCloseOf } from './fx-close';
 
 // 오늘의 이슈 분석 '숫자로 보면'(2026-11-28): 흐름에 나온 지수·환율·금리를 한국은행 ECOS에서 받아 인사이트에 붙인다(만들 때 한 번).
 // 키(ECOS_API_KEY)가 없거나 실패하면 그 지표 없이 간다. 같은 지표·같은 날은 모든 회원이 같아서 30분 동안 다시 쓴다(아침에 회원마다 만든다).
@@ -21,12 +23,16 @@ const ymd = (date: string) => date.replaceAll('-', '');
 /**
  * ECOS가 아직 못 올린 그날 종가(2026-12-11 사용자 '급락인데 무슨 한달 사이에 상승 그래프인게 말이되냐??'): 퇴근길(17:10)에도 ECOS는 어제 종가까지라
  * '코스피 장중 4% 급락' 제목 아래 그래프가 12월 10일에서 끝나 '+2.1% 한 달' 오름선이 섰다(그날 코스피는 −5.36% 마감).
- * 코스피·코스닥만, 장이 끝난(marketStatus CLOSE) 시세를 그 거래일 점으로 붙인다. 못 받으면 없이 간다(급변 날은 briefing-insight가 그래프를 뺀다)
+ * 코스피·코스닥은 장이 끝난(marketStatus CLOSE) 시세를, 원/달러는 외환 속보의 오후 3시 30분 기준가(lib/server/fx-close, 2026-12-27)를 그 거래일 점으로 붙인다. 못 받으면 없이 간다(급변 날은 briefing-insight가 그래프를 뺀다)
  */
 const LIVE_CODE: Partial<Record<MarketKey, string>> = { kospi: 'KOSPI', kosdaq: 'KOSDAQ' };
 const LIVE_TIMEOUT_MS = 3_000;
 
 async function liveClose(key: MarketKey, date: string): Promise<MarketPoint | null> {
+  if (key === 'usdkrw') {
+    const fx = await fxCloseOf(date).catch(() => null);
+    return fx && { date, value: fx.value };
+  }
   const code = LIVE_CODE[key];
   if (!code) return null;
   try {
@@ -91,3 +97,7 @@ export async function insightMarkets(keys: MarketKey[], date: string): Promise<I
   );
   return list.filter((m): m is InsightMarket => !!m);
 }
+
+/** 연준·한국은행이 가장 최근에 기준금리를 바꾼 방향(core/rate-way, 여섯 시간 다시 쓴다). 키가 없거나 못 받으면 빈 것 */
+export const ratesNow = (date: string): Promise<RateNow> =>
+  fetchRateNow({ fredKey: process.env.FRED_API_KEY?.trim(), ecosKey: process.env.ECOS_API_KEY?.trim(), today: date });

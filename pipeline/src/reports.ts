@@ -25,7 +25,8 @@ import { eventFacts } from './lib/event-facts';
 import { marketsFor } from './lib/markets';
 import { pushToUser, rememberNotification } from './lib/push';
 import { recordOpenAiUsage } from './lib/usage';
-import { reviewOutlook, reviewPeriods, type ReviewRun } from './report-review';
+import { ratesNow, reviewOutlook, reviewPeriods, type ReviewRun } from './report-review';
+import { rateNowLine } from '@maengo/core/rate-way';
 
 // 이번 주 리포트 만들기(2026-11-29 사용자: '지난 거 봐서 뭐해? 이번 주에 어떤 이슈들이 있을지 미리 알려 주는 거', 이름 '이번 주 리포트').
 // 예전엔 지난주 받은 소식을 정리했다(2026-11-10~11-29, 그 리포트는 화면에서 다시 볼 수만 있다). 규칙은 packages/core/src/outlook.ts, 정책은 맹고-문서/리포트.md.
@@ -171,7 +172,8 @@ export async function composeOutlook(
   const picked = pickOutlookNews(news, candidates);
   const marketLines = markets.map((m) => marketPromptLine(m, from)).filter((l): l is string => !!l);
   const prev: PrevEvent[] = (prevOutlook?.events ?? []).map((e, k) => ({ ref: `P${k + 1}`, date: e.date, title: e.title }));
-  const prompt = outlookPrompt(start, candidates, picked, marketLines, prev, marketDayLines(marketDays(start)), sectors);
+  // 기준금리의 지금 방향을 쓰기 전에 알려 준다(2026-12-27, core/rate-way). 이 줄은 방향을 말한 기사로 세지 않는 꼴이다
+  const prompt = [outlookPrompt(start, candidates, picked, marketLines, prev, marketDayLines(marketDays(start)), sectors), rateNowLine(await ratesNow())].filter(Boolean).join('\n\n');
   opts.onPrompt?.(prompt);
   console.info('[reports] 이번 주 일정 후보', start, JSON.stringify({ candidates: candidates.length, calendar: candidates.filter((c) => c.source === 'calendar').length, news: picked.length, markets: markets.length, prev: prev.length }));
 

@@ -6,7 +6,7 @@ import type { ReportMarket } from '../markets';
 import type { Outlook, OutlookEvent } from '../outlook';
 import type { OutlookResult } from '../result';
 import {
-  aiIssues, conditionDir, deepIssues, marketTextIssue, namesEvent, outlookIssues, outlookReviewPrompt, outlookTone, pathIssues, resultIssues, reviewDeepWith, reviewDue, reviewOutlookWith,
+  aiIssues, badFix, conditionDir, deepIssues, marketTextIssue, namesEvent, outlookIssues, outlookReviewPrompt, outlookTone, pathIssues, rebasedIn, resultIssues, reviewDeepWith, reviewDue, reviewOutlookWith,
   reviewResultWith, strayNumbers, versusExpected, weekLineIssue, type ReviewPart,
 } from '../outlook-review';
 
@@ -209,6 +209,79 @@ test('딥리서치: 묶은 일정의 예상 한 값은 빼고, 뺀 칸 때문에
   assert.deepEqual(r.notes.map((n) => [n.key, n.action]), [['s1', 'dropped'], ['s2', 'kept'], ['f1', 'dropped'], ['i1.s2', 'dropped'], ['c1', 'fixed'], ['expect', 'dropped']]);
 });
 
+// 2026-12-27 딥리서치 점검에서 나온 세 가지(실제 기사 문장과 실제로 나온 고침)
+const CPI = { date: '2026-12-31', title: '한국 12월 소비자물가, 대출 부담 커질까', last: [{ value: '2.7%', basis: '전년 대비', period: '11월' }], split: ['2.7%보다 높으면', '2.7%보다 낮으면'] as [string, string] };
+const REBASE = "국가데이터처가 소비자물가지수를 개편했다. 올해 11월 전년 동월 대비 상승률은 새 지수 기준 2.8%로 기존 지수(2.7%)보다 0.1%p 올랐다. 새 기준 1~11월 누계 상승률은 2.7%로 종전과 같다. 11월 근원물가는 새 지수 기준 2.4%다.";
+const CPI_DEEP: OutlookDeep = {
+  ...DEEP, expect: undefined, expectPrev: undefined, history: '', issues: [], figures: [], checks: [],
+  summary: ['12월 31일 한국 12월 소비자물가 발표, 물가 둔화 여부 확인', '11월 상승률은 2.7%, 한은은 물가 압력 지속 경고'],
+  scenarios: [
+    { when: '2.7%보다 높으면', then: '12월 물가가 2.7%를 웃도는 결과. 금리 부담 우려가 커져 건설·증권의 부담 확대 가능성.', signal: 'red' },
+    { when: '2.7%보다 낮으면', then: '12월 상승률이 2.7% 아래로 둔화하는 결과. 금리 부담 완화로 건설·증권의 숨통이 트일 가능성.', signal: 'green' },
+  ],
+};
+
+test('기준 숫자: 기사가 새 지수·수정치로 다르게 적었으면 짚고, 누계·근원·다른 나라·맞는 값은 넘어간다', () => {
+  const r = rebasedIn(CPI.last, CPI.title, REBASE);
+  assert.match(r!.problem, /11월 값이 2\.8%/);
+  assert.match(r!.evidence, /새 지수 기준 2\.8%$/);
+  assert.equal(rebasedIn([{ ...CPI.last[0]!, value: '2.8%' }], CPI.title, REBASE), null);
+  assert.equal(rebasedIn(CPI.last, CPI.title, '소비자물가 새 기준 1~11월 누계 상승률은 2.9%다. 11월 근원물가는 새 지수 기준 2.4%다. 미국 소비자물가 11월 확정치는 3.1%다.'), null);
+  assert.equal(rebasedIn(CPI.last, '한국 12월 수출, 반도체 기대', REBASE), null);
+  assert.equal(rebasedIn([{ value: '4.00~4.25%', name: '지금 금리' }], '미국 FOMC 의사록', REBASE), null);
+});
+
+test('기준 숫자가 다르면 고치지 않고 알림으로 남기고, 결과 칸의 기준만 바꾼 고침은 받지 않는다', async () => {
+  const ctx = { source: `${CPI_DEEP.summary.join('\n')}\n${REBASE}`, event: CPI };
+  const swap = { key: 'p1.then', kind: 'number', problem: '비교 기준을 기존 지수로 둠', fix: '12월 물가가 2.8%를 웃도는 결과. 금리 부담 우려가 커져 건설·증권의 부담 확대 가능성.' };
+  // AI가 못 짚어도 규칙이 남긴다
+  for (const ask of [none, answer(swap, { key: 'last', kind: 'number', evidence: '올해 11월 전년 동월 대비 상승률은 새 지수 기준 2.8%로 기존 지수(2.7%)보다', fix: '11월 2.8%(전년 대비)' })]) {
+    const r = await reviewDeepWith(CPI_DEEP, ctx, ask);
+    assert.deepEqual(r.value.scenarios, CPI_DEEP.scenarios);
+    const last = r.notes.filter((n) => n.key === 'last');
+    assert.equal(last.length, 1);
+    assert.equal(last[0]!.action, 'kept');
+    assert.match(last[0]!.before, /2\.7%/);
+    assert.match(last[0]!.evidence!, /2\.8%/);
+  }
+  // 서버가 정한 조건은 고칠 칸으로 주지 않고, 자료에 없는 말로 짚은 직전 값은 받지 않는다
+  let seen: string[] = [];
+  const clean = { source: CPI_DEEP.summary.join('\n'), event: CPI };
+  const r = await reviewDeepWith(CPI_DEEP, clean, async (part) => {
+    seen = part.cells.map((c) => c.key);
+    return answer({ key: 'last', kind: 'number', evidence: '11월 상승률은 3.0%로 고쳐졌다고 한다', fix: '3.0%' })();
+  });
+  assert.ok(seen.includes('last') && !seen.includes('p1.when'));
+  assert.deepEqual(r.notes, []);
+  // 이번 주 일정도 같은 규칙
+  const o = outlook({ events: [{ ...IPO, ...CPI, teaser: '한국 12월 소비자물가 발표.', paths: CPI_DEEP.scenarios }], recap: [] });
+  assert.ok(outlookIssues(o, { source: `${SOURCE}\n[9] 11월 소비자물가 상승률, 새 지수 기준 2.8% — 기존 2.7%` }).some((i) => i.key === 'e1.last'));
+});
+
+test('숫자·근거를 지운 고침은 받지 않고 원래 글을 둔다. 방향이 반대라고 짚은 것은 받는다', async () => {
+  const before = '12월 증가율이 100.2% 밑으로 발표되는 결과. 반도체 실적 눈높이 조정 가능성 확대. 11월 반도체 수출액 630억 달러와 비교해 증가 흐름의 둔화 여부 확인.';
+  const vague = '반도체 실적 눈높이 조정 가능성으로 반도체가 먼저 반응. 잠정 수출로 큰 방향이 알려져 있어 반응 폭은 제한적일 수 있음.';
+  const i = { key: 'p2.then', kind: 'logic' as const, problem: '조건을 되풀이하고 업종 반응이 없음', fix: vague };
+  assert.match(badFix(i, before)!, /숫자·근거가 빠져/);
+  assert.equal(badFix({ ...i, problem: '조건과 결과의 방향이 반대' }, before), null);
+  assert.equal(badFix({ ...i, kind: 'number' }, before), null);
+  assert.equal(badFix({ ...i, fix: '12월 증가율이 100.2%를 밑도는 결과. 반도체 수출액 630억 달러에서 둔화 여부 확인.' }, before), null);
+  // 숫자가 없던 글, 제목·소개는 이 자로 보지 않는다
+  assert.equal(badFix(i, '반도체 실적 눈높이 조정 가능성 확대. 증가 흐름의 둔화 여부 확인.'), null);
+  assert.equal(badFix({ ...i, key: 'e1.title' }, before), null);
+  const deep = { ...DEEP, expect: undefined, expectPrev: undefined, scenarios: [{ when: '높으면', then: '반도체 실적 눈높이 상향 가능성 확대. 11월 반도체 수출액 630억 달러.' }, { when: '낮으면', then: before }] };
+  const r = await reviewDeepWith(deep, { source: `${SOURCE}\n${before}`, event: IPO }, answer({ ...i }));
+  assert.equal(r.value.scenarios[1]!.then, before);
+  assert.equal(r.notes.find((n) => n.key === 'p2.then')!.action, 'kept');
+});
+
+test("'결과에 따라'가 빈 채 나가면 기록을 남긴다", async () => {
+  const r = await reviewDeepWith({ ...DEEP, expect: undefined, expectPrev: undefined, scenarios: [] }, { source: SOURCE, event: IPO }, none);
+  assert.deepEqual(r.notes.map((n) => [n.key, n.action]), [['paths', 'kept']]);
+  const o = outlook({ events: [{ ...IPO, ...CPI, teaser: '한국 12월 소비자물가 발표.', paths: undefined }], recap: [] });
+  assert.ok((await reviewOutlookWith(o, { source: `${SOURCE} 2.7%` }, none)).notes.some((n) => n.key === 'e1.paths'));
+});
+
 const RESULT: OutlookResult = {
   v: 1,
   at: '2026-12-24T02:30:04.931Z',
@@ -293,4 +366,28 @@ test('갈래 말투: 반대쪽 말이 섞이면 신호를 뒤집지 않는다', 
   assert.equal(outlookTone('금리 민감한 증권주에 숨통이 트일 여지. 은행주는 이자 이익 기대 약화가 상쇄 요인.'), 'mixed');
   assert.equal(outlookTone('석 달 새 밀린 건설주부터 반등할 여지. 다음 결정까지는 제한적.'), null);
   assert.equal(outlookTone('건설주에 금리 부담 확대. 지수 전체로 번질 가능성.'), 'bad');
+});
+
+test('금리 방향: 일정·딥리서치·결과 글이 공식 최근 방향과 반대면 AI가 넘겨도 바꾸거나 뺀다', async () => {
+  const rates = { us: 'up', kr: 'up' } as const;
+  const turned = (then: string) => outlook({ events: [{ ...GDP, paths: [{ ...GDP.paths![0]!, then, mark: undefined }, GDP.paths![1]!] }, IPO] });
+  const o = turned('근원 PCE가 월간 0.2% 전망을 웃도는 물가 확인. 금리 인하 시점이 늦춰질 가능성.');
+  const ctx = { source: SOURCE, markets: MARKETS, rates };
+  const found = outlookIssues(o, ctx as never).filter((i) => /기준금리는/.test(i.problem));
+  assert.deepEqual(found.map((i) => i.key), ['e1.p1.then']);
+  assert.match(found[0]!.fix ?? '', /금리 부담이 이어질 가능성/);
+  // 공식 방향을 모르고 자료에도 없으면 짚지 않는다
+  assert.equal(outlookIssues(o, { ...ctx, rates: undefined } as never).filter((i) => /기준금리는/.test(i.problem)).length, 0);
+  const done = await reviewOutlookWith(o, ctx as never, async () => ({ problems: [] }));
+  assert.match(done.value.events[0]!.paths![0]!.then, /금리 부담이 이어질 가능성/);
+  assert.ok(done.notes.some((n) => n.key === 'e1.p1.then' && n.action === 'fixed'));
+});
+
+test('업종 등락 숫자가 그 업종의 값이 아니면 짚는다', () => {
+  const sectors = { asOf: '2026-12-18', list: [{ name: '코스피', m1: 11.2, m3: -24.2 }, { name: '건설', m1: 22.7, m3: -10.7 }, { name: '반도체', m1: 10.3, m3: -34.9 }] };
+  const paths = GDP.paths!.map((p, i) => (i ? { ...p, then: '석 달 새 24% 내린 건설주에 되돌림 여지. 다음 발표까지 제한적일 가능성.' } : p));
+  const found = outlookIssues(outlook({ sectors, events: [{ ...GDP, paths }, IPO] }), { source: `${SOURCE} 건설 24%` }).filter((x) => /업종 등락/.test(x.problem));
+  assert.deepEqual(found.map((x) => x.key), ['e1.p2.then']);
+  const right = paths.map((p, i) => (i ? { ...p, then: '석 달 새 35% 내린 반도체주에 되돌림 여지. 다음 발표까지 제한적일 가능성.' } : p));
+  assert.equal(outlookIssues(outlook({ sectors, events: [{ ...GDP, paths: right }, IPO] }), { source: `${SOURCE} 반도체 35%` }).some((x) => /업종 등락/.test(x.problem)), false);
 });

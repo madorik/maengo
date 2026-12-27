@@ -80,3 +80,17 @@ test('같이 받은 묶음은 네 표로 펴고, 같은 묶음은 한 번만', (
   assert.equal(parts.items.length, 1);
   assert.equal(assembleClusterInfo([1, 2], parts).size, 1);
 });
+
+test('같은 언론사의 다른 지면은 한 곳으로 세고, 이름에서 지면은 뗀다(2026-12-27)', () => {
+  const info = assembleClusterInfo([1], {
+    summaries: [summary(1)],
+    whys: [],
+    reps: [{ id: 1, rep_item_id: 11 }],
+    items: [item(11, 1, '연합뉴스 경제'), item(12, 1, '연합뉴스 마켓'), item(13, 1, '매일경제 증권', { image_url: 'https://example.com/a.jpg' })],
+  });
+  const c = info.get(1)!;
+  assert.equal(c.sourceLabel, '연합뉴스');
+  assert.equal(c.sourceCount, 2);
+  assert.equal(c.coverage, '매일경제에서도 다뤘어요');
+  assert.equal(c.photo?.source, '매일경제');
+});

@@ -7,7 +7,9 @@ import {
   marketPeriods, OUTLOOK_REVIEW_SCHEMA, OUTLOOK_REVIEW_SYSTEM, outlookReviewPrompt, RESULT_REVIEW_RULE, reviewDeepWith, reviewDue, reviewOutlookWith, reviewResultWith,
   type DeepReviewContext, type OutlookReview, type OutlookReviewContext, type Reviewed, type ResultReviewContext, type ReviewPart,
 } from '@maengo/core/outlook-review';
+import { fetchRateNow, rateNowLine, type RateNow } from '@maengo/core/rate-way';
 import type { OutlookResult } from '@maengo/core/result';
+import { kstDate } from '@maengo/core/kst';
 import { env } from './lib/env';
 import { indexPeriodsAt } from './lib/index-periods';
 import { recordOpenAiUsage } from './lib/usage';
@@ -95,28 +97,35 @@ export async function reviewPeriods(o: Pick<Outlook, 'markets'>, date: string): 
   return [...notes, ...marketPeriods(o.markets ?? [], date).filter((p) => !notes.some((n) => n.name === p.name))];
 }
 
-const factLines = (periods: readonly IndexPeriod[] | undefined, prev: readonly string[] = []) => {
+/** 연준·한국은행이 가장 최근에 기준금리를 바꾼 방향(core/rate-way). 쓰는 지시와 재검토가 같이 쓴다. 못 받으면 빈 것 */
+export const ratesNow = (): Promise<RateNow> => fetchRateNow({ fredKey: env.fredKey, ecosKey: env.ecosKey, today: kstDate(new Date()) });
+
+const factLines = (periods: readonly IndexPeriod[] | undefined, prev: readonly string[] = [], rates?: RateNow) => {
   const week = periodLine(periods ?? []);
-  return [...(week ? [week] : []), ...prev];
+  const rate = rateNowLine(rates);
+  return [...(week ? [week] : []), ...prev, ...(rate ? [rate] : [])];
 };
 
 /** 이번 주 일정(headline·일정·지난주 결과·지난주 시장). review를 붙여 돌려준다 */
-export async function reviewOutlook(o: Outlook, ctx: OutlookReviewContext, run: ReviewRun): Promise<Outlook> {
+export async function reviewOutlook(o: Outlook, given: OutlookReviewContext, run: ReviewRun): Promise<Outlook> {
+  const ctx = { ...given, rates: given.rates ?? (await ratesNow()) };
   const prev = o.events.flatMap((e, i) => (e.expectPrev && ctx.prevTrusted?.has(i) ? [`일정 ${i + 1} ${e.title}: 직전 값 ${e.expectPrev}(미국 통계 원자료)`] : []));
-  const r = await review(`${o.start} 이번 주 일정`, o, { system: OUTLOOK_REVIEW_SYSTEM, source: ctx.source, facts: factLines(ctx.periods, prev) }, run, (ask) => reviewOutlookWith(o, ctx, ask));
+  const r = await review(`${o.start} 이번 주 일정`, o, { system: OUTLOOK_REVIEW_SYSTEM, source: ctx.source, facts: factLines(ctx.periods, prev, ctx.rates) }, run, (ask) => reviewOutlookWith(o, ctx, ask));
   // 못 한 재검토는 같은 자료로 다시 한다(core OutlookReview.source)
   return { ...r.value, review: reviewDue(r.review) ? { ...r.review, source: ctx.source } : r.review };
 }
 
-export async function reviewDeep(d: OutlookDeep, ctx: DeepReviewContext, run: ReviewRun): Promise<OutlookDeep> {
+export async function reviewDeep(d: OutlookDeep, given: DeepReviewContext, run: ReviewRun): Promise<OutlookDeep> {
+  const ctx = { ...given, rates: given.rates ?? (await ratesNow()) };
   const prev = ctx.prevTrusted && d.expectPrev ? [`직전 값 ${d.expectPrev}(미국 통계 원자료)`] : [];
-  const r = await review(`딥리서치 '${ctx.event.title.slice(0, 24)}'`, d, { system: OUTLOOK_REVIEW_SYSTEM, source: ctx.source, facts: factLines(ctx.periods, prev) }, run, (ask) => reviewDeepWith(d, ctx, ask));
+  const r = await review(`딥리서치 '${ctx.event.title.slice(0, 24)}'`, d, { system: OUTLOOK_REVIEW_SYSTEM, source: ctx.source, facts: factLines(ctx.periods, prev, ctx.rates) }, run, (ask) => reviewDeepWith(d, ctx, ask));
   return { ...r.value, review: r.review };
 }
 
 /** 결과. value가 null이면 아직 결과가 아니거나 결과 한 줄을 바로잡을 수 없다(blocked에 까닭) */
-export async function reviewResult(x: OutlookResult, ctx: ResultReviewContext, run: ReviewRun): Promise<{ value: OutlookResult | null; review: OutlookReview; blocked?: { at: string; headline: string; problem: string } }> {
-  const r = await review<OutlookResult | null>(`결과 '${ctx.event.title.slice(0, 24)}'`, x, { system: `${OUTLOOK_REVIEW_SYSTEM}\n\n${RESULT_REVIEW_RULE}`, source: ctx.source, facts: [] }, run, (ask) => reviewResultWith(x, ctx, ask));
+export async function reviewResult(x: OutlookResult, given: ResultReviewContext, run: ReviewRun): Promise<{ value: OutlookResult | null; review: OutlookReview; blocked?: { at: string; headline: string; problem: string } }> {
+  const ctx = { ...given, rates: given.rates ?? (await ratesNow()) };
+  const r = await review<OutlookResult | null>(`결과 '${ctx.event.title.slice(0, 24)}'`, x, { system: `${OUTLOOK_REVIEW_SYSTEM}\n\n${RESULT_REVIEW_RULE}`, source: ctx.source, facts: factLines(undefined, [], ctx.rates) }, run, (ask) => reviewResultWith(x, ctx, ask));
   if (r.value) return { value: { ...r.value, review: r.review }, review: r.review };
   const why = r.review.notes.find((n) => n.key === 'headline' && n.action === 'dropped');
   return { value: null, review: r.review, blocked: { at: r.review.at, headline: x.headline, problem: why?.problem ?? '결과 한 줄을 바로잡지 못함' } };

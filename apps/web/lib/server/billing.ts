@@ -19,6 +19,8 @@ async function fetchSubscriber(userId: string): Promise<RcSubscriber> {
   const res = await fetch(`${API}/subscribers/${encodeURIComponent(userId)}`, {
     headers: { authorization: `Bearer ${key}`, accept: 'application/json' },
     cache: 'no-store',
+    // 답이 없으면 결제 뒤 화면이 함수 제한 시간까지 멈춰 있었다. 읽기만 하는 요청이라 끊고 다시 물어도 된다(2026-12-27)
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`RevenueCat ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return ((await res.json()) as { subscriber: RcSubscriber }).subscriber;

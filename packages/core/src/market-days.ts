@@ -3,7 +3,7 @@
 // AI가 쓰지 않는다: 날짜는 거래일로 셈하고 글은 여기 적어 둔 것(뜻 두 줄, 사라·팔라는 말 없이). 그 주 일정 화면이 그릴 때마다 셈하고, 이번 주 일정을 쓰는 AI에게도 [증시 달력]으로 준다.
 // 브리핑의 시장 운영 소식(core/calendar marketOps)과 같은 달력 규칙을 쓴다. 순수 함수(DB·네트워크 없음), 날짜는 KST 'YYYY-MM-DD'.
 
-import { daysBetween, nthWeekday, plusDays, quarterlyExpiries, usEarlyCloses, usMarketHolidays } from './calendar';
+import { daysBetween, marketOps, nthWeekday, plusDays, quarterlyExpiries, usEarlyCloses, usMarketHolidays } from './calendar';
 import type { MarketPoint } from './markets';
 import { dayName } from './report';
 import { isMarketClosedDate, isWeekendDate, MARKET_HOLIDAYS } from './util/kst';
@@ -174,6 +174,67 @@ export function marketDays(start: string, closed: Closed = isMarketClosedDate): 
   }
   // 미국 휴장이 국내 휴장과 겹치면(신정·성탄) 한 줄로 충분하다
   return out.filter((d) => d.kind !== 'us_closed' || !closed(d.date)).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** '1월 4일 월요일 오전 10시'(화면 한 줄과 앵커 원고가 같이 쓴다) */
+const nextOpenLong = (date: string, closed: Closed) => {
+  const d = step(date, 1, closed);
+  return `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 ${dayName(d)}요일 ${openingLabel(d, closed)}`;
+};
+
+/**
+ * 브리핑의 시장 운영 소식: 달력(core/calendar marketOps: 미국 휴장·동시만기·서머타임·늦은 개장)에 국내 휴장과 배당 막차·배당락·마지막 거래일을 더한다.
+ * 2026-12-27 점검: 배당 막차(12-28)·배당락(12-29)·연말 휴장(12-31)이 든 주인데 일정 화면에만 있고, 출근길·퇴근길 브리핑에는 한 줄도 없었다.
+ * 사실만(사라·팔라는 말 없이). 휴장이 이어지면 첫날 전 퇴근길과 쉬는 날 아침에
+ */
+export function briefingOps(date: string, slot: 'am' | 'pm', closed: Closed = isMarketClosedDate): string[] {
+  const base = marketOps(date, slot, closed);
+  const y = Number(date.slice(0, 4));
+  const last = yearLast(y, closed);
+  const ex = step(last, -1, closed);
+  const buy = step(ex, -1, closed);
+  const holiday = (d: string) => (MARKET_HOLIDAYS[d]?.name ?? '').replace(/\s?휴장$/, '');
+  const off = (d: string) => `국내 증시 휴장${holiday(d) ? `(${holiday(d)})` : ''}, 다음 장은 ${nextOpenLong(d, closed)}`;
+  const out: string[] = [];
+  if (slot === 'am') {
+    if (closed(date) && !isWeekendDate(date)) out.push(`오늘 ${off(date)}`);
+    if (date === buy) out.push('올해 결산배당은 오늘 산 주식까지(배당 기준일이 12월 말인 회사)');
+    if (date === ex) out.push('오늘 배당락, 오늘 산 주식부터 올해 결산배당 제외');
+    if (date === last) out.push(`올해 마지막 거래일, 다음 장은 ${nextOpenLong(date, closed)}`);
+    // 출근길만 듣는 사람도(Free 앵커는 출근길) 내일 장이 쉬는 것을 안다. 12-24 출근길 연습에 성탄절 휴장이 없었다(2026-12-27)
+    const morrow = plusDays(date, 1);
+    if (date !== last && !closed(date) && closed(morrow) && !isWeekendDate(morrow)) out.push(`내일 ${off(morrow)}`);
+    return [...out, ...base];
+  }
+  if (date === ex) out.push('오늘 배당락일, 지수 등락에 배당 몫만큼의 하락 포함');
+  const next = step(date, 1, closed);
+  const tomorrow = next === plusDays(date, 1);
+  // 다음 거래일 일은 오늘이 거래일이거나 바로 앞날일 때만(쉬는 날마다 되풀이하지 않게, marketOps와 같다)
+  if (closed(date) && !tomorrow) return [...out, ...base];
+  const dayOf = (d: string) => (d === plusDays(date, 1) ? '내일' : `${dayName(d)}요일`);
+  if (next === buy) out.push(`올해 결산배당은 ${dayOf(next)} 산 주식까지(배당 기준일이 12월 말인 회사)`);
+  if (next === ex) out.push(`${dayOf(next)} 배당락, 배당주는 배당 몫만큼 낮게 시작하는 날`);
+  if (next === last) out.push(`${dayOf(next)} 올해 마지막 거래일`);
+  let gap = plusDays(date, 1);
+  while (gap < next && isWeekendDate(gap)) gap = plusDays(gap, 1);
+  if (gap < next) {
+    out.push(`${dayOf(gap)} ${off(gap)}`);
+    // 새해 첫 거래일 늦은 개장은 '다음 장은 … 오전 10시'에 이미 있다
+    return [...out, ...base.filter((x) => !/새해 첫 거래일/.test(x))];
+  }
+  return [...out, ...base];
+}
+
+/**
+ * 출근길에 듣는 '마지막 뉴욕 장'이 밤사이가 아닐 때 그 요일('지난 금요일'). 밤사이 열렸으면 null.
+ * 월요일 출근길 연습(12-14)이 금요일 장을 '전날 급락 뒤 …상승했습니다'라고 때 없이 읽었다. 12-28(월)은 금요일이 성탄절 휴장이라 목요일 장이 마지막이다
+ */
+export function lastUsSession(date: string): string | null {
+  const y = Number(date.slice(0, 4));
+  const off = new Set([...usMarketHolidays(y - 1), ...usMarketHolidays(y)].map((h) => h.date));
+  let d = plusDays(date, -1);
+  while (isWeekendDate(d) || off.has(d)) d = plusDays(d, -1);
+  return d === plusDays(date, -1) ? null : `지난 ${dayName(d)}요일`;
 }
 
 /** 이번 주 일정을 쓰는 AI에게 주는 한 줄씩 */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addDays, beforeNotify, dayPartOf, isPushTime, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, lastBriefingOpenMs, nextBriefingOpenMs, notifyTimeLabel, notifyTimeMs, publishedLabel, pushTimeOf } from '../util/kst';
+import { addDays, beforeNotify, dayPartOf, isPushTime, kstDate, kstDateLabel, kstDayLabel, kstGreetingDate, lastBriefingOpenMs, MARKET_HOLIDAYS, nextBriefingOpenMs, notifyTimeLabel, notifyTimeMs, publishedLabel, pushTimeOf } from '../util/kst';
 
 test('KST 날짜는 UTC 15시에 넘어간다', () => {
   assert.equal(kstDate(new Date('2026-10-08T14:59:00Z')), '2026-10-08');
@@ -126,4 +126,19 @@ test('브리핑이 열린 때·다음 열릴 때(07:10·17:10 KST)', () => {
   assert.equal(next('2026-12-09T14:30:00Z'), '2026-12-09T22:10:00.000Z');
   // 12-10 00:30 KST(12-09 15:30Z): 날이 바뀌어도 지난 건 12-09 17:10
   assert.equal(last('2026-12-09T15:30:00Z'), '2026-12-09T08:10:00.000Z');
+});
+
+test('휴장일 표: 날짜가 정해진 공휴일과 대체 공휴일이 빠지지 않았다(2026-12-27 점검: 2027년 노동절·제헌절 대체 휴일이 없었다)', () => {
+  // 월-일, 일요일에만 겹쳐도 대체가 붙는지(true) / 대체가 없는 날(false: 신정·현충일)
+  const FIXED: [string, boolean][] = [['01-01', false], ['03-01', true], ['05-01', true], ['05-05', true], ['06-06', false], ['07-17', true], ['08-15', true], ['10-03', true], ['10-09', true], ['12-25', true]];
+  for (const year of [2027]) {
+    const want = FIXED.flatMap(([md, sub]) => {
+      const date = `${year}-${md}`;
+      const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+      if (day !== 0 && day !== 6) return [date];
+      return sub ? [addDays(date, day === 6 ? 2 : 1)] : [];
+    });
+    for (const d of want) assert.ok(d in MARKET_HOLIDAYS, `${d} 빠짐`);
+  }
+  for (const d of Object.keys(MARKET_HOLIDAYS)) assert.ok(![0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay()), `${d}은 주말`);
 });

@@ -1,3 +1,4 @@
+import { tidyAmount } from '@maengo/core/amount';
 import { briefText } from '@maengo/core/josa';
 import { mapLimit } from './limit';
 
@@ -75,13 +76,13 @@ const clean = (s: string | undefined | null) => (s ?? '').replace(/\s+/g, ' ').t
  */
 export function tidyPush(s: string): string {
   return clean(
-    clean(s)
-      .replace(/(\d[\d.,]*\s*%?p?)\s*[↓▼]/g, '$1 하락')
-      .replace(/(\d[\d.,]*\s*%?p?)\s*[↑▲]/g, '$1 상승')
-      .replace(/[↓↑▲▼]/g, ' ')
-      .replace(/(\d)([조억만])(?=\d)/g, '$1$2 ')
-      .replace(/(?<![\d,.])(\d)(\d{3})(?=\s*(?:[조억만천]|원|달러|명|가구|건|곳|엔|위안|유로|종목|세대|톤|대(?![가-힣])))/g, '$1,$2')
-      .replace(/(\d\s*[조억만])(원|달러|명|가구|엔|위안|유로)/g, '$1 $2'),
+    tidyAmount(
+      clean(s)
+        .replace(/(\d[\d.,]*\s*%?p?)\s*[↓▼]/g, '$1 하락')
+        .replace(/(\d[\d.,]*\s*%?p?)\s*[↑▲]/g, '$1 상승')
+        .replace(/[↓↑▲▼]/g, ' ')
+        .replace(/(?<![\d,.])(\d)(\d{3})(?=\s*(?:종목|톤|대(?![가-힣])))/g, '$1,$2'),
+    ),
   );
 }
 

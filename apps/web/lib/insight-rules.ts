@@ -7,6 +7,7 @@
 // - 27개 중 25개가 '지켜보세요'로 끝났다 → 맞춤 체크 끝의 막연한 관찰 권유 문장을 잘라 내고, 그것뿐이면 버린다
 // - 분야만 아는 회원에게 문화·정치 소식을 돈에 억지로 이었다(미술관 관람객 → 소비, 감찰 → 종부세) → 분야만 근거면 돈 쪽 소식만
 // - 정치 소식을 증시 심리로 이었다('정국 혼란이 투자 심리를 위축') → 요약에 증시 얘기가 없는 정치 소식은 증시로 잇지 않는다
+import { flatAmounts } from "@maengo/core/amount";
 import type { ContextFact } from "@maengo/core/context";
 import { isCoin, isMarketShock, isSideStory, isUsMarketShock } from "@maengo/core/feed";
 import { MARKET_HOLIDAYS, addDays, isMarketClosedDate } from "@maengo/core/kst";
@@ -297,8 +298,12 @@ const numbersIn = (t: string) => (t.match(/\d[\d,.]*/g) ?? []).map((n) => n.repl
 
 /** 글 속 숫자 가운데 소식 글에 없는 것이 있는지(지어낸 숫자). 쉼표는 떼고 수 하나씩 견준다(소수점 아래를 뗀 것은 같은 수로 본다: 42.51 → 42) */
 export function unknownNumber(text: string, source: string): boolean {
-  const src = new Set(numbersIn(source));
-  return numbersIn(text).some((n) => !src.has(n) && ![...src].some((s) => s.startsWith(`${n}.`)));
+  const missing = (t: string, s: string) => {
+    const src = new Set(numbersIn(s));
+    return numbersIn(t).some((n) => !src.has(n) && ![...src].some((x) => x.startsWith(`${n}.`)));
+  };
+  // 자료가 '4만4천619달러'·'1만2천원'처럼 천을 섞어 적었으면 한 표기로 모아 다시 본다(2026-12-27: 맞는 숫자가 지어낸 숫자로 걸려 칸이 빠졌다)
+  return missing(text, source) && missing(flatAmounts(text), flatAmounts(source));
 }
 
 /** 맞춤 체크 차례: 이어지는 이야기 → 신경 쓰는 경제 부문·일·경제 사정 → 최근 소식 → 키워드 → 분야 */
@@ -400,19 +405,32 @@ export function cleanPushLine(raw: string, source: string, labels: readonly stri
   return text;
 }
 
+/** 뒷말이 이어져야 하는 마디 끝. '삼성전자 신고가 경신에도, 코스피 2% 하락 마감'에서 앞 마디만 남으면 정작 큰일이 사라진다(2026-12-27 검토) */
+const DANGLING = /(?:에도|지만|는데|은데|(?<![최신보경광재])고|며|면서|[하되]자|으나|에서|\s속|\s뒤|\s후|\s전|에|이어)$/;
+
+/**
+ * 알림 제목 고르기: AI가 고른 줄 → 후보 줄 → 한두 글자 넘친 줄의 앞 마디('현대차 15.23% 급등, 코스피 2.72%↑'는 25자라 앞 마디만) → 첫 이슈 줄 제목.
+ * 2026-12-27 연습에서 후보 셋이 모두 25자라 알림 제목이 비어 핵심 사실(30자, 잠금 화면에서 잘림)이 나갈 뻔했다. stale은 지난 일을 오늘 일처럼 쓴 줄
+ */
+export function pickPushLine(lines: readonly string[], rowTitle: string, source: string, labels: readonly string[] = [], stale: (t: string) => boolean = () => false): string {
+  const whole = lines.filter(Boolean);
+  const heads = whole.map((t) => t.split(/[,，]\s|…/)[0]!.trim()).filter((t, i) => t !== whole[i]!.trim() && t.length >= 8 && !DANGLING.test(t));
+  return [...whole, ...heads, rowTitle].map((t) => cleanPushLine(t, source, labels)).find((t) => t && !stale(t)) ?? "";
+}
+
 /** 'M월 D일'·'지난 D일'(날짜, 'YYYY-MM-DD' 브리핑 날짜 기준으로 해를 정한다) */
-const DATE_IN = /(?:(\d{1,2})월\s?(\d{1,2})일|지난\s?(\d{1,2})일)/g;
+const DATE_IN = /(?:(?:(\d{4})년\s?)?(\d{1,2})월\s?(\d{1,2})일|지난\s?(\d{1,2})일)/g;
 
 function datesIn(text: string, date: string): number[] {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];
   const out: number[] = [];
   for (const x of text.matchAll(DATE_IN)) {
-    let month = x[1] ? Number(x[1]) : m;
-    const day = Number(x[2] ?? x[3]);
+    let month = x[2] ? Number(x[2]) : m;
+    const day = Number(x[3] ?? x[4]);
     // '지난 28일'인데 오늘이 7일이면 지난달
-    if (!x[1] && day > d) month -= 1;
-    // 1월 브리핑의 '12월 30일'은 지난해
-    const year = month > m + 1 ? y - 1 : y;
+    if (!x[2] && day > d) month -= 1;
+    // 1월 브리핑의 '12월 30일'은 지난해, 12월 브리핑의 '1월 10일'은 새해. 해가 적혀 있으면 그 해
+    const year = x[1] ? Number(x[1]) : month > m + 1 ? y - 1 : month < m - 6 ? y + 1 : y;
     out.push(Date.UTC(year, month - 1, day));
   }
   return out;
@@ -444,7 +462,9 @@ export function stalePush(text: string, source: string, date: string, since?: st
  */
 export function cleanPushNote(raw: string, source: string, title: string): string {
   const text = pushText(raw);
-  if (!text || text.length > PUSH_NOTE_MAX || text === title || badPush(text, source)) return "";
+  // 제목을 쉼표만 바꿔 되풀이한 본문은 뺀다(12-27 오후 연습: '아이오닉디지털, 비트코인 2,991개 매각' 아래 '아이오닉디지털 비트코인 2,991개 매각')
+  const flat = (t: string) => t.replace(/[^가-힣A-Za-z0-9.%]/g, "");
+  if (!text || text.length > PUSH_NOTE_MAX || flat(title).includes(flat(text)) || badPush(text, source)) return "";
   return text;
 }
 
@@ -458,7 +478,8 @@ export { ADVICE_TO } from "@maengo/core/context";
  * 숫자(날짜·수치)가 있으면 막연하지 않다고 본다. 운영 11-27~28 확인거리 85개 중 날짜가 있는 건 40개
  */
 // '시장 안정 여부'·'증시 진정 여부'도 언제 무엇으로 확인할지 없는 말(2026-12-04 운영: '코스피 급락 뒤 시장 안정 여부')
-const VAGUE_WATCH = /(?:업황|수급|흐름|추이|동향|분위기|심리|변동성|움직임|속도|시장|증시|실적\s?(?:회복|개선))(?:\s?(?:개선|회복|축소|확대|변화|안정|진정))?(?:\s?(?:여부|속도|흐름))?$/;
+// '외국인의 반도체 매매'·'중국의 통제 대응'·'보안 강화 현황'·'이익률에 미칠 영향'·'후속 사업 절차'도 언제 무엇이 나오는지 없는 말(2026-12-27 점검, 12-18~27 확인거리)
+const VAGUE_WATCH = /(?:업황|수급|흐름|추이|동향|분위기|심리|변동성|움직임|속도|시장|증시|매매|대응|현황|영향|특례|확대\s?적용|후속\s?(?:사업\s?)?(?:절차|조치)|실적\s?(?:회복|개선))(?:\s?(?:개선|회복|축소|확대|변화|안정|진정))?(?:\s?(?:여부|속도|흐름))?$/;
 export const vagueWatch = (text: string) => !/\d/.test(text) && VAGUE_WATCH.test(text.trim());
 
 /** 앞서 나온 관련 소식으로 볼 코사인(2026-11-28 운영 확인: 같은 이야기 0.77~0.84, 비슷하기만 한 소식 0.69~0.76) */
@@ -665,16 +686,20 @@ export function overnightResultRules(names: readonly string[]): string {
   ].join("\n");
 }
 
+/** 코인 시세가 하루에 7% 넘게 움직인 제목 */
+// '비트코인 해시레이트 14% 하락'은 시세가 아니라 채굴 이야기이고, '한 달 새 19% 하락'은 오늘 움직임이 아니다(12-27 오후 연습: 채굴 소식이 일요일 큰 제목이 됐다)
+const COIN_MOVED = /(?:비트코인|이더리움|가상\s?자산|코인)(?![^,…]{0,24}(?:해시레이트|거래량|거래\s?대금|채굴|점유율|보유|수수료|예치|공급|도미넌스|한\s?달|개월|\d일간|올해|연초|고점))[^,…]{0,24}(?<![\d.])(?:[7-9]|[1-9]\d)(?:\.\d+)?%[^,…]{0,8}(?:급락|급등|폭락|폭등|하락|상승|떨어|올라|추락|↓|↑)/;
+
 /**
  * 증시와 먼 소식(생활 제도·보안 사고·읽을거리)을 큰 제목·알림·앞 흐름에 쓰지 않게(2026-12-26 점검: 12-25 퇴근길 큰 제목이 전기차 세제, 둘째 흐름이 출산크레딧이었다).
  * 증시 소식이 둘 이상일 때만 붙인다. 앵커 원고는 흐름을 꼭지로 읽으니 여기서 빠지면 '이 밖에'로 간다. 일요일 오전은 주말 정책이 주인공이라(2026-12-13) 붙이지 않는다
  */
 export function sideStoryRules(items: readonly { clusterId: number; title: string; category?: string | null }[], date: string, pm: boolean): string {
-  if (!pm && new Date(`${date}T00:00:00Z`).getUTCDay() === 0) return "";
-  // 코인도 시세가 크게 움직인 소식이 아니면(해외 앱의 코인 거래 등) 앞에 세우지 않는다
+  const policyDay = !pm && new Date(`${date}T00:00:00Z`).getUTCDay() === 0;
+  // 코인도 시세가 크게 움직인 소식이 아니면(해외 앱의 코인 거래·전망 등) 앞에 세우지 않는다. 일요일 오전도 코인은 뒤로(12-20 연습 큰 제목이 '비트코인 내년 1만~6만 달러 전망')
   const side = items.filter((i) => {
     const c = { title: i.title, topics: [], category: i.category };
-    return isSideStory(c) || (isCoin(c) && !isMarketShock(i.title));
+    return (!policyDay && isSideStory(c)) || (isCoin(c) && !isMarketShock(i.title) && !COIN_MOVED.test(i.title));
   });
   if (!side.length || items.length - side.length < 2) return "";
   return [
@@ -753,7 +778,7 @@ export function marketLinkRules(date: string, pm: boolean, opts: { tape: boolean
       "  · counter: 반대로 갈 수 있는 사실 한 줄(원/달러 급등·미 국채 금리 급등·전 거래일 외국인 대량 매도·필라델피아 반도체 약세 등)이 숫자판이나 요약에 있으면. 없으면 빈 문자열.",
       "  · 마감 지수·목표 지수·몇 % 오를지는 예측하지 않는다. '출발 예상'·'흐름 예상'까지만 말하고 오른다·내린다로 단정하지 않는다. 사고팔기를 권하지 않는다.",
       "  · 나스닥·필라델피아 반도체·한국 ETF가 모두 ±0.5% 안쪽이거나 방향이 엇갈리면 '보합권 출발 예상'으로 쓰고 억지로 방향을 만들지 않는다.",
-      "- 어젯밤 예고를 닫는다: '지난 브리핑에서 확인하기로 한 것' 가운데 어젯밤 미국에서 나온 발표(지표·연준 발언·실적)의 결과가 소식이나 '최근 나온 일정 결과'에 있으면, 뉴욕 마감 흐름(없으면 그 결과의 흐름)에서 그 결과를 한 줄로 닫고 followups에도 쓴다. 시장 예상이 함께 있으면 '예상보다 높게·낮게·예상대로' 한마디로(예: '어젯밤 미국 물가, 예상보다 높게 나와 금리 인하 기대 후퇴'). 결과가 없으면 짐작하지 않는다.",
+      "- 어젯밤 예고를 닫는다: '지난 브리핑에서 확인하기로 한 것' 가운데 어젯밤 미국에서 나온 발표(지표·연준 발언·실적)의 결과가 소식이나 '최근 나온 일정 결과'에 있으면, 뉴욕 마감 흐름(없으면 그 결과의 흐름)에서 그 결과를 한 줄로 닫고 followups에도 쓴다. 시장 예상이 함께 있으면 '예상보다 높게·낮게·예상대로' 한마디로(예: '어젯밤 미국 물가, 예상보다 높게 나와 금리 부담 확대'). 결과가 없으면 짐작하지 않는다.",
       "- 미국 소식으로 만든 흐름은 그 일이 국내 어디에 닿는지(코스피 반도체주·원/달러·국내 금리·수출 기업) 소식 요약이나 숫자로 설명할 수 있을 때만 한 줄 잇는다. 설명할 수 없으면 잇지 않는다.",
       "- 흐름 차례: 금리·물가·환율 같은 큰 지표·정책과 오늘 국내 장에 닿는 기업·업종 소식 먼저, 그 밖은 뒤. 코인은 한 흐름을 넘지 않는다. 행동할 만한 사건과 소음(작은 등락·홍보·되풀이 기사)을 나누고 소음은 흐름으로 만들지 않는다.",
       "- 큰 제목·줄 제목은 판단이 담긴 한 마디로 쓴다. '분수령'·'갈림길'·'가르는' 같은 비유, '점검 필요'·'주목' 같은 무난한 말로 끝내지 않는다.",
@@ -860,7 +885,7 @@ export function closeRules(): string {
 }
 
 /**
- * 시장 운영 소식(미국 휴장·단축장, 미국 서머타임 전환, 선물·옵션 동시만기, 새해 첫 거래일 늦은 개장, core/calendar marketOps) 규칙. 해당하는 날에만 붙는다.
+ * 시장 운영 소식(국내·미국 휴장, 단축장, 배당 막차·배당락, 미국 서머타임 전환, 선물·옵션 동시만기, 늦은 개장, core/market-days briefingOps) 규칙. 해당하는 날에만 붙는다.
  * 휴장일에 '뉴욕 마감' 꼭지가 틀리면 브리핑 전체의 신뢰가 흔들린다(보고서 제안 3)
  */
 /**
@@ -881,16 +906,33 @@ export function opsRules(ops: readonly string[]): string {
     "[시장 운영 소식] '시장 운영 소식'은 서버 달력이다. 화면에 따로 한 줄로 보이니 흐름을 따로 만들지 않는다.",
     "- 어젯밤 미국 증시가 쉬었으면 '밤사이 뉴욕 마감'을 지금 일처럼 쓰지 않는다(숫자판 기준 날짜가 그 전 거래일이다). 큰 제목·첫 흐름도 휴장을 모르는 것처럼 쓰지 않는다.",
     "- 오늘 밤 미국 증시가 쉬면 watch에 오늘 밤 미국 발표를 쓰지 않는다.",
-    "- 동시만기·서머타임 전환·늦은 개장은 관련 흐름(시장 흐름)이 있으면 그 흐름 안에서 한마디로만 잇는다.",
+    "- 동시만기·서머타임 전환·늦은 개장·휴장·배당 마지막 날·배당락은 관련 흐름(시장 흐름)이 있으면 그 흐름 안에서 한마디로만 잇는다.",
+    "- 배당락일의 지수·배당주 하락은 배당 몫이 빠진 것까지 섞인 값이라 그것만으로 나쁜 소식처럼 쓰지 않는다.",
   ].join("\n");
 }
 
+/** 이미 조건이거나 명사로 끝나지 않은 글('넘을 땐'·'밑돌 경우에'·'동결하고'). '~이면'을 붙이면 말이 안 된다(2026-12-27 검토) */
+const NOT_NOUN = /(?:면|때|땐|때는|때엔|경우|시|시엔|에|에서|에는|에도|엔|하고|되고|지고|하며|되며|으로|보다|까지|부터|하게|되게|다)$/;
+/** 붙이면 말이 되는 명사 끝말만. 모르는 끝말('빠르게'·'웃돌고'·'줄여'·'밑도는')은 그대로 둔다: '빠르게면'·'밑도는이면'이 됐다(2026-12-27 검토) */
+const NOUN_END =
+  /(?:상회|하회|초과|미만|이상|이하|부합|수준|통과|부결|가결|결정|동결|인상|인하|유지|확대|축소|증가|감소|급증|급감|상승|하락|급등|급락|반등|반락|둔화|개선|악화|돌파|이탈|합의|결렬|타결|무산|발표|승인|기각|연기|철회|취소|확정|강화|완화|지속|중단|재개|회복|위축|정체|안정|불안|순매수|순매도|언급|시사|예고|성공|실패|체결|파업|인용|선고|전환|흑자|적자|호조|쇼크|서프라이즈|최대|최고|최저|최소)$/;
+/** '추가 인상 의견 우세'·'예상보다 낮음'처럼 명사 꼴로 끝난 조건을 '~면'으로(2026-12-27 시험) */
+const asCondition = (t: string) => {
+  if (!/[가-힣]$/.test(t) || NOT_NOUN.test(t) || t.length > 24) return t;
+  // '예상보다 높게' → '높게 나오면', '예상보다 낮음' → '낮으면', '부담이 커짐' → '커지면'
+  if (/[높낮많적]게$|크게$|작게$/.test(t)) return `${t} 나오면`;
+  if (/[높낮많적같]음$/.test(t)) return `${t.slice(0, -1)}으면`;
+  if (/(?:[^조]짐|됨|함|어남|아남|오름|내림)$/.test(t)) return `${t.slice(0, -1)}${String.fromCharCode(t.charCodeAt(t.length - 1) - 16)}면`;
+  if (/(?:우세|부진|양호|충분|부족)$/.test(t)) return `${t}하면`;
+  if (!NOUN_END.test(t)) return t;
+  return (t.charCodeAt(t.length - 1) - 0xac00) % 28 ? `${t}이면` : `${t}면`;
+};
 /**
  * '결과에 따라'의 조건은 '…면'까지만. AI가 뒤에 까닭을 더 붙이면 30자에서 글이 잘려 '산업활동이 개선되면, 경기 흐름 확인에 참고할 지표 추'로 나갔다(2026-12-27 오전).
  * 30자 안에 '…면'이 없으면 빈 글(그 갈래를 뺀다)
  */
 export function branchWhen(text: string, max = 30): string {
-  const t = text.trim();
+  const t = asCondition(text.trim());
   const m = /^(.*?면)(?=,|\s)/.exec(t);
   if (m && m[1]!.length >= 4 && m[1]!.length <= max && (t.length > max || t[m[1]!.length] === ',')) return m[1]!;
   return t.length <= max ? t : '';

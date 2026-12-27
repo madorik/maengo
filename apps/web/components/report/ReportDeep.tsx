@@ -5,6 +5,7 @@ import { isExpectFigure, shownExpect, shownPrev } from "@maengo/core/expect";
 import { ResultFollowButton } from "./ResultFollowButton";
 import { eventDateLabel, type OutlookEvent } from "@maengo/core/outlook";
 import { kstDate } from "@maengo/core/kst";
+import { pressTitle } from "@maengo/core/title";
 import { IconChevronRight } from "@/components/icons";
 import { CalendarDate, EventWhen } from "./blocks";
 import { DeepListen, DeepListenLocked } from "./DeepListen";
@@ -103,7 +104,7 @@ function Sources({ sources }: { sources: OutlookDeep["sources"] }) {
             <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-2 py-2.5 no-underline hover:text-mango-deep">
               <span className="min-w-0 flex-1">
                 <span className="block text-[12.5px] font-semibold text-sub">{`${s.outlet} · ${eventDateLabel(s.date)}`}</span>
-                <span className="mt-0.5 block text-[14px] font-bold leading-[1.45] text-pretty">{s.title}</span>
+                <span className="mt-0.5 block text-[14px] font-bold leading-[1.45] text-pretty">{pressTitle(s.title)}</span>
               </span>
               <IconChevronRight className="size-4 shrink-0 text-faint" />
             </a>

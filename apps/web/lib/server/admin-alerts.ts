@@ -2,10 +2,10 @@ import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { slotName } from '@maengo/core/sections';
 import { aheadStart, type Outlook } from '@maengo/core/outlook';
-import { REVIEW_TRIES_MAX, type OutlookReview } from '@maengo/core/outlook-review';
+import { isBaseKey, REVIEW_TRIES_MAX, type OutlookReview } from '@maengo/core/outlook-review';
 import { reviewSummary, type BriefingReview, type ReviewNote } from '../briefing-review';
 import type { ScriptReview } from '../script-review';
-import { type AdminAlert, opsAlerts, type TaskState } from '../admin-ops';
+import { type AdminAlert, opsAlerts, type SourceState, type TaskState } from '../admin-ops';
 import { paymentNotice, NOTICE_EVENT_TYPES } from '../billing/admin-notice';
 import type { RcEvent } from '../billing/revenuecat';
 import { MARKET_NAME, slashDay, type MarketKey } from '../market-board';
@@ -137,7 +137,9 @@ async function outlookNotices(now: Date): Promise<AdminAlert[]> {
   const add = (r: OutlookReview | null | undefined, what: string) => {
     if (!r || !recent(r.at)) return;
     if (r.error && r.tries) out.push({ title: `${what} AI 재검토를 못 했어요`, detail: `${r.error}. 규칙 검사만 넘은 글이 나갔고, ${r.tries < REVIEW_TRIES_MAX ? '다음 실행 때 다시 해요' : '세 번 해 봐서 더는 하지 않아요'}.` });
-    out.push(...reviewAlerts({ ...r, error: undefined }, what));
+    // 기준 숫자(직전 값)가 기사와 다르다: 재검토가 고치지 않고 알려만 준다. 조건과 결과 판정이 이 숫자를 쓰니 따로 먼저 보인다(2026-12-27)
+    for (const n of r.notes.filter((x) => isBaseKey(x.key))) out.push({ title: `${what}의 기준 숫자를 확인해 주세요`, detail: `지금 기준 '${n.before}', ${n.problem}.${n.evidence ? ` 기사: '${n.evidence}'` : ''} 맞으면 기준 숫자와 '결과에 따라' 조건을 함께 바꿔야 해요.` });
+    out.push(...reviewAlerts({ ...r, error: undefined, notes: r.notes.filter((x) => !isBaseKey(x.key)) }, what));
   };
   for (const row of rows) {
     const name = (k: string) => row.events?.[Number(k)]?.title.split(',')[0] ?? `일정 ${Number(k) + 1}`;
@@ -160,7 +162,7 @@ function reviewAlerts(r: BriefingReview | ScriptReview | OutlookReview | null | 
   if (r.error) return [{ title: `${what} 검수를 못 했어요`, detail: `${r.error}. 글은 만든 그대로 나갔어요.` }];
   const sum = reviewSummary(r);
   if (!sum) return [];
-  const line = (n: ReviewNoteLike) => `${n.key} ${n.problem}: '${n.before}'${n.after ? ` → '${n.after}'` : n.action === 'dropped' ? ' 뺌' : ''}`;
+  const line = (n: ReviewNoteLike) => `${n.key} ${n.problem}${n.before ? `: '${n.before}'` : ''}${n.after ? ` → '${n.after}'` : n.action === 'dropped' ? ' 뺌' : ''}`;
   const lines = (pick: (n: ReviewNoteLike) => boolean) => (r.notes as readonly ReviewNoteLike[]).filter(pick).map(line).join(' / ');
   const out: AdminAlert[] = [];
   if (sum.kept) out.push({ title: `${what}에 못 고친 곳이 ${sum.kept}곳 있어요`, detail: lines((n) => n.action === 'kept') });
@@ -191,7 +193,7 @@ async function billingNotices(now: Date): Promise<AdminAlert[]> {
   });
 }
 
-/** 배송(1분)·수집(06:00) 작업 상태와 오늘·지난 7일 배송 결과 수 */
+/** 자동 작업 전부의 상태·켜 둔 기사 출처·오늘과 지난 7일 배송 결과 수 */
 async function opsState(now: Date): Promise<AdminAlert[]> {
   const today = kstDate(now);
   const count = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>, what: string) => {
@@ -200,8 +202,10 @@ async function opsState(now: Date): Promise<AdminAlert[]> {
     return n ?? 0;
   };
   const jobs = () => db.from('delivery_jobs').select('user_id', { count: 'exact', head: true });
-  const [tasks, total, failedRows, noDevice, noDeviceWeek] = await Promise.all([
-    db.from('scheduler_tasks').select('name,enabled,next_run_at,running_since,last_finished_at,last_status,last_error,last_stats').in('name', ['deliveries', 'ingest']),
+  const [tasks, feeds, total, failedRows, noDevice, noDeviceWeek] = await Promise.all([
+    db.from('scheduler_tasks').select('name,enabled,next_run_at,running_since,last_finished_at,last_status,last_error,last_stats'),
+    // 회원이 넣은 출처(custom)는 뺀다. 문제 있는 것만 고르는 일은 lib/admin-ops.ts가 한다(출처 서른몇 줄)
+    db.from('sources').select('name,fail_count,last_ok_at,last_item_at,last_error').eq('active', true).eq('custom', false).limit(200),
     count(jobs().eq('date', today), 'delivery_jobs today'),
     // 실패는 이유(last_error)까지 읽어 알림에 바로 적는다(하루 수십 건이라 줄을 읽어도 가볍다)
     db.from('delivery_jobs').select('last_error').eq('date', today).eq('status', 'failed').limit(1000),
@@ -210,12 +214,12 @@ async function opsState(now: Date): Promise<AdminAlert[]> {
   ]);
   type Row = { name: string; enabled: boolean; next_run_at: string | null; running_since: string | null; last_finished_at: string | null; last_status: string | null; last_error: string | null; last_stats: TaskState['lastStats'] };
   const rows = must(tasks, 'scheduler_tasks') as Row[];
-  const state = (name: string): TaskState | null => {
-    const r = rows.find((x) => x.name === name);
-    return r
-      ? { enabled: r.enabled, nextRunAt: r.next_run_at, runningSince: r.running_since, lastFinishedAt: r.last_finished_at, lastStatus: r.last_status, lastError: r.last_error, lastStats: r.last_stats }
-      : null;
-  };
+  const states: Record<string, TaskState> = Object.fromEntries(
+    rows.map((r) => [r.name, { enabled: r.enabled, nextRunAt: r.next_run_at, runningSince: r.running_since, lastFinishedAt: r.last_finished_at, lastStatus: r.last_status, lastError: r.last_error, lastStats: r.last_stats }]),
+  );
+  const sources = (must(feeds, 'sources') as { name: string; fail_count: number; last_ok_at: string | null; last_item_at: string | null; last_error: string | null }[]).map(
+    (s): SourceState => ({ name: s.name, failCount: s.fail_count, lastOkAt: s.last_ok_at, lastItemAt: s.last_item_at, lastError: s.last_error }),
+  );
   const failedErrors = (must(failedRows, 'delivery_jobs failed') as { last_error: string | null }[]).map((r) => r.last_error);
-  return opsAlerts({ now, deliveries: state('deliveries'), ingest: state('ingest'), today: { total, failed: failedErrors.length, noDevice, failedErrors }, noDeviceAvg: noDeviceWeek / 7 });
+  return opsAlerts({ now, deliveries: states.deliveries ?? null, ingest: states.ingest ?? null, tasks: states, sources, today: { total, failed: failedErrors.length, noDevice, failedErrors }, noDeviceAvg: noDeviceWeek / 7 });
 }

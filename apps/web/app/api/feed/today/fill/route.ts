@@ -25,8 +25,8 @@ const MORE_WINDOW_HOURS = 48;
 const MORE_DAILY_CAP = 30;
 
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { more?: unknown };
-  const more = body.more === true;
+  const body = (await req.json().catch(() => null)) as { more?: unknown } | null;
+  const more = body?.more === true;
   const profile = await currentProfile();
   if (!profile) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!profile.onboarded) return NextResponse.json({ error: "not_onboarded" }, { status: 400 });

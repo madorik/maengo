@@ -9,7 +9,7 @@ type Platform = (typeof PLATFORMS)[number];
 
 async function body(request: NextRequest): Promise<{ token?: unknown; platform?: unknown; appVersion?: unknown }> {
   try {
-    return (await request.json()) as { token?: unknown; platform?: unknown; appVersion?: unknown };
+    return ((await request.json()) ?? {}) as { token?: unknown; platform?: unknown; appVersion?: unknown };
   } catch {
     return {};
   }

@@ -46,12 +46,19 @@ export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: 
   useEffect(() => {
     if (!pendingDetail) return;
     let alive = true;
-    fetch(withBase(`/api/insight/details?d=${data.date}&slot=${data.slot ?? "am"}`))
-      .then((res) => (res.ok ? (res.json() as Promise<{ done?: boolean }>) : null))
-      .then((j) => {
-        if (alive && j?.done) router.refresh();
-      })
-      .catch(() => {});
+    // 끊기거나 못 받았으면 한 번만 더(2026-12-27 검토: 한 번 실패하면 시트가 '받는 중'에 머물렀다)
+    const ask = async (left: number): Promise<void> => {
+      const j = await fetch(withBase(`/api/insight/details?d=${data.date}&slot=${data.slot ?? "am"}`))
+        .then((res) => (res.ok ? (res.json() as Promise<{ done?: boolean }>) : null))
+        .catch(() => null);
+      if (!alive) return;
+      if (j?.done) router.refresh();
+      else if (left > 0) {
+        await new Promise((r) => setTimeout(r, 3000));
+        if (alive) await ask(left - 1);
+      }
+    };
+    void ask(1);
     return () => {
       alive = false;
     };
@@ -329,7 +336,7 @@ function IssueRow({ flow, today, onOpen }: { flow: BriefingInsight["flows"][numb
         className="grid w-full grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-3 py-[18px] text-left active:bg-snow motion-reduce:active:bg-transparent"
       >
         <span className="min-w-0">
-          <span className="block break-keep text-[17px] font-extrabold leading-[1.35] tracking-[-0.03em] text-ink">{flow.title}</span>
+          <span className="block break-keep text-[17px] font-extrabold leading-[1.35] tracking-[-0.03em] text-balance text-ink tabular-nums">{keepNumbers(flow.title)}</span>
           {read && <span className="mt-[5px] block break-keep text-[15px] font-medium leading-[1.5] text-ink/80 tabular-nums">{keepNumbers(read)}</span>}
         </span>
         {big ? (

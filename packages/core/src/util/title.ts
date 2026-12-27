@@ -54,3 +54,19 @@ export function nameFirst(title: string): string {
   if (dots < 0 || (comma >= 0 && comma < dots)) return title;
   return `${title.slice(0, dots).trimEnd()}, ${title.slice(dots + 1).trimStart()}`;
 }
+
+/**
+ * 출처 이름에서 지면 이름을 뗀 언론사 이름('매일경제 증권' → '매일경제', '한국경제 IT·과학' → '한국경제').
+ * 2026-12-27: 요약이 '매일경제 증권은 …전망해요'로 신문사를 증권사처럼 써서, 이슈 분석과 앵커 원고까지 그대로 읽었다
+ */
+const SECTION = /\s+(?:정치|경제|사회|세계|국제|마켓|증권|부동산|산업|금융|과학|환경|의학|바이오|IT)(?:[·/](?:과학|환경|의학|바이오|IT))?$/;
+export const pressName = (name: string): string => name.trim().replace(SECTION, '');
+
+/**
+ * 원문 기사 제목을 목록에 보일 때 떼는 통신사 꼬리표: 끝의 '(종합)'·'(종합2보)'·'(상보)', 앞의 '[속보]'(지난 뒤에 보면 속보가 아니다).
+ * 2026-12-27: 관련 기사 줄에서 '(종합)'만 다음 줄로 떨어졌다. '[단독]'처럼 내용에 닿는 말은 둔다
+ */
+export const pressTitle = (title: string): string => {
+  const t = title.replace(/\s*\((?:종합\s?\d*보?|\d보|상보|재종합)\)\s*$/, '').replace(/^\s*\[(?:속보|\d보|상보|종합)\]\s*/, '').trim();
+  return t || title;
+};

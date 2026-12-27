@@ -1,6 +1,9 @@
 import { ADVICE_TO } from "@maengo/core/context";
+import { withConditionSize } from "@maengo/core/condition-size";
+import { withIntraday, withOutlookYear } from "@maengo/core/intraday";
 import { cleanBriefingScript, fixScriptPeriods, LEANING, scriptSentenceOk, sentencesOf } from "@maengo/core/briefing-script";
 import type { IndexPeriod } from "@maengo/core/index-period";
+import { rateClash, rateProblem, type RateNow } from "@maengo/core/rate-way";
 import type { ReviewNote } from "./briefing-review";
 
 // 앵커 원고 재검토(2026-12-26 사용자 '이것도 처음 만들어지고 규칙이나 AI 재검토까지 해?' → '응 원고 재검토도 넣어').
@@ -112,20 +115,17 @@ export function scriptProblemsOf(raw: unknown, paragraphs: readonly string[]): S
 }
 
 /**
- * AI가 놓쳐도 잡는 금리 방향(2026-12-26 시험: 일부러 '인하'로 바꾼 문장을 네 번에 한 번 놓쳤다). 자료가 한쪽 방향만 말하는데 원고 문장이 반대쪽을 말하면 짚는다.
- * 고침은 비워 문장을 뺀다. 이미 AI가 짚은 문장은 그대로 둔다
+ * AI가 놓쳐도 잡는 금리 방향(2026-12-26 시험: 일부러 '인하'로 바꾼 문장을 네 번에 한 번 놓쳤다). 자료와 반대쪽을 말한 문장을 짚는다.
+ * 자료에 방향이 없으면 연준·한국은행이 가장 최근에 바꾼 방향(now)과 견준다(2026-12-27, 브리핑·증시·일정과 같은 규칙 @maengo/core/rate-way).
+ * 고침은 비워 문장을 뺀다. AI가 짚은 문장은 그대로 두되, 고침도 반대쪽을 말하면 고침을 비운다
  */
-export function rateProblems(paragraphs: readonly string[], source: string, found: readonly ScriptProblem[] = []): ScriptProblem[] {
-  const up = /금리[^.]{0,12}(?:인상|올리|올려|올릴)/;
-  const down = /금리[^.]{0,12}(?:인하|내리|내려|내릴)/;
-  const [hasUp, hasDown] = [up.test(source), down.test(source)];
-  if (hasUp === hasDown) return [...found];
-  const wrong = hasUp ? down : up;
+export function rateProblems(paragraphs: readonly string[], source: string, found: readonly ScriptProblem[] = [], now?: RateNow): ScriptProblem[] {
   const keys = new Set(found.map((p) => p.key));
-  const extra = [...scriptSentences(paragraphs)]
-    .filter(([key, s]) => !keys.has(key) && wrong.test(s))
-    .map(([key]): ScriptProblem => ({ key, kind: "direction", problem: `자료엔 금리 ${hasUp ? "인상" : "인하"}만 있는데 반대로 말함`, fix: "" }));
-  return [...extra, ...found];
+  const extra = [...scriptSentences(paragraphs)].flatMap(([key, s]): ScriptProblem[] => {
+    const way = keys.has(key) ? null : rateClash(s, { own: source, now });
+    return way ? [{ key, kind: "direction", problem: rateProblem(way), fix: "" }] : [];
+  });
+  return [...extra, ...found.map((p) => (p.fix && rateClash(p.fix, { own: source, now }) ? { ...p, fix: "" } : p))];
 }
 
 /** 한 번에 이보다 많이 짚으면 재검토가 헛짚은 것으로 보고 앞의 이만큼만 넣는다 */
@@ -137,13 +137,45 @@ function fixOk(fix: string, before: string, ok: (s: string) => boolean): boolean
   return !!fix && fix !== before && fix.length <= FIX_LEN && sentencesOf(fix).length === 1 && /(?:니다|니까)[.?]$/.test(fix) && !ADVICE_TO.test(fix) && ok(fix);
 }
 
-/** 지수의 한 주·한 달·올해 등락이 우리 종가와 다른 문장을 AI 없이 고친다(2026-12-27). 고친 원고가 거르기를 못 넘으면 받은 그대로 */
-export function periodFixes(paragraphs: readonly string[], periods: readonly IndexPeriod[], source: string): { paragraphs: string[]; notes: ScriptReviewNote[] } {
+/** 숫자의 조건에서 빠진 크기를 넣는다('금리가 오를 경우 이자 1조 9천억 원' → '금리가 0.25%포인트 오를 경우', @maengo/core/condition-size, 2026-12-27) */
+function sizeFixes(paragraphs: readonly string[], source: string): { paragraphs: string[]; notes: ScriptReviewNote[] } {
+  const notes: ScriptReviewNote[] = [];
+  const out = paragraphs.map((p, i) =>
+    sentencesOf(p)
+      .map((s, j) => {
+        const sized = withConditionSize(s, source, { spoken: true });
+        const day = withIntraday(sized, source);
+        const after = withOutlookYear(day, source);
+        if (after !== s) notes.push({ key: `원고 ${i + 1}-${j + 1}`, kind: "number", problem: day !== sized ? "장중 등락률인데 '장중'이 빠짐" : sized !== s ? "숫자의 조건에 크기가 빠짐" : "그해 말 전망을 장기 금리라고 함", before: s, after, action: "fixed" });
+        return after;
+      })
+      .join(" "),
+  );
+  return notes.length && cleanBriefingScript({ paragraphs: out }, source) ? { paragraphs: out, notes } : { paragraphs: [...paragraphs], notes: [] };
+}
+
+/** 지수의 한 주·한 달·올해 등락이 우리 종가와 다른 문장과 크기가 빠진 조건을 AI 없이 고친다(2026-12-27). 고친 원고가 거르기를 못 넘으면 받은 그대로 */
+export function periodFixes(given: readonly string[], periods: readonly IndexPeriod[], source: string): { paragraphs: string[]; notes: ScriptReviewNote[] } {
+  const { paragraphs, notes: sized } = sizeFixes(given, source);
   const f = fixScriptPeriods(paragraphs, periods);
-  if (!f.notes.length) return { paragraphs: [...paragraphs], notes: [] };
+  if (!f.notes.length) return { paragraphs, notes: sized };
   const usable = !!cleanBriefingScript({ paragraphs: f.paragraphs }, `${source} ${f.notes.map((n) => n.after).join(" ")}`);
   const notes = f.notes.map((n): ScriptReviewNote => ({ key: n.key, kind: "number", problem: n.problem, before: n.before, ...(usable && n.after ? { after: n.after } : {}), action: !usable ? "kept" : n.after ? "fixed" : "dropped" }));
-  return { paragraphs: usable ? f.paragraphs : [...paragraphs], notes };
+  return { paragraphs: usable ? f.paragraphs : paragraphs, notes: [...sized, ...notes] };
+}
+
+/** 뜻을 더하지 않는 말(때·이음말·흔한 서술어) */
+const EMPTY_WORD = /^(?:이번|지난|오늘|어제|올해|최근|현재|한편|또|또한|다만|그리고|이런|가운데|주|주에|주에도|날|이어|이어지|이어졌|이어가|계속|보였|나타났|기록했|있|것|등|및|약|더|가장|모두|크게|함께|역시|여전히)/;
+const ENDING = /(?:에서도|에서는|에서|으로|에도|에는|까지|부터|보다|했습니다|됐습니다|입니다|습니다|은|는|이|가|을|를|의|에|도|로|와|과)$/;
+const stem = (w: string) => w.replace(/[^가-힣A-Za-z0-9.%]/g, "").replace(ENDING, "").replace(/([가-힣]{2,})세$/, "$1");
+/**
+ * 고친 문장이 같은 문단의 다른 문장을 말만 바꿔 되풀이하는지(2026-12-27 연습: 까닭이 틀린 문장을 '이번 주에도 주유소 휘발유 가격 하락세가 이어졌습니다'로 고쳤는데
+ * 두 문장 앞이 '주유소 휘발유 가격은 32주 연속 하락했습니다'였다). 새 숫자나 새 낱말이 있으면 아니다
+ */
+export function echoes(sentence: string, others: readonly (string | null | undefined)[]): boolean {
+  const words = sentence.split(/\s+/).map(stem).filter((w) => w.length >= 2 && !EMPTY_WORD.test(w));
+  if (words.length < 2) return false;
+  return others.some((o) => !!o && words.every((w) => o.includes(w)));
 }
 
 /**
@@ -160,7 +192,8 @@ export function applyScriptReview(paragraphs: readonly string[], problems: reado
     const before = grid[i]?.[j];
     if (!before) continue;
     const base = { key: `원고 ${p.key}`, kind: p.kind, problem: p.problem, ...(p.evidence ? { evidence: p.evidence } : {}), before };
-    if (fixOk(p.fix, before, ok)) {
+    // 고친 문장이 앞뒤 문장의 되풀이면 넣지 않고 뺀다
+    if (fixOk(p.fix, before, ok) && !echoes(p.fix, grid[i]!.filter((_s, n) => n !== j))) {
       grid[i]![j] = p.fix;
       if (cleanBriefingScript({ paragraphs: join() }, source)) {
         notes.push({ ...base, after: p.fix, action: "fixed" });

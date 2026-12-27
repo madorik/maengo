@@ -1,5 +1,7 @@
 import { isNotPhoto } from './photo';
 import { isCategory, type CategoryId } from '@maengo/core/categories';
+import { tidyAmount } from '@maengo/core/amount';
+import { pressName } from '@maengo/core/title';
 import type { Tier } from '@maengo/core/types';
 
 // 소식 내용을 조립하는 순수 함수. DB에서 읽는 건 lib/server/feed.ts가 하고, 여기는 받은 줄만 다룬다(테스트: lib/__tests__/cluster-info.test.ts).
@@ -58,12 +60,15 @@ export interface ItemRow {
   sources: { name: string } | null;
 }
 
+/** 언론사 이름(지면 이름은 뗀다). '연합뉴스 경제'와 '연합뉴스 마켓'은 한 곳이다(2026-12-27, '언론 2곳'으로 세고 있었다) */
+const pressOf = (m: Pick<ItemRow, 'sources'>): string => pressName(m.sources?.name ?? '');
+
 /** 상세 화면 사진: 대표 글의 이미지, 없으면 같은 소식의 다른 글 이미지. 사진 출처는 그 글의 출처. 영상 소식은 썸네일을 따로 쓴다 */
 function photoOf(rep: ItemRow, list: ItemRow[]): ClusterInfo['photo'] {
   if (rep.kind !== 'article') return null;
   // 링크 카드·로고는 사진이 아니라 건너뛴다(lib/photo.ts)
   const withImage = [rep, ...list.filter((m) => m !== rep && m.kind === 'article')].find((m) => m.image_url && !isNotPhoto(m.image_url));
-  return withImage?.image_url ? { url: withImage.image_url, source: withImage.sources?.name ?? '' } : null;
+  return withImage?.image_url ? { url: withImage.image_url, source: pressOf(withImage) } : null;
 }
 export interface RepRow {
   id: number;
@@ -111,9 +116,10 @@ export function assembleClusterInfo(ids: number[], parts: ClusterParts): Map<num
     const list = members.get(id) ?? [];
     const rep = pickRep(list, repOf.get(id));
     if (!s || !rep) continue;
-    const others = [...new Set(list.filter((m) => m !== rep).map((m) => m.sources?.name).filter((n): n is string => !!n && n !== rep.sources?.name))];
+    const others = [...new Set(list.filter((m) => m !== rep).map(pressOf).filter((n) => n && n !== pressOf(rep)))];
     out.set(id, {
-      title: s.title,
+      // 새 요약은 저장할 때 맞춘다. 그 전에 저장한 제목('4만7000달러')은 여기서(core/util/amount.ts)
+      title: tidyAmount(s.title),
       short: s.short,
       body: s.body,
       category: isCategory(s.category) ? s.category : 'etc',
@@ -122,10 +128,10 @@ export function assembleClusterInfo(ids: number[], parts: ClusterParts): Map<num
       scenes: s.scenes ?? undefined,
       kind: rep.kind,
       url: rep.canonical_url,
-      sourceLabel: rep.sources?.name ?? '',
+      sourceLabel: pressOf(rep),
       coverage: coverageOf(others),
       photo: photoOf(rep, list),
-      sourceCount: new Set(list.map((m) => m.sources?.name ?? `#${m.id}`)).size,
+      sourceCount: new Set(list.map((m) => pressOf(m) || `#${m.id}`)).size,
       why: new Map([...(why.get(id) ?? new Map())].map(([t, v]) => [t, v.text])),
     });
   }

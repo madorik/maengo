@@ -4,9 +4,11 @@ import { addDays, kstDate } from '@maengo/core/kst';
 import { cleanTag, cleanWhy, isIndex, MARKET_NAME, moveText, NOTE_KEYS, signOf, streakText, TAG_MAX, titleKey, valueText, WHY_MAX, type MarketKey, type MarketNote, type NoteSource } from '../market-board';
 import { pctText, type DailyClose, type Quote } from '../market-tape';
 import type { IndexPeriod } from '@maengo/core/index-period';
+import { pressName } from '@maengo/core/title';
 import { applyMarketReview, cleanDetail, DETAIL_SCHEMA, DETAIL_SYSTEM, dropMarketProblems, MARKET_REVIEW_SCHEMA, MARKET_REVIEW_SYSTEM, marketProblems, marketReviewPrompt, marketTargets, type MarketFacts, type MarketReview } from '../market-review';
 import { db } from './db';
-import { closeTape, indexPeriods, marketCloses, marketQuote } from './market-tape';
+import { closeTape, fxAtClose, indexPeriods, marketCloses, marketQuote } from './market-tape';
+import { ratesNow } from './markets';
 import { openAiKey, openaiJson } from './openai';
 
 // 증시 화면의 '왜 움직였나' 한 줄(2026-12-26 사용자 시안 1안). 하루 두 번, 배송 크론이 장이 끝난 뒤 한 번씩(writeMarketNotes):
@@ -153,7 +155,7 @@ export async function draftMarketNotes(slot: Slot, day: string, values: readonly
   return Promise.all(first.map((p) => (p.why ? p : whyFromBodies(p, first, rows, values, ask, apiKey).catch((e: unknown) => (console.warn('[market-notes] 본문에서 까닭 못 찾음', p.key, String(e).slice(0, 120)), p)))));
 }
 
-const sourceOf = (r: TitleRow): NoteSource => ({ id: r.cluster_id ?? 0, title: r.title, url: r.canonical_url, outlet: r.sources?.name ?? '', at: r.published_at });
+const sourceOf = (r: TitleRow): NoteSource => ({ id: r.cluster_id ?? 0, title: r.title, url: r.canonical_url, outlet: pressName(r.sources?.name ?? ''), at: r.published_at });
 
 /** 고른 까닭을 걸러서 붙인다. 어긋나면 까닭 없이 그대로 */
 function withWhy(p: MarketNote, raw: { why?: string; tag?: string }, sources: NoteSource[], source: string, streak: string): MarketNote {
@@ -252,6 +254,7 @@ const tagAfter = (tag: string, before: string, after: string) => (before === aft
 export async function withDetails(notes: readonly MarketNote[], values: readonly NoteValue[], ask: Ask = openaiJson, extra: { lines?: readonly string[]; periods?: readonly IndexPeriod[] } = {}): Promise<MarketNote[]> {
   const apiKey = openAiKey();
   if (!apiKey) return [...notes];
+  const rates = notes.length ? await ratesNow(notes[0]!.day) : {};
   const groups = new Map<string, MarketNote[]>();
   for (const n of notes) if (n.why) groups.set(n.why, [...(groups.get(n.why) ?? []), n]);
   const done = await Promise.all(
@@ -266,7 +269,7 @@ export async function withDetails(notes: readonly MarketNote[], values: readonly
         const articles = (read.length ? read : sources.map((s) => ({ s, text: '' }))).map(({ s, text }, i) => `${i + 1}. ${s.title} (${s.outlet}, ${kstTime(s.at)})\n${text}`).join('\n\n');
         const source = `${numbers} ${articles}`;
         const call = { apiKey, model: OPENAI_MODELS.insight, timeoutMs: 50_000, effort: 'medium' as const };
-        const facts = factsOf(group, values, extra.periods ?? []);
+        const facts = { ...factsOf(group, values, extra.periods ?? []), source, rates };
         const opts = { source, sign: head.key === 'wti' && head.change == null ? null : signOf(head), streak: values.find((v) => v.key === head.key)?.streak ?? '' };
         const others = notes.filter((n) => n.why && !group.includes(n)).map((n) => `${MARKET_NAME[n.key]} ${signOf(n) > 0 ? '상승' : signOf(n) < 0 ? '하락' : '보합'}: ${n.why}`);
         /** 쓰고 → 규칙으로 맞춰 보고 → AI가 다시 보고 → 고친 글을 규칙으로 한 번 더 */
@@ -339,7 +342,7 @@ export async function writeMarketNotes(deadline: number, now = new Date()): Prom
   if (!slot || deadline - Date.now() < NEED_MS) return;
   try {
     const keys = NOTE_KEYS[slot];
-    const quotes = await Promise.all(keys.map(async (key) => ({ key, q: await marketQuote(key) })));
+    const quotes = await Promise.all(keys.map(async (key) => ({ key, q: key === 'usdkrw' ? await fxAtClose(kstDate(now), await marketQuote(key)) : await marketQuote(key) })));
     const closed = quotes.filter((x): x is { key: (typeof keys)[number]; q: Quote } => !!x.q && isIndex(x.key) && x.q.closed);
     const day = closed.map((x) => x.q.day).sort().at(-1);
     const today = kstDate(now);

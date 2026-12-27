@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bareCondition, eventWeight, indicatorOf, krLast, lastText, moveLabel, pastReleases, reactionOf, reactsAt, splitFor, watchFits } from '../event-facts';
+import { bareCondition, eventWeight, indicatorOf, krGdpLast, krLast, lastText, moveLabel, pastReleases, reactionOf, reactsAt, splitFor, watchFits } from '../event-facts';
 import { fredLast, rateMove, type FredObs } from '../expect-prev';
 
 test('일정 이름에서 지표를 안다: 나라가 다르면 다른 지표, 쉼표 뒤 말은 보지 않는다', () => {
@@ -23,7 +23,11 @@ test('승부처 무게: 금리 결정·미국 물가·고용이 앞, 국내 물�
 test('국내 직전 값: 이번에 나오는 달의 앞 달만, 없으면 비운다', () => {
   const cpi = [{ date: '2025-11', value: 100 }, { date: '2026-11', value: 102.7 }];
   // 12/31 발표는 12월분 → 직전은 11월
-  assert.deepEqual(krLast('kr_cpi', '2026-12-31', cpi), { value: '2.7%', basis: '전년 대비', period: '11월' });
+  // 12-31 발표부터 2025년 기준 새 지수: 11월이 2.7%에서 2.8%로(옛 지수로 계산한 2.7%와 견주지 않는다)
+  const cpiLast = krLast('kr_cpi', '2026-12-31', cpi)!;
+  assert.deepEqual(cpiLast, { value: '2.8%', basis: '전년 대비', period: '11월', note: '새 지수 기준' });
+  assert.equal(lastText(cpiLast), '11월 2.8%(전년 대비, 새 지수 기준)');
+  assert.deepEqual(splitFor('kr_cpi', [cpiLast], { date: '2026-12-31' }), ['2.8%보다 높으면', '2.8%보다 낮으면']);
   // 2월 초 발표는 1월분 → 직전 12월 값이 없으면 묵은 값을 붙이지 않는다
   assert.equal(krLast('kr_cpi', '2027-02-02', cpi), undefined);
   const activity = krLast('kr_activity', '2026-12-30', [{ date: '2026-09', value: 100 }, { date: '2026-10', value: 97.9 }])!;
@@ -93,4 +97,28 @@ test('미국 직전 값과 금리 방향: FRED 관측으로', async () => {
   assert.equal(await fredLast('cpi', async () => []), undefined);
   assert.equal(rateMove([{ date: 'c', value: 4.25 }, { date: 'b', value: 4.25 }, { date: 'a', value: 4 }]), 'up');
   assert.equal(rateMove([{ date: 'b', value: 4 }, { date: 'a', value: 4 }]), undefined);
+});
+
+test('국내 성장률 속보: 이름을 알아보고, 직전 값은 바로 앞 분기의 전 분기 대비(2027-01-21부터)', () => {
+  assert.equal(indicatorOf('한국 4분기·연간 성장률(GDP) 속보 발표(오전 8시)'), 'kr_gdp');
+  assert.equal(indicatorOf('한국 GDP, 두 분기째 성장할까'), 'kr_gdp');
+  for (const t of ['미국 GDP 속보', '한국은행 내년 성장률 전망 발표', '한국 1분기 GDP 잠정치 발표', '중국 4분기 성장률 발표']) assert.notEqual(indicatorOf(t), 'kr_gdp', t);
+  const points = [{ date: '2026Q2', value: 0.6 }, { date: '2026Q3', value: 1.1 }];
+  assert.deepEqual(krGdpLast('2027-01-21', points), { value: '1.1%', basis: '전 분기 대비', period: '3분기' });
+  assert.equal(krGdpLast('2027-04-22', points), undefined);
+  assert.deepEqual(krGdpLast('2027-04-22', [...points, { date: '2026Q4', value: -0.1 }]), { value: '0.1% 감소', basis: '전 분기 대비', period: '4분기' });
+});
+
+test('일본은행 지난 회의: 우리 장 가운데 나와 그날 장부터 본다, 앞으로의 날은 표가 지나면서 저절로', () => {
+  const p = pastReleases('boj', '2027-01-22');
+  assert.equal(p.after, false);
+  assert.equal(p.dates.at(-1), '2026-12-18');
+  assert.equal(p.dates.length, 24);
+  assert.equal(pastReleases('boj', '2027-01-25').dates.at(-1), '2027-01-22');
+});
+
+test('‘한국 12월 수출 발표’도 수출 지표로 알아본다(12-27 오후 연습: 못 알아봐 휘발유값 이슈에 그대로 붙었다)', async () => {
+  const { indicatorOf: of } = await import('../event-facts');
+  for (const t of ['한국 12월 수출 발표', '12월 수출', '국내 수출 통계']) assert.equal(of(t), 'kr_trade', t);
+  assert.notEqual(of('삼성전자 수출 발표'), 'kr_trade');
 });

@@ -32,13 +32,15 @@ export type MarketUnit = '' | '원' | '%';
 export type MarketCycle = 'D' | 'M';
 
 /**
- * ECOS 통계표·항목 코드(2026-11-25 sample 키로 확인, 더한 것은 2026-11-28 StatisticItemList로 확인). 지수는 종가, 환율은 매매기준율(엔은 100엔),
- * 금리는 장 마감 수익률, 기준금리는 한국은행 기준금리, 대출 금리는 예금은행 신규취급액 기준 가중평균(월)
+ * ECOS 통계표·항목 코드(2026-11-25 sample 키로 확인, 더한 것은 2026-11-28 StatisticItemList로 확인). 지수는 종가, 달러는 오후 3시 30분 종가, 나머지 환율은 매매기준율(엔은 100엔),
+ * 금리는 장 마감 수익률, 기준금리는 한국은행 기준금리, 대출 금리는 예금은행 신규취급액 기준 가중평균(월).
+ * 달러를 매매기준율(731Y001)로 받던 것을 2026-12-27 바꿨다: 매매기준율은 앞 거래일 거래의 평균이라 12-24에 '1,338.2원, 0.6원 상승'인데 실제 마감은 '1,335.4원, 3.5원 하락'이었다.
+ * 이 값을 '그날 마감 값'으로 AI에게 줘서, 맞게 쓴 하락을 재검토가 상승으로 고쳤다. 종가 표(731Y003)에는 달러만 있다
  */
 export const MARKET_SERIES: Record<MarketKey, { name: string; unit: MarketUnit; stat: string; item: string; digits: number; cycle: MarketCycle }> = {
   kospi: { name: '코스피', unit: '', stat: '802Y001', item: '0001000', digits: 2, cycle: 'D' },
   kosdaq: { name: '코스닥', unit: '', stat: '802Y001', item: '0089000', digits: 2, cycle: 'D' },
-  usdkrw: { name: '원·달러 환율', unit: '원', stat: '731Y001', item: '0000001', digits: 1, cycle: 'D' },
+  usdkrw: { name: '원·달러 환율', unit: '원', stat: '731Y003', item: '0000003', digits: 1, cycle: 'D' },
   ktb3y: { name: '국고채 3년 금리', unit: '%', stat: '817Y002', item: '010200000', digits: 2, cycle: 'D' },
   ktb10y: { name: '국고채 10년 금리', unit: '%', stat: '817Y002', item: '010210000', digits: 2, cycle: 'D' },
   base: { name: '한국은행 기준금리', unit: '%', stat: '722Y001', item: '0101000', digits: 2, cycle: 'D' },
@@ -49,6 +51,26 @@ export const MARKET_SERIES: Record<MarketKey, { name: string; unit: MarketUnit; 
   jeonse: { name: '은행 전세자금대출 금리', unit: '%', stat: '121Y006', item: 'BECBLA03041', digits: 2, cycle: 'M' },
   credit: { name: '은행 일반신용대출 금리', unit: '%', stat: '121Y006', item: 'BECBLA03051', digits: 2, cycle: 'M' },
 };
+
+/** 그날 마감 값이 아니라 매매기준율(앞 거래일 거래의 평균)인 환율 */
+export const AVERAGE_FX: ReadonlySet<MarketKey> = new Set(['jpykrw', 'cnykrw', 'eurkrw']);
+
+/** 원/달러 오후 3시 30분 마감: 값과 전 거래일 대비 */
+export interface FxClose {
+  value: number;
+  change: number;
+}
+
+/** 외환 속보 제목에서 마감 값을: '[외환] 원/달러 환율 3.5원 내린 1,335.4원(15:30 기준가)'·'… 1,334.1원 보합(15:30 기준가)'. 꼴이 다르면 null */
+export function parseFxClose(title: string): FxClose | null {
+  const m = /원[/·]달러 환율 (?:(\d+(?:\.\d+)?)원 (오른|내린) )?(\d,\d{3}(?:\.\d+)?)원\s?(보합)?\s?\(15:30 기준가\)/.exec(title);
+  if (!m || (!m[1] && !m[4])) return null;
+  const value = Number(m[3]!.replace(',', ''));
+  const size = m[1] ? Number(m[1]) : 0;
+  // 하루에 5%를 넘으면 잘못 읽은 것으로 본다
+  if (!(value > 0) || size / value > 0.05) return null;
+  return { value, change: m[2] === '내린' ? -size : size };
+}
 
 export interface MarketPoint {
   date: string;
@@ -64,7 +86,7 @@ export interface ReportMarket {
 }
 
 /**
- * ECOS StatisticSearch 응답(JSON)에서 날짜·값만. 'YYYYMMDD' → 'YYYY-MM-DD', 월별 'YYYYMM' → 'YYYY-MM', 숫자가 아니면 버린다.
+ * ECOS StatisticSearch 응답(JSON)에서 날짜·값만. 'YYYYMMDD' → 'YYYY-MM-DD', 월별 'YYYYMM' → 'YYYY-MM', 분기 'YYYYQn'은 그대로, 숫자가 아니면 버린다.
  * 자료가 없으면 { RESULT: { CODE: 'INFO-200' } }가 오는데 그때도 빈 배열
  */
 export function parseEcos(json: unknown): MarketPoint[] {
@@ -74,8 +96,8 @@ export function parseEcos(json: unknown): MarketPoint[] {
   for (const r of rows) {
     const time = String((r as { TIME?: unknown })?.TIME ?? '');
     const value = Number((r as { DATA_VALUE?: unknown })?.DATA_VALUE);
-    if (!/^(\d{8}|\d{6})$/.test(time) || !Number.isFinite(value)) continue;
-    out.push({ date: time.length === 8 ? `${time.slice(0, 4)}-${time.slice(4, 6)}-${time.slice(6, 8)}` : `${time.slice(0, 4)}-${time.slice(4, 6)}`, value });
+    if (!/^(\d{8}|\d{6}|\d{4}Q[1-4])$/.test(time) || !Number.isFinite(value)) continue;
+    out.push({ date: time.includes('Q') ? time : time.length === 8 ? `${time.slice(0, 4)}-${time.slice(4, 6)}-${time.slice(6, 8)}` : `${time.slice(0, 4)}-${time.slice(4, 6)}`, value });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }

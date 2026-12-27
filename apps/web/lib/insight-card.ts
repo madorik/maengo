@@ -1,3 +1,5 @@
+import { tidyAmount } from "@maengo/core/amount";
+
 /**
  * 오늘의 이슈 분석 화면에 쓰는 글 고르기(관심 꼬리표 줄이기·숫자 글 다듬기). 2026-12-04 형식 21 숫자판으로 바꾸며 카드용(핵심 요약 두 줄·두 번째 관심)은 뺐다.
  * 화면(components/today/issue/)과 떼어 두어 시험한다(lib/__tests__/insight-card.test.ts)
@@ -27,16 +29,8 @@ export function whoOf(links: string[] | undefined): string {
   return pick ? shortLabel(pick) : "";
 }
 
-/**
- * 금액·사람 수 띄어쓰기를 하나로(2026-12-04 사용자 '숫자표기는 통일해'): 만·억·조 뒤는 띄우고('9만 3,332명', '15.5만 원'),
- * 숫자 바로 뒤 원·명은 붙인다('2만 5,000원'). core/deep spaceAmounts와 같은 규칙
- */
-export function tidyAmount(s: string): string {
-  return s
-    .replace(/(\d)([조억만])(?=\d)/g, "$1$2 ")
-    .replace(/(\d[조억만천]*[조억만천])(원|명|달러|엔|위안|유로|가구)/g, "$1 $2")
-    .replace(/(\d) (원|명)(?![가-힣])/g, "$1$2");
-}
+/** 금액·사람 수 띄어쓰기를 하나로(@maengo/core/amount). 소식 요약·일정·칸 숫자가 같은 규칙을 쓴다 */
+export { tidyAmount };
 
 /**
  * 증감 부호는 어디서나 ▲·▼(2026-12-04 통일: 숫자판의 '+·−'와 그래프·시트·리포트의 '▲·▼'가 섞였다).

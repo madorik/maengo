@@ -74,6 +74,38 @@ export function tensePronunciation(s: string): string {
   return t;
 }
 
+/** 붙여 읽는 말: '상·하원' → '상하원', '중·저신용' → '중저신용' (앞이 한 글자라 쉼표로 끊으면 뜻을 알 수 없다) */
+const JOINED = /(?<![가-힣A-Za-z·])(상·하(?=[원위향])|전·월(?=세)|장·단(?=기)|중·장(?=[기년])|중·저|중·소(?=[형기])|중·대(?=형)|대·중소|초·중·고|중·고(?=[교등생])|당·정|민·관|노·사|여·야|입·출)(?!·)/g;
+/** 나라 이름 첫 글자끼리(미·중, 한·미·일). 뒤에 조사·'간'이 아닌 한글이 이어지면('미·중동') 다른 말이다 */
+const NATIONS = /(?<![가-힣A-Za-z·])[한미중일러북](?:·[한미중일러북]){1,2}(?=$|[^가-힣·]|[은는이가을를의에과와도간])/g;
+const NATION_NAME: Record<string, string> = { 한: '한국과', 미: '미국과' };
+const NATION_PAIR = /(?<![가-힣A-Za-z·])([한미])·(?=(?:이란|이스라엘|러시아|우크라이나|유럽|중국|일본|북한|대만|인도|베트남|캐나다|멕시코|브라질|에콰도르|호주|영국|독일|중동|아세안|칠레|싱가포르|사우디|EU|UAE))/g;
+/** 통화 짝: '원·달러 환율' → '원달러 환율' */
+const CURRENCIES = /(?<![가-힣A-Za-z0-9·])(원|엔|달러|유로|위안|파운드)·(원|엔|달러|유로|위안)(?=$|[^가-힣·]|[은는이가을를의에과와도])/g;
+/** 두 낱말만 이은 가운뎃점: 'AI·반도체 펀드' → 'AI와 반도체 펀드'. 셋 이상이거나 앞뒤에 이미 '와·과'가 있으면 쉼표 */
+const TWO = /(?<![가-힣A-Za-z0-9·]|[와과] )([가-힣A-Za-z][가-힣A-Za-z0-9]+)·([가-힣A-Za-z][가-힣A-Za-z0-9]+)(?![가-힣A-Za-z0-9·])/g;
+/** 받침으로 끝나는지(영문은 글자 이름으로: L 엘·M 엠·N 엔·R 알) */
+const closed = (w: string) => {
+  const c = w.at(-1)!;
+  return /[가-힣]/.test(c) ? (c.charCodeAt(0) - 0xac00) % 28 > 0 : /[LMNR013678]/i.test(c);
+};
+
+/**
+ * 가운뎃점을 귀로 듣는 말로(2026-12-27: 평일 원고 연습에서 '원, 달러 환율은 하락 마감'·'미, 중 무역휴전'으로 끊겨 나왔다).
+ * 한 낱말처럼 읽는 것은 붙이고, 두 낱말은 '와·과'로, 나머지는 쉼표로. 숫자 사이('6·27 대책')는 그대로 둔다
+ */
+export function spokenDots(s: string): string {
+  return s
+    .replace(CURRENCIES, '$1$2')
+    .replace(NATIONS, (m) => m.replaceAll('·', ''))
+    .replace(NATION_PAIR, (_m, n: string) => `${NATION_NAME[n]} `)
+    .replace(JOINED, (m) => m.replaceAll('·', ''))
+    // '12월·연간 소비자물가'는 숫자로 시작해 아래 규칙에 안 걸렸다(12-27 오전 원고 '12월, 연간 소비자물가')
+    .replace(/(\d{1,2}(월|분기))·(연간|누적)(?=\s)/g, (_m, a: string, unit: string, b: string) => `${a}${unit === '월' ? '과' : '와'} ${b}`)
+    .replace(TWO, (m, a: string, b: string) => (/[가-힣][와과]$/.test(b) ? m : `${a}${closed(a) ? '과' : '와'} ${b}`))
+    .replace(/(?<=[가-힣A-Za-z])·(?=[가-힣A-Za-z])/g, ', ');
+}
+
 /** 한 줄을 소리 내어 읽을 글로 */
 export function speechText(s: string): string {
   let t = s;
@@ -94,7 +126,7 @@ export function speechText(s: string): string {
   t = t.replace(/(?<![\d.])1\s?:\s?1(?![.\d])/g, '일대일');
   // 줄임표·가운뎃점은 쉼표로, 따옴표는 뺀다(쉼이 어색하게 길었다)
   // 숫자 사이 가운뎃점('6·27 대책', '3·1절')은 그대로 둔다(날짜·정책 이름)
-  t = t.replace(/\s*…\s*/g, ', ').replace(/(?<=[가-힣A-Za-z])·(?=[가-힣A-Za-z])/g, ', ');
+  t = spokenDots(t.replace(/\s*…\s*/g, ', '));
   t = t.replace(/["“”‘’']/g, '');
   t = tensePronunciation(t);
   return t.replace(/\s{2,}/g, ' ').replace(/\s+([,.?!])/g, '$1').trim();

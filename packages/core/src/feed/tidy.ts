@@ -4,6 +4,8 @@
 // 같은 날 이어서(데이터 점검): 지시는 '~요'인데 문장 15%가 '~습니다'·'~했답니다'(화면·음성 모두 말투가 섞였다) → 흔한 꼴은 해요체로 바꾸고,
 // 원문에 없는 기간 숫자('약 96주 만에', 원문은 95주)를 쓴 문장은 뺀다.
 
+import { tidyAmount } from '../util/amount';
+
 /** 제도·용어를 풀이하는 문장 */
 // '조치예요'는 정책 사실 문장('가계대출을 연 2%로 묶는 조치예요')이 많아 뺐다(2026-12-04 리뷰)
 const DEFINITION = /(?:제도|장치|용어|절차)(?:이에요|예요)\.?$|(?:위해|위한)\s?(?:운용|마련|도입)(?:돼요|됐어요|되고 있어요)\.?$|(?:위해|위한)\s(?:마련된|도입된)\s(?:제도|장치)/;
@@ -115,13 +117,5 @@ export function tidySummary(s: { short: string; body: string[] }, sourceText = '
   return { short: spaceAmount(out.short), body: out.body.map(spaceAmount) };
 }
 
-/**
- * 금액 띄어쓰기를 하나로(2026-12-04 요약을 gpt-6-luna로 옮기며: '2조619억원'·'103조6000억원'처럼 붙여 썼다).
- * 조·억 뒤에 숫자가 이어지면 띄우고, 네 자리 수에 쉼표, 조·억·만 바로 뒤 원은 띄운다(core/deep spaceAmounts와 같은 규칙)
- */
-export function spaceAmount(s: string): string {
-  return s
-    .replace(/(\d)([조억])(?=\d)/g, '$1$2 ')
-    .replace(/(?<![\d,.])(\d)(\d{3})(?=\s*[억만])/g, '$1,$2')
-    .replace(/(\d\s*[조억만])원/g, '$1 원');
-}
+/** 금액 띄어쓰기를 하나로(core/util/amount.ts). 요약의 제목·한 줄·본문 모두 */
+export const spaceAmount = tidyAmount;

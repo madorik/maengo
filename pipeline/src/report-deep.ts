@@ -1,8 +1,8 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
 import { keywordOr, titleHits } from '@maengo/core/result';
 import {
-  cleanDeep, cleanDeepScript, cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, DEEP_MARKET_LAST_WEEK, DEEP_MARKET_NOW, DEEP_SCHEMA, DEEP_SCRIPT_SCHEMA, DEEP_SCRIPT_SYSTEM,
-  DEEP_SYSTEM, deepDue, deepPrompt, deepScriptPrompt, deepTargets, deepWithSplit, eventWithDeep, keywordPrompt, type DeepArticle, type OutlookDeep,
+  cleanDeep, cleanDeepScript, cleanKeywords, cleanScenarios, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, DEEP_MARKET_LAST_WEEK, DEEP_MARKET_NOW, DEEP_PATHS_SCHEMA, DEEP_PATHS_SYSTEM, DEEP_SCHEMA,
+  DEEP_SCRIPT_SCHEMA, DEEP_SCRIPT_SYSTEM, DEEP_SYSTEM, deepDue, deepFine, deepPathsPrompt, deepPrompt, deepScriptPrompt, deepTargets, deepWithSplit, eventWithDeep, keywordPrompt, type DeepArticle, type OutlookDeep,
 } from '@maengo/core/deep';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { marketPromptLine } from '@maengo/core/markets';
@@ -13,8 +13,10 @@ import { env } from './lib/env';
 import { extractArticle } from './lib/extract';
 import { marketsFor } from './lib/markets';
 import { recordOpenAiUsage } from './lib/usage';
-import { reviewDue } from '@maengo/core/outlook-review';
-import { reviewDeep, reviewPeriods, type ReviewRun } from './report-review';
+import { pressName } from '@maengo/core/title';
+import { isEmptyPaths, reviewDue } from '@maengo/core/outlook-review';
+import { ratesNow, reviewDeep, reviewPeriods, type ReviewRun } from './report-review';
+import { rateNowLine } from '@maengo/core/rate-way';
 import { outlookOf, retryOutlookReview, withExpectPrev } from './reports';
 
 // 이번 주 리포트의 '딥리서치' 만들기(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). 규칙은 packages/core/src/deep.ts.
@@ -29,6 +31,9 @@ const DEEP_MS = 200_000;
 const ANALYSIS_TIMEOUT_MS = 140_000;
 /** 못 한 재검토를 다시 할 시간(자료 모으기 20초쯤 + AI 60초). 남은 시간이 이보다 적으면 다음 실행에 넘긴다 */
 const REVIEW_MS = 90_000;
+/** 빈 '결과에 따라'만 다시 쓰는 시간. 다 쓰고도 재검토할 시간(PATHS_LEFT_MS)이 남을 때만 부른다 */
+const PATHS_TIMEOUT_MS = 45_000;
+const PATHS_LEFT_MS = 40_000;
 /** 기사를 찾는 기간(2026-12-04 3주 → 14일: 기사 보관이 14일이 됐다, 20261204210000_retention_two_weeks.sql) */
 const LOOKBACK_DAYS = 14;
 /** 읽어 볼 기사 수와 쓰는 기사 수 */
@@ -55,7 +60,6 @@ type ItemRow = { id: number; title: string; canonical_url: string; published_at:
 const ANALYSIS = /분석|종합|해설|쟁점|진단|전망|짚어|Q&A|팩트체크|예정처|보고서|숙제|과제/;
 /** 본문을 잘 읽어 온 언론사(같은 소식 묶음에서 먼저 고른다) */
 const PREFERRED = ['연합뉴스', '뉴시스', '경향신문', '한국경제', '동아일보', '매일경제', 'SBS', '전자신문'];
-const outletOf = (name: string) => name.replace(/\s+(정치|경제|사회|세계|국제|마켓|증권|부동산|산업|IT)$/, '').trim();
 
 /** 제목에 검색어가 든 최근 기사에서 읽어 볼 기사를 고른다: 소식 묶음마다 하나, 검색어가 많이 든·여러 곳이 다룬·최근·분석 기사 먼저 */
 async function pickItems(keywords: readonly string[], now: Date): Promise<ItemRow[]> {
@@ -89,7 +93,7 @@ async function pickItems(keywords: readonly string[], now: Date): Promise<ItemRo
   const ageDays = (r: ItemRow) => (now.getTime() - Date.parse(r.published_at ?? r.fetched_at)) / 86_400_000;
   const scored = [...groups.values()].map((g) => {
     const rank = (r: ItemRow) => {
-      const at = PREFERRED.findIndex((p) => outletOf(r.source?.name ?? '').startsWith(p));
+      const at = PREFERRED.findIndex((p) => pressName(r.source?.name ?? '').startsWith(p));
       return at < 0 ? 99 : at;
     };
     const pick = [...g].sort((a, b) => rank(a) - rank(b) || ageDays(a) - ageDays(b))[0]!;
@@ -113,7 +117,7 @@ async function readArticles(items: readonly ItemRow[]): Promise<DeepArticle[]> {
     .sort((a, b) => (a.r.published_at ?? a.r.fetched_at).localeCompare(b.r.published_at ?? b.r.fetched_at))
     .map(({ r, text }, k) => ({
       ref: `A${k + 1}`,
-      outlet: outletOf(r.source?.name ?? '') || '기사',
+      outlet: pressName(r.source?.name ?? '') || '기사',
       title: r.title,
       url: r.canonical_url,
       date: kstDay(r.published_at ?? r.fetched_at),
@@ -125,6 +129,8 @@ export interface DeepTrace {
   keywords?: string[];
   prompt?: string;
   raw?: unknown;
+  /** 빈 '결과에 따라'만 다시 쓴 답 */
+  paths?: unknown;
   /** 재검토 전 글 */
   draft?: OutlookDeep;
   /** 음성 대본 AI 답 */
@@ -144,7 +150,27 @@ export async function deepSource(outlook: Outlook, k: number, articles: readonly
     .map((m) => marketPromptLine(m, outlook.start))
     .filter((l): l is string => !!l);
   const markets = fresh.length ? fresh : (outlook.markets ?? []).map((m) => marketPromptLine(m, addDays(outlook.start, -7))).filter((l): l is string => !!l);
-  return deepPrompt(outlook.events[k]!, articles, markets, nowIso, fresh.length ? DEEP_MARKET_NOW : DEEP_MARKET_LAST_WEEK, outlook);
+  // 기준금리의 지금 방향도 같이(2026-12-27, core/rate-way)
+  return [deepPrompt(outlook.events[k]!, articles, markets, nowIso, fresh.length ? DEEP_MARKET_NOW : DEEP_MARKET_LAST_WEEK, outlook), rateNowLine(await ratesNow())].filter(Boolean).join('\n\n');
+}
+
+/** '결과에 따라'가 빈 딥리서치의 그 칸만 한 번 다시 쓴다(2026-12-27). 못 쓰면 받은 글 그대로(재검토가 '비어 있음'을 남겨 관리자 종에 뜬다) */
+async function fillPaths(e: Outlook['events'][number], deep: OutlookDeep, prompt: string, until: number, onUsage: (u: OpenAiUsage) => void, problems: readonly string[] = [], trace?: DeepTrace): Promise<OutlookDeep> {
+  const timeoutMs = Math.min(PATHS_TIMEOUT_MS, until - Date.now() - PATHS_LEFT_MS);
+  if (timeoutMs < 15_000) {
+    console.warn(`[report_deep] '결과에 따라'를 다시 쓸 시간이 모자람(${e.title.slice(0, 24)})`);
+    return deep;
+  }
+  try {
+    const raw = await ask<{ scenarios?: unknown }>({ system: DEEP_PATHS_SYSTEM, user: deepPathsPrompt(prompt, deep, problems), schema: DEEP_PATHS_SCHEMA, name: 'deep_paths', timeoutMs }, onUsage);
+    if (trace) trace.paths = raw;
+    const scenarios = cleanScenarios(raw?.scenarios, deepFine(prompt));
+    console.info(`[report_deep] '결과에 따라' 다시 쓰기 ${scenarios.length ? '채움' : '또 비어 있음'}(${e.title.slice(0, 24)})`);
+    return scenarios.length ? deepWithSplit(e, { ...deep, scenarios }) : deep;
+  } catch (err) {
+    console.warn(`[report_deep] '결과에 따라' 다시 쓰기 실패(${e.title.slice(0, 24)}): ${String((err as Error)?.message ?? err).slice(0, 120)}`);
+    return deep;
+  }
 }
 
 /** 출근길 3분 음성 대본(Premium '딥리서치 듣기'). 못 만들면 null(듣기 없이 둔다) */
@@ -195,13 +221,21 @@ export async function composeDeep(outlook: Outlook, k: number, now = new Date(),
     let draft: OutlookDeep = !fred ? cleaned : fred.expect ? { ...bare, expect: fred.expect, ...(fred.expectPrev ? { expectPrev: fred.expectPrev } : {}) } : bare;
     // 앞 두 갈래의 조건은 일정 화면과 같은 기준 숫자로(2026-12-27)
     draft = deepWithSplit(e, draft);
-    if (opts.trace) opts.trace.draft = draft;
     const until = opts.until ?? Date.now() + 180_000;
-    const deep = await reviewDeep(
-      draft,
-      { source: prompt, event: e, periods: await reviewPeriods(outlook, kstDate(now)), prevTrusted: !!draft.expectPrev && draft.expectPrev !== cleaned.expectPrev, keepScenarios: !!outlook.results?.[String(k)] },
-      { until, record: opts.record, ...opts.review },
-    );
+    // '결과에 따라'가 비었으면 그 칸만 한 번 다시 쓴다. 재검토가 빼서 비었을 때도(그 까닭을 알려 주고) 한 번. 둘 가운데 한 번만
+    const blank = draft.scenarios.length < 2;
+    if (blank) draft = await fillPaths(e, draft, prompt, until, onUsage, [], opts.trace);
+    if (opts.trace) opts.trace.draft = draft;
+    const ctx = { source: prompt, event: e, sectors: outlook.sectors?.list, periods: await reviewPeriods(outlook, kstDate(now)), prevTrusted: !!draft.expectPrev && draft.expectPrev !== cleaned.expectPrev, keepScenarios: !!outlook.results?.[String(k)] };
+    let deep = await reviewDeep(draft, ctx, { until, record: opts.record, ...opts.review });
+    if (!blank && deep.scenarios.length < 2) {
+      const old = deep.review?.notes ?? [];
+      const again = await fillPaths(e, deep, prompt, until, onUsage, old.filter((n) => /^p\d/.test(n.key)).map((n) => n.problem), opts.trace);
+      if (again.scenarios.length) {
+        const made = await reviewDeep(again, ctx, { until, record: opts.record, ...opts.review });
+        deep = { ...made, review: { ...made.review!, notes: [...old.filter((n) => !isEmptyPaths(n)), ...made.review!.notes] } };
+      }
+    }
     const script = await writeScript(e, deep, prompt, Math.min(60_000, Math.max(15_000, until + SCRIPT_AFTER_MS - Date.now())), onUsage, opts.trace);
     // 결과 바로 알림이 같은 검색어로 새 기사를 찾는다(report-result.ts)
     return { ...deep, keywords: kw, ...(script ? { script } : {}) };
@@ -222,7 +256,7 @@ async function retryDeepReview(outlook: Outlook, k: number, deep: OutlookDeep, d
   // 근거를 절반도 못 읽었으면 견주지 않는다(없는 자료를 '근거 없음'으로 짚는다)
   if (articles.length * 2 < deep.sources.length) return { ...deep, review: { ...old, at: new Date().toISOString(), error: '근거 기사를 다시 읽지 못함', tries: (old.tries ?? 0) + 1 } };
   const prompt = await deepSource(outlook, k, articles, now.toISOString());
-  const made = await reviewDeep(deep, { source: prompt, event: e, periods: await reviewPeriods(outlook, kstDate(now)), prevTrusted: !!deep.expectPrev, keepScenarios: !!outlook.results?.[String(k)] }, { until: deadline, tries: old.tries });
+  const made = await reviewDeep(deep, { source: prompt, event: e, sectors: outlook.sectors?.list, periods: await reviewPeriods(outlook, kstDate(now)), prevTrusted: !!deep.expectPrev, keepScenarios: !!outlook.results?.[String(k)] }, { until: deadline, tries: old.tries });
   const review = { ...made.review!, notes: [...old.notes, ...made.review!.notes] };
   if (!made.review!.notes.some((n) => n.action !== 'kept')) return { ...made, review };
   const logs: Promise<void>[] = [];

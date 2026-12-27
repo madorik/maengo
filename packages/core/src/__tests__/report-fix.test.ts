@@ -147,3 +147,14 @@ test('AI 답에 섞인 한자 낱말만 잡는다: 자료에 있던 말과 한 �
   assert.equal(strayHanja('美 연준, 年3회 인상', ''), false);
   assert.equal(strayHanja('李在明 대통령', '李在明 대통령 발언'), false);
 });
+
+test('종목 목표주가·투자의견 기사는 먼 소식으로 뒤에 둔다(12-16 출근길 연습)', () => {
+  const side = (title: string) => isSideStory({ title, topics: [], category: 'economy' });
+  for (const t of ['JP모건, 마이크로소프트 목표가 625달러 유지⋯47% 상승 여력', '유안타증권, LG 목표가↑…"계열사 배당 늘어 주주환원 기대"', '하나증권, 삼성전자 목표주가 상향']) assert.equal(side(t), true, t);
+  for (const t of ['골드만, 코스피 목표가 6000 제시', '엔비디아 연중 최저에 다우 1.62%↓', '삼성전자, 테일러 투자 확대']) assert.equal(side(t), false, t);
+});
+
+test('회사 안 추문은 먼 소식으로 본다(12-14 출근길 연습)', () => {
+  for (const title of ['GC녹십자 계열사 대표, 직원들에 폭언 논란…"사실관계 확인중"', '○○그룹 회장, 갑질 의혹에 사과']) assert.equal(isSideStory({ title, topics: [], category: 'economy' }), true, title);
+  assert.equal(isSideStory({ title: '회장 폭언 논란에 ○○ 주가 12% 급락', topics: [], category: 'economy' }), false);
+});

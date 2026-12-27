@@ -511,3 +511,18 @@ test("공식 발표의 '결과에 따라'가 통째로 빠지면 다시 쓰게 �
   assert.deepEqual(m(ev({ paths }), ev({})), paths);
   assert.deepEqual(m(ev({}), ev({ paths })), paths);
 });
+
+test('일정 후보의 미국 발표 시각은 서머타임이면 한 시간 당겨진다(3월 18일 새벽 FOMC부터)', () => {
+  const march = outlookCandidates('2027-03-15', { us: [{ id: 9, date: '2027-03-16' }], watches: [], news: [] }).map((c) => c.text);
+  assert.ok(march.includes('미국 FOMC 기준금리 결정 발표(한국 시간 새벽 3시)'), march.join(' / '));
+  assert.ok(march.includes('미국 소매판매 발표(한국 시간 밤 9시 30분)'), march.join(' / '));
+});
+
+test('일본은행 금리 결정은 소식이 날짜를 말하지 않아도 일정 후보에 든다(2026-12-27, 공식 일정)', () => {
+  const list = outlookCandidates('2027-01-18', { us: [], watches: [{ text: '일본은행 금리 결정', date: '2027-01-15', due: '2027-01-22' } as never], news: [] });
+  const boj = list.filter((c) => /일본은행/.test(c.text));
+  assert.equal(boj.length, 1);
+  assert.equal(boj[0]!.date, '2027-01-22');
+  assert.equal(boj[0]!.source, 'calendar');
+  assert.ok(laterLines('2027-01-04').some((x) => /일본은행 금리 결정/.test(x)));
+});

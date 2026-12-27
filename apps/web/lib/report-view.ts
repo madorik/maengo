@@ -1,6 +1,6 @@
 import { addDays } from "@maengo/core/kst";
 import { tidyAmount } from "./insight-card";
-import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween, eventPlainName, fomcMinutesDays, krReleasesOn, majorEvent, shortTitle } from "@maengo/core/calendar";
+import { BOJ_DECISIONS, BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween, eventPlainName, fomcMinutesDays, krReleasesOn, majorEvent, releaseClock, shortTitle, usSummerTime } from "@maengo/core/calendar";
 import { isRateDecision } from "@maengo/core/expect";
 import { MARKET_SERIES, formatMarket, type InsightMarket, type MarketKey } from "@maengo/core/markets";
 import { marketDays, type DayMove, type MarketDay, type MarketDayKind } from "@maengo/core/market-days";
@@ -52,6 +52,10 @@ export { shortTitle } from "@maengo/core/calendar";
 /** 머리 줄기(요일 칸 폭이 좁다)에 쓰는 더 짧은 이름: 짧은 이름의 첫 낱말('엔비디아 보고서' → '엔비디아', '경상수지·GDP 발표' → '경상수지') */
 export const tinyTitle = (title: string) => shortTitle(title).split(/\s+/)[0] ?? "";
 
+/** 같은 날 일정은 나오는 시각 차례로(12-31 새벽 의사록 → 오전 8시 물가). 시각을 모르는 일정은 뒤에, 받은 차례대로(2026-12-27) */
+const minuteOf = (e: { date: string; title?: string; source?: string }) => (e.title ? (releaseClock({ date: e.date, title: e.title, ...(e.source ? { source: e.source } : {}) })?.min ?? 1441) : 1441);
+const byTime = <T extends { date: string; title?: string; source?: string; k: number }>(a: T, b: T) => a.date.localeCompare(b.date) || minuteOf(a) - minuteOf(b) || a.k - b.k;
+
 /** 날짜 페이지 하나: 그날 일정(Outlook.events 차례, 같은 날이면 차례대로) */
 export interface EventDay {
   date: string;
@@ -64,9 +68,9 @@ export interface EventDay {
  * 일정이 있는 날만 날짜 차례로(2026-12-10 리포트 날짜별 시안: 날짜 칸을 좌우로 밀어 넘긴다).
  * 투자자 날짜(days, 2026-12-27)만 있는 날도 칸이 된다. 이어지는 휴장 둘째 날(follow)은 일정이 있을 때만 그날에 붙는다
  */
-export function eventDays(events: readonly (Pick<OutlookEvent, "date"> & { k: number })[], marketDays: readonly MarketDay[] = []): EventDay[] {
+export function eventDays(events: readonly (Pick<OutlookEvent, "date"> & { title?: string; source?: string; k: number })[], marketDays: readonly MarketDay[] = []): EventDay[] {
   const by = new Map<string, number[]>();
-  for (const e of [...events].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k)) by.set(e.date, [...(by.get(e.date) ?? []), e.k]);
+  for (const e of [...events].sort(byTime)) by.set(e.date, [...(by.get(e.date) ?? []), e.k]);
   for (const d of marketDays) if (!d.follow && !by.has(d.date)) by.set(d.date, []);
   return [...by]
     .sort(([a], [b]) => a.localeCompare(b))
@@ -145,7 +149,7 @@ export function weekRows(
   hideResult = false,
 ): WeekRow[] {
   return [...events]
-    .sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k)
+    .sort(byTime)
     .map((e) => {
       const r = resultOf(e.k);
       const state: RowState = r ? "done" : e.date === today ? "today" : e.date > today ? "soon" : "wait";
@@ -238,33 +242,72 @@ const DAY_LABEL: Partial<Record<MarketDayKind, string>> = {
 };
 
 /**
- * 다음 주(그 주 월요일 + 7일부터 7일)에 나올 숫자: FOMC(미국 날짜 다음 날 한국 새벽 4시), 금통위(오전), 미국 지표(FRED 발표일, 한국 같은 날 밤 10:30).
- * 날짜 차례, 같은 날 같은 이름은 한 번
+ * 두 날짜 사이에 나올 숫자(발표 일정 표): FOMC·의사록(미국 날짜 다음 날 한국 새벽), 금통위(오전), 국내 지표(오전 8시), 미국 지표(한국 같은 날 밤).
+ * 미국 발표는 서머타임이면 한 시간 당겨진다(밤 9:30·새벽 3시, 2026-12-27까지는 늘 겨울 시각을 적었다). min은 그날 0시부터 분
  */
-export function nextWeekNumbers(start: string, releases: readonly { id: number; date: string }[]): NextNumber[] {
-  const from = addDays(start, 7);
-  const to = addDays(start, 13);
+function numbersBetween(from: string, to: string, releases: readonly { id: number; date: string }[]): (NextNumber & { min: number })[] {
   const inside = (d: string) => d >= from && d <= to;
-  const out: NextNumber[] = [];
+  const out: (NextNumber & { min: number })[] = [];
   for (const us of FOMC_DECISIONS) {
     const kst = addDays(us, 1);
-    if (inside(kst)) out.push({ date: kst, time: "새벽 4시", label: "FOMC 금리 결정" });
+    const hour = usSummerTime(us) ? 3 : 4;
+    if (inside(kst)) out.push({ date: kst, time: `새벽 ${hour}시`, label: "FOMC 금리 결정", min: hour * 60 });
   }
-  for (const date of BOK_RATE_DECISIONS) if (inside(date)) out.push({ date, time: "오전", label: "한국은행 금리 결정" });
-  for (const date of fomcMinutesDays()) if (inside(date)) out.push({ date, time: "새벽", label: "FOMC 의사록" });
-  for (let k = 0; k < 7; k++) {
-    const date = addDays(from, k);
-    for (const r of krReleasesOn(date)) out.push({ date, time: `오전 ${r.min / 60}시`, label: r.label });
+  for (const date of BOK_RATE_DECISIONS) if (inside(date)) out.push({ date, time: "오전", label: "한국은행 금리 결정", min: 10 * 60 });
+  // 결과가 나오는 시각을 미리 정해 두지 않는다(대개 11시 반~12시 반)
+  for (const date of BOJ_DECISIONS) if (inside(date)) out.push({ date, time: "낮 12시쯤", label: "일본은행 금리 결정", min: 12 * 60 });
+  for (const date of fomcMinutesDays()) if (inside(date)) out.push({ date, time: "새벽", label: "FOMC 의사록", min: 4 * 60 });
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    for (const r of krReleasesOn(date)) out.push({ date, time: `오전 ${r.min / 60}시`, label: r.label, min: r.min });
   }
   for (const r of releases) {
     const label = US_RELEASE_LABEL[r.id];
-    if (label && inside(r.date)) out.push({ date: r.date, time: "밤 10:30", label });
+    const hour = usSummerTime(r.date) ? 9 : 10;
+    if (label && inside(r.date)) out.push({ date: r.date, time: `밤 ${hour}:30`, label, min: (hour + 12) * 60 + 30 });
   }
+  return out;
+}
+
+/** 브리핑을 만들고 다음 같은 때 브리핑까지(하루) 나올 숫자. 나오는 차례로. 앵커 원고의 닫는 문단에 넘긴다(lib/server/anchor.ts calendarOf) */
+export function soonNumbers(date: string, slot: "am" | "pm", releases: readonly { id: number; date: string }[]): NextNumber[] {
+  const from = slot === "am" ? 7 * 60 + 10 : 17 * 60 + 10;
+  const at = (x: { date: string; min: number }) => daysBetween(date, x.date) * 24 * 60 + x.min;
+  return numbersBetween(date, addDays(date, 1), releases)
+    .filter((x) => at(x) > from && at(x) <= from + 24 * 60)
+    .sort((a, b) => at(a) - at(b))
+    .map(({ date: d, time, label }) => ({ date: d, time, label }));
+}
+
+/** 오늘·내일로 말하는 일정 줄: '오늘 밤 10시 30분, 미국 GDP·미국 개인소비지출(PCE) 물가'. 같은 시각에 나오는 것은 한 줄로 */
+export function spokenSoon(list: readonly NextNumber[], today: string): string[] {
+  const lines = new Map<string, string[]>();
+  for (const x of list) {
+    const when = `${x.date === today ? "오늘" : "내일"} ${spokenTime(x.time)}`;
+    lines.set(when, [...(lines.get(when) ?? []), x.label]);
+  }
+  return [...lines].map(([when, labels]) => `${when}, ${labels.join("·")}`);
+}
+
+/** 화면 시각을 소리 내어 읽는 말로: '밤 10:30' → '밤 10시 30분' */
+const spokenTime = (time: string) => time.replace(/(\d+):30$/, "$1시 30분");
+
+/**
+ * 다음 주(그 주 월요일 + 7일부터 7일)에 나올 숫자와 투자자 날짜. 날짜 차례, 같은 날 같은 이름은 한 번
+ */
+export function nextWeekNumbers(start: string, releases: readonly { id: number; date: string }[]): NextNumber[] {
+  const from = addDays(start, 7);
+  const out: NextNumber[] = numbersBetween(from, addDays(start, 13), releases)
+    .sort((a, b) => a.min - b.min)
+    .map(({ date, time, label }) => ({ date, time, label }));
   // 다음 주 투자자 날짜(새해 첫 거래일·동시 만기·휴장, 2026-12-27)
   for (const d of marketDays(from)) if (!d.follow) out.push({ date: d.date, time: d.kind === "year_first" ? "오전 10시" : "", label: DAY_LABEL[d.kind] ?? d.title });
   const seen = new Set<string>();
   return out.sort((a, b) => a.date.localeCompare(b.date)).filter((x) => (seen.has(`${x.date}${x.label}`) ? false : (seen.add(`${x.date}${x.label}`), true)));
 }
+
+/** 앵커 원고에 넘기는 다음 주 일정 줄: '12월 30일 수요일 오전 8시, 한국 11월 산업활동동향'(core/briefing-script BriefingScriptInput.ahead) */
+export const spokenAhead = (list: readonly NextNumber[]): string[] =>
+  list.map((x) => `${Number(x.date.slice(5, 7))}월 ${Number(x.date.slice(8, 10))}일 ${dayName(x.date)}요일${x.time ? ` ${spokenTime(x.time)}` : ""}, ${x.label}`);
 
 // ---- 일정 칸(2026-12-26 리포트 점검 → 사용자 '위에 고칠것 모두 작업해서 이대로 만들고') ----
 

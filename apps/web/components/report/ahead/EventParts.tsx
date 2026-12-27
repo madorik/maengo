@@ -7,6 +7,7 @@ import type { DayMove, MarketDay, PastKind } from "@maengo/core/market-days";
 import { pathLine, pathRecordLine, type Outlook, type OutlookEvent, type OutlookPath, type OutlookSignal } from "@maengo/core/outlook";
 import { dayName } from "@maengo/core/report";
 import type { OutlookResult } from "@maengo/core/result";
+import { pressTitle } from "@maengo/core/title";
 import { IconChevronRight } from "@/components/icons";
 import { UnlockCrown } from "@/components/premium/UnlockCrown";
 import { CheckMark } from "@/components/today/issue/parts";
@@ -72,7 +73,7 @@ export function eventCells(e: CellEvent, result?: Pick<OutlookResult, "at"> & Pa
   else
     for (const l of e.last ?? []) {
       const rate = l.name === "지금 금리";
-      const sub = [l.period, l.basis].filter(Boolean).join(", ");
+      const sub = [l.period, l.basis, l.note].filter(Boolean).join(", ");
       cells.push({ label: rate ? (result ? "발표 전 금리" : l.name!) : l.name ? `직전 ${l.name}` : "직전", value: l.value, ...(sub ? { sub } : {}) });
     }
   // 금리 결정은 값만: '1.50% 인상'의 '인상'은 지금 값과 견주면 보이고, 칸이 두 줄이 된다. 실제가 1.5%면 예상도 1.5%로(1.50%와 달라 보인다)
@@ -446,7 +447,7 @@ export function NewsLinks({ sources, ids, items }: { sources: OutlookResult["sou
         <li key={s.url}>
           <a href={s.url} target="_blank" rel="noopener noreferrer" data-report-news="result" className={NEWS_ROW}>
             <span className="min-w-0">
-              <span className="line-clamp-2 break-keep text-[16px] font-bold leading-[1.45]">{s.title}</span>
+              <span className="line-clamp-2 break-keep text-[16px] font-bold leading-[1.45] text-pretty">{pressTitle(s.title)}</span>
               <span className="mt-0.5 block text-[13px] font-semibold text-sub">{`${s.outlet}, 결과 기사`}</span>
             </span>
             <IconChevronRight className="size-4 shrink-0 text-sub" />

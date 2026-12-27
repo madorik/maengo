@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "check:width": "node scripts/check-width.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit"

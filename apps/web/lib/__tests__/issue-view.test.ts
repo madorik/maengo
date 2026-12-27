@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dDay, figureParts, followableWatch, headRows, marketTile, railDate, railItems, railResults, watchDue, withoutDate, type WeekEvent } from '../issue-view';
+import { dDay, figureParts, followableWatch, headRows, isTimeline, marketTile, railDate, railItems, railResults, watchDue, withoutDate, type WeekEvent } from '../issue-view';
 import type { BriefingInsight } from '../server/briefing-insight';
 
 type Flow = BriefingInsight['flows'][number];
@@ -168,4 +168,15 @@ test('일정 줄: 확인거리 미국 지표엔 발표 시각, 리포트 일정�
   assert.equal(items[0]?.clock, '22:30');
   const week: WeekEvent[] = [{ start: '2026-12-07', index: 0, date: '2026-12-11', title: '미국 FOMC 결과', clock: { text: '04:00', min: 240 }, on: false, open: true }];
   assert.equal(railItems(week, [], '2026-12-10')[0]?.clock, '04:00');
+});
+
+test('꺾은선은 때 차례로 잰 값만(2026-12-27 점검: 전체·민간·공공을 선으로 이었다)', () => {
+  for (const ok of [['8월', '9월', '10월', '11월'], ['1분기', '2분기', '3분기'], ['2015년', '2022년', '지난해'], ['2026년', '2027년', '2028년'], ['12월 16일', '12월 22일', '12월 23일'], ['2주 전', '지난주', '이번 주'], ['올해', '2027년 전망', '2028년 전망'], ['2021년 말', '지난해 말', '올해 9월 말'],
+    // 독립 검토에서 사라진 그래프들
+    ['12월 첫째 주', '12월 둘째 주', '12월 셋째 주'], ['2024', '2025', '2026'], ['12/23', '12/24', '12/26'], ['한 달 전', '지난주', '현재'], ['지난 금요일', '월요일', '화요일']])
+    assert.equal(isTimeline(ok), true, ok.join('·'));
+  for (const no of [['전체', '민간', '공공'], ['나스닥', 'S&P500', '다우'], ['11월 전체 전월비', '11월 근원 전월비', '11월 전체 전년비'], ['매매', '전세', '월세'], ['11월 실제', '전망치', '내년 중반 전망'], ['코스피', '대형주', '중형주'], ['3분기 전체', '3분기 민간', '3분기 공공'], ['10월', '10월', '11월']])
+    assert.equal(isTimeline(no), false, no.join('·'));
+  const f = flow({ series: { name: '건설 계약액 전년 대비', unit: '%', points: [{ label: '3분기 전체', value: 28.4 }, { label: '민간', value: 37.8 }, { label: '공공', value: -5.6 }] } });
+  assert.deepEqual(headRows(f), []);
 });

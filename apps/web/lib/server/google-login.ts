@@ -104,7 +104,13 @@ export async function exchangeCode(origin: string, code: string): Promise<Google
       redirect_uri: callbackUrl(origin),
       grant_type: 'authorization_code',
     }),
+    signal: AbortSignal.timeout(10_000),
+  }).catch((e: unknown) => {
+    // 구글이 답하지 않으면 로그인 화면이 하얗게 멈추지 않고 '다시 시도'로 돌아가게(2026-12-27)
+    console.error('[auth] 구글 코드 교환 요청 실패', String((e as Error)?.message ?? e));
+    return null;
   });
+  if (!res) return null;
   if (!res.ok) {
     console.error('[auth] 구글 코드 교환 실패', res.status, (await res.text()).slice(0, 200));
     return null;

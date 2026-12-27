@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deepWithSplit, asOfLabel, cleanDeep, cleanDeepScript, scriptMinutes, spaceAmounts, cleanKeywords, deepDue, deepPreview, deepPrompt, deepTargets, DEEP_MARKET_NOW, eventWithDeep, numbersIn, numbersOk, sourceNumbers, type DeepArticle } from '../deep';
+import { deepWithSplit, asOfLabel, cleanDeep, cleanDeepScript, cleanScenarios, DEEP_PATHS_SYSTEM, deepPathsPrompt, scriptMinutes, spaceAmounts, cleanKeywords, deepDue, deepPreview, deepPrompt, deepTargets, DEEP_MARKET_NOW, eventWithDeep, numbersIn, numbersOk, sourceNumbers, type DeepArticle } from '../deep';
 import { aheadPreview, type Outlook } from '../outlook';
 
 const SOURCE = [
@@ -225,4 +225,30 @@ test('딥리서치: 일정의 기준 숫자를 갈래 조건으로 쓰고, 찾�
   assert.deepEqual(next.last, e.last);
   // 코드가 정한 조건이 없으면 그대로
   assert.equal(deepWithSplit({ ...e, split: undefined }, d), d);
+});
+
+test('딥리서치: then을 비우고 line만 쓴 갈래는 line으로 살린다(2026-12-27 의사록)', () => {
+  const line = '반도체는 금리 부담에 먼저 눌릴 여지. 이어질 고용 발표까지 반응은 하루에 그칠 가능성';
+  const scenarios = [{ when: '더 올리자는 뜻이 강하면', then: '', line, signal: 'yellow', mark: '' }, { when: '멈추자는 뜻이 강하면', then: '', line: '반도체는 금리 부담이 줄어 먼저 숨을 돌릴 여지. 대체로 올랐던 기록상 하루 반등에 그치지 않을 가능성', signal: 'green', mark: '' }, { when: '비슷하면', then: '', line: '짧은 글', signal: 'neutral', mark: '' }];
+  const d = cleanDeep({ ...good, scenarios }, { source: SOURCE, articles, model: 'm', asOf: '2026-12-01T12:00:00Z' })!;
+  assert.deepEqual(d.scenarios, [
+    { when: '더 올리자는 뜻이 강하면', then: `${line}.`, signal: 'yellow' },
+    { when: '멈추자는 뜻이 강하면', then: '반도체는 금리 부담이 줄어 먼저 숨을 돌릴 여지. 대체로 올랐던 만큼 하루 반등에 그치지 않을 가능성.', signal: 'green' },
+  ]);
+});
+
+test("딥리서치: 빈 '결과에 따라'만 다시 쓸 때 줄 글과 받는 자(2026-12-27)", () => {
+  // 갈래 규칙은 처음 쓸 때와 같은 줄을 그대로 쓴다
+  assert.match(DEEP_PATHS_SYSTEM, /- scenarios: 결과에 따른 갈래/);
+  assert.match(DEEP_PATHS_SYSTEM, /- signal: green/);
+  assert.doesNotMatch(DEEP_PATHS_SYSTEM, /- checks:|- figures:/);
+  const p = deepPathsPrompt('자료 글', { summary: ['한 줄', '두 줄'] }, ['조건과 결과가 반대']);
+  assert.match(p, /^자료 글\n\n\[이미 쓴 요약\]\n한 줄\n두 줄\n\n\[지난 갈래에서 틀린 곳\]\n- 조건과 결과가 반대$/);
+  const then = '금리 부담 우려가 커져 건설·증권의 부담 확대 가능성. 한은 결정까지 반응은 제한.';
+  const two = [{ when: '높으면', then, line: '', signal: 'red', mark: '부담 확대 가능성' }, { when: '낮으면', then: `${then} 완화`, line: '', signal: 'green', mark: '' }];
+  assert.equal(cleanScenarios(two, () => true).length, 2);
+  assert.equal(cleanScenarios(two, () => true)[0]!.mark, '부담 확대 가능성');
+  // 하나만 남거나 답이 이상하면 비운다
+  assert.deepEqual(cleanScenarios(two.slice(0, 1), () => true), []);
+  assert.deepEqual(cleanScenarios(undefined, () => true), []);
 });

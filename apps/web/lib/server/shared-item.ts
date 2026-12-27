@@ -1,4 +1,6 @@
+import { tidyAmount } from '@maengo/core/amount';
 import { briefText } from '@maengo/core/josa';
+import { pressName } from '@maengo/core/title';
 import 'server-only';
 import { cache } from 'react';
 import { isCategory, type CategoryId } from '@maengo/core/categories';
@@ -61,13 +63,13 @@ export const sharedItem = cache(async (clusterId: number): Promise<SharedItem | 
   if (!rep) return null;
   return {
     clusterId,
-    title: row.title,
+    title: tidyAmount(row.title),
     short: briefText(row.short, true),
     body: (row.body ?? []).filter((p) => p?.trim()),
     category: isCategory(row.category) ? row.category : 'etc',
     kind: rep.kind,
     url: rep.canonical_url,
-    sourceLabel: rep.sources!.name,
+    sourceLabel: pressName(rep.sources!.name),
     date: row.published_at ?? row.clusters.first_seen_at,
   };
 });

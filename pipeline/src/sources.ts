@@ -10,6 +10,8 @@
 // 2026-12-04: 개발·AI·클라우드·보안·로봇·전기차 블로그와 해외 테크 매체 80곳을 뺐다(사용자 '개발 블로그 등 다 해', DB에서는 …20261204190000_sources_off_tech.sql이 끈다).
 //   11-30~12-04 그 출처 글이 든 소식을 한 번도 보내지 않았다(그 관심사를 고른 회원이 없다). 긱뉴스·Hacker News·OpenAI·EE Times(반도체 기술지)도 같이 뺐다.
 //   남은 것: 뉴스 분야(section) 출처, 주식·코인 출처, 디일렉(IT 분야·반도체)
+// 2026-12-27: 과학·건강 출처 4곳(바이라인네트워크·동아일보 IT/의학·경향신문 과학·환경·뉴시스 IT·바이오)을 뺐다(사용자 '경제, 주식, 비트코인 외에는 기사 수집 안해야지', DB에서는 …20261227130000_sources_scope.sql이 끈다).
+//   남은 출처도 제목이 경제·증시·코인 이야기인 글만 받는다(core/feed/scope, jobs/collect wanted)
 // 2026-12-24: 부동산 출처 4곳을 뺐다(사용자 '부동산 빼줘', DB에서는 …20261224120000_common_briefing.sql이 끈다)
 
 export interface SourceSeed {
@@ -30,18 +32,18 @@ export type NewsSectionId = 'politics' | 'economy' | 'society' | 'life-culture' 
 
 export const SOURCES: SourceSeed[] = [
   // 국내 IT 매체(IT/과학 분야로 센다)
-  { kind: 'rss', url: 'https://byline.network/feed/', name: '바이라인네트워크', weight: 0.9, lang: 'ko', section: 'it-science' },
   { kind: 'rss', url: 'https://www.aitimes.com/rss/allArticle.xml', name: 'AI타임스', weight: 0.8, lang: 'ko', section: 'it-science' },
   { kind: 'rss', url: 'https://feeds.feedburner.com/zdkorea', name: 'ZDNet Korea', weight: 0.8, lang: 'ko', section: 'it-science' },
   { kind: 'rss', url: 'https://www.bloter.net/rss/allArticle.xml', name: '블로터', weight: 0.8, lang: 'ko', section: 'it-science' },
   // 주식·금리(2026-10-10 추가)
-  { kind: 'rss', url: 'https://www.hankyung.com/feed/finance', name: '한국경제 증권', weight: 1.0, lang: 'ko', topic: 'stock' },
   { kind: 'rss', url: 'https://www.mk.co.kr/rss/50200011/', name: '매일경제 증권', weight: 0.9, lang: 'ko', topic: 'stock' },
   { kind: 'rss', url: 'https://www.yna.co.kr/rss/market.xml', name: '연합뉴스 마켓', weight: 1.0, lang: 'ko', topic: 'stock' },
   { kind: 'rss', url: 'https://www.yna.co.kr/rss/economy.xml', name: '연합뉴스 경제', weight: 0.9, lang: 'ko', section: 'economy' },
   { kind: 'rss', url: 'https://kr.investing.com/rss/news.rss', name: '인베스팅닷컴', weight: 0.8, lang: 'ko', topic: 'stock' },
-  // 2026-12-25 추가: 한국경제 피드 7곳이 12-11부터 운영 수집에서만 HTTP 403이다(같은 코드·같은 UA로 다른 곳에선 받힌다 → 운영 주소를 막은 것이라 우회하지 않고 둔다, 풀리면 다시 받는다).
+  // 2026-12-25 추가: 한국경제 피드가 12-11부터 운영 수집에서만 HTTP 403이다(같은 코드·같은 UA로 다른 곳에선 받힌다 → 운영 주소를 막은 것이라 우회하지 않는다).
   //   국내 증시 출처가 연합뉴스 마켓·매일경제 증권·인베스팅닷컴만 남아 같은 소식을 다룬 매체 수(묶음 크기)가 줄었다. 아침 국장 브리핑에 쓰려고 증권면 두 곳을 더했다.
+  // 2026-12-27: 16일째 막혀 한국경제 네 곳(증권·경제·IT·국제)을 뺐다(사용자 '여섯 가지 모두 고쳐', DB에서는 …20261227120000_sources_hankyung_off.sql이 끈다).
+  //   대신 매일경제 경제·서울경제 경제·파이낸셜뉴스 국제를 더했다(robots.txt 허용, 세 매체 모두 운영에서 이미 받던 곳이라 막힐 일이 적다). 출처가 막히면 이제 관리자 종에 뜬다(apps/web/lib/admin-ops.ts sourceAlert)
   //   두 사이트는 부동산 피드를 12-24까지 운영에서 받던 곳이다. 아시아경제 증권은 robots.txt가 모든 봇을 막아 넣지 않았다
   { kind: 'rss', url: 'https://www.sedaily.com/rss/market', name: '서울경제 증권', weight: 0.9, lang: 'ko', topic: 'stock' },
   { kind: 'rss', url: 'https://www.fnnews.com/rss/r20/fn_realnews_stock.xml', name: '파이낸셜뉴스 증권', weight: 0.8, lang: 'ko', topic: 'stock' },
@@ -61,14 +63,11 @@ export const SOURCES: SourceSeed[] = [
   { kind: 'rss', url: 'https://rss.donga.com/economy.xml', name: '동아일보 경제', weight: 0.9, lang: 'ko', section: 'economy' },
   { kind: 'rss', url: 'https://www.khan.co.kr/rss/rssdata/economy_news.xml', name: '경향신문 경제', weight: 0.9, lang: 'ko', section: 'economy' },
   { kind: 'rss', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=02', name: 'SBS 경제', weight: 0.9, lang: 'ko', section: 'economy' },
-  { kind: 'rss', url: 'https://www.hankyung.com/feed/economy', name: '한국경제 경제', weight: 0.9, lang: 'ko', section: 'economy' },
+  { kind: 'rss', url: 'https://www.mk.co.kr/rss/30100041/', name: '매일경제 경제', weight: 0.9, lang: 'ko', section: 'economy' },
+  { kind: 'rss', url: 'https://www.sedaily.com/rss/economy', name: '서울경제 경제', weight: 0.9, lang: 'ko', section: 'economy' },
   { kind: 'rss', url: 'https://www.newsis.com/RSS/economy.xml', name: '뉴시스 경제', weight: 0.8, lang: 'ko', section: 'economy' },
   // 생활/문화(네이버 생활/문화처럼 건강도 여기에)
-  // IT/과학(ZDNet Korea·블로터·바이라인네트워크·AI타임스·디일렉도 이 분야로 센다)
-  { kind: 'rss', url: 'https://rss.donga.com/science.xml', name: '동아일보 IT/의학', weight: 0.9, lang: 'ko', section: 'it-science' },
-  { kind: 'rss', url: 'https://www.khan.co.kr/rss/rssdata/science_news.xml', name: '경향신문 과학·환경', weight: 0.9, lang: 'ko', section: 'it-science' },
-  { kind: 'rss', url: 'https://www.hankyung.com/feed/it', name: '한국경제 IT·과학', weight: 0.9, lang: 'ko', section: 'it-science' },
-  { kind: 'rss', url: 'https://www.newsis.com/RSS/health.xml', name: '뉴시스 IT·바이오', weight: 0.8, lang: 'ko', section: 'it-science' },
+  // IT/과학(ZDNet Korea·블로터·AI타임스·디일렉도 이 분야로 센다)
   { kind: 'rss', url: 'https://rss.etnews.com/Section901.xml', name: '전자신문', weight: 0.9, lang: 'ko', section: 'it-science' },
   // 세계
   { kind: 'rss', url: 'https://www.yna.co.kr/rss/international.xml', name: '연합뉴스 세계', weight: 1.0, lang: 'ko', section: 'world' },
@@ -76,7 +75,7 @@ export const SOURCES: SourceSeed[] = [
   { kind: 'rss', url: 'https://www.khan.co.kr/rss/rssdata/kh_world.xml', name: '경향신문 국제', weight: 0.9, lang: 'ko', section: 'world' },
   { kind: 'rss', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/international/?outputType=xml', name: '조선일보 국제', weight: 0.9, lang: 'ko', section: 'world' },
   { kind: 'rss', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=07', name: 'SBS 국제', weight: 0.9, lang: 'ko', section: 'world' },
-  { kind: 'rss', url: 'https://www.hankyung.com/feed/international', name: '한국경제 국제', weight: 0.8, lang: 'ko', section: 'world' },
+  { kind: 'rss', url: 'https://www.fnnews.com/rss/r20/fn_realnews_international.xml', name: '파이낸셜뉴스 국제', weight: 0.8, lang: 'ko', section: 'world' },
   { kind: 'rss', url: 'https://www.newsis.com/RSS/international.xml', name: '뉴시스 국제', weight: 0.8, lang: 'ko', section: 'world' },
   // 스포츠·엔터(2026-11-10 사용자: 분야 8개). 11-10에 열어 보고 하루 글이 넉넉하고 대표 이미지가 붙는 곳만 넣었다.
   // 경향신문(스포츠 하루 3건·연예 피드 멈춤)·한국경제(하루 3~8건, 이미지 없음)는 뺐다

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayMoves, hasPast, marketDayLines, marketDays, openingLabel, pastDays } from '../market-days';
+import { briefingOps, dayMoves, hasPast, lastUsSession, marketDayLines, marketDays, openingLabel, pastDays } from '../market-days';
 import { krReleasesOn, withKnownReleases } from '../calendar';
 
 const names = (start: string) => marketDays(start).map((d) => `${d.date.slice(5)} ${d.name}`);
@@ -59,4 +59,31 @@ test('미국 발표 일정: FRED에 아직 없는 2027년 날짜를 공식 일�
   assert.deepEqual(withKnownReleases([], '2026-12-07', 6), []);
   // 수출입 동향은 몇 월 것인지 이름에
   assert.equal(krReleasesOn('2027-01-01')[0]!.label, '한국 12월 수출입 동향');
+});
+
+test('브리핑 시장 운영 줄: 배당 막차·배당락·연말 휴장과 연휴를 앞둔 날', () => {
+  assert.deepEqual(briefingOps('2026-12-27', 'pm'), ['올해 결산배당은 내일 산 주식까지(배당 기준일이 12월 말인 회사)']);
+  assert.deepEqual(briefingOps('2026-12-28', 'am'), ['올해 결산배당은 오늘 산 주식까지(배당 기준일이 12월 말인 회사)']);
+  assert.deepEqual(briefingOps('2026-12-29', 'am'), ['오늘 배당락, 오늘 산 주식부터 올해 결산배당 제외']);
+  assert.deepEqual(briefingOps('2026-12-30', 'am'), ['올해 마지막 거래일, 다음 장은 1월 4일 월요일 오전 10시']);
+  // 새해 첫 장 늦은 개장은 휴장 줄에 이미 있으니 한 번만
+  assert.deepEqual(briefingOps('2026-12-30', 'pm'), ['내일 국내 증시 휴장(연말), 다음 장은 1월 4일 월요일 오전 10시']);
+  assert.deepEqual(briefingOps('2026-12-31', 'am'), ['오늘 국내 증시 휴장(연말), 다음 장은 1월 4일 월요일 오전 10시']);
+  assert.deepEqual(briefingOps('2027-02-05', 'pm'), ['월요일 국내 증시 휴장(설 연휴), 다음 장은 2월 10일 수요일 오전 9시']);
+  assert.deepEqual(briefingOps('2027-01-05', 'am'), []);
+});
+
+test('출근길에도 내일 휴장을 알린다. 마지막 거래일·주말 앞날에는 되풀이하지 않는다(2026-12-27)', () => {
+  assert.deepEqual(briefingOps('2026-12-24', 'am'), ['내일 국내 증시 휴장(성탄절), 다음 장은 12월 28일 월요일 오전 9시']);
+  assert.equal(briefingOps('2026-12-30', 'am').filter((x) => /다음 장은/.test(x)).length, 1);
+  assert.deepEqual(briefingOps('2027-01-08', 'am'), []);
+  assert.ok(briefingOps('2027-05-12', 'am').some((x) => /내일 국내 증시 휴장\(부처님 오신 날\)/.test(x)));
+});
+
+test('출근길의 마지막 뉴욕 장: 밤사이면 없음, 월요일·미국 휴장 다음 날이면 그 요일(12-14 출근길 연습)', () => {
+  assert.equal(lastUsSession('2026-12-15'), null);
+  assert.equal(lastUsSession('2026-12-14'), '지난 금요일');
+  // 12-25(금)는 미국도 쉬어 목요일 장이 마지막
+  assert.equal(lastUsSession('2026-12-28'), '지난 목요일');
+  assert.equal(lastUsSession('2027-01-04'), '지난 목요일');
 });

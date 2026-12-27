@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { publishedLabel } from "@maengo/core/kst";
+import { pressTitle } from "@maengo/core/title";
 import { IconChevronRight, IconExternal } from "@/components/icons";
 import { Fuzz } from "@/components/report/Outcome";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
@@ -132,7 +133,7 @@ export function WhyDetail({ data, showWhy }: { data: MarketWhy; showWhy: boolean
               const cls = "flex items-start gap-3 py-3 text-ink no-underline";
               const body = (
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 break-keep text-[15px] font-bold leading-[1.45] tracking-[-0.02em]">{a.title}</span>
+                  <span className="line-clamp-2 break-keep text-[15px] font-bold leading-[1.45] tracking-[-0.02em] text-pretty">{pressTitle(a.title)}</span>
                   <span className="mt-0.5 block truncate text-[13px] font-medium text-sub">{[a.outlet, publishedLabel(a.at)].filter(Boolean).join(", ")}</span>
                 </span>
               );

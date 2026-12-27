@@ -15,8 +15,8 @@ const SAMPLE = {
       tags: ["국내 주식", "금리·대출"],
       title: "미국 고용보고서, 코스피 반등을 가를 숫자",
       paths: [
-        { when: "예상보다 강하면", then: "금리 인하 기대 후퇴, 대출 이자 부담 다시 확대 가능성", signal: "red" as const },
-        { when: "예상보다 약하면", then: "금리 인하 기대 회복, 다만 경기 둔화 우려도 함께 확대", signal: "yellow" as const },
+        { when: "예상보다 강하면", then: "금리 부담 확대, 대출 이자도 다시 오를 가능성", signal: "red" as const },
+        { when: "예상보다 약하면", then: "금리 부담 완화, 다만 경기 둔화 우려도 함께 확대", signal: "yellow" as const },
       ],
     },
     { date: "2026-12-10", rel: "11일 뒤", tags: ["금리·대출", "환율"], title: "FOMC 결정, 원·달러 환율의 다음 방향" },
