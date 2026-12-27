@@ -7,7 +7,7 @@ import { marketDays, type DayMove, type MarketDay, type MarketDayKind } from "@m
 import type { OutlookEvent } from "@maengo/core/outlook";
 import { dayName } from "@maengo/core/report";
 import { monthEdge } from "@maengo/core/issue";
-import { josa } from "@maengo/core/josa";
+import { briefText, josa } from "@maengo/core/josa";
 import { moveText, SHORT_NAME, type Dir } from "./issue-view";
 
 // 이번 주 리포트 탭(2026-12-04 시안 report2: 이번 주 / 일정 분석 / 수치로 보면 / 결과 기록)의 계산. 그리기 없이 글과 숫자만(테스트한다).
@@ -157,7 +157,8 @@ export function weekRows(
       const row = { k: e.k, date: e.date, title: e.title, state, status };
       if (!hideResult && r?.headline) return { ...row, sub: r.headline };
       if (e.watch?.value) return { ...row, sub: e.watch.label, value: tidyAmount(e.watch.value) };
-      return { ...row, sub: firstSentence(e.teaser) };
+      // 목록 한 줄은 개조식으로(소개 글은 합쇼체, 2026-12-27)
+      return { ...row, sub: briefText(firstSentence(e.teaser)) };
     });
 }
 

@@ -17,7 +17,7 @@ export interface MarketDay {
   name: string;
   /** 그날 페이지의 제목 */
   title: string;
-  /** 뜻 두세 줄(개조식). 줄마다 한 가지 */
+  /** 뜻 두세 줄(합쇼체, 2026-12-27). 줄마다 한 가지 */
   text: string[];
   /** 그날 발표 일정이 있으면 페이지 맨 위 한 줄로만 */
   line: string;
@@ -75,9 +75,9 @@ export function marketDays(start: string, closed: Closed = isMarketClosedDate): 
       name: '배당 막차',
       title: '올해 결산배당, 이날 산 주식까지',
       text: [
-        '주식은 사고 2거래일 뒤 결제. 12월 말이 배당 기준일인 회사는 이날 산 주식까지 배당 대상.',
-        '배당 기준일을 내년으로 미룬 회사는 해당 없음. 회사마다 공시로 확인.',
-        ...(holder ? [`연말 대주주(한 종목 ${holder} 이상)를 피하려는 매도도 이날까지.`] : []),
+        '주식은 사고 나서 2거래일 뒤에 결제됩니다. 그래서 배당 기준일이 12월 말인 회사는 이날 산 주식까지 배당을 받습니다.',
+        '배당 기준일을 내년으로 미룬 회사는 해당하지 않습니다. 회사마다 공시에서 확인할 수 있습니다.',
+        ...(holder ? [`연말 대주주(한 종목 ${holder} 이상) 기준을 피하려는 매도도 이날까지 나옵니다.`] : []),
       ],
       line: '올해 결산배당은 이날 산 주식까지',
     });
@@ -88,9 +88,9 @@ export function marketDays(start: string, closed: Closed = isMarketClosedDate): 
       name: '배당락',
       title: '배당락, 배당 몫만큼 낮게 출발하는 날',
       text: [
-        '이날부터 산 주식은 올해 결산배당 제외.',
-        '배당주가 배당 몫만큼 낮게 시작하는 날이라, 하락이 곧 나쁜 소식은 아님.',
-        ...(tax === ex ? [`미국 주식 매도는 현지 ${Number(tax.slice(8, 10))}일 체결분까지 올해 손익. 마감 시각은 증권사마다 다름.`] : []),
+        '이날부터 산 주식은 올해 결산배당을 받지 못합니다.',
+        '배당주는 배당 몫만큼 낮은 값에서 시작하기 때문에 하락이 곧 나쁜 소식은 아닙니다.',
+        ...(tax === ex ? [`미국 주식은 현지 ${Number(tax.slice(8, 10))}일에 체결된 매도까지 올해 손익으로 잡힙니다. 마감 시각은 증권사마다 다릅니다.`] : []),
       ],
       line: '배당락일, 이날 산 주식부터 올해 결산배당 제외',
     });
@@ -99,7 +99,7 @@ export function marketDays(start: string, closed: Closed = isMarketClosedDate): 
       kind: 'year_last',
       name: '마지막 거래일',
       title: '올해 마지막 거래일',
-      text: [`다음 장은 ${nextOpen(last, closed)}.`, '쉬는 동안 나온 발표와 뉴욕 증시 움직임은 새해 첫 장에 한꺼번에 반영.'],
+      text: [`다음 장은 ${nextOpen(last, closed)}에 열립니다.`, '쉬는 동안 나온 발표와 뉴욕 증시 움직임은 새해 첫 장에 한꺼번에 반영됩니다.'],
       line: `올해 마지막 거래일, 다음 장은 ${nextOpen(last, closed)}`,
     });
     put({
@@ -107,7 +107,7 @@ export function marketDays(start: string, closed: Closed = isMarketClosedDate): 
       kind: 'year_first',
       name: '새해 첫 장',
       title: '새해 첫 거래일, 오전 10시 개장',
-      text: ['증시 개장식으로 평소보다 한 시간 늦게 시작, 끝나는 시각은 오후 3시 30분 그대로.', '쉬는 동안 나온 발표와 뉴욕 증시 움직임을 한꺼번에 반영.'],
+      text: ['증시 개장식이 있어 평소보다 한 시간 늦게 시작하고, 끝나는 시각은 오후 3시 30분 그대로입니다.', '쉬는 동안 나온 발표와 뉴욕 증시 움직임이 이날 한꺼번에 반영됩니다.'],
       line: '새해 첫 거래일, 오전 10시 개장',
     });
     for (const date of quarterlyExpiries(y, closed)) {
@@ -116,7 +116,7 @@ export function marketDays(start: string, closed: Closed = isMarketClosedDate): 
         kind: 'expiry',
         name: '동시 만기',
         title: '선물·옵션 동시 만기',
-        text: ['지수 선물과 옵션이 한꺼번에 끝나는 날, 석 달에 한 번.', '장 마감 무렵 외국인·기관의 프로그램 매매가 몰려 뉴스 없이도 지수가 크게 움직일 수 있음.'],
+        text: ['석 달에 한 번, 지수 선물과 옵션이 한꺼번에 끝나는 날입니다.', '장 마감 무렵 외국인·기관의 프로그램 매매가 몰려 뉴스 없이도 지수가 크게 움직일 수 있습니다.'],
         line: '선물·옵션 동시 만기, 장 마감 무렵 거래 집중',
       });
     }
@@ -126,18 +126,18 @@ export function marketDays(start: string, closed: Closed = isMarketClosedDate): 
         kind: 'us_closed',
         name: '미국 휴장',
         title: `미국 증시 휴장, ${h.name}`,
-        text: ['이날 밤 뉴욕 증시가 열리지 않는 날.', '다음 날 국내 증시는 뉴욕 신호 없이 시작.'],
+        text: ['이날 밤에는 뉴욕 증시가 열리지 않습니다.', '다음 날 국내 증시는 뉴욕 신호 없이 시작합니다.'],
         line: `이날 밤 미국 증시 휴장(${h.name})`,
       });
     }
     for (const date of usEarlyCloses(y)) {
-      put({ date, kind: 'us_early', name: '미국 단축장', title: '미국 증시 단축 거래', text: ['뉴욕 증시가 현지 오후 1시(한국 새벽 3시)에 일찍 끝나는 날.', '거래가 적어 작은 소식에도 크게 움직일 수 있음.'], line: '이날 밤 미국 증시 단축 거래, 새벽 3시 마감' });
+      put({ date, kind: 'us_early', name: '미국 단축장', title: '미국 증시 단축 거래', text: ['뉴욕 증시가 현지 오후 1시(한국 새벽 3시)에 일찍 끝납니다.', '거래가 적어 작은 소식에도 크게 움직일 수 있습니다.'], line: '이날 밤 미국 증시 단축 거래, 새벽 3시 마감' });
     }
     const us = new Set(usMarketHolidays(y).map((h) => h.date));
     for (const m of [3, 6, 9, 12]) {
       let date = nthWeekday(y, m, 5, 3);
       while (us.has(date)) date = plusDays(date, -1);
-      put({ date, kind: 'us_expiry', name: '미국 만기', title: '미국 선물·옵션 동시 만기', text: ['뉴욕 증시 막판 거래가 몰리는 날, 석 달에 한 번.', '국내 증시에는 다음 거래일에 반영.'], line: '이날 밤 미국 선물·옵션 동시 만기' });
+      put({ date, kind: 'us_expiry', name: '미국 만기', title: '미국 선물·옵션 동시 만기', text: ['석 달에 한 번, 뉴욕 증시 막판에 거래가 몰리는 날입니다.', '국내 증시에는 다음 거래일에 반영됩니다.'], line: '이날 밤 미국 선물·옵션 동시 만기' });
     }
     // 서머타임은 일요일 새벽에 바뀐다: 바뀐 시각으로 처음 여는 월요일에
     const dst = (sunday: string, on: boolean) =>
@@ -147,8 +147,8 @@ export function marketDays(start: string, closed: Closed = isMarketClosedDate): 
         name: on ? '서머타임' : '서머타임 끝',
         title: on ? '미국 장, 이날부터 한 시간 빨라짐' : '미국 장, 이날부터 한 시간 늦어짐',
         text: on
-          ? ['뉴욕 정규장은 밤 10시 30분 시작, 새벽 5시 마감.', '미국 물가·고용 발표도 밤 9시 30분으로 한 시간 당겨짐.']
-          : ['뉴욕 정규장은 밤 11시 30분 시작, 새벽 6시 마감.', '미국 물가·고용 발표도 밤 10시 30분으로 한 시간 늦어짐.'],
+          ? ['뉴욕 정규장이 밤 10시 30분에 시작해 새벽 5시에 끝납니다.', '미국 물가·고용 발표도 밤 9시 30분으로 한 시간 당겨집니다.']
+          : ['뉴욕 정규장이 밤 11시 30분에 시작해 새벽 6시에 끝납니다.', '미국 물가·고용 발표도 밤 10시 30분으로 한 시간 늦어집니다.'],
         line: on ? '이날부터 뉴욕 정규장 밤 10시 30분 시작' : '이날부터 뉴욕 정규장 밤 11시 30분 시작',
       });
     dst(nthWeekday(y, 3, 0, 2), true);
@@ -167,7 +167,7 @@ export function marketDays(start: string, closed: Closed = isMarketClosedDate): 
       kind: 'closed',
       name: '휴장',
       title: closedName(date),
-      text: [`다음 장은 ${next}${daysBetween(date, lastOff) > 0 ? `, 그때까지 ${daysBetween(date, lastOff) + 1}일 쉼` : ''}.`, '쉬는 동안 나온 발표와 뉴욕 증시 움직임은 다음 장에 한꺼번에 반영.'],
+      text: [`${daysBetween(date, lastOff) > 0 ? `이날부터 ${daysBetween(date, lastOff) + 1}일 쉬고, ` : ''}다음 장은 ${next}에 열립니다.`, '쉬는 동안 나온 발표와 뉴욕 증시 움직임은 다음 장에 한꺼번에 반영됩니다.'],
       line: `${closedName(date)}, 다음 장은 ${next}`,
       ...(closed(before) ? { follow: true as const } : {}),
     });

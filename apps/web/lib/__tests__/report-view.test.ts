@@ -35,7 +35,7 @@ test('이번 주 일정 줄: 날짜 차례, 결과 → 볼 숫자 → 맛보기 
   assert.equal(rows[3]?.sub, '예상');
   assert.equal(rows[3]?.value, '8만 5천 명');
   assert.equal(rows[0]?.value, undefined);
-  assert.equal(rows[4]?.sub, '다음이에요.');
+  assert.equal(rows[4]?.sub, '다음'); // 한 줄 자리는 설명(합쇼체)의 첫 문장을 개조식으로
 });
 
 test('지난주 마감 → 지금', () => {

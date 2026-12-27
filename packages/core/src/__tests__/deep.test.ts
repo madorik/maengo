@@ -204,9 +204,10 @@ test('딥리서치 형광펜: 쟁점은 어느 한 입장 글 안의 구절만, 
     ],
   };
   const d = cleanDeep(marked, { source: SOURCE, articles, model: 'm', asOf: 'x' })!;
-  assert.equal(d.issues[0]!.mark, '국채 상환에 먼저 써야 한다고 해요');
+  // 글을 합쇼체로 바꾸면 구절도 같이(2026-12-27)
+  assert.equal(d.issues[0]!.mark, '국채 상환에 먼저 써야 한다고 합니다');
   assert.equal(d.issues[1]!.mark, undefined); // 글에 없는 구절은 버린다
-  assert.deepEqual(d.scenarios.map((s) => s.mark), ['운용 규칙이 좁아질 가능성이 커요', '집행 일정이 늦춰질 수 있어요', undefined]); // 끝 마침표는 뗀다
+  assert.deepEqual(d.scenarios.map((s) => s.mark), ['운용 규칙이 좁아질 가능성이 큽니다', '집행 일정이 늦춰질 수 있습니다', undefined]); // 끝 마침표는 뗀다
 });
 
 test('딥리서치: 일정의 기준 숫자를 갈래 조건으로 쓰고, 찾은 시장 예상이 있으면 예상이 기준(2026-12-27)', () => {
@@ -232,8 +233,8 @@ test('딥리서치: then을 비우고 line만 쓴 갈래는 line으로 살린다
   const scenarios = [{ when: '더 올리자는 뜻이 강하면', then: '', line, signal: 'yellow', mark: '' }, { when: '멈추자는 뜻이 강하면', then: '', line: '반도체는 금리 부담이 줄어 먼저 숨을 돌릴 여지. 대체로 올랐던 기록상 하루 반등에 그치지 않을 가능성', signal: 'green', mark: '' }, { when: '비슷하면', then: '', line: '짧은 글', signal: 'neutral', mark: '' }];
   const d = cleanDeep({ ...good, scenarios }, { source: SOURCE, articles, model: 'm', asOf: '2026-12-01T12:00:00Z' })!;
   assert.deepEqual(d.scenarios, [
-    { when: '더 올리자는 뜻이 강하면', then: `${line}.`, signal: 'yellow' },
-    { when: '멈추자는 뜻이 강하면', then: '반도체는 금리 부담이 줄어 먼저 숨을 돌릴 여지. 대체로 올랐던 만큼 하루 반등에 그치지 않을 가능성.', signal: 'green' },
+    { when: '더 올리자는 뜻이 강하면', then: '반도체는 금리 부담에 먼저 눌릴 여지가 있습니다. 이어질 고용 발표까지 반응은 하루에 그칠 가능성이 있습니다.', signal: 'yellow' },
+    { when: '멈추자는 뜻이 강하면', then: '반도체는 금리 부담이 줄어 먼저 숨을 돌릴 여지가 있습니다. 대체로 올랐던 만큼 하루 반등에 그치지 않을 가능성이 있습니다.', signal: 'green' },
   ]);
 });
 

@@ -20,6 +20,7 @@
     "./youtube": "./src/util/youtube.ts",
     "./categories": "./src/categories.ts",
     "./josa": "./src/util/josa.ts",
+    "./polite": "./src/util/polite.ts",
     "./gemini": "./src/ai/gemini.ts",
     "./openai": "./src/ai/openai.ts",
     "./plans": "./src/plans.ts",

@@ -27,14 +27,30 @@ const jong = (ch: string): number => {
   return c >= 0 && c < 11172 ? c % 28 : -1;
 };
 
+/** '-하다' 가운데 그림씨 — '필요한다'가 아니라 '필요하다' */
+const HADA_ADJ = /(?:필요|가능|중요|부족|확실|뚜렷|팽팽|비슷|충분|유리|불리|불가피|여전|제한적|미미|취약|견조|활발|안정적|분명|특별|당연|적절|치열|저조|부진|우세|민감|동일|무난|막중|유력|유효|심각|시급|(?:^|\s)(?:강|약|심|급|과|덜|흔|귀|둔)) ?$/;
+/** '-이다' 움직씨 줄기(보이다·움직이다): '~입니다'로 끝나도 이름씨+이다가 아니다 */
+const I_STEM = /(?:(?:^|[\s가-힣])(?:보|높|줄|모|쌓|섞|붙|녹|먹)|움직)$/;
+
 /**
  * 해요체·합쇼체로 끝난 한 문장을 평어로. 틀림없이 바꿀 수 있는 끝만 바꾼다:
  * 받침 뒤 '-어요/-아요/-습니다'(했어요 → 했다, 있어요 → 있다, 높아요 → 높다), '-이에요/-입니다'(→ 이다), 받침 없는 말 뒤 '-예요'(1위예요 → 1위다),
  * '-져요'(커져요 → 커진다), '-려요'(내려요 → 내린다), '-돼요'(→ 된다).
+ * 합쇼체 움직씨 '-ㅂ니다'(커집니다 → 커진다, 줄어듭니다 → 줄어든다, 보입니다 → 보인다, 큽니다 → 크다, 2026-12-27 일정 설명 글이 합쇼체가 된 뒤).
  * 그 밖의 해요체(해요·봐요·가요, '-워요'는 어려워요·배워요가 갈려 못 바꾼다)·물음은 바꾸지 못해 null. 존댓말 끝이 아니면 그대로
  */
 export function plainEnd(sentence: string): string | null {
   const s = sentence.trim();
+  const verb = /^(.*)([가-힣])니다([.!]?)$/u.exec(s);
+  if (verb && verb[2] !== '습' && (verb[2] !== '입' || I_STEM.test(verb[1]!)) && jong(verb[2]!) === 17) {
+    const base = verb[2]!.charCodeAt(0) - 17;
+    const all = `${verb[1]}${verb[2]}`;
+    // ㄹ이 빠진 그림씨(힘들다·길다·멀다)
+    if (/(?:힘듭|[^기\s]깁|(?:^|\s)깁|멉|둥급)$/.test(all)) return `${verb[1]}${String.fromCharCode(base + 8)}다${verb[3]}`;
+    // 그림씨(크다·아니다·다르다·필요하다)는 'ㄴ다'가 아니다
+    const adj = /(?:[큽닙쁩픕쌉셉]|다릅|빠릅|이릅)$/.test(all) || (verb[2] === '합' && HADA_ADJ.test(verb[1]!));
+    return `${verb[1]}${adj ? String.fromCharCode(base) : String.fromCharCode(base + 4)}다${verb[3]}`;
+  }
   const m = /^(.*?)(습니다|입니다|이에요|예요|어요|아요|져요|려요|돼요)([.!]?)$/u.exec(s);
   if (!m) return /(?:요|니다)[.!?]?$|[?？]$/.test(s) ? null : s;
   const head = m[1] ?? '';
@@ -162,7 +178,7 @@ export function briefEnd(sentence: string): string | null {
   const was = /^(.*?[가-힣\d%A-Za-z])(?:이었|였)(?:어요|습니다|다)$/u.exec(s);
   if (was && !/(?:것|수|때문)$/.test(was[1]!)) return was[1]!;
   const cop = /^(.*?[가-힣\d%])(?:이에요|예요|입니다|이다)$/u.exec(s);
-  if (cop && !/(?:것|수|때문)$/.test(cop[1]!)) return cop[1]!;
+  if (cop && !/(?:것|수|때문)$/.test(cop[1]!) && !(s.endsWith('입니다') && I_STEM.test(cop[1]!))) return cop[1]!;
   // 지금 일 움직씨의 이름꼴: 커져요 → 커짐, 실려요 → 실림, 이어가요 → 이어감, 나와요 → 나옴, 힘을 줘요 → 힘 줌
   const now = /^(.*[가-힣])(?:(져요|집니다|진다)|(려요|립니다|린다)|(가요|갑니다|간다)|(와요|옵니다|온다)|(줘요|줍니다|준다))$/u.exec(s);
   if (now) {
@@ -170,7 +186,7 @@ export function briefEnd(sentence: string): string | null {
     return dropParticle(`${now[1]}${n}`);
   }
   // '-이다' 움직씨(모여요 → 모임, 보여요 → 보임, 높여요 → 높임)
-  const yeo = /^(.*?(?:^|[\s])(?:[가-힣]*)(?:모|보|줄|높|늘|쌓|붙|섞|녹|낮|쏠|먹))(?:여요|입니다|인다)$/u.exec(s);
+  const yeo = /^(.*?(?:^|[\s])(?:[가-힣]*)(?:모|보|줄|높|늘|쌓|붙|섞|녹|낮|쏠|먹|움직))(?:여요|입니다|인다)$/u.exec(s);
   if (yeo) return dropParticle(`${yeo[1]}임`);
   // '-지 않았어요' → '-지 않음'
   const notYet = /^(.*?지) 않았(?:어요|습니다|다)$/u.exec(s);
@@ -181,6 +197,11 @@ export function briefEnd(sentence: string): string | null {
     if (/(?:^|[\s가-힣])있$/.test(adj[1]!) && !/었$/.test(adj[1]!)) return `${adj[1]}음`;
     const j = jong(adj[1]!.at(-1)!);
     if (j > 0 && j !== 20 && j !== 8) return `${adj[1]}음`;
+  }
+  // 그 밖의 합쇼체 움직씨·그림씨(줄어듭니다 → 줄어듦, 오릅니다 → 오름, 큽니다 → 큼, 움직입니다 → 움직임). ㄹ이 빠졌는지 모르는 끝(팝니다·압니다)은 못 바꾼다
+  const verb = /^(.*)([가-힣])니다$/u.exec(s);
+  if (verb && jong(verb[2]!) === 17 && !/[합됩습팝압놉겁깁멉급]/.test(verb[2]!) && (verb[2] !== '입' || I_STEM.test(verb[1]!))) {
+    return dropParticle(`${verb[1]}${verb[2] === '듭' ? '듦' : String.fromCharCode(verb[2]!.charCodeAt(0) - 1)}`);
   }
   return null;
 }

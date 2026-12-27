@@ -20,12 +20,12 @@ const MARKETS = [market('kospi', '코스피', 5064.32, 5150.48), market('kosdaq'
 const GDP: OutlookEvent = {
   date: '2026-12-23',
   title: '미국 GDP·PCE, 성장과 물가에 출렁일 증시',
-  teaser: '미국 3분기 GDP와 개인소비지출 물가 발표. 성장과 물가 숫자에 달린 금리 부담.',
-  mark: '성장과 물가 숫자에 달린 금리 부담',
+  teaser: '미국 3분기 GDP와 개인소비지출 물가가 함께 나옵니다. 금리 부담이 성장과 물가 숫자에 달려 있습니다.',
+  mark: '금리 부담이 성장과 물가 숫자에',
   detail: '',
   paths: [
-    { when: '물가가 예상 웃돌면', then: '근원 PCE가 월간 0.2% 전망을 웃도는 물가 확인. 추가 긴축 경계와 금리 부담 확대 가능성.', signal: 'red', mark: '금리 부담 확대 가능성' },
-    { when: '물가가 예상 밑돌면', then: '근원 PCE가 월간 0.2% 전망을 밑도는 물가 확인. 추가 인상 우려 완화와 위험자산 심리 개선 가능성.', signal: 'green' },
+    { when: '물가가 예상 웃돌면', then: '근원 PCE가 월간 0.2% 전망을 웃돌면 물가 경계가 다시 살아날 수 있습니다. 추가 긴축 경계와 금리 부담이 커질 가능성이 큽니다.', signal: 'red', mark: '금리 부담이 커질 가능성' },
+    { when: '물가가 예상 밑돌면', then: '근원 PCE가 월간 0.2% 전망을 밑돌면 물가가 꺾였다는 신호가 됩니다. 추가 인상 우려가 줄고 위험자산 심리가 살아날 수 있습니다.', signal: 'green' },
   ],
   tags: [],
   ids: [1],
@@ -34,11 +34,11 @@ const GDP: OutlookEvent = {
 const IPO: OutlookEvent = {
   date: '2026-12-24',
   title: '코스닥 4곳 상장, 공모가 하회에 새내기주 부담',
-  teaser: '인터엑스·데스틴파워·엠디에스코리아·제논의 코스닥 상장. 4곳 중 3곳의 공모가가 희망 범위 하단을 밑돈 상태.',
+  teaser: '인터엑스·데스틴파워·엠디에스코리아·제논이 코스닥에 상장합니다. 4곳 중 3곳의 공모가가 희망 범위 하단을 밑돌았습니다.',
   detail: '',
   paths: [
-    { when: '공모가를 웃돌면', then: '공모가를 밑돈 3곳의 투자심리 부담이 일부 줄어들 가능성.', signal: 'green' },
-    { when: '공모가를 밑돌면', then: '새내기주 투자심리가 위축되는 쪽에 무게.', signal: 'red' },
+    { when: '공모가를 웃돌면', then: '공모가를 밑돈 3곳의 투자심리 부담이 일부 줄어들 가능성이 있습니다.', signal: 'green' },
+    { when: '공모가를 밑돌면', then: '새내기주 투자심리가 위축되는 쪽에 무게가 실립니다.', signal: 'red' },
   ],
   tags: [],
   ids: [2],
@@ -183,12 +183,12 @@ const DEEP: OutlookDeep = {
   v: 1,
   asOf: '2026-12-22T12:10:01.277Z',
   newsUntil: '2026-12-22',
-  summary: ['12월 23일 미국 3분기 GDP 3차 추정치와 11월 PCE 물가지수 동시 발표', '쟁점은 GDP 연율 4.3% 증가 전망과 근원 PCE 월간 0.2% 상승 전망의 부합 여부', '근원 PCE 둔화 기대와 연준 추가 인상 관측이 맞서는 국면'],
+  summary: ['12월 23일 미국 3분기 GDP 3차 추정치와 11월 PCE 물가지수가 함께 발표됩니다.', '쟁점은 GDP 연율 4.3% 증가 전망과 근원 PCE 월간 0.2% 상승 전망이 맞을지입니다.', '근원 PCE 둔화 기대와 연준 추가 인상 관측이 맞서고 있습니다.'],
   figures: [{ label: 'GDP 예상', note: '전분기 대비 연율 환산 시장 전망', value: '4.3%' }, { label: '근원 PCE', note: '전월 대비 상승률 전망', value: '0.2%' }],
-  issues: [{ title: '물가 둔화와 긴축 경계', sides: [{ who: '시장', says: '근원 PCE 0.2% 상승 전망으로 월간 물가 둔화 기대' }, { who: '연준', says: '물가 목표를 웃도는 수준, 추가 인상 기조 유지 가능성' }] }],
+  issues: [{ title: '물가 둔화와 긴축 경계', sides: [{ who: '시장', says: '근원 PCE가 0.2% 오르는 데 그쳐 월간 물가가 둔화할 것으로 봅니다.' }, { who: '연준', says: '물가가 아직 목표를 웃돌아 추가 인상 기조를 이어갈 수 있습니다.' }] }],
   history: '',
   scenarios: GDP.paths!,
-  checks: [{ what: '근원 PCE 월간', now: '0.2%', why: '근원 물가 둔화 확인 여부가 긴축 경계에 영향' }],
+  checks: [{ what: '근원 PCE 월간', now: '0.2%', why: '근원 물가가 둔화했는지에 따라 긴축 경계가 달라집니다.' }],
   expect: '0.0%',
   expectPrev: '0.1%',
   sources: [],
@@ -198,14 +198,14 @@ const DEEP: OutlookDeep = {
 test('딥리서치: 묶은 일정의 예상 한 값은 빼고, 뺀 칸 때문에 차례가 밀리지 않고, 쟁점은 두 입장이 남을 때만', async () => {
   const ctx = { source: `${SOURCE}\n0.0% 0.1%`, event: GDP };
   assert.deepEqual(deepIssues(DEEP, ctx).map((i) => i.key), ['expect']);
-  const r = await reviewDeepWith(DEEP, ctx, answer({ key: 's1' }, { key: 's2' }, { key: 'f1' }, { key: 'i1.s2' }, { key: 'c1', fix: '근원 PCE 월간: 0.2% (전월보다 둔화했는지가 긴축 경계에 영향)' }));
+  const r = await reviewDeepWith(DEEP, ctx, answer({ key: 's1' }, { key: 's2' }, { key: 'f1' }, { key: 'i1.s2' }, { key: 'c1', fix: '근원 PCE 월간: 0.2% (전월보다 둔화했는지에 따라 긴축 경계가 달라집니다)' }));
   assert.equal(r.value.expect, undefined);
   assert.equal(r.value.expectPrev, undefined);
   // 세 줄 가운데 하나까지만 뺀다
   assert.deepEqual(r.value.summary, DEEP.summary.slice(1));
   assert.deepEqual(r.value.figures, []);
   assert.deepEqual(r.value.issues, []);
-  assert.equal(r.value.checks[0]!.why, '전월보다 둔화했는지가 긴축 경계에 영향');
+  assert.equal(r.value.checks[0]!.why, '전월보다 둔화했는지에 따라 긴축 경계가 달라집니다.');
   assert.deepEqual(r.notes.map((n) => [n.key, n.action]), [['s1', 'dropped'], ['s2', 'kept'], ['f1', 'dropped'], ['i1.s2', 'dropped'], ['c1', 'fixed'], ['expect', 'dropped']]);
 });
 
@@ -286,8 +286,8 @@ const RESULT: OutlookResult = {
   v: 1,
   at: '2026-12-24T02:30:04.931Z',
   headline: '제논, 코스닥 상장 첫날 공모가 대비 장 초반 158.75% 상승',
-  meaning: '제논이 공모가를 크게 웃돌며 거래돼 신규 상장주 투자심리 부담 일부 완화 가능성',
-  mark: '투자심리 부담 일부 완화 가능성',
+  meaning: '제논이 공모가를 크게 웃돌며 거래돼 신규 상장주의 투자심리 부담이 일부 줄어들 수 있습니다.',
+  mark: '투자심리 부담이 일부 줄어들 수',
   scenario: 0,
   sources: [],
   model: 'test',
@@ -308,11 +308,13 @@ test('결과: 한 종목으로 전체를 말한 뜻은 빼고, 아직 결과가 
 
 test('결과의 예상 대비 말이 실제 값과 다르면 AI가 먼저 보고, 남으면 규칙이 고친다', async () => {
   const cpi = { ...GDP, title: '미국 소비자물가, 금리 향방 가를 숫자', expect: '전월 대비 0.2%' };
-  const bad: OutlookResult = { ...RESULT, headline: '미국 11월 소비자물가 전월 대비 0.3% 상승, 예상대로 나온 물가', actual: '전월 대비 0.3%', short: '0.3% 상승, 예상대로', push: '미국 소비자물가 0.3% 상승, 예상대로', call: '예상대로 나왔어요', meaning: '물가 부담이 이어지며 금리 인하 기대가 뒤로 밀릴 가능성', mark: undefined, scenario: 1 };
+  const bad: OutlookResult = { ...RESULT, headline: '미국 11월 소비자물가 전월 대비 0.3% 상승, 예상대로 나온 물가', actual: '전월 대비 0.3%', short: '0.3% 상승, 예상대로', push: '미국 소비자물가 0.3% 상승, 예상대로', call: '예상대로 나왔어요', meaning: '물가 부담이 이어지며 금리 인하 기대가 뒤로 밀릴 수 있습니다.', mark: undefined, scenario: 1 };
   const ctx = { source: '미국 11월 소비자물가 전월 대비 0.3% 상승, 예상 0.2%', event: cpi, scenarios: GDP.paths! };
   let hints: string[] = [];
   const r = await reviewResultWith(bad, ctx, async (p) => ((hints = p.hints.map((h) => h.key)), null));
-  assert.deepEqual(hints, ['headline', 'short', 'push', 'call', 'scenario']);
+  // 뜻(부담이 이어지며)이 맞은 갈래(초록)와 엇갈리는 것도 같이 보인다. 갈래 번호가 바로잡히면 뜻은 그대로 남는다
+  assert.deepEqual(hints, ['headline', 'short', 'push', 'call', 'scenario', 'meaning']);
+  assert.equal(r.value!.meaning, bad.meaning);
   assert.equal(r.value!.short, '0.3% 상승, 예상보다 높게');
   assert.equal(r.value!.push, '미국 소비자물가 0.3% 상승, 예상보다 높게');
   assert.equal(r.value!.call, undefined);
@@ -390,4 +392,12 @@ test('업종 등락 숫자가 그 업종의 값이 아니면 짚는다', () => {
   assert.deepEqual(found.map((x) => x.key), ['e1.p2.then']);
   const right = paths.map((p, i) => (i ? { ...p, then: '석 달 새 35% 내린 반도체주에 되돌림 여지. 다음 발표까지 제한적일 가능성.' } : p));
   assert.equal(outlookIssues(outlook({ sectors, events: [{ ...GDP, paths: right }, IPO] }), { source: `${SOURCE} 반도체 35%` }).some((x) => /업종 등락/.test(x.problem)), false);
+});
+
+// 2026-12-27 연습: '한 달 새 23% 오른 만큼 새 악재가 이미 반영돼 충격은 제한될 수 있습니다'
+test('이미 반영된 소식이 오르내림과 거꾸로면 짚는다', () => {
+  const of = (then: string, line?: string) => pathIssues([{ when: '2.8%보다 높으면', then, ...(line ? { line } : {}) }], (k, part) => `${k}.${part}`).map((x) => x.key);
+  assert.deepEqual(of('건설주가 먼저 눌릴 수 있습니다.', '건설주가 먼저 눌릴 수 있습니다. 한 달 새 23% 오른 만큼 새 악재가 이미 반영돼 충격은 제한될 수 있습니다.'), ['0.line']);
+  assert.deepEqual(of('반도체가 석 달 새 크게 빠진 만큼 호재가 이미 반영돼 반응이 작을 수 있습니다.'), ['0.then']);
+  for (const ok of ['석 달 새 크게 빠진 만큼 나쁜 소식이 상당 부분 반영됐을 여지도 있습니다.', '한 달 새 많이 오른 만큼 호재가 이미 반영됐을 가능성이 있어 차익 매물이 나오기 쉽습니다.', '한 달 새 오른 종목에는 이미 기대가 반영돼 차익 매물이 나올 수 있습니다.']) assert.deepEqual(of(ok), [], ok);
 });

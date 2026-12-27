@@ -186,15 +186,18 @@ test("Free 이번 주 리포트: 일정은 전부 날짜 차례로, '결과에 �
   assert.deepEqual(p.locked.map((l) => [l.label, l.count]), [['결과에 따라 달라지는 것', 2]]);
 });
 
-test("Free '결과에 따라' 앞부분: 첫 문장(짧으면 둘째까지), 60자까지", () => {
+test("Free '결과에 따라' 앞부분: 첫 문장(짧으면 둘째까지), 72자까지", () => {
   const one = (then: string) => aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, paths: [{ when: '강하면', then }] }] }).events[0]!.peek?.then;
   assert.equal(one('연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요. 뒷부분은 보내지 않아요.'), '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요.');
   assert.equal(one('짧은 첫 문장이에요. 둘째 문장까지 보여요. 셋째는 안 보여요.'), '짧은 첫 문장이에요. 둘째 문장까지 보여요.');
-  assert.equal(one('가'.repeat(80))?.length, 60);
+  // 두 문장짜리 갈래는 첫 문장이 짧아도 둘째(크기·기간)를 내보내지 않는다(2026-12-27 캡처에서 첫 갈래가 통째로 보였다)
+  assert.equal(one('반도체주에 생산 회복 기대가 먼저 붙을 수 있습니다. 부진 우려가 이미 반영됐을 가능성이 있습니다.'), '반도체주에 생산 회복 기대가 먼저 붙을 수 있습니다.');
+  assert.equal(one('가'.repeat(80))?.length, 72);
   // 일정 2~3줄(teaser)도 앞부분만(2026-12-01 사용자: 2줄까지만)
-  const long = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요. 발표 뒤 달러와 미국 금리도 함께 크게 움직일 수 있어요.' }] });
-  assert.equal(long.events[0]!.teaser, '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이'); // 낱말 중간에서 자르지 않는다
-  assert.ok(!JSON.stringify(long).includes('숫자로 봐요'));
+  const long = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요. 발표 뒤 달러와 미국 금리도 함께 크게 움직일 수 있어요. 다음 주 물가까지 이어 보는 사람이 많아요.' }] });
+  assert.equal(long.events[0]!.teaser, '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요.');
+  assert.ok(!JSON.stringify(long).includes('발표 뒤 달러'));
+  assert.equal(one(`${'가나다라 '.repeat(15)}마지막 낱말`), `${'가나다라 '.repeat(14)}가나다라`.slice(0, 72).replace(/\s\S*$/, '')); // 낱말 중간에서 자르지 않는다
   // 갈래 없는 예전 정리는 글 앞부분만(조건 없음)
   assert.deepEqual(aheadPreview({ ...outlook, events: [outlook.events[0]!] }).events[0]!.peek, { then: '비밀스러운 이어 읽는 글이에요.' });
 });
@@ -208,11 +211,11 @@ test('관심사별로 보면: E번호를 일정 차례로, 권유·모르는 번
       { about: '반도체', title: '연결할 일정이 없어요', text: '닿는 일정 번호가 없으면 버려요. 길이를 맞추려고 조금 더 써요.', refs: ['E9'] },
     ],
   };
-  assert.deepEqual(cleanAhead(raw, 3), [{ about: '변동금리 대출', title: '금요일 고용 숫자에 걸린 대출 금리', text: raw.personal[0]!.text, events: [0] }]);
+  assert.deepEqual(cleanAhead(raw, 3), [{ about: '변동금리 대출', title: '금요일 고용 숫자에 걸린 대출 금리', text: '미국 고용이 예상보다 강하면 시장 금리가 올라 변동금리 대출 이자에도 닿을 수 있습니다. 발표 뒤 국고채 금리 움직임을 보면 됩니다.', events: [0] }]);
   assert.deepEqual(cleanAhead({}, 3), []);
   // 형광펜 구절은 글에 그대로 있을 때만(2026-12-07)
   const marked = cleanAhead({ personal: [{ ...raw.personal[0]!, mark: '변동금리 대출 이자에도 닿을 수 있어요' }, { ...raw.personal[2]!, about: '국고채', mark: '글에 없는 구절을 지어냈어요' }] }, 3);
-  assert.equal(marked[0]!.mark, '변동금리 대출 이자에도 닿을 수 있어요');
+  assert.equal(marked[0]!.mark, '변동금리 대출 이자에도 닿을 수 있습니다');
   assert.equal(marked[1]!.mark, undefined);
   const prompt = aheadPrompt(outlook, ['변동금리 대출이 있어요'], ['반도체'], []);
   assert.match(prompt, /E1 12월 4일\(금\) 미국 고용보고서/);
@@ -230,7 +233,7 @@ test('결과에 따라 갈래: 두 갈래만, 권유·오르내림 단정·모�
     { when: '예상보다 강하면', then: '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요.', signal: 'red' },
     { when: '예상보다 약하면', then: '금리 인하 기대가 살아나지만 경기 둔화 우려가 함께 커질 수 있어요.', signal: 'yellow' },
   ];
-  assert.deepEqual(cleanPaths(good), good);
+  assert.deepEqual(cleanPaths(good), good.map((p) => ({ ...p, then: p.then.replace('있어요', '있습니다') }))); // 설명은 합쇼체로(2026-12-27)
   assert.equal(cleanPaths([good[0], { ...good[1], signal: 'blue' }])[1]!.signal, undefined); // 모르는 신호는 뺀다(갈래는 둔다)
   assert.deepEqual(cleanPaths([good[0]]), []); // 한 갈래뿐이면 없음
   assert.deepEqual(cleanPaths([good[0], { when: '예상보다 약하면', then: '지금 미국 주식을 사 두세요. 금리 인하 기대가 살아나요.' }]), []); // 권유
@@ -273,11 +276,11 @@ test('정리: 갈래가 있으면 detail은 갈래를 이어 붙인 글, Free에
   assert.ok(out);
   const e = out!.events[0]!;
   assert.equal(e.paths?.length, 2);
-  assert.equal(e.detail, '예상보다 강하면 연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요. 예상보다 약하면 금리 인하 기대가 살아나지만 경기 둔화 우려가 함께 커질 수 있어요.');
+  assert.equal(e.detail, '예상보다 강하면 연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있습니다. 예상보다 약하면 금리 인하 기대가 살아나지만 경기 둔화 우려가 함께 커질 수 있습니다.');
   assert.deepEqual(e.watch, { label: '연준 금리 상단', value: '4,915.68' });
   // Free는 첫 갈래의 조건과 앞부분만, 둘째 갈래는 갈래 수로만(2026-12-01)
   const p = aheadPreview({ ...outlook, events: out!.events });
-  assert.deepEqual(p.events[0]!.peek, { when: '예상보다 강하면', signal: 'red', then: '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요' });
+  assert.deepEqual(p.events[0]!.peek, { when: '예상보다 강하면', signal: 'red', then: '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있습니다.' });
   assert.equal(p.events[0]!.outcomes, 2);
   const sent = JSON.stringify(p);
   assert.ok(!sent.includes('예상보다 약하면') && !sent.includes('경기 둔화'), '둘째 갈래는 내려보내지 않는다');
@@ -295,12 +298,12 @@ test('형광펜 구절: 글에 글자 그대로 있고 한 줄쯤일 때만, Fre
     { when: '예정대로 내면', then: '지연 자체에 대한 불확실성은 줄고 공시를 확인할 수 있어요. 통제 논란은 이어질 수 있어요.', signal: 'yellow', mark: '없는 구절이에요 지어냄' },
   ];
   const paths = cleanPaths(two);
-  assert.equal(paths[0]!.mark, '불확실성이 커질 가능성이 있어요');
+  assert.equal(paths[0]!.mark, '불확실성이 커질 가능성이 있습니다'); // 글을 합쇼체로 바꾸면 구절도 같이
   assert.equal(paths[1]!.mark, undefined);
   // Free: 앞부분(첫 문장) 안의 구절만 보낸다
-  const p = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '맛보기 첫 문장은 서른 자를 넘게 길게 써서 앞부분이 여기서 끝나요. 둘째 문장의 핵심 구절은 가려져요. 셋째 문장까지 이어 써서 여든여덟 자를 넘긴 글이에요.', mark: '둘째 문장의 핵심 구절', paths: [{ ...paths[0]! }, { when: '예정대로 내면', then: '두 번째 갈래 글이에요. 충분히 길게 써요.' }] }] });
+  const p = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '맛보기 첫 문장은 서른 자를 넘게 길게 써서 앞부분이 여기서 끝나요. 둘째 문장의 핵심 구절은 가려져요. 셋째 문장까지 이어 써서 백열두 자를 넘긴 글이에요. 넷째 문장은 길이를 맞추려고 조금 더 이어 쓴 글이에요. 다섯째 문장도 있어요.', mark: '둘째 문장의 핵심 구절', paths: [{ ...paths[0]! }, { when: '예정대로 내면', then: '두 번째 갈래 글이에요. 충분히 길게 써요.' }] }] });
   assert.equal(p.events[0]!.mark, undefined);
-  assert.equal(p.events[0]!.peek?.mark, '불확실성이 커질 가능성이 있어요');
+  assert.equal(p.events[0]!.peek?.mark, '불확실성이 커질 가능성이 있습니다');
 });
 
 test('리포트 알림 제목: 이번 주 승부처 한 줄은 24자 안쪽 평어만(2026-12-19)', async () => {
@@ -396,33 +399,35 @@ test('갈래 조건: 시장 예상을 찾으면 예상이 기준, 조건이 이�
   assert.equal(expectSplit({ ...e, expect: undefined }).split![0], '2.7%보다 높으면');
 });
 
-const THEN = '석 달 새 크게 빠진 건설주에 되돌릴 여지. 이어진 금리 결정까지 하루 반등에 그칠 가능성.';
+const THEN = '석 달 새 크게 빠진 건설주가 먼저 되돌릴 여지가 있습니다. 이어진 금리 결정까지 하루 반등에 그칠 수 있습니다.';
 test('남는 게 없는 말: 갈림길·시험대, 다른 지표로 읽히는 이름, 되풀이한 숫자, 무엇보다인지 모를 조건', () => {
-  const ev = (title: string, teaser: string, when = '집행안이 나오면') => ({ date: '2026-12-30', title, teaser, detail: '', tags: [], ids: [], source: 'calendar' as const, paths: [{ when, then: THEN }, { when: '미뤄지면', then: '많이 오른 건설주부터 차익 매물 부담. 이틀 뒤 고용 발표까지 하루 흔들림에 그칠 가능성.' }] });
+  const ev = (title: string, teaser: string, when = '집행안이 나오면') => ({ date: '2026-12-30', title, teaser, detail: '', tags: [], ids: [], source: 'calendar' as const, paths: [{ when, then: THEN }, { when: '미뤄지면', then: '많이 오른 건설주부터 차익 매물이 나오기 쉽습니다. 이틀 뒤 고용 발표까지 하루 흔들림에 그칠 가능성이 큽니다.' }] });
   const issues = outlookStyleIssues({
     headline: '반도체 수출, 새해 증시 갈림길',
-    events: [ev('한국 산업활동, 수출 물가 부담', '지난달 21.7% 급락. 반도체'), ev('한국 소비자물가, 생활비', '지난달 21.7% 급락 뒤', '예상보다 강하면')],
+    events: [ev('한국 산업활동, 수출 물가 부담', '지난달 21.7% 급락했습니다. 반도체 때문입니다.'), ev('한국 소비자물가, 생활비', '지난달 21.7% 급락한 뒤 멈췄습니다.', '예상보다 강하면')],
   });
   assert.equal(issues.length, 4);
-  const trade = { ...ev('한국 수출입 동향, 반도체 독주', '반도체를 뺀 수출은 제자리. 자동차·화학 실적이 숨 고르는 중'), paths: [], last: [{ value: '100.2% 증가', basis: '전년 대비' }] };
+  const trade = { ...ev('한국 수출입 동향, 반도체 독주', '반도체를 뺀 수출은 제자리입니다. 자동차·화학 실적이 숨을 고르고 있습니다.'), paths: [], last: [{ value: '100.2% 증가', basis: '전년 대비' }] };
   assert.match(outlookStyleIssues({ headline: '수출 증가율 100.2%, 반도체 기대', events: [trade] })[0]!, /지난번 숫자/);
   assert.deepEqual(outlookStyleIssues({ headline: '11월 100.2% 뛴 수출, 반도체 독주 이어지나', events: [trade] }), []);
-  assert.equal(outlookStyleIssues({ headline: '두 배 뛴 수출, 새해 첫 장 훈풍', events: [ev('한국 산업활동, 두 달째 줄어들까', '생산이 뒷걸음. 경기 흐름을 가를 발표. 제조업 실적에 닿는 지표.')] }).length, 3);
-  assert.deepEqual(outlookStyleIssues({ headline: '반도체 수출 두 배, 새해 첫 장 훈풍', events: [ev('한국 산업활동, 두 달째 줄어들까', '생산이 뒷걸음')] }), []);
+  assert.equal(outlookStyleIssues({ headline: '두 배 뛴 수출, 새해 첫 장 훈풍', events: [ev('한국 산업활동, 두 달째 줄어들까', '생산이 뒷걸음쳤습니다. 경기 흐름을 가를 발표입니다. 제조업 실적에 닿는 지표입니다.')] }).length, 3);
+  assert.deepEqual(outlookStyleIssues({ headline: '반도체 수출 두 배, 새해 첫 장 훈풍', events: [ev('한국 산업활동, 두 달째 줄어들까', '생산이 뒷걸음쳤습니다.')] }), []);
 });
 
 // 2026-12-27 사용자 '결과에 따라에 들어가는 내용이 너무 당연한거'
 test('갈래 글이 조건을 뒤집은 말뿐이면 다시 쓰게 하고, 업종 위치·기간을 말하면 둔다', () => {
-  const ev = (then: string) => ({ date: '2026-12-31', title: '한국 소비자물가, 장바구니 부담', teaser: '석유류가 다시 오름세', detail: '', tags: [], ids: [], source: 'calendar' as const, split: ['2.7%보다 높으면', '2.7%보다 낮으면'] as [string, string], paths: [{ when: '2.7%보다 높으면', then }, { when: '2.7%보다 낮으면', then: THEN }] });
+  const ev = (then: string) => ({ date: '2026-12-31', title: '한국 소비자물가, 장바구니 부담', teaser: '석유류가 다시 오르고 있습니다.', detail: '', tags: [], ids: [], source: 'calendar' as const, split: ['2.7%보다 높으면', '2.7%보다 낮으면'] as [string, string], paths: [{ when: '2.7%보다 높으면', then }, { when: '2.7%보다 낮으면', then: THEN }] });
   const of = (then: string) => outlookStyleIssues({ headline: '석유류 오름세, 연말 물가 부담', events: [ev(then)] });
-  assert.match(of('물가 부담 지속과 시장금리 하락 기대 후퇴')[0]!, /두 문장/);
-  assert.match(of('물가 부담 지속. 시장금리 하락 기대 후퇴')[0]!, /뒤집은 말/);
-  assert.deepEqual(of('한 달 새 뒷걸음친 건설주에 금리 기대. 물가 하나로는 금리 결정까지 이어지기 어려워 하루 반응에 그칠 가능성.'), []);
+  assert.match(of('물가 부담이 이어지고 시장금리 하락 기대가 약해집니다.')[0]!, /두 문장/);
+  for (const plain of ['물가 부담이 이어집니다. 시장금리 하락 기대가 약해집니다.', '물가 부담이 지속됩니다. 금리 하락 기대가 후퇴합니다.', '수출 실적 기대가 커질 수 있습니다. 소비 부담이 줄어듭니다.']) assert.match(of(plain).join('\n'), /뒤집은 말/, plain);
+  // 말끝이 합쇼체가 아니면 다시 쓰게 한다(2026-12-27)
+  assert.match(of('물가 부담 속 건설주 휘청. 하루 반응에 그칠 듯')[0]!, /합니다/);
+  assert.deepEqual(of('한 달 새 뒷걸음친 건설주에 금리 기대가 붙을 수 있습니다. 물가 하나로는 금리 결정까지 이어지기 어려워 하루 반응에 그칠 가능성이 큽니다.'), []);
 });
 
 test('갈래 기록 줄: 코드가 정한 조건에만 붙고, 시장 예상으로 기준이 바뀌면 떨어진다. Free는 보이는 첫 갈래만', () => {
   const e = {
-    date: '2026-12-31', title: '한국 소비자물가, 장바구니 부담', teaser: '석유류가 다시 오름세', detail: 'x', tags: [], ids: [], source: 'calendar' as const,
+    date: '2026-12-31', title: '한국 소비자물가, 장바구니 부담', teaser: '석유류가 다시 오르고 있습니다.', detail: 'x', tags: [], ids: [], source: 'calendar' as const,
     last: [{ value: '2.7%', basis: '전년 대비', period: '11월' }], split: ['2.7%보다 높으면', '2.7%보다 낮으면'] as [string, string],
     records: [{ of: 15, kospi: 11, mid: 0.4, semi: 10 }, { of: 14, kospi: 9, mid: 0.9 }] as OutlookEvent['records'],
     paths: [{ when: '2.7%보다 높으면', then: THEN }, { when: '2.7%보다 낮으면', then: THEN }],
@@ -459,7 +464,7 @@ test('다시 쓴 글에서 나아진 칸만 가져온다: 일정 종류·차례�
 });
 
 test('다시 쓴 글이 넣은 공식 발표는 처음에 빠졌어도 더한다(소식에서 온 일정은 아니다)', () => {
-  const ev = (title: string, date: string, extra: Partial<OutlookEvent> = {}): OutlookEvent => ({ date, title, teaser: '앞서 나온 잠정치가 방향을 보여 준 상태.', detail: '', tags: [], ids: [], source: 'calendar', ...extra });
+  const ev = (title: string, date: string, extra: Partial<OutlookEvent> = {}): OutlookEvent => ({ date, title, teaser: '앞서 나온 잠정치가 방향을 보여 줬습니다.', detail: '', tags: [], ids: [], source: 'calendar', ...extra });
   const last = [{ label: '생산', at: '10월', value: '0.9% 감소' }];
   const a = { headline: '12월 수출, 반도체주 되살릴까', events: [ev('한국 수출입 동향, 반도체 독주 이어질까', '2027-01-01', { key: true, ids: [3] })] };
   const b = { headline: a.headline, events: [ev('한국 수출입 동향, 반도체 독주 이어질까', '2027-01-01'), ev('한국 산업활동동향, 두 달째 줄면 경기 부담', '2026-12-30', { key: true, last, ids: [3, 4] }), ev('어느 회사 설명회, 새 제품 나올까', '2026-12-29')] };
@@ -470,7 +475,7 @@ test('다시 쓴 글이 넣은 공식 발표는 처음에 빠졌어도 더한다
 });
 
 test('아직 안 나온 결과를 나온 것처럼 끝맺은 제목은 다시 쓰게 한다', () => {
-  const of = (title: string) => outlookStyleIssues({ headline: '', events: [{ date: '2026-12-31', title, teaser: '앞서 나온 잠정치가 방향을 보여 준 상태.', detail: '', tags: [], ids: [], source: 'calendar' }] }).filter((s) => s.includes('끝맺었다')).length;
+  const of = (title: string) => outlookStyleIssues({ headline: '', events: [{ date: '2026-12-31', title, teaser: '앞서 나온 잠정치가 방향을 보여 줬습니다.', detail: '', tags: [], ids: [], source: 'calendar' }] }).filter((s) => s.includes('끝맺었다')).length;
   assert.equal(of('미국 FOMC 의사록, 12월 금리 뒤 긴축 부담 재점화'), 1);
   assert.equal(of('한국 수출입 동향, 11월 100.2% 뒤 반도체주 반색'), 1);
   assert.equal(of('한국 소비자물가, 2.7% 웃돌면 대출 부담 찬바람'), 0);
@@ -485,10 +490,10 @@ test('다시 쓴 글이 같은 발표를 다른 이름으로 불러도 두 번 �
 });
 
 test('갈래 글은 먼저 반응하는 업종으로 시작하고, 너무 길면 줄이게 한다', () => {
-  const of = (then: string) => outlookStyleIssues({ headline: '', events: [{ date: '2027-01-01', title: '한국 12월 수출, 반도체 독주 이어질까', teaser: '앞서 나온 잠정치가 방향을 보여 준 상태.', detail: '', tags: [], ids: [], source: 'calendar', split: ['높으면', '낮으면'], paths: [{ when: '높으면', then }] }] }).filter((s) => s.startsWith('then'));
-  assert.match(of('자동차·화학은 수출 비중이 작아 반응이 제한될 여지. 하루 반응에 그칠 가능성.').join(), /반도체/);
-  assert.deepEqual(of('석 달 새 크게 빠진 반도체주에 되돌릴 여지. 하루 반응에 그칠 가능성.'), []);
-  assert.match(of(`석 달 새 크게 빠진 반도체주에 되돌릴 여지. ${'앞서 나온 잠정치 때문에 '.repeat(6)}하루 반응에 그칠 가능성.`).join(), /안쪽으로 줄인다/);
+  const of = (then: string) => outlookStyleIssues({ headline: '', events: [{ date: '2027-01-01', title: '한국 12월 수출, 반도체 독주 이어질까', teaser: '앞서 나온 잠정치가 방향을 보여 줬습니다.', detail: '', tags: [], ids: [], source: 'calendar', split: ['높으면', '낮으면'], paths: [{ when: '높으면', then }] }] }).filter((s) => s.startsWith('then'));
+  assert.match(of('자동차·화학은 수출 비중이 작아 반응이 제한될 수 있습니다. 하루 반응에 그칠 가능성이 있습니다.').join(), /반도체/);
+  assert.deepEqual(of('석 달 새 크게 빠진 반도체주에 되돌릴 여지가 있습니다. 하루 반응에 그칠 가능성이 있습니다.'), []);
+  assert.match(of(`석 달 새 크게 빠진 반도체주에 되돌릴 여지가 있습니다. ${'앞서 나온 잠정치 때문에 '.repeat(6)}하루 반응에 그칠 가능성이 있습니다.`).join(), /안쪽으로 줄인다/);
 });
 
 test('금리에 닿는 일정 제목: 조건과 파장의 방향이 반대면 짚는다', () => {
@@ -499,7 +504,7 @@ test('금리에 닿는 일정 제목: 조건과 파장의 방향이 반대면 �
 
 test("자료에서 쓰는 이름은 화면 글로 새지 않는다", () => {
   const [a] = cleanPaths([{ when: '높으면', then: '반도체주에 부담. 두 갈래의 과거 기록이 비슷해 방향은 가늠하기 어려움.' }, { when: '낮으면', then: '반도체주가 숨을 돌릴 여지. 과거 기록상 코스피 방향은 엇갈림.' }]);
-  assert.equal(a!.then, '반도체주에 부담. 두 결과의 과거 기록이 비슷해 방향은 가늠하기 어려움.');
+  assert.equal(a!.then, '반도체주에 부담이 있습니다. 두 결과의 과거 기록이 비슷해 방향은 가늠하기 어렵습니다.');
 });
 
 test("공식 발표의 '결과에 따라'가 통째로 빠지면 다시 쓰게 하고, 빠진 글을 나아진 글로 치지 않는다", () => {

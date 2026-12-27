@@ -95,7 +95,7 @@ test('결과: 실제 값·짧은 제목, 금리 차는 코드가 셈하고 자�
   const r = cleanResult(raw, base)!;
   assert.equal(r.short, '1.5%로 인상, 예상대로');
   assert.equal(r.actual, '1.5%');
-  assert.equal(r.meaning, '수입물가 압력 완화 가능성. 소비에는 부담이 남는 흐름');
+  assert.equal(r.meaning, '수입물가 압력 완화 가능성이 있습니다. 소비에는 부담이 남는 흐름입니다.');
   assert.deepEqual(r.figures?.map((f) => [f.from, f.value, f.was]), [['미·일 금리 차', '2.50~2.75%p', '2.75~3.00%p'], ['현재 기준금리', '1.5%', '1.25%'], ['올해 인상 횟수', '3회', '2회']]);
   assert.equal(cleanResult({ ...raw, short: '1.75%로 인상, 예상대로', actual: '1.75%', figures: [] }, base)!.short, undefined);
   // 묶은 지표는 이름 없는 짧은 제목을 쓰지 않는다

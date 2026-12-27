@@ -204,7 +204,7 @@ export function PastMoves({ days, note }: { days: readonly DayMove[]; note?: str
 
 /** 승부처의 '지난 발표 뒤 코스피' 아래 한 줄 */
 export const reactionNote = (r: EventReaction): string =>
-  `발표 뒤 처음 열린 장의 등락.${r.of ? ` 최근 ${r.of}번 가운데 ${r.big}번은 평소의 1.5배 넘게 움직임.` : ""}`;
+  `발표 뒤 처음 열린 장의 등락입니다.${r.of ? ` 최근 ${r.of}번 가운데 ${r.big}번은 평소의 1.5배 넘게 움직였습니다.` : ""}`;
 
 /** 승부처가 아닌 일정은 한 줄로(날짜까지 넣으면 좁은 화면에서 넘친다) */
 export function ReactionRow({ days }: { days: readonly DayMove[] }) {

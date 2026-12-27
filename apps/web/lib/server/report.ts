@@ -2,6 +2,7 @@ import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { eventPlainName } from '@maengo/core/calendar';
 import { briefMarked, briefText } from '@maengo/core/josa';
+import { isPolite, politeMarked, politeText, politeThen, tiePercent, type Tense } from '@maengo/core/polite';
 import { isOutlookDeep, type OutlookDeep } from '@maengo/core/deep';
 import { followable, isOutlookResult, type OutlookResult } from '@maengo/core/result';
 import { aheadStart, isAheadData, type AheadData, type Outlook, type OutlookEvent, type OutlookPath } from '@maengo/core/outlook';
@@ -54,23 +55,44 @@ export async function outlookOf(start: string): Promise<Outlook | null> {
   return row?.data?.v === 1 ? briefOutlook(row.data) : null;
 }
 
-/** 쟁점 한 편: 형광펜 구절도 같은 꼴로 바꾸고, 바꾼 글에서 구절을 못 찾으면 그 쟁점은 그대로 둔다(형광펜이 사라지지 않게) */
-function briefIssue(i: OutlookDeep['issues'][number]): OutlookDeep['issues'][number] {
-  const sides = i.sides.map((x) => ({ ...x, says: briefText(x.says) }));
-  if (!i.mark) return { ...i, sides };
-  const mark = briefText(i.mark);
-  return sides.some((x) => x.says.includes(mark)) ? { ...i, sides, mark } : i;
+/**
+ * 설명 글은 합쇼체로(2026-12-27 사용자 '일정 설명해주는 부분은 입니다 체로 바꾸는게 좋겠는데?'): 일정 소개·결과에 따라·결과의 뜻·관심사별 글·딥리서치의 요약·입장·지난 기록·갈래·까닭.
+ * 새 글은 지시문이 합쇼체로 쓰고, 개조식·해요체로 저장된 글은 여기서 끝만 바꾼다. 틀림없이 바꿀 수 없는 글(12-27 전에 쓴 것)은 예전처럼 개조식으로 둔다(한 글 안에 두 말투가 섞이지 않게)
+ */
+function said(text: string, mark?: string, tense?: Tense): { text: string; mark?: string } {
+  const t = politeMarked(text, mark, tense);
+  const out = isPolite(t.text) ? t : briefMarked(text, mark, true);
+  return { text: tiePercent(out.text), ...(out.mark ? { mark: tiePercent(out.mark) } : {}) };
+}
+/** 딥리서치 한 줄: 합쇼체면 그대로, 아니면 예전 개조식 줄(끝 마침표 없이) */
+const saidLine = (text: string, tense?: Tense): string => {
+  const t = politeText(text, tense);
+  return tiePercent(isPolite(t) ? t : briefText(text));
+};
+/** 나란히 놓이는 줄들(세 줄 요약·한 쟁점의 입장·확인할 것): 하나라도 못 바꾸면 모두 예전 개조식으로(한 묶음에 두 말투가 섞이지 않게) */
+const saidLines = (texts: readonly string[], tense?: Tense): string[] => {
+  const all = texts.map((x) => politeText(x, tense));
+  return (all.every(isPolite) ? all : texts.map((x) => briefText(x))).map(tiePercent);
+};
+
+/** 쟁점 한 편: 형광펜 구절을 못 찾으면 구절만 뗀다 */
+function saidIssue(i: OutlookDeep['issues'][number]): OutlookDeep['issues'][number] {
+  const { mark, ...rest } = i;
+  const says = saidLines(i.sides.map((x) => x.says));
+  const sides = i.sides.map((x, k) => ({ ...x, says: says[k]! }));
+  const m = mark && [mark, politeText(mark).replace(/\.$/, ''), briefText(mark)].map(tiePercent).find((x) => sides.some((s) => s.says.includes(x)));
+  return { ...rest, sides, ...(m ? { mark: m } : {}) };
 }
 
-/** 갈래 하나(소개 글 아래 '결과에 따라'·딥리서치 갈래): 문단 꼴로, 형광펜 구절도 같이 */
-function briefPath(p: OutlookPath): OutlookPath {
-  const { text, mark } = briefMarked(p.then, p.mark, true);
-  return { ...p, then: text, ...(mark ? { mark } : {}) };
+/** 갈래 하나(소개 글 아래 '결과에 따라'·딥리서치 갈래) */
+function saidPath(p: OutlookPath): OutlookPath {
+  const { text, mark } = said(politeThen(p.then), p.mark, 'now');
+  return { ...p, then: text, mark };
 }
 
 /**
- * 리포트 글은 개조식으로(2026-12-19 사용자 '매매가격 상승세 유지. 뭐 이런 문체로' → '개조식으로 하면 좋을 부분들은 다 수정해' → '리포트 안에 내용도 개조식이 맞는듯'·
- * '원고랑 권유 정도만 해요체이면 되지않나'): 일정 소개·갈래, 지난주 일정 결과·지난주 시장 줄, 결과 한 줄·결과의 뜻, 딥리서치 세 줄 요약·숫자 메모·양쪽 입장·지난 기록·갈래·확인할 것의 까닭.
+ * 제목 옆 정보 줄은 개조식으로(2026-12-19 사용자 '매매가격 상승세 유지. 뭐 이런 문체로' → '개조식으로 하면 좋을 부분들은 다 수정해' → '리포트 안에 내용도 개조식이 맞는듯'·
+ * '원고랑 권유 정도만 해요체이면 되지않나'): 지난주 일정 결과·지난주 시장 줄, 결과 한 줄, 딥리서치 숫자 메모. 이어 읽는 설명은 12-27부터 합쇼체(위 said).
  * 새 글은 지시문이 개조식으로 쓰고, 그 전에 저장한 해요체 글은 여기서 끝만 바꾼다(core/josa briefText). 딥리서치 듣기 원고(script)는 해요체 그대로
  */
 function briefOutlook(given: Outlook): Outlook {
@@ -80,8 +102,8 @@ function briefOutlook(given: Outlook): Outlook {
   return {
     ...o,
     events: o.events.map((e) => {
-      const t = briefMarked(e.teaser, e.mark, true);
-      return { ...e, teaser: t.text, ...(t.mark ? { mark: t.mark } : {}), ...(e.paths ? { paths: e.paths.map(briefPath) } : {}) };
+      const t = said(e.teaser, e.mark);
+      return { ...e, teaser: t.text, mark: t.mark, ...(e.paths ? { paths: e.paths.map(saidPath) } : {}) };
     }),
     recap: o.recap.map((r) => ({ ...r, result: b(r.result) })),
     ...(o.economy ? { economy: { headline: b(o.economy.headline), notes: o.economy.notes.map((n) => ({ ...n, text: b(n.text) })) } } : {}),
@@ -89,8 +111,8 @@ function briefOutlook(given: Outlook): Outlook {
       ? {
           results: Object.fromEntries(
             Object.entries(o.results).map(([k, r]) => {
-              const m = r.meaning ? briefMarked(r.meaning, r.mark, true) : { text: r.meaning };
-              return [k, { ...r, review: undefined, headline: b(r.headline), meaning: m.text, ...(m.mark ? { mark: m.mark } : {}) }];
+              const m = r.meaning ? said(r.meaning, r.mark, 'now') : { text: r.meaning };
+              return [k, { ...r, review: undefined, headline: b(r.headline), meaning: m.text, mark: m.mark }];
             }),
           ),
         }
@@ -103,12 +125,12 @@ function briefOutlook(given: Outlook): Outlook {
               {
                 ...d,
                 review: undefined,
-                summary: d.summary.map((x) => b(x)),
-                scenarios: d.scenarios.map(briefPath),
+                summary: saidLines(d.summary),
+                scenarios: d.scenarios.map(saidPath),
                 figures: d.figures.map((f) => ({ ...f, note: f.note ? b(f.note) : f.note })),
-                issues: d.issues.map(briefIssue),
-                history: d.history ? b(d.history) : d.history,
-                checks: d.checks.map((c) => ({ ...c, why: b(c.why) })),
+                issues: d.issues.map(saidIssue),
+                history: d.history ? saidLine(d.history, 'past') : d.history,
+                checks: ((why) => d.checks.map((c, i) => ({ ...c, why: why[i]! })))(saidLines(d.checks.map((c) => c.why), 'now')),
               },
             ]),
           ),
@@ -138,10 +160,10 @@ export async function reportOf(profile: Profile, period: ReportPeriod, start: st
   );
   if (isAheadData(row?.data)) {
     const outlook = await outlookOf(start);
-    // 관심사별 글도 개조식(briefOutlook과 같은 까닭)
+    // 관심사별 글도 합쇼체(said와 같은 까닭)
     const personal = row.data.personal?.map((x) => {
-      const t = briefMarked(x.text, x.mark, true);
-      return { ...x, text: t.text, ...(t.mark ? { mark: t.mark } : {}) };
+      const t = said(x.text, x.mark, 'now');
+      return { ...x, text: t.text, mark: t.mark };
     });
     const data: AheadData = { ...row.data, ...(personal ? { personal } : {}) };
     return outlook ? { kind: 'ahead', period, start, data, outlook } : null;
