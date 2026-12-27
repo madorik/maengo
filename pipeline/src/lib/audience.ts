@@ -83,6 +83,8 @@ async function sourceTraits(): Promise<{ weights: Map<number, number>; langs: Ma
 export interface Candidate extends RankCandidate {
   summarized: boolean;
   centroid: number[] | null;
+  /** 요약 분류(summaries.category). 요약 전이면 null. 먼 소식·코인 판정(core/feed/lineup.ts)이 본다. 2026-12-27까지 채우지 않아 그 판정이 제목만 봤다 */
+  category?: string | null;
 }
 
 /**
@@ -100,10 +102,10 @@ export async function clusterTopics(clusterId: number): Promise<{ topicId: strin
   return rows.map((r) => ({ topicId: r.topic_id, relevance: r.relevance }));
 }
 
-/** 요약하며 AI가 매긴 소식의 무게(core/feed/impact.ts). 요약한 뒤 읽어 후보의 impact를 바꾼다(요약 전엔 제목으로만 봤다) */
-export async function summaryImpact(clusterId: number): Promise<Impact | null> {
-  const row = check(await db.from('summaries').select('impact').eq('cluster_id', clusterId).eq('tier', 'basic').maybeSingle(), 'summary impact') as { impact: Impact | null } | null;
-  return row?.impact ?? null;
+/** 요약하며 AI가 매긴 소식의 무게(core/feed/impact.ts)와 분류. 요약한 뒤 읽어 후보의 impact·category를 바꾼다(요약 전엔 제목으로만 봤다) */
+export async function summaryMeta(clusterId: number): Promise<{ impact: Impact | null; category: string | null }> {
+  const row = check(await db.from('summaries').select('impact,category').eq('cluster_id', clusterId).eq('tier', 'basic').maybeSingle(), 'summary impact') as { impact: Impact | null; category: string | null } | null;
+  return { impact: row?.impact ?? null, category: row?.category ?? null };
 }
 
 /** 묶음의 대표 글. 출처 가중치와 인기(조회수·점수)를 랭킹에 넘긴다 */
@@ -168,18 +170,21 @@ export async function loadCandidates(
   /** summarizedSince 뒤에 만든 요약이 있는 묶음 */
   const madeSince = new Set<number>();
   const impacts = new Map<number, Impact | null>();
+  const categories = new Map<number, string | null>();
   const repItems = new Map<number, RepItem>();
   await inChunks(ids, 200, async (chunk) => {
     const ct = check(await db.from('cluster_topics').select('cluster_id,topic_id,relevance').in('cluster_id', chunk), 'cluster_topics') as { cluster_id: number; topic_id: string; relevance: number }[];
     for (const r of ct) (topics.get(r.cluster_id) ?? topics.set(r.cluster_id, []).get(r.cluster_id)!).push({ topicId: r.topic_id, relevance: r.relevance });
-    const s = check(await db.from('summaries').select('cluster_id,impact,created_at').eq('tier', 'basic').in('cluster_id', chunk), 'summaries') as {
+    const s = check(await db.from('summaries').select('cluster_id,impact,category,created_at').eq('tier', 'basic').in('cluster_id', chunk), 'summaries') as {
       cluster_id: number;
       impact: Impact | null;
+      category: string | null;
       created_at: string;
     }[];
     for (const r of s) {
       summarized.add(r.cluster_id);
       impacts.set(r.cluster_id, r.impact);
+      categories.set(r.cluster_id, r.category);
       if (summarizedSince && Date.parse(r.created_at) >= Date.parse(summarizedSince)) madeSince.add(r.cluster_id);
     }
   });
@@ -204,6 +209,7 @@ export async function loadCandidates(
       topics: topics.get(c.id)!,
       title: repItems.get(c.rep_item_id ?? -1)?.title ?? null,
       impact: impacts.get(c.id) ?? null,
+      category: categories.get(c.id) ?? null,
       summarized: summarized.has(c.id),
       centroid: fromVector(c.centroid),
     }));
@@ -240,12 +246,14 @@ export async function loadTopicCandidates(
   const ids = [...byCluster.keys()];
   const summarized = new Set<number>();
   const impacts = new Map<number, Impact | null>();
+  const categories = new Map<number, string | null>();
   const repItems = new Map<number, RepItem>();
   await inChunks(ids, 200, async (chunk) => {
-    const s = check(await db.from('summaries').select('cluster_id,impact').eq('tier', 'basic').in('cluster_id', chunk), 'summaries') as { cluster_id: number; impact: Impact | null }[];
+    const s = check(await db.from('summaries').select('cluster_id,impact,category').eq('tier', 'basic').in('cluster_id', chunk), 'summaries') as { cluster_id: number; impact: Impact | null; category: string | null }[];
     for (const r of s) {
       summarized.add(r.cluster_id);
       impacts.set(r.cluster_id, r.impact);
+      categories.set(r.cluster_id, r.category);
     }
   });
   const repIds = [...byCluster.values()].map((v) => v.c.rep_item_id).filter((x): x is number => x != null);
@@ -265,6 +273,7 @@ export async function loadTopicCandidates(
     topics,
     title: repItems.get(c.rep_item_id ?? -1)?.title ?? null,
     impact: impacts.get(c.id) ?? null,
+    category: categories.get(c.id) ?? null,
     summarized: summarized.has(c.id),
     centroid: fromVector(c.centroid),
   }));

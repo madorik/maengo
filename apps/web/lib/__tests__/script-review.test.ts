@@ -56,3 +56,15 @@ test("금리 방향: 자료에 한쪽만 있는데 반대로 말한 문장은 AI
   assert.deepEqual(rateProblems(p, "금리 인상 뒤 금리 인하를 기대했어요."), []);
   assert.deepEqual(rateProblems(p, "물가가 올랐어요."), []);
 });
+
+test("문장을 빼면 그 문장에 기대는 다음 문장도 같이 뺀다", () => {
+  const p = [...script];
+  p[2] = "미국에 상장된 한국 증시 ETF는 2.19% 올랐습니다. 이는 국내 증시에 대한 기대가 살아난 영향이라는 풀이가 나옵니다. 한편 전 거래일 코스피에서는 기관이 큰 규모로 순매수했습니다.";
+  const out = applyScriptReview(p, scriptProblemsOf({ problems: [problem("3-1", "", "fact")] }, p), source);
+  assert.equal(out.paragraphs[2], "한편 전 거래일 코스피에서는 기관이 큰 규모로 순매수했습니다.");
+  assert.match(out.notes[0]!.problem, /기대는 다음 문장도 뺌/);
+});
+
+test("가리키는 이름이 없는 문장(referent)도 짚을 수 있다", () => {
+  assert.deepEqual(scriptProblemsOf({ problems: [problem("3-1", "", "referent")] }, script).map((x) => x.kind), ["referent"]);
+});

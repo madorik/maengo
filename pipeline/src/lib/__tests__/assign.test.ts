@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assignPending, type PendingVec, type VecGroup } from '../assign';
+import { assignPending, CLUSTER_SPAN_HOURS, inSpan, type PendingVec, type VecGroup } from '../assign';
 import { add, cosine, normalize } from '../vec';
 
 // 같은 씨앗이면 같은 수열(시험이 매번 같게)
@@ -121,4 +121,35 @@ test('새 묶음에도 다음 글이 붙고, 같은 출처 묶음은 건너뛴�
   assert.equal(joined, 1);
   assert.equal(assigned.get(1), assigned.get(2));
   assert.notEqual(assigned.get(3), assigned.get(1));
+});
+
+test('때가 지난 묶음에는 붙지 않고 새 묶음이 된다: 며칠 이어지는 사건의 새 전개(2026-12-25 칩통제법 서명)', () => {
+  const H = 3_600_000;
+  const at = Date.parse('2026-12-25T07:02:00+09:00');
+  assert.ok(!inSpan(at, Date.parse('2026-12-21T06:50:00+09:00')));
+  assert.ok(inSpan(at, at - CLUSTER_SPAN_HOURS * H));
+  // 늦게 들어온 앞선 글은 그대로 붙는다
+  assert.ok(inSpan(at - 5 * H, at));
+  type T = VecGroup & { id: number | null; firstSeen: number };
+  const old: T = { id: 7, sum: [1, 0, 0], sources: new Set([1]), firstSeen: at - 96 * H };
+  const run = (firstSeen: number) =>
+    assignPending<T>(
+      [
+        { id: 1, sourceId: 2, vec: [1, 0.05, 0] },
+        { id: 2, sourceId: 3, vec: [1, 0, 0.05] },
+      ],
+      new Map([[7, { ...old, sum: [...old.sum], sources: new Set(old.sources), firstSeen }]]),
+      new Map([
+        [1, [7]],
+        [2, [7]],
+      ]),
+      0.82,
+      (it) => ({ id: null, sum: new Array(it.vec.length).fill(0), sources: new Set(), firstSeen: at }),
+      (_, g) => inSpan(at, g.firstSeen),
+    );
+  const split = run(at - 96 * H);
+  assert.equal(split.created.length, 1);
+  // 같은 때의 새 글끼리는 새 묶음 하나로 모인다
+  assert.equal(split.assigned.get(1), split.assigned.get(2));
+  assert.equal(run(at - 10 * H).created.length, 0);
 });

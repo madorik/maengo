@@ -1,11 +1,11 @@
-import { bestTopic, COIN_CAP, cosine, DRIVER_CAP, driverBoost, HEADLINE_CAP, HEADLINE_OUTLETS, headlineBoost, isMarketHeadline, marketDriver, isBoardItem, isCoin, isMarketQuote, isMarketShock, isPromo, isSideStory, linkCap, rankDistinct, rankFeed, SIDE_CAP, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
+import { bestTopic, COIN_CAP, cosine, DRIVER_CAP, driverBoost, eventOutlets, HEADLINE_CAP, HEADLINE_OUTLETS, headlineBoost, isMarketHeadline, marketDriver, isBoardItem, isCoin, isMarketQuote, isMarketShock, isPromo, isSideStory, linkCap, rankDistinct, REOPEN_CAP, reopenCandidates, reorderPicked, sameStory, SIDE_CAP, spineCandidates, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
-import { addDays, isMarketClosedDate, isPushDay, kstDate } from '@maengo/core/kst';
+import { addDays, isMarketClosedDate, isPushDay, kstDate, lastTradingDay } from '@maengo/core/kst';
 import { weekStart } from '@maengo/core/report';
 import { briefingPushPath, COMMON_BRIEFING, COMMON_WEIGHTS, slotName } from '@maengo/core/sections';
 import { summarizeCluster } from './jobs/summarize';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
-import { clusterTopics, fillCentroids, loadAudience, loadCandidates, loadTopicCandidates, summarizable, summaryImpact, withSimilarExcluded, type Audience, type Candidate } from './lib/audience';
+import { clusterTopics, fillCentroids, loadAudience, loadCandidates, loadTopicCandidates, summarizable, summaryMeta, withSimilarExcluded, type Audience, type Candidate } from './lib/audience';
 import { readCommonFeed, recentCommonFeeds, saveCommonFeed, type CommonItem } from './lib/common-feed';
 import { HOUR, type Ctx } from './lib/ctx';
 import { check, db, fromVector, inChunks, selectAll } from './lib/db';
@@ -208,9 +208,7 @@ async function savePmFeed(a: Audience, date: string, got: RankedItem[], want: nu
  */
 function reorder(got: RankedItem[], a: Audience, opts: { visible: number; maxLinks: number; day: string }, seen: ReadonlyMap<number, Candidate>): RankedItem[] {
   const pool = got.map((r) => seen.get(r.clusterId)).filter((c): c is Candidate => !!c);
-  const sorted = rankFeed(pool, a.weights, new Set(), { ...opts, limit: got.length });
-  const placed = new Set(sorted.map((r) => r.clusterId));
-  return [...sorted, ...got.filter((r) => !placed.has(r.clusterId))];
+  return reorderPicked(got, pool, a.weights, opts);
 }
 
 /**
@@ -289,7 +287,9 @@ export async function buildFeedsFor(
             if (c) {
               c.summarized = true;
               c.topics = await clusterTopics(id);
-              c.impact = await summaryImpact(id);
+              const meta = await summaryMeta(id);
+              c.impact = meta.impact;
+              c.category = meta.category;
             }
             return true;
           } catch (e) {
@@ -411,8 +411,8 @@ async function nightResultItems(ctx: Ctx, seen: Map<number, Candidate>, exclude:
   return out;
 }
 
-/** 묶음마다 다룬 언론사 수(기사 주소의 도메인으로 센다). 못 읽으면 빈 것(헤드라인 배수 없이 고른다) */
-async function outletCounts(ids: number[]): Promise<Map<number, number>> {
+/** 묶음마다 다룬 언론사(기사 주소의 도메인으로 본다). 못 읽으면 빈 것(헤드라인 배수 없이 고른다) */
+async function outletSets(ids: number[]): Promise<Map<number, Set<string>>> {
   const sets = new Map<number, Set<string>>();
   try {
     await inChunks(ids, 100, async (chunk) => {
@@ -425,7 +425,23 @@ async function outletCounts(ids: number[]): Promise<Map<number, number>> {
   } catch (e) {
     console.warn('[common] 언론사 수 세기 실패', String((e as Error)?.message ?? e).slice(0, 120));
   }
-  return new Map([...sets].map(([id, s]) => [id, s.size]));
+  return sets;
+}
+
+/** 사건 단위로 언론사를 셀 때 보는 묶음 크기(기사 한 건짜리는 빼서 읽는 양을 줄인다) */
+const EVENT_MIN_SIZE = 2;
+/** 이만큼의 언론사가 다룬 증시 소식이 브리핑에 하나도 없으면 억지로라도 넣는다(headlineGuard) */
+const HEADLINE_MUST = 6;
+const HEADLINE_FLAG = 'headline_missed';
+
+/** 못 넣은 큰 소식을 하루 동안 관리자 종에 남긴다(웹 lib/server/admin-alerts.ts). 기록이 실패해도 브리핑은 그대로 */
+async function flagMissedHeadlines(ctx: Ctx, slot: Slot, missed: readonly string[]): Promise<void> {
+  if (!missed.length) return;
+  ctx.log(`큰 소식을 못 넣음: ${missed.join(' / ')}`);
+  const { error } = await db
+    .from('service_flags')
+    .upsert({ key: HEADLINE_FLAG, until: new Date(ctx.now.getTime() + 24 * HOUR).toISOString(), note: `${ctx.date} ${slotName(slot, ctx.date)}: ${missed.join(' / ')}`.slice(0, 300) }, { onConflict: 'key' });
+  if (error) console.error('service_flags headline_missed', error.message);
 }
 
 /**
@@ -451,25 +467,45 @@ export async function commonFeed(
   if (saved) return asRanked(saved);
   if (Date.now() > deadline) return 'later';
   const history = await recentCommonFeeds(ctx.date, 14);
+  const given = (h: { date: string; slot: Slot }) => h.date < ctx.date || (slot === 'pm' && h.slot === 'am');
   const exclude = new Set<number>();
-  for (const h of history) if (h.date < ctx.date || (slot === 'pm' && h.slot === 'am')) for (const x of h.items) exclude.add(x.clusterId);
+  for (const h of history) if (given(h)) for (const x of h.items) exclude.add(x.clusterId);
   const want = Math.max(...audience.map((a) => a.dailyItems));
   const a: Audience = { id: 'common', plan: 'plus', dailyItems: want, weights: { ...COMMON_WEIGHTS }, exclude, known: [], notifyAt: audience[0]?.notifyAt ?? '07:10' };
   // 오늘 받은 것(오후면 오전 목록, 같은 사건 키)과 지난 사흘 받은 것(거의 같은 소식)은 회원 몫과 같은 규칙으로 거른다
-  const rows = history
-    .filter((h) => h.date >= addDays(ctx.date, -PAST_DAYS) && (h.date < ctx.date || (slot === 'pm' && h.slot === 'am')))
-    .flatMap((h) => h.items.map((x) => ({ user_id: a.id, cluster_id: x.clusterId, topic_id: x.topicId, date: h.date })));
-  const mine = (await recentFrom(rows, ctx, new Map()).catch(() => new Map<string, RecentOf>())).get(a.id) ?? { today: [], past: [] };
+  const receivedFrom = async (list: typeof history): Promise<RecentOf> => {
+    const rows = list
+      .filter((h) => h.date >= addDays(ctx.date, -PAST_DAYS) && given(h))
+      .flatMap((h) => h.items.map((x) => ({ user_id: a.id, cluster_id: x.clusterId, topic_id: x.topicId, date: h.date })));
+    return (await recentFrom(rows, ctx, new Map()).catch(() => new Map<string, RecentOf>())).get(a.id) ?? { today: [], past: [] };
+  };
+  const mine = await receivedFrom(history);
+  // 쉬는 날(주말·휴장) 뒤 첫 출근길(2026-12-27): 쉬는 날 브리핑은 알림이 없어 거의 읽히지 않으므로, 우리 장이 멈춘 사이의 뉴욕 마감과 큰 소식은
+  // 쉬는 날 브리핑에 나왔어도 다시 고를 수 있게 한다(core/feed/lineup.ts reopenCandidates). 우리 장이 멈춘 때부터의 시간(시간 단위)
+  const lastOpen = lastTradingDay(ctx.date);
+  const reopen = slot === 'am' && !isMarketClosedDate(ctx.date) && lastOpen < addDays(ctx.date, -1);
+  const closedHours = (ctx.now.getTime() - Date.parse(`${lastOpen}T15:30:00+09:00`)) / HOUR;
+  if (reopen && closedHours > WINDOWS_H[0]!) {
+    // 연휴가 길면 기본 후보(사흘)보다 앞선 것까지
+    const sinceHours = Math.ceil(closedHours);
+    for (const c of await loadCandidates(ctx, { centroids: false, sinceHours, freshHours: sinceHours })) if (!seen.has(c.id) && c.ageHours >= 0) seen.set(c.id, c);
+  }
   const usable = () => [...seen.values()].filter((c) => summarizable(c) && (c.summarized || !blocked()));
   // 홍보 글(기부·수상·인증·협약)은 고르지 않는다(core/feed/lineup.ts isPromo)
   // 증시를 움직이는 힘의 순위를 점수에 곱한다(core/feed/driver.ts, 2026-12-26). 여러 언론사가 다룬 헤드라인은 더 올리고,
-  // 국제·IT 면 기사라 경제 분류가 없는 큰 증시 소식도 후보에 넣는다(isMarketHeadline)
+  // 국제·IT 면 기사라 경제 분류가 없는 큰 증시 소식도 후보에 넣는다(isMarketHeadline).
+  // 언론사 수는 사건 단위로 센다(core/feed/events.ts, 2026-12-27): 큰 사건일수록 묶음 여럿으로 갈라져 묶음마다 세면 작아 보인다
   const outlets = new Map<number, number>();
+  const outletsBy = new Map<number, Set<string>>();
   const countOutlets = async () => {
-    const need = [...seen.values()].filter((c) => c.size >= HEADLINE_OUTLETS && !outlets.has(c.id) && marketDriver(c.title));
-    for (const [id, n] of await outletCounts(need.map((c) => c.id))) outlets.set(id, n);
+    const pool = usable().filter((c) => c.size >= EVENT_MIN_SIZE && marketDriver(c.title));
+    const need = pool.filter((c) => !outletsBy.has(c.id));
+    for (const [id, set] of await outletSets(need.map((c) => c.id))) outletsBy.set(id, set);
+    await fillCentroids(pool);
+    for (const [id, n] of eventOutlets(pool.map((c) => ({ id: c.id, ageHours: c.ageHours, centroid: c.centroid, outlets: outletsBy.get(c.id) ?? new Set<string>() })))) outlets.set(id, n);
   };
-  const isExtra = (c: Candidate) => trial?.boost !== false && isMarketHeadline(c.title, outlets.get(c.id) ?? 0);
+  const outletsOf = (id: number) => outlets.get(id) ?? 0;
+  const isExtra = (c: Candidate) => trial?.boost !== false && isMarketHeadline(c.title, outletsOf(c.id));
   /** 헤드라인으로 넣은 소식인지(원래 분류로는 후보가 아닌 것) */
   const extra = new Set<number>();
   // 요약하면 AI가 분류를 다시 정하므로 고른 뒤에도 부른다
@@ -478,24 +514,30 @@ export async function commonFeed(
     const own = bestTopic(c.topics, a.weights);
     return own ?? (isExtra(c) ? 'economy' : null);
   };
+  /** 증시 헤드라인(지수 마감·기업 하나의 소식은 뺀다) */
+  const isExtraOrOwn = (c: Candidate) => isMarketHeadline(c.title, outletsOf(c.id)) && marketDriver(c.title) !== 'index';
+  const unfit = (c: Candidate) => isPromo(c.title) || isBoardItem(c.title, slot);
   const dropPromo = () => {
     for (const c of seen.values()) {
       if (isPromo(c.title) || (trial?.boost !== false && isBoardItem(c.title, slot))) exclude.add(c.id);
-      if (trial?.boost !== false) c.boost = driverBoost(c.title) * headlineBoost(c.title, outlets.get(c.id) ?? 0);
+      if (trial?.boost !== false) c.boost = driverBoost(c.title) * headlineBoost(c.title, outletsOf(c.id));
       if (!extra.has(c.id) && !bestTopic(c.topics, a.weights) && isExtra(c)) extra.add(c.id);
     }
   };
-  // 배송은 후보 객체를 회원끼리 나눠 쓰므로 분류는 고치지 않고, 고를 때만 경제 분류를 붙인 사본을 쓴다
-  const asPool = (pool: Candidate[]) => pool.map((c) => (extra.has(c.id) ? { ...c, topics: [...c.topics, { topicId: 'economy', relevance: 0.8 }] } : c));
+  // 배송은 후보 객체를 회원끼리 나눠 쓰므로 분류는 고치지 않고, 고를 때만 경제 분류를 붙인 사본을 쓴다.
+  // 요약한 뒤 차례를 다시 매길 때도 같은 사본이어야 한다: 요약하면 분류가 새로 정해져 그때 경제 분류가 빠진 것도 본다(2026-12-27)
+  const asPool = (pool: Candidate[]) =>
+    pool.map((c) => (extra.has(c.id) || (!bestTopic(c.topics, a.weights) && isExtra(c)) ? { ...c, topics: [...c.topics, { topicId: 'economy', relevance: 0.8 }] } : c));
   await countOutlets();
   dropPromo();
   // 지난 사흘 받은 것과 거의 같은 소식은 뺀다(후보가 늘 때마다 다시 본다)
   const dropPast = async (pool: Candidate[]) => {
     if (!mine.past.length) return;
     await fillCentroids(pool);
-    for (const c of pool) if (sameAsPast(c, mine.past)) exclude.add(c.id);
+    for (const c of pool) if (sameAsPast(c, mine.past) || retold(c, mine.past, outletsOf(c.id))) exclude.add(c.id);
   };
   await dropPast(usable());
+  const keyOf = (r: RankedItem): SimilarityKey => ({ centroid: seen.get(r.clusterId)?.centroid ?? null, topicId: r.topicId, ageHours: seen.get(r.clusterId)?.ageHours ?? 0 });
   // 앞자리(줄기, core/feed/lineup.ts): 출근길 ① 밤사이 뉴욕 마감 ② 큰 지표 ③ 오늘 우리 장, 퇴근길(장이 열린 날) ① 오늘 코스피·코스닥 마감 ② 환율·금리.
   // 자리마다 좋은 후보부터 요약해 되는 것 하나만. 없으면 그 자리는 비우고 점수로 채운다
   // 출근길엔 밤사이 나온 리포트 일정 결과를 먼저 챙긴다(뉴욕 마감 다음 자리)
@@ -506,20 +548,54 @@ export async function commonFeed(
           return [];
         })
       : [];
+  // 쉬는 날 뒤 첫 출근길: 쉬는 사이 큰 소식을 많아야 REOPEN_CAP개. 마지막 거래일까지의 브리핑에 나온 것만 뺀다(쉬는 날 브리핑에 나온 것은 다시 쓴다)
+  const openGiven = history.filter((h) => h.date <= lastOpen && given(h));
+  const openExclude = new Set<number>([...openGiven.flatMap((h) => h.items.map((x) => x.clusterId)), ...night.map((r) => r.clusterId)]);
+  const reopened: RankedItem[] = [];
+  if (reopen) {
+    const past = (await receivedFrom(openGiven)).past;
+    for (const c of usable()) if (unfit(c)) openExclude.add(c.id);
+    const picks = reopenCandidates(usable(), { sinceHours: closedHours, outletsOf, exclude: openExclude });
+    await fillCentroids(picks);
+    for (const c of picks) {
+      if (reopened.length >= REOPEN_CAP) break;
+      const topicId = topicOf(c) ?? 'economy';
+      if (past.length && (sameAsPast(c, past) || retold(c, past, outletsOf(c.id)))) continue;
+      if ([...night, ...reopened].some((r) => sameStory(keyOf(r), { centroid: c.centroid, topicId, ageHours: c.ageHours }))) continue;
+      if (Date.now() > deadline || !(await ensureSummary(c.id))) continue;
+      reopened.push({ clusterId: c.id, topicId, score: 0 });
+      exclude.add(c.id);
+      openExclude.add(c.id);
+    }
+  }
   const spine: RankedItem[] = [];
-  for (const { picks } of spineCandidates(usable(), slot, { date: ctx.date, now: ctx.now, marketOpen: !isMarketClosedDate(ctx.date), exclude })) {
+  const marketOpen = !isMarketClosedDate(ctx.date);
+  const slots = spineCandidates(usable(), slot, { date: ctx.date, now: ctx.now, marketOpen, exclude });
+  if (reopen) {
+    // 뉴욕 마감은 우리 장이 멈춘 뒤의 것이면 쉬는 날 브리핑에 나왔어도 맨 앞에 다시 쓴다(가장 최근 것부터)
+    const us = spineCandidates(usable(), slot, { date: ctx.date, now: ctx.now, marketOpen, exclude: openExclude, usCloseHours: closedHours }).find((x) => x.kind === 'us-close');
+    const at = slots.findIndex((x) => x.kind === 'us-close');
+    if (us && at >= 0) slots[at] = us;
+  }
+  let usFirst = false;
+  for (const { kind, picks } of slots) {
     for (const c of picks) {
       if (Date.now() > deadline || !(await ensureSummary(c.id))) continue;
       const topicId = bestTopic(seen.get(c.id)?.topics ?? [], a.weights);
       if (!topicId || isCoin(seen.get(c.id) ?? c)) continue;
+      if (reopened.length) {
+        await fillCentroids([c]);
+        if (reopened.some((r) => sameStory(keyOf(r), { centroid: c.centroid, topicId, ageHours: c.ageHours }))) continue;
+      }
       spine.push({ clusterId: c.id, topicId, score: 0 });
       exclude.add(c.id);
+      if (kind === 'us-close') usFirst = true;
       break;
     }
   }
-  spine.splice(1, 0, ...night);
+  spine.splice(usFirst || !reopened.length ? 1 : 0, 0, ...night, ...reopened);
   await fillCentroids(spine.map((r) => seen.get(r.clusterId)).filter((c): c is Candidate => !!c));
-  const rest = want - spine.length;
+  const rest = Math.max(0, want - spine.length);
   // 코인을 하나만 넣으니(COIN_CAP) 빠질 몫까지 넉넉히 고른다
   const opts = {
     limit: rest * 2 + SPARE,
@@ -527,7 +603,7 @@ export async function commonFeed(
     maxLinks: linkCap(want),
     day: ctx.date,
     // 줄기와 같은 사건도 뒤로 미룬다(뉴욕 마감 기사 둘이 앞뒤로 들어가지 않게)
-    prior: [...mine.today, ...spine.map((r) => ({ centroid: seen.get(r.clusterId)?.centroid ?? null, topicId: r.topicId, ageHours: seen.get(r.clusterId)?.ageHours ?? 0 }))],
+    prior: [...mine.today, ...spine.map(keyOf)],
   };
   const pick = async (): Promise<RankedItem[]> => {
     const pool = usable();
@@ -541,6 +617,38 @@ export async function commonFeed(
     dropPromo();
     ranked = await pick();
   }
+  /**
+   * 마지막 확인(2026-12-27): 언론사 HEADLINE_MUST곳 넘게 다룬 증시 소식이 목록에도, 이미 준 소식에도 없으면 맨 끝 소식 대신 줄기 바로 뒤에 넣는다.
+   * 고르는 규칙이 또 어긋나도 그날 가장 큰 소식이 통째로 빠지지는 않게. 요약이 안 돼 못 넣은 것은 관리자 종에 남긴다
+   */
+  const headlineGuard = async (list: RankedItem[], head: number): Promise<{ items: RankedItem[]; missed: string[] }> => {
+    const maxAge = reopen ? closedHours : 24;
+    const big = usable()
+      .filter((c) => outletsOf(c.id) >= HEADLINE_MUST && c.ageHours <= maxAge && isExtraOrOwn(c) && !exclude.has(c.id) && !unfit(c) && !isCoin(c) && !isSideStory(c) && !list.some((r) => r.clusterId === c.id))
+      .sort((x, y) => outletsOf(y.id) - outletsOf(x.id) || y.size - x.size);
+    await fillCentroids([...big, ...list.map((r) => seen.get(r.clusterId)).filter((c): c is Candidate => !!c)]);
+    const items = [...list];
+    const missed: string[] = [];
+    let put = 0;
+    for (const c of big) {
+      if (put >= 2) break;
+      const kind = marketDriver(c.title);
+      const topicId = topicOf(c) ?? 'economy';
+      const key = { centroid: c.centroid, topicId, ageHours: c.ageHours };
+      if ([...mine.today, ...items.map(keyOf)].some((k) => sameStory(k, key))) continue;
+      // 같은 갈래가 이미 몫(HEADLINE_CAP)을 채웠으면 그 갈래의 큰 이야기는 전해진다
+      if (items.filter((r) => marketDriver(seen.get(r.clusterId)?.title) === kind).length >= HEADLINE_CAP) continue;
+      if (Date.now() > deadline || !(await ensureSummary(c.id))) {
+        missed.push(`${c.title ?? c.id}(언론사 ${outletsOf(c.id)}곳)`);
+        continue;
+      }
+      if (items.length >= want) items.pop();
+      items.splice(Math.min(head + put, items.length), 0, { clusterId: c.id, topicId, score: 0 });
+      put++;
+      ctx.log(`큰 소식이 빠져 있어 넣음: ${c.title ?? c.id}(언론사 ${outletsOf(c.id)}곳)`);
+    }
+    return { items, missed };
+  };
   const got: RankedItem[] = [];
   /** 증시와 먼 소식(생활 제도·보안 사고·읽을거리, core/feed/lineup isSideStory): 따로 모아 SIDE_CAP개까지 맨 뒤에 */
   const side: RankedItem[] = [];
@@ -586,10 +694,16 @@ export async function commonFeed(
   // 먼 소식은 맨 뒤에 SIDE_CAP개까지(자리가 모자라면 증시 소식이 먼저). 증시 소식이 모자란 날(휴일)은 남는 자리만큼 더 채운다
   const tail = side.slice(0, Math.max(SIDE_CAP, rest - got.length));
   const market = got.slice(0, Math.max(0, rest - Math.min(tail.length, SIDE_CAP)));
-  const ordered = [...spine, ...(market.length ? reorder(market, a, { ...opts, visible: rest }, seen) : []), ...tail].slice(0, want);
+  // 요약하며 무게·분류가 바뀌었으니 다시 매긴다. 헤드라인으로 넣은 소식은 고를 때와 같은 사본(asPool)으로 견준다
+  const again = asPool(market.map((r) => seen.get(r.clusterId)).filter((c): c is Candidate => !!c));
+  const sorted = market.length ? reorderPicked(market, again, a.weights, { ...opts, visible: rest }) : [];
+  const listed = [...spine, ...sorted, ...tail].slice(0, want);
+  const guard = trial?.boost === false ? { items: listed, missed: [] } : await headlineGuard(listed, spine.length);
+  const ordered = guard.items;
   if (trial) return ordered;
+  await flagMissedHeadlines(ctx, slot, guard.missed);
   const stored = await saveCommonFeed(ctx.date, slot, ordered.map((r) => ({ clusterId: r.clusterId, topicId: r.topicId })));
-  ctx.log(`공통 목록 ${ctx.date} ${slot} ${stored.length}개(앞자리 ${spine.length}개·밤사이 결과 ${night.length}개·코인 ${coins}개·먼 소식 ${Math.min(side.length, tail.length)}개, 회원 ${audience.length}명)`);
+  ctx.log(`공통 목록 ${ctx.date} ${slot} ${stored.length}개(앞자리 ${spine.length}개·밤사이 결과 ${night.length}개·쉬는 사이 큰 소식 ${reopened.length}개·코인 ${coins}개·먼 소식 ${Math.min(side.length, tail.length)}개, 회원 ${audience.length}명)`);
   return asRanked(stored);
 }
 
@@ -937,6 +1051,18 @@ function sameAsPast(c: Candidate, past: { centroid: number[]; title: string }[])
   const title = c.title ?? '';
   if (!c.centroid || !title || isMarketQuote(title) || isMarketShock(title)) return false;
   return past.some((p) => cosine(c.centroid!, p.centroid) >= PAST_SAME_COSINE && titleOverlap(title, p.title) >= PAST_SAME_TITLE);
+}
+
+/**
+ * 이미 준 소식을 며칠 뒤 다른 언론사가 되풀이한 글인지: 중심 벡터가 묶음 기준(jobs/cluster.ts 0.82)만큼 가까운데 언론사 HEADLINE_OUTLETS곳을 넘지 못했다.
+ * 전엔 이런 글이 예전 묶음에 붙어 저절로 빠졌다. 이제 36시간이 지나면 새 묶음이 되므로(lib/assign.ts inSpan) 여기서 거르고, 여러 곳이 함께 다룬 새 전개만 통과시킨다
+ */
+const RETOLD_COSINE = 0.82;
+
+function retold(c: Candidate, past: { centroid: number[]; title: string }[], outlets: number): boolean {
+  const title = c.title ?? '';
+  if (!c.centroid || !title || outlets >= HEADLINE_OUTLETS || isMarketQuote(title) || isMarketShock(title)) return false;
+  return past.some((p) => cosine(c.centroid!, p.centroid) >= RETOLD_COSINE);
 }
 /** 같은 소식을 다시 주지 않으려고 견주는 지난 날 수 */
 const PAST_DAYS = 3;

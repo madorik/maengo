@@ -195,6 +195,26 @@ export function rankFeed(
   return picked.map(({ clusterId, topicId, score }) => ({ clusterId, topicId, score }));
 }
 
+/**
+ * 이미 고른 소식의 차례만 점수로 다시 매긴다(요약한 뒤 무게·분류가 바뀌어서). 하나도 빼지 않는다.
+ * 점수를 매길 수 없는 소식(후보에 없거나 관심사가 안 붙은 것)은 고를 때 자리를 지킨다: 전엔 맨 뒤로 보내서, 경제 분류가 없는 국제·IT 면 헤드라인
+ * (12-25·26 '트럼프 칩통제법 서명')이 고를 땐 앞자리였다가 늘 목록 끝(9번째)으로 갔다(2026-12-27)
+ */
+export function reorderPicked(got: readonly RankedItem[], pool: readonly RankCandidate[], weights: Record<string, number>, options: RankOptions): RankedItem[] {
+  const mine = new Set(got.map((r) => r.clusterId));
+  const out = rankFeed(
+    pool.filter((c) => mine.has(c.id)),
+    weights,
+    new Set(),
+    { ...options, limit: got.length },
+  );
+  const placed = new Set(out.map((r) => r.clusterId));
+  got.forEach((r, i) => {
+    if (!placed.has(r.clusterId)) out.splice(Math.min(i, out.length), 0, r);
+  });
+  return out;
+}
+
 /** rankDistinct가 먼저 추리는 후보 수(limit의 배수). 같은 사건으로 빠질 몫까지 넉넉히 */
 const SHORTLIST = 3;
 

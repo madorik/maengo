@@ -400,3 +400,29 @@ test('증시와 먼 소식은 큰 제목·흐름에 쓰지 않는다: 증시 소
   assert.equal(sideStoryRules(list.slice(0, 3), '2026-12-25', true), '');
   assert.equal(sideStoryRules(list, '2026-12-27', false), '');
 });
+
+test('숫자판 대조: 한 주 등락과 차례로 붙는 숫자는 하루 등락과 견주지 않는다(2026-12-27)', async () => {
+  const { levelMismatch } = await import('../insight-rules');
+  const tape = ['코스피 5,246.43(+0.44%)', 'S&P500 7,430.93(+0.71%)', '나스닥 24,000.11(+0.63%)'];
+  assert.deepEqual(levelMismatch('코스피 한 주 1.86% 상승', tape), []);
+  assert.deepEqual(levelMismatch('S&P500과 나스닥이 각각 0.71%, 0.63% 올라', tape), []);
+  assert.deepEqual(levelMismatch('코스피 1.86% 상승, 미중 반도체 갈등 변수', tape), ['코스피']);
+});
+
+test('쉬는 날 뒤 첫 출근길: 쉬는 사이 소식은 지난 이야기로 보지 않고, 묵은 큰 제목 규칙도 쉰다', async () => {
+  const { stalePush } = await import('../insight-rules');
+  const source = '12월 25일 트럼프 대통령이 법안에 서명하겠다고 밝혔다.';
+  assert.equal(stalePush('12월 25일 수출통제법 서명 예고', source, '2026-12-28'), true);
+  assert.equal(stalePush('12월 25일 수출통제법 서명 예고', source, '2026-12-28', '2026-12-25'), false);
+  assert.equal(stalePush('12월 20일 수출통제법 발의', source, '2026-12-28', '2026-12-25'), true);
+  const items = [{ clusterId: 1, publishedAt: '2026-12-26T00:00:00Z' }, { clusterId: 2, publishedAt: '2026-12-27T21:00:00Z' }];
+  assert.equal(staleHeadRules(items, '2026-12-28', false), '');
+});
+
+test("결과에 따라의 조건은 '…면'까지, 낱말 가운데서 자르지 않는다(2026-12-27 오전)", async () => {
+  const { branchWhen } = await import('../insight-rules');
+  assert.equal(branchWhen('산업활동이 개선되면, 경기 흐름 확인에 참고할 지표 추가 확인 필요'), '산업활동이 개선되면');
+  assert.equal(branchWhen('10만 명 이상이면'), '10만 명 이상이면');
+  assert.equal(branchWhen('화면 결함이 다시 나오면'), '화면 결함이 다시 나오면');
+  assert.equal(branchWhen('조건을 끝없이 길게 늘어놓아 서른 글자를 훌쩍 넘기는 바람에 맺지 못한 말'), '');
+});

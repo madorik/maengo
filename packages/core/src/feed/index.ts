@@ -6,3 +6,4 @@ export * from './similar';
 export * from './tidy';
 export * from './lineup';
 export * from './driver';
+export * from './events';

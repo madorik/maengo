@@ -422,11 +422,12 @@ function datesIn(text: string, date: string): number[] {
  * 알림 한 줄이 지난 일을 오늘 일처럼 보내는지(2026-12-07 운영: 12월 6일 '급락장에도 실적 안정주는 올랐다' 분석 기사의 끝 문장
  * '코스피는 12월 4일 5.01% 하락'으로 월요일 아침 알림이 '코스피 5.01% 급락'). 브리핑 날짜 전전날보다 앞선 날짜가 줄에 있거나,
  * 줄의 숫자가 소식 글에서 그렇게 지난 날짜가 붙은 문장에만 나오면 지난 일로 본다. source는 줄(제목·요약·문단)을 줄바꿈으로 나눠 준다
- * (제목은 날짜가 없으니 제목에 나온 숫자는 그 소식이 새로 알린 것으로 본다)
+ * (제목은 날짜가 없으니 제목에 나온 숫자는 그 소식이 새로 알린 것으로 본다).
+ * since를 주면 그날부터의 일은 지난 일로 보지 않는다(쉬는 날 뒤 첫 출근길: 쉬는 사이 나온 소식은 알림으로 나간 적이 없다, 2026-12-27)
  */
-export function stalePush(text: string, source: string, date: string): boolean {
+export function stalePush(text: string, source: string, date: string, since?: string): boolean {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];
-  const before = Date.UTC(y, m - 1, d - 1);
+  const before = Math.min(Date.UTC(y, m - 1, d - 1), since ? Date.parse(`${since}T00:00:00Z`) : Infinity);
   const old = (t: string) => datesIn(t, date).some((at) => at < before);
   if (old(text)) return true;
   const nums = numbersIn(text.replace(DATE_IN, " "));
@@ -697,6 +698,8 @@ export const STALE_HEAD_HOURS_PM = 10;
 export function staleHeadRules(items: readonly { clusterId: number; publishedAt?: string | null }[], date: string, pm: boolean): string {
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
   if (pm ? weekday === 0 || weekday === 6 : !usSessionOvernight(date)) return "";
+  // 쉬는 날 뒤 첫 출근길은 쉬는 사이 나온 큰 소식이 주인공일 수 있다(2026-12-27, 화요일이 첫 거래일인 연휴)
+  if (!pm && isMarketClosedDate(addDays(date, -1))) return "";
   const limit = pm ? STALE_HEAD_HOURS_PM : STALE_HEAD_HOURS;
   const ref = Date.parse(`${date}T${pm ? "17" : "07"}:10:00+09:00`);
   const age = (i: { publishedAt?: string | null }) => (i.publishedAt ? (ref - Date.parse(i.publishedAt)) / 3600_000 : NaN);
@@ -800,6 +803,9 @@ export function marketDetailRules(date: string, pm: boolean, opts: { tape: boole
 /** 오늘 국내 장이 어떻게 될지 말하는 마디('국내 증시 안도'·'코스피 상승 출발 예상'·'코스피 훈풍 기대'). 출근길(장 전)엔 일어난 일이 아니라 예상이다(2026-12-25, 큰 제목·알림에서 뺀다) */
 export const DOMESTIC_CALL = /(?:국내\s?증시|한국\s?증시|국장|코스피|코스닥)[^,]{0,10}(?:안도|훈풍|기대|출발|예상|전망|부담|반등할|오를|내릴)/;
 
+/** 하루가 아닌 기간을 말하는 낱말 */
+const PERIOD_WORD = /한\s?주(?=간|\s|동안|새)|이번\s?주|지난\s?주|주간|일주일|한\s?달|이달|지난달|월간|올해|올\s?들어|연초|연간|거래일/;
+
 /** 숫자판 지수 이름 → 글에서 찾을 이름 */
 const TAPE_INDEX: readonly [string, RegExp][] = [
   ["코스피", /코스피(?!\s?200)/g],
@@ -825,9 +831,12 @@ export function levelMismatch(text: string, tape: readonly string[]): string[] {
     const want = Number(m[2]);
     for (const hit of text.matchAll(re)) {
       const rest = text.slice(hit.index! + hit[0].length, hit.index! + hit[0].length + 14);
+      // '코스피 한 주 1.86% 상승'은 하루 등락(숫자판)과 다른 게 맞다. 기간 등락은 @maengo/core/index-period fixPeriods가 따로 본다(2026-12-27)
+      if (PERIOD_WORD.test(`${text.slice(0, hit.index!).split(/[,·…]/).pop() ?? ""} ${rest.split("%")[0]}`)) continue;
       const clause = rest.split(/[,·…]|코스피|코스닥|나스닥|s&p|다우|필라델피아/i)[0] ?? "";
       const p = /(\d+(?:\.\d+)?)\s?%(대)?/.exec(clause);
-      if (!p) continue;
+      // 'S&P500과 나스닥이 각각 0.66%, 0.52% 올라'는 차례로 붙는 숫자라 이름 뒤 첫 숫자가 그 지수 것이 아니다
+      if (!p || /각각/.test(clause.slice(0, p.index))) continue;
       const got = Number(p[1]);
       const decimals = (p[1]!.split(".")[1] ?? "").length;
       const ok = p[2] ? Math.floor(want) === got : Math.abs(Number(want.toFixed(decimals)) - got) < 1e-9 || Math.abs(want - got) < 1e-9;
@@ -874,4 +883,15 @@ export function opsRules(ops: readonly string[]): string {
     "- 오늘 밤 미국 증시가 쉬면 watch에 오늘 밤 미국 발표를 쓰지 않는다.",
     "- 동시만기·서머타임 전환·늦은 개장은 관련 흐름(시장 흐름)이 있으면 그 흐름 안에서 한마디로만 잇는다.",
   ].join("\n");
+}
+
+/**
+ * '결과에 따라'의 조건은 '…면'까지만. AI가 뒤에 까닭을 더 붙이면 30자에서 글이 잘려 '산업활동이 개선되면, 경기 흐름 확인에 참고할 지표 추'로 나갔다(2026-12-27 오전).
+ * 30자 안에 '…면'이 없으면 빈 글(그 갈래를 뺀다)
+ */
+export function branchWhen(text: string, max = 30): string {
+  const t = text.trim();
+  const m = /^(.*?면)(?=,|\s)/.exec(t);
+  if (m && m[1]!.length >= 4 && m[1]!.length <= max && (t.length > max || t[m[1]!.length] === ',')) return m[1]!;
+  return t.length <= max ? t : '';
 }

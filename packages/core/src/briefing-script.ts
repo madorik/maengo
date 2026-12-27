@@ -4,6 +4,7 @@
 // 길이: Premium 목소리는 1초에 7.8자(deep.ts scriptMinutes, 957자 → 2분 3초) → 3분 = 약 1,400자. 대본은 1,350자 안으로.
 
 import { numbersOk, sourceNumbers } from './deep';
+import { fixPeriods, type IndexPeriod } from './index-period';
 import { ADVICE_TO } from './context';
 import { PRICE_CALL } from './outlook';
 
@@ -30,6 +31,8 @@ export interface BriefingScriptInput {
    * 2026-12-26 원고 견본이 미국 소식으로만 끝나 '그래서 우리 장은'이 없었다
    */
   board?: string[];
+  /** 지수의 한 주 등락 줄(index-period periodLine, 우리 종가로 계산). 소식에 적힌 한 주 등락이 틀린 일이 있어 이 값을 쓴다(2026-12-27) */
+  week?: string;
   /** 토·일 브리핑이라 국내·미국 증시가 쉰다(2026-12-13 주말 브리핑: 금요일 급락을 일요일에도 지금 일처럼 말했다) */
   marketClosed?: boolean;
 }
@@ -72,12 +75,17 @@ const BOARD_SCRIPT_RULE = `
 - [이슈]에 우리 기업·업종에 닿는 소식이 있으면 이 문단이 그 소식을 받아 잇는다.
 - 오늘 우리 장이 오를지 내릴지, 강세·약세 출발인지는 말하지 않는다. 숫자에 없는 까닭을 붙이지 않는다.`;
 
+/** 지수의 한 주 등락(BriefingScriptInput.week)을 말하는 규칙(2026-12-27: 원고가 'S&P 500이 지난주 7% 상승했습니다'라고 읽었다. 실제 1.8%) */
+const WEEK_SCRIPT_RULE = `
+
+[지수의 한 주 등락] 지수가 한 주 동안 얼마나 움직였는지는 '한 주 등락' 줄의 값(반올림한 '약 1.9%')만 말한다. [이슈]나 [소식]에 적힌 값이 이 줄과 다르면 이 줄을 따른다. 지수 등락률을 말할 땐 하루인지 한 주인지 꼭 붙인다.`;
+
 /**
  * 원고 지시문. slotLabel은 그 브리핑 이름('출근길'·'퇴근길', 토·일은 '오전'·'오후', core/kst slotName).
  * 2026-12-19 사용자 '12월19일은 주말인데 무슨 출근길이야': 여는 말 예시가 '출근길'로 박혀 있어 토요일 원고가 '토요일 출근길 경제 브리핑입니다'로 나갔다
  */
-export function briefingScriptSystem(opts: { marketClosed?: boolean; slotLabel?: string; board?: boolean } = {}): string {
-  return `${scriptSystem(opts.slotLabel || '출근길')}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}${opts.board && !opts.marketClosed ? BOARD_SCRIPT_RULE : ''}`;
+export function briefingScriptSystem(opts: { marketClosed?: boolean; slotLabel?: string; board?: boolean; week?: boolean } = {}): string {
+  return `${scriptSystem(opts.slotLabel || '출근길')}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}${opts.board && !opts.marketClosed ? BOARD_SCRIPT_RULE : ''}${opts.week ? WEEK_SCRIPT_RULE : ''}`;
 }
 
 /**
@@ -107,6 +115,7 @@ function scriptSystem(slot: string): string {
 - 문단을 넘어갈 때 '다음은 ~ 이야기' 같은 목록식 말 대신 내용으로 잇는다. 원인·결과로 실제 이어지는 이슈만 '이 때문에', '이 흐름은'으로 잇고, 관계없는 이슈는 억지로 잇지 말고 '한편', '같은 날'로 넘어간다. '첫 번째, 두 번째' 같은 번호와 '정리하면'으로 되풀이하는 말은 쓰지 않는다.
 - 뉴스처럼 전하는 말투로 쓴다(2026-12-05 사용자 '추진됩니다 → 추진될 것이라고 밝혔습니다, 할 것이라고 합니다, 이렇게 자연스러운 말투와 문장'): 정부·기업·기관의 계획·발표·주장은 누가 말했는지 붙여 ${t.say}처럼 전한다. '조사도 추진됩니다', '발주가 예정됩니다'처럼 주체 없이 단정하는 수동문은 쓰지 않는다. 이미 일어난 일(집계·발표된 숫자)은 '…로 집계됐습니다', '…를 기록했습니다'처럼 그대로.
 - 귀로 듣는 말이라 문장이 뚝뚝 끊기지 않게 쓴다(2026-12-05 사용자 '문장이 너무 어색하다, 뚝뚝 끊기는 느낌'):
+  · '두 회사'·'양사'·'이 업체'·'그 결과'처럼 앞을 가리키는 말은 무엇인지 바로 앞 문장에서 이름을 말했을 때만 쓴다. 문단을 새로 시작하는 문장은 이름부터 말한다.
   · 앞 문장을 받아 다음 문장을 시작한다('이 때문에', '그래서', '다만', '이렇게 되면', '그만큼'). 문장마다 주어부터 새로 늘어놓지 않는다.
   · 두 사실이 이어지면 이음 어미로 한 문장에 담는다('~했는데', '~하면서', '~인 만큼', '~라서', '~지만'). 다만 한 문장에 생각은 둘까지.
   · 명사를 '의'·'과'로 길게 잇는 글말 대신 서술어로 푼다. 나쁜 예 '데이터센터 신규 용량 계획과 수요 전망의 차이를 확인해야 합니다' → 좋은 예 '데이터센터를 짓겠다는 계획이 실제 수요보다 얼마나 앞서 있는지가 관건입니다'. 나쁜 예 '칩 위치 확인 적용이 주목됩니다' → 좋은 예 '이 확인 절차가 실제로 언제부터 적용될지도 지켜볼 부분입니다'.
@@ -154,10 +163,11 @@ export interface BriefingIssue {
 
 /**
  * 다듬기 호출에 줄 글. 검사(BRIEFING_JUDGE_SYSTEM)가 짚은 곳이 있으면 그곳을 먼저 고치게 같이 준다(2026-12-06 '걸린 것만 다듬기').
- * 짚은 곳이 없을 때(검사를 거치지 않은 예전 방식)는 원고 전체를 다듬는다
+ * 짚은 곳이 없을 때(검사를 거치지 않은 예전 방식)는 원고 전체를 다듬는다. source를 주면 자료도 같이(숫자·이름을 자료로 바로잡게, 2026-12-27)
  */
-export const briefingEditPrompt = (paragraphs: readonly string[], issues: readonly BriefingIssue[] = []) =>
+export const briefingEditPrompt = (paragraphs: readonly string[], issues: readonly BriefingIssue[] = [], source = '') =>
   [
+    source ? `[자료]\n${source}` : '',
     `[원고]\n${paragraphs.join('\n\n')}`,
     issues.length ? `[고칠 곳](이것부터 고치고, 나머지 문장은 꼭 필요할 때만 손댄다)\n${issues.map((x) => `- ${x.paragraph}문단 '${x.sentence}': ${x.problem}`).join('\n')}` : '',
   ]
@@ -232,6 +242,7 @@ export function briefingScriptPrompt(input: BriefingScriptInput): string {
     if (watch.length) lines.push(`다음에 볼 것: ${watch.map((w) => (w.date ? `${w.date} ${w.text}` : w.text)).join(' / ')}`);
     if (f.fund) lines.push(`자금 한 줄: ${f.fund}`);
   });
+  if (input.week) lines.push('[지수의 한 주 등락]', `- ${input.week}`);
   if (input.board?.length) lines.push('[우리 장 앞 숫자]', ...input.board.map((x) => `- ${x}`));
   lines.push('[소식]');
   for (const it of input.items) {
@@ -270,13 +281,82 @@ export function scriptSentenceOk(source: string): (s: string) => boolean {
   return (s) => !SCRIPT_SYMBOLS.test(s) && !ADVICE_TO.test(s) && !PRICE_CALL.test(s) && numbersOk(sameAmounts(s), index, { rounded: true });
 }
 
+/**
+ * 앞 문장에 기대는 문장: 앞의 이름·일을 가리키는 말로 연다. 앞 문장을 빼면 무슨 이야기인지 모른다
+ * (2026-12-26 퇴근길 '두 회사의 시가총액은 …'만 남았다: 삼성전자·마이크론을 말한 앞 문장이 숫자 검사에 걸려 빠졌다)
+ */
+export const LEANING = /^(?:이는|이에|이로|이런(?! 가운데)|이러한|이같은|이 같은(?! 가운데)|이처럼|이렇게|이 (?!밖에|가운데|날)|이들|이와(?! 함께| 별도)|그 (?!밖에)|그는|그러|그만큼|그래서|그럼에도|그중|두 (?:회사|기업|나라|지수|종목|업체|기관|은행|사람)|세 (?:회사|기업|나라|지수|종목)|양사|양국|양측|해당|같은 (?:이유|까닭|맥락)|다만|하지만|반면|반대로|따라서|때문에|덕분에)/;
+
+/** 가리키는 이름이 꼭 있어야 하는 말(문단 맨 앞에 오면 듣는 사람이 누구인지 모른다) */
+const REFERENT = /^(?:두|세) (?:회사|기업|나라|지수|종목|업체|기관|은행|사람)|^(?:양사|양국|양측|해당 |이들|그는 )/;
+
+/**
+ * 한 문단의 문장에서 둘 수 없는 것을 뺀다. 뺀 문장에 기대는 바로 다음 문장들도 같이 뺀다(LEANING). 남은 첫 문장이 앞을 가리키는 말로 열면 그것도 뺀다.
+ * held는 뺀 문장(부르는 쪽이 고쳐 달라고 할 수 있게)
+ */
+export function keepSentences(sentences: readonly string[], ok: (s: string, k: number) => boolean): { kept: string[]; held: { sentence: string; leaning: boolean }[] } {
+  const kept: string[] = [];
+  const held: { sentence: string; leaning: boolean }[] = [];
+  let gone = false;
+  sentences.forEach((s, k) => {
+    if (!ok(s, k)) {
+      held.push({ sentence: s, leaning: false });
+      gone = true;
+    } else if ((gone && LEANING.test(s)) || (!kept.length && REFERENT.test(s))) held.push({ sentence: s, leaning: true });
+    else {
+      kept.push(s);
+      gone = false;
+    }
+  });
+  return { kept, held };
+}
+
+/** 거르기에 걸려 빠질 문장(문단 번호는 1부터). 있으면 그 문장만 고쳐 쓰게 한 번 더 부른다(web anchor.ts, 2026-12-27) */
+export function heldSentences(raw: unknown, source: string): BriefingIssue[] {
+  const list = raw && typeof raw === 'object' ? (raw as { paragraphs?: unknown }).paragraphs : null;
+  if (!Array.isArray(list)) return [];
+  const okSentence = scriptSentenceOk(source);
+  return list.flatMap((p, k) => {
+    if (typeof p !== 'string') return [];
+    const text = tidyParagraph(p);
+    return keepSentences(sentencesOf(text), (s, j) => okSentence(s) && !(k === 0 && j > 0 && VAGUE_OPEN.test(s))).held.map(({ sentence, leaning }) => ({
+      paragraph: k + 1,
+      sentence,
+      problem: leaning
+        ? '앞 문장이 빠지면 무엇을 가리키는지 알 수 없다. 이름부터 말해 혼자서도 뜻이 통하게 고친다'
+        : VAGUE_OPEN.test(sentence)
+          ? '주제만 내거는 말이라 뺀다'
+          : '자료에 없는 숫자나 쓰지 않는 기호·권유가 들어 있다. 자료에 있는 숫자로 바꾸거나 숫자 없이 고친다',
+    }));
+  });
+}
+
+/** 지수의 한 주·한 달·올해 등락이 틀린 문장을 우리 종가로 고친다(index-period fixPeriods). 고칠 수 없는 문장은 뺀다. '약'을 붙인 반올림 값도 그대로 '약'이 남는다 */
+export function fixScriptPeriods(paragraphs: readonly string[], periods: readonly IndexPeriod[]): { paragraphs: string[]; notes: { key: string; before: string; after: string; problem: string }[] } {
+  const notes: { key: string; before: string; after: string; problem: string }[] = [];
+  if (!periods.length) return { paragraphs: [...paragraphs], notes };
+  const out = paragraphs.map((p, i) => {
+    const fixed = sentencesOf(p).map((s, j) => {
+      const f = fixPeriods(s, periods);
+      if (!f.notes.length) return s;
+      const after = f.bad ? '' : f.text;
+      notes.push({ key: `원고 ${i + 1}-${j + 1}`, before: s, after, problem: f.notes.join(', ').slice(0, 80) });
+      return after;
+    });
+    return keepSentences(fixed, (s) => !!s).kept.join(' ');
+  });
+  return { paragraphs: out.filter(Boolean), notes };
+}
+
+const tidyParagraph = (p: string) => p.replace(/\s+/g, ' ').replace(/(?<=[가-힣A-Za-z])·(?=[가-힣A-Za-z])/g, ', ').trim();
+
 export function cleanBriefingScript(raw: unknown, source: string): string[] | null {
   const list = raw && typeof raw === 'object' ? (raw as { paragraphs?: unknown }).paragraphs : null;
   if (!Array.isArray(list)) return null;
   const okSentence = scriptSentenceOk(source);
   const out = list
-    .map((p) => (typeof p === 'string' ? p.replace(/\s+/g, ' ').replace(/(?<=[가-힣A-Za-z])·(?=[가-힣A-Za-z])/g, ', ').trim() : ''))
-    .map((p, k) => sentencesOf(p).filter((s, j) => okSentence(s) && !(k === 0 && j > 0 && VAGUE_OPEN.test(s))).join(' '))
+    .map((p) => (typeof p === 'string' ? tidyParagraph(p) : ''))
+    .map((p, k) => keepSentences(sentencesOf(p), (s, j) => okSentence(s) && !(k === 0 && j > 0 && VAGUE_OPEN.test(s))).kept.join(' '))
     .filter((p) => p.length >= 15 && p.length <= 360);
   const total = out.reduce((n, p) => n + p.length, 0);
   // 소식이 적은 브리핑(다섯 개, 이슈 둘)은 400자 안팎이라 300자부터 받는다

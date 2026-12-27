@@ -19,6 +19,8 @@ export type { AdminAlert };
 
 const FLAG = 'gemini_blocked';
 const BILLING_FLAG = 'billing_webhook_failed';
+/** 언론사 여러 곳이 다룬 증시 소식을 브리핑에 못 넣었을 때(pipeline deliveries.ts headlineGuard) */
+const HEADLINE_FLAG = 'headline_missed';
 /** 결제 웹훅 실패는 마지막 실패에서 하루 동안 보인다 */
 const BILLING_FLAG_MS = 24 * 60 * 60 * 1000;
 
@@ -36,7 +38,7 @@ export async function flagBillingWebhookFailure(note: string, now = new Date()):
 
 export async function adminAlerts(now = new Date()): Promise<AdminAlert[]> {
   const out: AdminAlert[] = [];
-  const flags = must(await db.from('service_flags').select('key,until,note').in('key', [FLAG, BILLING_FLAG]), 'service_flags') as { key: string; until: string | null; note: string | null }[];
+  const flags = must(await db.from('service_flags').select('key,until,note').in('key', [FLAG, BILLING_FLAG, HEADLINE_FLAG]), 'service_flags') as { key: string; until: string | null; note: string | null }[];
   const live = (key: string) => flags.find((f) => f.key === key && f.until && Date.parse(f.until) > now.getTime());
   const billing = live(BILLING_FLAG);
   if (billing) {
@@ -45,6 +47,8 @@ export async function adminAlerts(now = new Date()): Promise<AdminAlert[]> {
       detail: `마지막 실패 ${billing.note ?? ''}. RevenueCat이 다시 보내지만, 계속 뜨면 Vercel 로그와 RevenueCat 대시보드(Integrations > Webhooks)를 보세요. 하루 동안 실패가 없으면 사라져요.`,
     });
   }
+  const headline = live(HEADLINE_FLAG);
+  if (headline) out.push({ title: '큰 소식이 브리핑에서 빠졌어요', detail: `${headline.note ?? ''}. 요약을 만들지 못해 넣지 못했어요. 하루 뒤 사라져요.` });
   const flag = live(FLAG);
   if (flag?.until) {
     const until = new Date(flag.until).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' });

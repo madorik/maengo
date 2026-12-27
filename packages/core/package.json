@@ -41,7 +41,8 @@
     "./same-story": "./src/same-story.ts",
     "./title": "./src/util/title.ts",
     "./market-call": "./src/market-call.ts",
-    "./dart": "./src/dart.ts"
+    "./dart": "./src/dart.ts",
+    "./index-period": "./src/index-period.ts"
   },
   "dependencies": {
     "@google/genai": "^2.28.0"

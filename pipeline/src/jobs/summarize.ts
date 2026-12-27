@@ -4,6 +4,7 @@ import { GeminiOutputError, GeminiQuotaError, PROMPT_VERSION } from '@maengo/cor
 import { openaiSummarize } from '@maengo/core/openai';
 import { isCustomTopicId, isLinkTopicId, isNewsSection, NEWS_SECTIONS, TOPIC_BY_ID, whyLead, withParents } from '@maengo/core/topics';
 import { FOCUS_SECTIONS, focusFactor } from '@maengo/core/sections';
+import { fixSummaryPeriods } from '@maengo/core/index-period';
 import { isMarketClosedDate, kstDate } from '@maengo/core/kst';
 import { KRX_STORY, closeFirst } from '../lib/close-first';
 import type { SummarizeSource } from '@maengo/core/ai';
@@ -12,6 +13,7 @@ import { db, check } from '../lib/db';
 import { recordOpenAiUsage } from '../lib/usage';
 import { env } from '../lib/env';
 import { articleImage, extractArticle, youtubeSeconds } from '../lib/extract';
+import { indexPeriodsAt } from '../lib/index-periods';
 import { mapLimit } from '../lib/limit';
 import { dictionary, loadAudience, loadCandidates, withSimilarExcluded } from '../lib/audience';
 import { youtubeIdOf } from '../lib/url';
@@ -162,13 +164,16 @@ export async function summarizeCluster(
 
   // 짧은 속보를 채운 제도 풀이·막연한 끝맺음 문장은 저장 전에 뺀다(2026-12-04 품질 점검, @maengo/core/feed tidySummary)
   // 말투(~습니다 → ~요)를 맞추고, 원문에 없는 기간 숫자('약 96주 만에', 원문은 95주) 문장도 뺀다(같은 날 데이터 점검)
-  const tidy = tidySummary({ short: out.short, body: out.body }, sources.map((x) => `${x.title} ${x.text}`).join(' '));
+  const tidied = tidySummary({ short: out.short, body: out.body }, sources.map((x) => `${x.title} ${x.text}`).join(' '));
+  // 지수의 한 주·한 달·올해 등락은 우리가 적어 둔 종가와 견줘 크게 다르면 뺀다(2026-12-27, 외신을 옮긴 기사의 'S&P 500 한 주 7% 반등'. 실제 1.8%)
+  const { summary: tidy, notes: periodNotes } = fixSummaryPeriods({ title: out.title, ...tidied }, await indexPeriodsAt(rep.published_at));
+  if (periodNotes.length) ctx.log(`지수 기간 등락 고침 #${clusterId}: ${periodNotes.join(', ').slice(0, 160)}`);
   check(
     await db.from('summaries').upsert(
       {
         cluster_id: clusterId,
         tier,
-        title: out.title,
+        title: tidy.title,
         short: tidy.short,
         body: tidy.body,
         author: out.author || rep.author || rep.sources?.name || null,

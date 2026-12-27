@@ -1,5 +1,6 @@
 import { ADVICE_TO } from "@maengo/core/context";
-import { cleanBriefingScript, scriptSentenceOk, sentencesOf } from "@maengo/core/briefing-script";
+import { cleanBriefingScript, fixScriptPeriods, LEANING, scriptSentenceOk, sentencesOf } from "@maengo/core/briefing-script";
+import type { IndexPeriod } from "@maengo/core/index-period";
 import type { ReviewNote } from "./briefing-review";
 
 // 앵커 원고 재검토(2026-12-26 사용자 '이것도 처음 만들어지고 규칙이나 AI 재검토까지 해?' → '응 원고 재검토도 넣어').
@@ -8,7 +9,7 @@ import type { ReviewNote } from "./briefing-review";
 // 12-06의 검사(core BRIEFING_JUDGE_SYSTEM)는 말투까지 고치게 해 열 개 가운데 아홉을 걸었다 → 여기선 말투를 보지 않고 사실·숫자·방향·때·권유만 본다.
 // 여기는 AI 없이 도는 부분(문장 번호·지시문·고침 넣기), 부르는 곳은 lib/server/script-review.ts
 
-export const SCRIPT_REVIEW_KINDS = ["fact", "number", "direction", "time", "rule"] as const;
+export const SCRIPT_REVIEW_KINDS = ["fact", "number", "direction", "time", "referent", "rule"] as const;
 export type ScriptReviewKind = (typeof SCRIPT_REVIEW_KINDS)[number];
 
 export interface ScriptProblem {
@@ -33,12 +34,13 @@ export interface ScriptReview {
 
 export const SCRIPT_REVIEW_SYSTEM = `너는 경제 방송 보도국의 사실 확인 담당이다. 방금 쓴 앵커 원고를 녹음하기 전에 [자료]와 한 문장씩 견줘, 확실히 틀린 문장만 짚는다.
 
-짚는 것(이 다섯 가지만):
+짚는 것(이 여섯 가지만):
 1. fact(사실): [자료]에 없는 사건·발표·주체를 지어낸 것, 누가 한 일인지 바뀐 것(하원 표결을 의회 전체의 표결로, 증권사 전망을 회사 발표로), 계획·전망·가능성을 이미 일어난 일로 쓴 것, [자료]가 잇지 않은 두 일을 원인과 결과로 단정한 것.
 2. number(숫자): 값·단위·무엇의 숫자인지가 [자료]와 다른 것. 반올림하고 '약'을 붙인 값은 맞는 것이다.
 3. direction(방향): 상승·하락, 순매수·순매도, 인상·인하, 예상보다 높고 낮음이 [자료]와 다르거나 반대로 읽히는 것. '엇갈렸다·혼조'는 바로 이어지는 문장이 말하는 숫자들에 오른 것과 내린 것이 비슷한 크기로 섞였을 때만 맞다(모두 오른 쪽인데 보합이나 아주 작은 반대 움직임 하나뿐이면 틀린 것). 뒤 문장과 견줘 본다. 또 금리 인상 이야기인데 인하 쪽으로 쓴 것.
 4. time(때): 지난 일을 오늘 일로, 앞으로의 일정을 지난 일로 쓴 것, 날짜·요일·'밤사이'·'전 거래일'이 [자료]와 다른 것.
-5. rule(규칙): 사라·팔라는 말, 오늘 우리 증시가 오르거나 내릴 것이라는 예상.
+5. referent(가리키는 말): '두 회사'·'양사'·'이 업체'·'그는'처럼 앞을 가리키는 말인데 바로 앞 문장들에 그 이름이 나오지 않아 듣는 사람이 누구·무엇인지 모르는 것. fix에서 [자료]의 이름으로 바꾼다('두 회사의 시가총액은' → '삼성전자와 마이크론의 시가총액은').
+6. rule(규칙): 사라·팔라는 말, 오늘 우리 증시가 오르거나 내릴 것이라는 예상.
 
 짚지 않는 것:
 - 말투·문장 길이·이음말·되풀이·더 나은 표현·빠뜨린 소식·차례. 고치면 더 좋아질 것 같다는 까닭으로는 짚지 않는다.
@@ -135,8 +137,17 @@ function fixOk(fix: string, before: string, ok: (s: string) => boolean): boolean
   return !!fix && fix !== before && fix.length <= FIX_LEN && sentencesOf(fix).length === 1 && /(?:니다|니까)[.?]$/.test(fix) && !ADVICE_TO.test(fix) && ok(fix);
 }
 
+/** 지수의 한 주·한 달·올해 등락이 우리 종가와 다른 문장을 AI 없이 고친다(2026-12-27). 고친 원고가 거르기를 못 넘으면 받은 그대로 */
+export function periodFixes(paragraphs: readonly string[], periods: readonly IndexPeriod[], source: string): { paragraphs: string[]; notes: ScriptReviewNote[] } {
+  const f = fixScriptPeriods(paragraphs, periods);
+  if (!f.notes.length) return { paragraphs: [...paragraphs], notes: [] };
+  const usable = !!cleanBriefingScript({ paragraphs: f.paragraphs }, `${source} ${f.notes.map((n) => n.after).join(" ")}`);
+  const notes = f.notes.map((n): ScriptReviewNote => ({ key: n.key, kind: "number", problem: n.problem, before: n.before, ...(usable && n.after ? { after: n.after } : {}), action: !usable ? "kept" : n.after ? "fixed" : "dropped" }));
+  return { paragraphs: usable ? f.paragraphs : [...paragraphs], notes };
+}
+
 /**
- * 짚은 문장을 고침으로 바꾸고, 고칠 수 없으면 뺀다. 다 넣은 원고가 원고 거르기(문단 셋 이상·길이)를 못 넘으면 뺀 문장은 되돌려 둔다(kept, 관리자 종에 뜬다).
+ * 짚은 문장을 고침으로 바꾸고, 고칠 수 없으면 뺀다(뺀 문장에 기대는 바로 다음 문장도 같이, core briefing-script LEANING). 다 넣은 원고가 원고 거르기(문단 셋 이상·길이)를 못 넘으면 뺀 문장은 되돌려 둔다(kept, 관리자 종에 뜬다).
  * 원고를 비우는 일은 없다
  */
 export function applyScriptReview(paragraphs: readonly string[], problems: readonly ScriptProblem[], source: string): { paragraphs: string[]; notes: ScriptReviewNote[] } {
@@ -156,12 +167,15 @@ export function applyScriptReview(paragraphs: readonly string[], problems: reado
         continue;
       }
     }
+    const row = [...grid[i]!];
     grid[i]![j] = null;
+    for (let n = j + 1; n < row.length && (row[n] === null || LEANING.test(row[n]!)); n++) grid[i]![n] = null;
     if (cleanBriefingScript({ paragraphs: join() }, source)) {
-      notes.push({ ...base, action: "dropped" });
+      const also = row.slice(j + 1).filter((s, n) => s && grid[i]![j + 1 + n] === null);
+      notes.push({ ...base, ...(also.length ? { problem: `${p.problem} (기대는 다음 문장도 뺌: ${also.join(" ").slice(0, 60)})` } : {}), action: "dropped" });
       continue;
     }
-    grid[i]![j] = before;
+    grid[i] = row;
     notes.push({ ...base, action: "kept" });
   }
   return { paragraphs: notes.some((n) => n.action !== "kept") ? join() : [...paragraphs], notes };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isCoin, isKrClose, isPromo, isUsClose, spineCandidates, spineKinds, type LineupCandidate } from '../feed/lineup';
+import { isCoin, isKrClose, isPromo, isUsClose, reopenCandidates, spineCandidates, spineKinds, type LineupCandidate } from '../feed/lineup';
 
 const c = (id: number, title: string, extra: Partial<LineupCandidate> = {}): LineupCandidate => ({
   id,
@@ -74,4 +74,26 @@ test('줄기: 출근길은 뉴욕 마감 → 지표 → 우리 장, 퇴근길은
   // 이미 준 소식은 줄기에 넣지 않는다
   const again = spineCandidates(pool, 'am', { date: '2026-12-24', now, marketOpen: true, exclude: new Set([1]) });
   assert.deepEqual(again[0]!.picks.map((p) => p.id), [2]);
+});
+
+test('법안 기사에 코인 관심사가 붙어도 제목이 증시 갈래면 코인이 아니다(12-26 반도체수출통제법이 앞자리에서 빠졌다)', () => {
+  const topics = [{ topicId: 'crypto-reg', relevance: 0.64 }];
+  assert.ok(!isCoin(c(1, '트럼프 "대중 반도체 수출통제법 서명하겠다"', { topics })));
+  assert.ok(isCoin(c(2, '비트코인 5만 달러 돌파', { topics })));
+});
+
+test('쉬는 사이 나온 큰 소식: 여러 언론사가 다룬 증시 소식만, 지수 마감·코인·생활·쉬기 전 소식은 빼고 큰 것부터', () => {
+  const pool = [
+    c(1, '美 "중국과 무역휴전 내년 7월 10일까지 6개월 연장 합의"(종합)', { ageHours: 50, size: 7 }),
+    c(2, '트럼프 "대중 반도체 수출 통제법 서명하겠다"', { ageHours: 30, size: 9 }),
+    c(3, '뉴욕증시 이틀째 상승 마감', { ageHours: 50, size: 9 }),
+    c(4, '비트코인 5만 달러 돌파', { ageHours: 20, size: 9 }),
+    c(5, '관세청도 AI 해킹에 당했다…86만명 세관신고 정보 등 유출', { ageHours: 20, size: 9 }),
+    c(6, '미국, 중국산 수입품 관세 인상 예고', { ageHours: 90, size: 9 }),
+    c(7, '미국, 캐나다산 철강 관세 인상 예고', { ageHours: 20, size: 1 }),
+  ];
+  const outlets = new Map([[1, 7], [2, 9], [3, 9], [4, 9], [5, 9], [6, 9], [7, 2]]);
+  const got = reopenCandidates(pool, { sinceHours: 63, outletsOf: (id) => outlets.get(id) ?? 0, exclude: new Set() });
+  assert.deepEqual(got.map((x) => x.id), [2, 1]);
+  assert.deepEqual(reopenCandidates(pool, { sinceHours: 63, outletsOf: (id) => outlets.get(id) ?? 0, exclude: new Set([2]) }).map((x) => x.id), [1]);
 });

@@ -45,7 +45,7 @@ const out = await Promise.all(
     if (!input) return null;
     const source = briefingScriptPrompt(input);
     const bad = flip(r.data.paragraphs);
-    const [plain, flipped] = await Promise.all([reviewScript(r.data.paragraphs, source, dayLine(r.date, r.slot === "pm"), ask), bad ? reviewScript(bad.paragraphs, source, dayLine(r.date, r.slot === "pm"), ask) : null]);
+    const [plain, flipped] = await Promise.all([reviewScript(r.data.paragraphs, source, dayLine(r.date, r.slot === "pm"), { ask }), bad ? reviewScript(bad.paragraphs, source, dayLine(r.date, r.slot === "pm"), { ask }) : null]);
     return { r, plain, bad, flipped };
   }),
 );

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isMarketQuote, isMinorCoinTick } from '../feed/market';
-import { bestTopic, feedbackDelta, linkCap, MIN_RELEVANCE, perTopicShare, rankDistinct, rankFeed, todaysTopics, type RankCandidate } from '../feed/rankFeed';
+import { bestTopic, feedbackDelta, linkCap, MIN_RELEVANCE, perTopicShare, rankDistinct, rankFeed, reorderPicked, todaysTopics, type RankCandidate } from '../feed/rankFeed';
 import { sameStory } from '../feed/similar';
 import { TOPIC_GROUPS, TOPICS, whyLead } from '../topics/dictionary';
 
@@ -271,4 +271,14 @@ test('이슈 분석에 안 올리는 작은 코인 등락(2026-12-25 사용자 \
   // 코인 시세가 아닌 것
   assert.equal(isMinorCoinTick('영국, 납세정보 미제출자 가상자산 거래 제한 가능성'), false);
   assert.equal(isMinorCoinTick('나스닥 0.3% 상승 마감'), false);
+});
+
+test('다시 줄 세울 때 경제 관심사가 없는 큰 소식도 고른 자리를 지킨다(국제·IT 면 소식이 늘 맨 뒤로 밀렸다, 2026-12-27)', () => {
+  const pool = [c(1, 'economy'), c(2, 'world-only'), c(3, 'economy'), c(4, 'finance')];
+  const weights = { economy: 1, finance: 0.8 };
+  const got = [2, 1, 3, 4].map((id) => ({ ...rankFeed([pool.find((x) => x.id === 1)!], { economy: 1 }, new Set(), { limit: 1 })[0]!, clusterId: id }));
+  const out = reorderPicked(got, pool, weights, { limit: 4 });
+  assert.equal(out.length, 4);
+  assert.equal(out[0]!.clusterId, 2);
+  assert.deepEqual(out.map((r) => r.clusterId).sort(), [1, 2, 3, 4]);
 });

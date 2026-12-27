@@ -1,7 +1,8 @@
 import 'server-only';
 import { OPENAI_MODELS } from '@maengo/core/ai';
 import { slotName } from '@maengo/core/sections';
-import { REVIEW_SCHEMA, REVIEW_SYSTEM, applyReview, problemsOf, reviewPrompt, reviewTargets, type BriefingReview, type ReviewItem } from '../briefing-review';
+import type { IndexPeriod, WrongWeek } from '@maengo/core/index-period';
+import { REVIEW_SCHEMA, REVIEW_SYSTEM, applyReview, fixFlowPeriods, periodProblems, problemsOf, reviewPrompt, reviewTargets, wrongWeeks, type BriefingReview, type ReviewItem, type ReviewNote } from '../briefing-review';
 import type { TodayData } from '../types';
 import type { BriefingInsight } from './briefing-insight';
 import { openAiKey, openaiJson } from './openai';
@@ -28,6 +29,10 @@ export interface ReviewInput {
   amFlows?: { title: string; text: string }[];
   /** 권유 거르기(briefing-insight advises) */
   advises: (text: string) => boolean;
+  /** 지수의 한 주·한 달·올해 등락(market-tape indexPeriods). 소식이 틀려도 우리 종가로 고친다 */
+  periods?: readonly IndexPeriod[];
+  /** 쉬는 날 뒤 첫 출근길이면 쉬기 시작한 날(briefing-insight reopenSince) */
+  since?: string;
   ask?: ReviewAsk;
 }
 
@@ -43,13 +48,30 @@ export function reviewItems(items: TodayData['items']): ReviewItem[] {
 }
 
 /**
+ * AI 없이 고치는 것: 기간 등락이 우리 종가와 다르면 바꾸거나 뺀다(2026-12-27). AI 검수 앞뒤로 한 번씩(검수가 소식의 틀린 값을 되살릴 수 있다),
+ * AI 검수를 못 해도 이것은 한다
+ */
+function fixByRules(insight: BriefingInsight, input: ReviewInput, items: ReviewItem[], before: readonly WrongWeek[] = []): { insight: BriefingInsight; notes: ReviewNote[] } {
+  const periods = input.periods ?? [];
+  if (!periods.length) return { insight, notes: [] };
+  // 처음 글에서 틀린 것으로 밝혀진 숫자는 검수 뒤에도 기억한다(제목만 고쳐지고 다른 칸에 같은 숫자가 남는다)
+  const known = [...wrongWeeks(insight, periods), ...before];
+  const got = applyReview(insight, periodProblems(insight, periods, known), { items, known: input.known.join(' '), advises: input.advises, date: input.date, since: input.since });
+  const flows = got.insight.flows.map((f) => fixFlowPeriods(f, periods, known));
+  const more = flows.flatMap((f, i): ReviewNote[] => (f.notes.length ? [{ key: `f${i + 1}.칸`, kind: 'number', problem: f.notes.join(', ').slice(0, 80), before: got.insight.flows[i]!.title, action: 'fixed' }] : []));
+  return { insight: more.length ? { ...got.insight, flows: flows.map((f) => f.flow) } : got.insight, notes: [...got.notes, ...more] };
+}
+
+/**
  * 다 만든 브리핑을 한 번 더 읽고 고친다. 짚은 곳이 없으면 글은 그대로, 검수 기록(review)만 붙인다.
  * 검수를 못 하면(키 없음·AI 실패·시간 초과) 글은 그대로 두고 기록에 까닭을 남긴다
  */
-export async function reviewBriefing(insight: BriefingInsight, input: ReviewInput): Promise<BriefingInsight> {
+export async function reviewBriefing(given: BriefingInsight, input: ReviewInput): Promise<BriefingInsight> {
   const started = Date.now();
-  const targets = reviewTargets(insight);
   const items = reviewItems(input.items);
+  const first = fixByRules(given, input, items);
+  const insight = first.insight;
+  const targets = reviewTargets(insight);
   const ask = input.ask ?? defaultAsk;
   const done = (x: BriefingInsight, review: Omit<BriefingReview, 'at' | 'ms'>): BriefingInsight => ({ ...x, review: { at: new Date().toISOString(), ms: Date.now() - started, ...review } });
   if (!targets.length) return insight;
@@ -63,13 +85,15 @@ export async function reviewBriefing(insight: BriefingInsight, input: ReviewInpu
       }),
     ]).finally(() => clearTimeout(timer));
     const problems = problemsOf(raw, targets);
-    const { insight: fixed, notes } = applyReview(insight, problems, { items, known: input.known.join(' '), advises: input.advises, date: input.date });
-    const out = done(fixed, { notes });
+    const ai = applyReview(insight, problems, { items, known: input.known.join(' '), advises: input.advises, date: input.date, since: input.since });
+    const last = fixByRules(ai.insight, input, items, wrongWeeks(given, input.periods ?? []));
+    const notes = [...first.notes, ...ai.notes, ...last.notes];
+    const out = done(last.insight, { notes });
     console.info('[review] 검수', `${Date.now() - started}ms`, notes.length ? JSON.stringify(notes.map((n) => `${n.action} ${n.key} ${n.problem}`)) : '짚은 곳 없음');
     return out;
   } catch (e) {
     const error = String((e as Error)?.message ?? e).slice(0, 160);
     console.warn('[review] 검수 못 함, 만든 그대로', error);
-    return done(insight, { notes: [], error });
+    return done(insight, { notes: first.notes, error });
   }
 }

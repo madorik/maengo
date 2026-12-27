@@ -1,3 +1,4 @@
+import { fixPeriodPair, fixPeriods, type IndexPeriod, type WrongWeek } from "@maengo/core/index-period";
 import type { BriefingInsight } from "./server/briefing-insight";
 import { PUSH_MAX, PUSH_NOTE_MAX, cleanPushLine, cleanPushNote, plainHeadline, rowTitleOk, stalePush, unknownNumber } from "./insight-rules";
 
@@ -11,7 +12,8 @@ import { PUSH_MAX, PUSH_NOTE_MAX, cleanPushLine, cleanPushNote, plainHeadline, r
 
 /** 짚는 종류: 사실·숫자·뜻·때·규칙. 이 밖의 말맛·취향은 짚지 않는다 */
 export const REVIEW_KINDS = ["fact", "number", "wording", "time", "rule"] as const;
-export type ReviewKind = (typeof REVIEW_KINDS)[number];
+/** logic(분석 논리)·consistency(칸끼리 어긋남)는 증시 분석과 일정이 쓴다(lib/market-review.ts, 2026-12-27) */
+export type ReviewKind = (typeof REVIEW_KINDS)[number] | "logic" | "consistency";
 
 /** AI가 짚은 곳 하나 */
 export interface ReviewProblem {
@@ -78,6 +80,69 @@ export function newNumberPhrase(fix: string, source: string, before: string): bo
   return (fix.match(NUMBER_PHRASE) ?? []).some((n) => !src.includes(compact(n).replace(/\.$/, "")));
 }
 
+/** 기간 등락을 고친 알림 제목이 길이를 넘으면 그 지수 마디만 남긴다('코스피 한 주 1.86% 상승에도 반도체 지수 하락' → '코스피 한 주 1.86% 상승') */
+export function shortPeriodPush(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const m = /^(.*?한 주(?: 동안)? [+\-−]?\d+(?:\.\d+)?%(?:대)? ?(?:상승|하락|반등|급등|급락|강세|약세|올라|내려))/.exec(text.split(/[,…]/)[0]!);
+  return m && m[1]!.length <= max ? m[1]! : "";
+}
+
+/** 브리핑 어디에서든 틀린 한 주 등락으로 밝혀진 숫자. 다른 칸에서 기간 없이 되풀이해도 같이 고친다('S&P 500 7% 상승, …') */
+export function wrongWeeks(insight: BriefingInsight, periods: readonly IndexPeriod[]): WrongWeek[] {
+  const texts = [...reviewTargets(insight).map((t) => t.text), ...insight.flows.flatMap((f) => [...(f.reasons ?? []), f.figure ? `${f.figure.label} ${f.figure.value}` : ""])];
+  return texts.flatMap((t) => fixPeriods(t, periods).wrong ?? []);
+}
+
+/**
+ * 지수의 한 주·한 달·올해 등락이 우리 종가와 어긋난 칸(2026-12-27, @maengo/core/index-period). AI 검수는 소식과만 견줘 소식이 틀리면 못 잡았다
+ * (12-26 퇴근길 'S&P 500 한 주 7% 반등', 실제 1.8%). AI를 부르지 않는다. 고칠 수 없으면 fix가 빈 글(applyReview가 칸을 빼거나 첫 이슈 제목으로 바꾼다)
+ */
+export function periodProblems(insight: BriefingInsight, periods: readonly IndexPeriod[], known: readonly WrongWeek[] = wrongWeeks(insight, periods)): ReviewProblem[] {
+  if (!periods.length) return [];
+  return reviewTargets(insight).flatMap((t) => {
+    const f = fixPeriods(t.text, periods, { known });
+    if (!f.notes.length) return [];
+    const fix = f.bad ? "" : t.key === "push" ? shortPeriodPush(f.text, PUSH_MAX) : f.text;
+    return [{ key: t.key, kind: "number" as const, problem: f.notes.join(", ").slice(0, 80), fix }];
+  });
+}
+
+type FlowCell = BriefingInsight["flows"][number];
+
+/** 큰 숫자·시트 안 항목(근거·반론·숫자 목록·결과에 따라·할 일)의 기간 등락을 고친다. 못 고치면 그 칸을 뺀다. 고친 것이 없으면 받은 흐름 그대로 */
+export function fixFlowPeriods(flow: FlowCell, periods: readonly IndexPeriod[], known: readonly WrongWeek[] = []): { flow: FlowCell; notes: string[] } {
+  const notes: string[] = [];
+  if (!periods.length) return { flow, notes };
+  const one = (t: string): string => {
+    const f = fixPeriods(t, periods, { known });
+    notes.push(...f.notes);
+    return f.bad ? "" : f.text;
+  };
+  const pair = <T extends { label: string; value: string }>(p: T): T | null => {
+    const f = fixPeriodPair(p, periods, flow.title);
+    notes.push(...f.notes);
+    return f.pair;
+  };
+  const next: FlowCell = { ...flow };
+  if (next.figure) {
+    const figure = pair(next.figure);
+    if (figure) next.figure = figure;
+    else delete next.figure;
+  }
+  if (next.figureNote) next.figureNote = one(next.figureNote);
+  if (next.reasons) next.reasons = next.reasons.map(one).filter(Boolean);
+  if (next.counter) next.counter = one(next.counter);
+  if (next.numbers) next.numbers = next.numbers.flatMap((n) => pair(n) ?? []);
+  if (next.branches) {
+    const branches = next.branches.map((b) => ({ when: one(b.when), then: one(b.then) }));
+    if (branches.every((b) => b.when && b.then)) next.branches = branches;
+    else delete next.branches;
+  }
+  if (next.checklist) next.checklist = next.checklist.map((c) => ({ ...c, text: one(c.text) })).filter((c) => c.text);
+  if (next.numberNote) next.numberNote = one(next.numberNote);
+  return notes.length ? { flow: next, notes } : { flow, notes };
+}
+
 /** 해요체·합쇼체로 끝난 글(큰 제목·알림·개조식 자리엔 쓰지 않는다) */
 const POLITE_END = /(?:요|니다)[.!]?$/;
 /** 못 고친 잘못 가운데 칸을 빼는 종류(뜻이 어색한 정도로는 빼지 않는다) */
@@ -129,26 +194,30 @@ export const REVIEW_SYSTEM = `너는 경제 뉴스 데스크의 교열 기자다
 - 소식만으로 바로잡을 수 없으면 fix는 빈 문자열.
 key는 받은 칸 이름 그대로 쓴다. problem은 무엇이 잘못인지 30자 안팎 한 줄.`;
 
-export const REVIEW_SCHEMA = {
-  type: "object",
-  properties: {
-    problems: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          key: { type: "string" },
-          kind: { type: "string", enum: [...REVIEW_KINDS] },
-          evidence: { type: "string" },
-          problem: { type: "string" },
-          fix: { type: "string" },
+/** 짚은 곳을 받는 형식(종류만 자리마다 다르다) */
+export const reviewSchema = (kinds: readonly ReviewKind[]) =>
+  ({
+    type: "object",
+    properties: {
+      problems: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            key: { type: "string" },
+            kind: { type: "string", enum: [...kinds] },
+            evidence: { type: "string" },
+            problem: { type: "string" },
+            fix: { type: "string" },
+          },
+          required: ["key", "kind", "evidence", "problem", "fix"],
         },
-        required: ["key", "kind", "evidence", "problem", "fix"],
       },
     },
-  },
-  required: ["problems"],
-} as const;
+    required: ["problems"],
+  }) as const;
+
+export const REVIEW_SCHEMA = reviewSchema(REVIEW_KINDS);
 
 /** 검수에 넘기는 소식 하나 */
 export interface ReviewItem {
@@ -179,7 +248,7 @@ export function problemsOf(raw: unknown, targets: readonly ReviewTarget[]): Revi
   for (const p of list) {
     const key = String(p?.key ?? "").trim();
     const kind = String(p?.kind ?? "") as ReviewKind;
-    if (!keys.has(key) || !REVIEW_KINDS.includes(kind) || seen.has(key)) continue;
+    if (!keys.has(key) || !(REVIEW_KINDS as readonly ReviewKind[]).includes(kind) || seen.has(key)) continue;
     seen.add(key);
     const evidence = String(p?.evidence ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
     out.push({ key, kind, ...(evidence ? { evidence } : {}), problem: String(p?.problem ?? "").trim().slice(0, 80), fix: String(p?.fix ?? "").replace(/\s+/g, " ").trim() });
@@ -193,6 +262,8 @@ export interface ReviewEnv {
   known: string;
   advises: (text: string) => boolean;
   date: string;
+  /** 이날부터의 일은 알림에서 지난 일로 보지 않는다(쉬는 날 뒤 첫 출근길, insight-rules stalePush) */
+  since?: string;
 }
 
 /**
@@ -278,7 +349,7 @@ function accept(field: string, raw: string, before: string, source: string, max:
   if (newNumberPhrase(raw, source, before)) return "";
   if (field === "push") {
     const line = cleanPushLine(raw, source);
-    return line && line !== before && !stalePush(line, source, env.date) ? line : "";
+    return line && line !== before && !stalePush(line, source, env.date, env.since) ? line : "";
   }
   if (field === "pushNote") {
     const line = cleanPushNote(raw, source, push);

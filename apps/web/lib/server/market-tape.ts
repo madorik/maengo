@@ -1,5 +1,6 @@
 import 'server-only';
-import { isMarketClosedDate, lastTradingDay } from '@maengo/core/kst';
+import { indexPeriod, PERIOD_KEYS, periodsFromNotes, type IndexPeriod } from '@maengo/core/index-period';
+import { addDays, isMarketClosedDate, lastTradingDay } from '@maengo/core/kst';
 import type { DailyBar } from '@maengo/core/market-call';
 import {
   closeBoard,
@@ -294,6 +295,31 @@ async function flowHistory(day: string): Promise<FlowDay[]> {
     }),
   );
   return rows.filter((r): r is FlowDay => !!r);
+}
+
+/**
+ * 지수 여섯 개의 한 주·한 달·올해 등락(2026-12-27, @maengo/core/index-period): 기사에 적힌 'S&P 500 한 주 7% 반등'(실제 1.8%)을 그대로 쓰지 않게 우리가 센다.
+ * 국내 지수는 출근길이면 어제까지·퇴근길이면 오늘 마감까지, 뉴욕 지수는 늘 어젯밤 마감까지. 숫자판과 같은 일별 종가(같은 10분 캐시)이고,
+ * 네이버가 막혀 못 받은 지수는 증시 화면에 적어 둔 종가(market_notes 14일)로. 그래도 없으면 그 지수만 빠진다. 던지지 않는다
+ */
+export async function indexPeriods(date: string, pm: boolean): Promise<IndexPeriod[]> {
+  const us = addDays(date, -1);
+  const kr = pm ? date : us;
+  const list = [
+    { key: 'kospi', until: kr, closes: krCloses('KOSPI') },
+    { key: 'kosdaq', until: kr, closes: krCloses('KOSDAQ') },
+    { key: 'nasdaq', until: us, closes: usCloses('.IXIC') },
+    { key: 'sp500', until: us, closes: usCloses('.INX') },
+    { key: 'dow', until: us, closes: usCloses('.DJI') },
+    { key: 'sox', until: us, closes: usCloses('.SOX') },
+  ];
+  const got = await Promise.all(list.map(async (x) => ({ ...x, period: indexPeriod(PERIOD_KEYS[x.key]!, await x.closes.catch(() => []), x.until) })));
+  const missing = got.filter((x) => !x.period);
+  if (!missing.length) return got.map((x) => x.period!);
+  const { data, error } = await db.from('market_notes').select('day,key,value').in('key', missing.map((x) => x.key)).lte('day', kr);
+  if (error) console.warn('[market-tape] 적어 둔 종가 읽기 실패', error.message);
+  const rows = (data ?? []) as { day: string; key: string; value: number }[];
+  return got.flatMap((x) => (x.period ? [x.period] : periodsFromNotes(rows.filter((r) => r.key === x.key && r.day <= x.until), x.until)));
 }
 
 const plusDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);

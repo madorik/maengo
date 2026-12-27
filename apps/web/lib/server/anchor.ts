@@ -4,7 +4,8 @@ import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
 import { PREVIEW_PUBLIC } from '@maengo/core/market-call';
-import { anchorFull, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, previewSpeech, slotWords, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { anchorFull, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { periodLine, type IndexPeriod } from '@maengo/core/index-period';
 import { addDays, isMarketClosedDate, kstDate } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
 import { COMMON_BRIEFING, slotName } from '@maengo/core/sections';
@@ -22,6 +23,7 @@ import { recordUse } from './limits';
 import { encodeMp3 } from './mp3';
 import { openAiKey, openaiJson } from './openai';
 import { loadProfile, type Profile } from './profile';
+import { indexPeriods } from './market-tape';
 import { reviewScript } from './script-review';
 
 // 앵커 브리핑(2026-12-05 사용자 '너가 얘기한 대로 진행해 봐, 구현까지 시작해', 이름 '앵커 브리핑'). Premium만 → 2026-12-25부터 Free도 출근길은 끝까지(core/briefing-script anchorFull).
@@ -102,12 +104,26 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
   if (!apiKey) return run;
   const source = briefingScriptPrompt(input);
   let t = Date.now();
-  const draft = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length }), user: source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
+  const draft = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, week: !!input.week }), user: source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
   run.ms.draft = Date.now() - t;
   run.draft = ((draft as { paragraphs?: unknown }).paragraphs as unknown[] | undefined)?.filter((p): p is string => typeof p === 'string') ?? [];
   if (!run.draft.length) return run;
   if (mode === 'none') {
     run.paragraphs = cleanBriefingScript(draft, source);
+    // 거르기에 걸려 빠질 문장이 있으면 그 문장만 고쳐 쓰게 한 번 더 부른다(2026-12-27: 이름을 말한 앞 문장이 빠지고 '두 회사의 시가총액은…'만 남았다).
+    // 고친 원고가 덜 빠질 때만 쓴다. 걸린 문장이 없으면(보통) 부르지 않는다
+    const held = heldSentences(draft, source);
+    if (!held.length) return run;
+    console.info('[anchor] 빠질 문장 고쳐 쓰기', JSON.stringify(held.map((h) => h.sentence.slice(0, 60))));
+    t = Date.now();
+    run.issues = held;
+    const fixed = await editRaw(run.draft, held, source, kinds.edit, true);
+    run.ms.edit = Date.now() - t;
+    const again = fixed ? cleanBriefingScript(fixed, source) : null;
+    if (again && heldSentences(fixed, source).length < held.length) {
+      run.edited = true;
+      run.paragraphs = again;
+    }
     return run;
   }
   if (mode === 'judge') {
@@ -130,10 +146,15 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
 
 /** 루나 데스크 다듬기(짚은 곳이 있으면 그곳 위주로). 못 하면 null */
 export async function editDraft(draft: string[], issues: BriefingIssue[], source: string, kind = 'anchor_edit'): Promise<string[] | null> {
+  const edited = await editRaw(draft, issues, source, kind);
+  return edited ? cleanBriefingScript(edited, source) : null;
+}
+
+/** 다듬기 답 그대로(거르기 전) */
+async function editRaw(draft: string[], issues: BriefingIssue[], source: string, kind: string, withSource = false): Promise<unknown> {
   const apiKey = openAiKey();
   if (!apiKey) return null;
-  const edited = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind, system: BRIEFING_EDIT_SYSTEM, user: briefingEditPrompt(draft, issues), schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script_edit', timeoutMs: 60_000, effort: 'medium' }).catch(() => null);
-  return edited ? cleanBriefingScript(edited, source) : null;
+  return openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind, system: BRIEFING_EDIT_SYSTEM, user: briefingEditPrompt(draft, issues, withSource ? source : ''), schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script_edit', timeoutMs: 60_000, effort: 'medium' }).catch(() => null);
 }
 
 /** 원고 검사(판단 모델). 키가 없거나 실패하면 '짚은 곳 없음'이 아니라 다듬기로 넘어가게 문제 하나를 돌려준다 */
@@ -289,7 +310,8 @@ const idsOf = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter
  * - 내 관심 링크 소식(그 링크를 넣은 회원만 받는다)은 소식에서도 이슈에서도 뺀다
  * 시험(scripts/shared-anchor-try.ts)도 같은 재료를 쓴다
  */
-export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit<SharedAnchor, 'v' | 'paragraphs' | 'at'> & { input: BriefingScriptInput } | null> {
+export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit<SharedAnchor, 'v' | 'paragraphs' | 'at'> & { input: BriefingScriptInput; periods: IndexPeriod[] } | null> {
+  const periodsJob = indexPeriods(date, slot === 'pm').catch(() => [] as IndexPeriod[]);
   const { data, error } = await db
     .from('briefing_insights')
     .select('user_id,f0:data->flows->0->ids,f1:data->flows->1->ids,f2:data->flows->2->ids,f3:data->flows->3->ids,f4:data->flows->4->ids')
@@ -322,11 +344,15 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
       .map((x) => x.f)
       .slice(0, SHARED_MAX_ISSUES);
     if (!chosen.length) continue;
+    const periods = await periodsJob;
+    const week = periodLine(periods);
     return {
+      periods,
       input: {
         dateLabel: dateLabel(date),
         slotLabel: slotName(slot, date),
         ...(isMarketClosedDate(date) ? { marketClosed: true } : boardOf(slot, row)),
+        ...(week ? { week } : {}),
         headline: '',
         issues: withPreview(
           chosen.map((f) => ({
@@ -369,7 +395,7 @@ export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<Sha
       return null;
     }
     // 음성을 만들기 전에 자료와 견줘 틀린 문장만 고치거나 뺀다(못 하면 쓴 그대로)
-    const { paragraphs, review } = await reviewScript(draft, briefingScriptPrompt(built.input), dayLine(date, slot === 'pm'));
+    const { paragraphs, review } = await reviewScript(draft, briefingScriptPrompt(built.input), dayLine(date, slot === 'pm'), { periods: built.periods });
     const anchor: SharedAnchor = { v: VERSION, paragraphs, topics: built.topics, ids: built.ids, rows: built.rows, at: new Date().toISOString(), review };
     const { error } = await db.from('briefing_anchors').upsert({ date, slot, data: anchor }, { onConflict: 'date,slot', ignoreDuplicates: true });
     if (error) {

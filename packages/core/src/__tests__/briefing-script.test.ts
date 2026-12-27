@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { anchorFull, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, spokenNumbers } from '../briefing-script';
+import { indexPeriod } from '../index-period';
+import { anchorFull, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, fixScriptPeriods, heldSentences, keepSentences, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, spokenNumbers } from '../briefing-script';
 
 test('앵커 브리핑 끝까지: Premium은 늘, Free는 출근길만(2026-12-25)', () => {
   assert.equal(anchorFull(true, 'pm'), true);
@@ -141,4 +142,37 @@ test('우리 장 앞 숫자: 자료에 넣고, 규칙은 장이 열리는 날만
   assert.match(briefingScriptSystem({ board: true }), /\[우리 장 앞 숫자\]/);
   assert.doesNotMatch(briefingScriptSystem({ board: true, marketClosed: true }), /\[우리 장 앞 숫자\]/);
   assert.doesNotMatch(briefingScriptSystem(), /\[우리 장 앞 숫자\]/);
+});
+
+// 2026-12-26 퇴근길 5번째 문단: 회사 이름을 말한 앞 문장이 숫자 검사에 걸려 빠지고 '두 회사의 시가총액은…'만 남았다
+test('문장을 빼면 그 문장에 기대는 다음 문장도 같이 뺀다', () => {
+  const s = ['삼성전자는 9조 원, 마이크론은 8조 원을 벌었습니다.', '두 회사의 시가총액은 비슷한 수준입니다.', '이는 메모리 가격이 오른 영향입니다.', '한편 유가는 내렸습니다.'];
+  const out = keepSentences(s, (x) => !x.includes('9조'));
+  assert.deepEqual(out.kept, ['한편 유가는 내렸습니다.']);
+  assert.deepEqual(out.held.map((h) => h.leaning), [false, true, true]);
+  assert.deepEqual(keepSentences(s, () => true).kept, s);
+  // 문단이 가리키는 말로 열면 누구인지 모른다
+  assert.deepEqual(keepSentences(s.slice(1), () => true).kept, s.slice(2));
+});
+
+test('기대는 말이 아닌 것: 이 밖에·이런 가운데·그 밖에', () => {
+  const s = ['숫자 9.', '이 밖에 유가도 내렸습니다.'];
+  assert.deepEqual(keepSentences(s, (x) => !x.includes('9')).kept, [s[1]]);
+  assert.deepEqual(keepSentences(['숫자 9.', '이런 가운데 환율은 올랐습니다.'], (x) => !x.includes('9')).kept, ['이런 가운데 환율은 올랐습니다.']);
+});
+
+test('빠질 문장은 까닭과 함께 돌려줘 고쳐 쓰게 한다', () => {
+  const got = heldSentences({ paragraphs: ['12월 26일 토요일 오후 경제 브리핑입니다.', '삼성전자 주가가 77% 올랐습니다. 두 회사의 시가총액은 비슷합니다.'] }, '날짜: 12월 26일 토요일\n삼성전자 주가 5% 상승');
+  assert.deepEqual(got.map((h) => h.paragraph), [2, 2]);
+  assert.match(got[0]!.problem, /자료에 없는 숫자/);
+  assert.match(got[1]!.problem, /이름부터/);
+  assert.deepEqual(heldSentences({ paragraphs: ['삼성전자 주가가 5% 올랐습니다.'] }, '삼성전자 주가 5% 상승'), []);
+});
+
+test('원고의 한 주 등락도 우리 종가로 고친다', () => {
+  const sp = indexPeriod('S&P500', [{ day: '2026-12-17', close: 7196.6 }, { day: '2026-12-18', close: 7301.33 }, { day: '2026-12-24', close: 7430.93 }], '2026-12-26')!;
+  const out = fixScriptPeriods(['기술주가 되살아나면서 S&P 500은 지난주 7% 상승했습니다. 거래는 한산했습니다.'], [sp]);
+  assert.match(out.paragraphs[0]!, /1\.8% 상승했습니다\. 거래는 한산했습니다\.$/);
+  assert.equal(out.notes.length, 1);
+  assert.deepEqual(fixScriptPeriods(['거래는 한산했습니다.'], [sp]).notes, []);
 });

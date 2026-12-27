@@ -14,6 +14,16 @@ export interface PendingVec {
   vec: number[];
 }
 
+/** 새 글은 처음 나온 지 이만큼(시간) 안인 묶음에만 붙는다 */
+export const CLUSTER_SPAN_HOURS = 36;
+
+/**
+ * 이 글이 그 묶음의 때에 드는지(둘 다 ms). 2026-12-27까지는 때를 보지 않아, 며칠 이어지는 사건의 새 전개가 처음 만든 묶음에 계속 붙었다:
+ * 12-25 '트럼프 "칩통제법 서명" 中 "단호대응"'(언론사 17곳)이 12-21에 만든 묶음에 붙어 나흘 지난 소식이 됐고, 사흘 치만 보는 브리핑 후보에서 아예 빠졌다.
+ * 묶음은 72시간 안의 글로 이어져 '한은 이전' 묶음은 여드레를 갔다. 때가 지난 묶음과 닮은 글은 새 묶음이 되고, 이미 준 소식의 되풀이는 고를 때 거른다(deliveries.ts retold)
+ */
+export const inSpan = (itemAt: number, firstSeen: number): boolean => itemAt - firstSeen <= CLUSTER_SPAN_HOURS * 3_600_000;
+
 /**
  * 새 글을 오래된 것부터 하나씩 가장 가까운 묶음에 붙인다(코사인 ≥ threshold, 같은 출처가 이미 있는 묶음은 건너뜀). 못 붙으면 새 묶음을 만든다.
  * 이번에 만든 새 묶음에도 다음 글이 붙을 수 있다.
@@ -22,6 +32,7 @@ export interface PendingVec {
  * 이번 실행에 바뀐 묶음(붙어서 중심이 움직인 기존 묶음·새 묶음)만 견준다. 결과는 같다:
  * - 기존 묶음이 처음 붙을 때는 중심이 그대로라, 붙는 글과 처음 상태 코사인이 기준 이상이어야 한다 → 그 글의 near에 들어 있다.
  * - 한 번도 안 붙은 묶음은 중심이 그대로라 near 밖이면 기준 아래 → 최댓값이 되어도 붙지 않으니 결과에 영향이 없다.
+ * joinable을 주면 그 묶음에 붙어도 되는지도 본다(때가 지난 묶음은 건너뜀, inSpan).
  * existing에는 near에 나온 기존 묶음만 넣으면 된다. pending은 오래된 것부터 정렬해서 넘긴다.
  */
 export function assignPending<G extends VecGroup>(
@@ -30,6 +41,7 @@ export function assignPending<G extends VecGroup>(
   near: Map<number, number[]>,
   threshold: number,
   fresh: (it: PendingVec) => G,
+  joinable: (it: PendingVec, g: G) => boolean = () => true,
 ): { assigned: Map<number, G>; joined: number; created: G[] } {
   const centroid = new Map<G, number[]>();
   const centroidOf = (g: G) => centroid.get(g) ?? centroid.set(g, normalize(g.sum)).get(g)!;
@@ -42,7 +54,7 @@ export function assignPending<G extends VecGroup>(
     let best: G | null = null;
     let bestCos = -1;
     const consider = (g: G) => {
-      if (it.sourceId != null && g.sources.has(it.sourceId)) return;
+      if ((it.sourceId != null && g.sources.has(it.sourceId)) || !joinable(it, g)) return;
       const s = cosine(it.vec, centroidOf(g));
       if (s > bestCos) [best, bestCos] = [g, s];
     };

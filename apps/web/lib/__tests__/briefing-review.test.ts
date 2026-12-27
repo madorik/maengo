@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyReview, problemsOf, reviewPrompt, reviewSummary, reviewTargets, type ReviewEnv } from "../briefing-review";
+import { indexPeriod, type IndexPeriod } from "@maengo/core/index-period";
+import { applyReview, fixFlowPeriods, periodProblems, shortPeriodPush, problemsOf, reviewPrompt, reviewSummary, reviewTargets, type ReviewEnv } from "../briefing-review";
 import type { BriefingInsight } from "../server/briefing-insight";
 
 // 2026-12-26 출근길 실제 큰 제목('…해킹에 상승폭 반납…')과 12-26 점검에서 나온 숫자 칸 잘못을 본뜬 브리핑
@@ -157,4 +158,33 @@ test("고침에 새로 넣은 숫자 덩어리는 소식에 그 꼴로 있어야
   const { insight: out, notes } = applyReview(insight(), [{ key: "f1.fact", kind: "number", problem: "x", fix: "한때 4만9천 달러" }], env());
   assert.equal(out.flows[0]!.fact, undefined);
   assert.equal(notes[0]!.action, "dropped");
+});
+
+// 2026-12-26 퇴근길 'S&P 500 한 주 7% 반등'(실제 1.8%): 원문 기사가 틀려 소식과만 견준 검수가 못 잡았다
+const weekly = (name: string, from: number, to: number): IndexPeriod => indexPeriod(name, [{ day: "2026-12-17", close: from }, { day: "2026-12-18", close: from }, { day: "2026-12-23", close: to }, { day: "2026-12-24", close: to }], "2026-12-26")!;
+const periods = [weekly("S&P500", 7301.33, 7430.93), weekly("코스피", 5150.48, 5246.43)];
+
+test("한 주 등락은 우리 종가로 고친다: 큰 제목·알림·이슈 줄, AI를 부르지 않는다", () => {
+  const got = { ...insight(), headline: "S&P 500 한 주 7% 반등, 사상 최고치엔 아직 5% 넘게 밑돌아", push: "S&P 500 한 주 7% 반등" };
+  const p = periodProblems(got, periods);
+  assert.deepEqual(p.map((x) => x.key), ["headline", "push"]);
+  for (const x of p) assert.match(x.fix, /1\.8%/, x.key);
+  assert.deepEqual(periodProblems(insight(), periods), []);
+  assert.deepEqual(periodProblems(got, []), []);
+});
+
+test("시트 안 큰 숫자·근거·숫자 목록도 같이 고치고, 맞는 흐름은 받은 그대로", () => {
+  const flow = { ...insight().flows[0]!, title: "S&P 500 한 주 7% 반등", figure: { value: "+7%", label: "S&P 500 한 주 등락" }, reasons: ["기술주 반등에 힘입어 S&P 500 지난주 7% 상승", "연말 거래 감소"] };
+  const out = fixFlowPeriods(flow, periods);
+  assert.ok(out.notes.length >= 2);
+  assert.ok(!/7%/.test(JSON.stringify([out.flow.figure, out.flow.reasons]).replace(/1\.7\d?%/g, "")));
+  assert.ok(out.flow.reasons!.includes("연말 거래 감소"));
+  const same = insight().flows[0]!;
+  assert.equal(fixFlowPeriods(same, periods).flow, same);
+});
+
+test("기간을 붙여 길어진 알림 제목은 그 지수 마디만(12-27 '코스피 1.86% 상승에도')", () => {
+  assert.equal(shortPeriodPush("코스피 한 주 1.86% 상승에도 반도체 지수 하락", 24), "코스피 한 주 1.86% 상승");
+  assert.equal(shortPeriodPush("코스피 한 주 1.86% 상승", 24), "코스피 한 주 1.86% 상승");
+  assert.equal(shortPeriodPush("반도체 지수 하락에 국내 반도체주까지 줄줄이 흔들", 24), "");
 });

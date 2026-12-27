@@ -1,5 +1,5 @@
-import { marketDriver } from './driver';
-import { KR_INDEX, US_INDEX } from './impact';
+import { DRIVERS, headlineBoost, HEADLINE_OUTLETS, isMarketHeadline, marketDriver } from './driver';
+import { impactOf, KR_INDEX, US_INDEX } from './impact';
 import { baseScore, type RankCandidate } from './rankFeed';
 
 // 공통 브리핑의 소식 차례(2026-12-24 사용자 '경제 뉴스라고 하면 국내, 해외 특히 미국이랑 엮어서 보는 게 좋지 않나?' → 제안 뒤 '응 그렇게 진행해, 코인은 1개로').
@@ -27,6 +27,9 @@ const COIN_TITLE = /(비트코인|이더리움|리플|솔라나|도지코인|가
 /** 코인 소식인지: 요약 분류가 crypto거나, 코인 관심사가 크게 붙었거나, 제목에 코인 이름이 있다 */
 export function isCoin(c: Pick<LineupCandidate, 'title' | 'topics' | 'category'>): boolean {
   if (c.category === 'crypto') return true;
+  // 요약 전 분류는 임베딩이 붙인 것이라 법안 기사에 '가상자산 규제'가 붙는다: '반도체수출통제법'(언론사 12곳)이 crypto-reg 0.64로 코인 취급을 받아 앞자리에서 빠졌다(2026-12-27).
+  // 제목이 증시 갈래면 제목만 본다
+  if (marketDriver(c.title)) return COIN_TITLE.test(c.title ?? '');
   if (c.topics.some((t) => COIN_TOPICS.has(t.topicId) && t.relevance >= 0.6)) return true;
   return !!c.title && COIN_TITLE.test(c.title);
 }
@@ -76,10 +79,10 @@ const MOVE = /(마감|일제히|혼조|이틀째|사흘째|나흘째|닷새째|�
 const NOT_US_CLOSE = /(출발|개장|장중|선물|전망|목표|ETF|상장|편입|수익률|순매수|따져|분석|비밀|가능|만기)/;
 const NOT_KR_CLOSE = /(출발|개장|장중|오전|장 초반|선물|전망|목표|ETF|상장|수익률|따져|가능|만기)/;
 
-/** 밤사이 뉴욕 마감(출근길 첫 자리): 미국 지수 + 등락, 장 시작·전망 기사 아님, 12시간 안 */
-export function isUsClose(c: Pick<LineupCandidate, 'title' | 'ageHours'>): boolean {
+/** 밤사이 뉴욕 마감(출근길 첫 자리): 미국 지수 + 등락, 장 시작·전망 기사 아님, 12시간 안(쉬는 날 뒤 첫 출근길은 쉬는 사이 전체, maxAge) */
+export function isUsClose(c: Pick<LineupCandidate, 'title' | 'ageHours'>, maxAge = 12): boolean {
   const t = c.title ?? '';
-  return c.ageHours <= 12 && US_INDEX.test(t) && MOVE.test(t) && !NOT_US_CLOSE.test(t);
+  return c.ageHours <= maxAge && US_INDEX.test(t) && MOVE.test(t) && !NOT_US_CLOSE.test(t);
 }
 
 /**
@@ -117,18 +120,18 @@ export function spineKinds(slot: LineupSlot, marketOpen: boolean): SpineKind[] {
   return marketOpen ? ['kr-close', 'fx-rates'] : ['fx-rates'];
 }
 
-function fits(kind: SpineKind, c: LineupCandidate, date: string, now: Date): boolean {
+function fits(kind: SpineKind, c: LineupCandidate, date: string, now: Date, usCloseHours?: number): boolean {
   if (isCoin(c) || isPromo(c.title)) return false;
   switch (kind) {
     case 'us-close':
-      return isUsClose(c);
+      return isUsClose(c, usCloseHours);
     case 'kr-close':
       return isKrClose(c, date, now);
     case 'macro':
       // 지표·정책 말이 있어도 증시 갈래가 아니면 앞자리에 두지 않는다('한은→세종 지방이전', 2026-12-26)
       return c.ageHours <= 24 && isMacro(c) && !isUsClose(c) && !!marketDriver(c.title);
     case 'fx-rates':
-      return c.ageHours <= 12 && !!c.title && FX_RATES.test(c.title) && !KR_INDEX.test(c.title);
+      return c.ageHours <= 12 && !!c.title && FX_RATES.test(c.title) && !KR_INDEX.test(c.title) && !!marketDriver(c.title);
     case 'kr-today':
       return isKrToday(c) && !isUsClose(c) && !!marketDriver(c.title);
   }
@@ -147,17 +150,40 @@ function spineScore(kind: SpineKind, c: LineupCandidate): number {
 export function spineCandidates<C extends LineupCandidate>(
   pool: readonly C[],
   slot: LineupSlot,
-  opts: { date: string; now: Date; marketOpen: boolean; exclude: ReadonlySet<number> },
+  opts: { date: string; now: Date; marketOpen: boolean; exclude: ReadonlySet<number>; /** 뉴욕 마감 기사를 이만큼(시간) 전까지 본다. 없으면 12 */ usCloseHours?: number },
 ): { kind: SpineKind; picks: C[] }[] {
   const used = new Set<number>();
   const out: { kind: SpineKind; picks: C[] }[] = [];
   for (const kind of spineKinds(slot, opts.marketOpen)) {
     const picks = pool
-      .filter((c) => !opts.exclude.has(c.id) && !used.has(c.id) && fits(kind, c, opts.date, opts.now))
+      .filter((c) => !opts.exclude.has(c.id) && !used.has(c.id) && fits(kind, c, opts.date, opts.now, opts.usCloseHours))
       .sort((a, b) => spineScore(kind, b) - spineScore(kind, a) || a.id - b.id)
       .slice(0, 3);
     for (const c of picks) used.add(c.id);
     out.push({ kind, picks });
   }
   return out;
+}
+
+/** 쉬는 날 뒤 첫 출근길에 넣는 '쉬는 사이 큰 소식' 수 */
+export const REOPEN_CAP = 2;
+
+/**
+ * 쉬는 날(주말·휴장) 뒤 첫 출근길에 넣을, 우리 장이 멈춘 사이 나온 큰 증시 소식(2026-12-27 점검): 언론사 여러 곳이 다룬 소식을 큰 순서로.
+ * 쉬는 날 브리핑은 알림이 없고 읽는 사람도 적은데(12-19~27 하루 1~5명), 월요일 출근길은 그 브리핑에 나온 소식을 '이미 준 것'으로 빼고 새로움(18시간)으로 골라
+ * 금요일 밤~일요일에 나온 큰 소식('트럼프 칩통제법 서명')을 말하지 않았다. 지수 마감은 따로 앞자리(us-close)가 있고 기업 하나의 소식은 뺀다
+ */
+export function reopenCandidates<C extends LineupCandidate>(pool: readonly C[], opts: { sinceHours: number; outletsOf: (id: number) => number; exclude: ReadonlySet<number> }): C[] {
+  const score = (c: C) => {
+    const k = marketDriver(c.title);
+    const major = impactOf(c) === 'major' ? 1.5 : 1;
+    return (k ? DRIVERS[k].boost : 0) * headlineBoost(c.title, opts.outletsOf(c.id)) * major * (1 + 0.3 * Math.log(Math.max(1, c.size))) * Math.exp(-Math.max(0, c.ageHours) / 72);
+  };
+  return pool
+    .filter((c) => {
+      if (opts.exclude.has(c.id) || c.isVideo || c.ageHours > opts.sinceHours || isCoin(c) || isPromo(c.title) || isSideStory(c)) return false;
+      const kind = marketDriver(c.title);
+      return kind !== 'index' && opts.outletsOf(c.id) >= HEADLINE_OUTLETS && isMarketHeadline(c.title, opts.outletsOf(c.id));
+    })
+    .sort((a, b) => score(b) - score(a) || a.id - b.id);
 }
