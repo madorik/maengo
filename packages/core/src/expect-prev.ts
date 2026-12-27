@@ -164,6 +164,51 @@ export async function fredPrev(title: string, expect: string, get: FredGet): Pro
   }
 }
 
+const monthOf = (date: string) => `${Number(date.slice(5, 7))}월`;
+
+/** 시장 예상이 없어도 보이는 직전 값(2026-12-27, core/event-facts EventLast와 같은 꼴). 대표 값 하나: 물가는 전년 대비, 생산자물가·소매판매는 전월 대비, 고용은 늘어난 일자리, 성장률은 연율 */
+export async function fredLast(key: 'cpi' | 'pce' | 'ppi' | 'retail' | 'jobs' | 'gdp' | 'fomc', get: FredGet): Promise<{ value: string; basis?: string; period?: string } | undefined> {
+  const spec = SPECS.find((x) => x.key === key)!;
+  const s = spec.series;
+  if (key === 'fomc') {
+    const [lo, up] = await Promise.all([get(s.lower!), get(s.upper!)]);
+    return lo[0] && up[0] ? { value: `${lo[0].value.toFixed(2)}~${up[0].value.toFixed(2)}%` } : undefined;
+  }
+  if (key === 'gdp') {
+    const a = (await get(s.level!))[0];
+    return a ? { value: a.value < 0 ? `${pct(a.value)} 역성장` : pct(a.value), basis: '연율', period: `${Math.floor((Number(a.date.slice(5, 7)) - 1) / 3) + 1}분기` } : undefined;
+  }
+  if (key === 'jobs') {
+    const [a, b] = await get(s.level!);
+    if (!a || !b || months(b.date, a.date) !== 1) return undefined;
+    const diff = Math.round((a.value - b.value) * 1000);
+    return { value: `${countText(diff, '명')}${diff < 0 ? ' 감소' : ''}`, basis: diff < 0 ? '일자리' : '늘어난 일자리', period: monthOf(a.date) };
+  }
+  const lead = spec.lead!;
+  const obs = await get(s[lead]!);
+  const v = change(obs, lead === 'yoy' ? 12 : 1);
+  if (v === undefined) return undefined;
+  // 소매판매는 늘고 주는 말을 붙인다(물가는 오름이 보통이라 값만)
+  return { value: spec.kind === 'amount' && round1(v) > 0 ? `${pct(v)} 증가` : signed(v, spec.kind, ''), basis: BASIS_LABEL[lead], period: monthOf(obs[0]!.date) };
+}
+
+/** 최근에 기준금리를 올렸는지 내렸는지(연준 상단 일별 값, 최근 것 먼저). 관측 안에 바뀐 적이 없으면 undefined */
+export function rateMove(obs: readonly FredObs[]): 'up' | 'down' | undefined {
+  const at = obs.findIndex((o) => o.value !== obs[0]?.value);
+  return at < 0 ? undefined : obs[0]!.value > obs[at]!.value ? 'up' : 'down';
+}
+
+/** 관측마다 언제 어떤 값으로 알려져 있었는지(FRED 기록, core/event-record printsOf). from~to 사이에 바뀐 값이 줄마다 온다. 한 시리즈에 한 번만 부른다 */
+export async function fetchFredVintages(apiKey: string, id: string, opts: { from: string; to: string; since: string }, timeoutMs = 8_000): Promise<{ date: string; from: string; to: string; value: number }[]> {
+  const url =
+    `https://api.stlouisfed.org/fred/series/observations?series_id=${encodeURIComponent(id)}&api_key=${encodeURIComponent(apiKey)}` +
+    `&file_type=json&limit=5000&observation_start=${opts.since}&realtime_start=${opts.from}&realtime_end=${opts.to}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = (await res.json()) as { observations?: { date?: string; value?: string; realtime_start?: string; realtime_end?: string }[] };
+  return (json.observations ?? []).flatMap((o) => (o.value && o.value !== '.' && Number.isFinite(Number(o.value)) ? [{ date: String(o.date), from: String(o.realtime_start), to: String(o.realtime_end), value: Number(o.value) }] : []));
+}
+
 /** 직전 값을 읽는 시점: 일정 하루 전(발표 값이 새지 않게)과 어제(FRED는 오늘 뒤 시점을 받지 않는다) 가운데 이른 날 */
 export const prevAsOf = (eventDate: string, today: string): string => {
   const a = plusDays(eventDate, -1);

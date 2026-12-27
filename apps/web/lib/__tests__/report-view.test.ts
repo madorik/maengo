@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayClose, eventDays, firstDay, nextWeekNumbers, roundLine, shortTitle, sinceCell, slashDate, splitTitle, tinyTitle, weekDays, weekRows } from '../report-view';
+import { marketDays } from '@maengo/core/market-days';
+import { dayClose, eventDays, firstDay, kospiMove, nextWeekNumbers, roundLine, shortTitle, sinceCell, slashDate, splitTitle, tinyTitle, weekDays, weekRows } from '../report-view';
 
 const events = [
   { k: 0, date: '2026-11-30', title: '증안펀드 논의', teaser: '금융권 논의가 열려요. 둘째 문장.', watch: undefined },
@@ -73,6 +74,7 @@ test('다음 주에 나올 숫자: FOMC는 한국 다음 날 새벽, 미국 지�
   assert.deepEqual(list, [
     { date: '2026-12-10', time: '새벽 4시', label: 'FOMC 금리 결정' },
     { date: '2026-12-10', time: '밤 10:30', label: '미국 소비자물가(CPI)' },
+    { date: '2026-12-10', time: '', label: '선물·옵션 동시 만기' }, // 투자자 날짜(2026-12-27)
   ]);
 });
 
@@ -153,4 +155,32 @@ test("일정 칸 도우미(2026-12-26): 값·기준 나누기, 관련 기사 고
   assert.equal(repeats("전세 대출 이자 부담과 청약 계획 점검", "일본은행 금리 인상 엔화 환율이 갈림"), false);
   assert.deepEqual(askAbout({ title: "일본은행 금융정책회의, 금리차에 엔화 긴장", tags: ["환율", "국내 주식"] }), ["일본은행 결정 뒤,", "환율과 물가는 어느 쪽일까요?"]);
   assert.deepEqual(askAbout({ title: "미국 생산자물가, 긴장", tags: ["미국 주식", "물가·생활비"] }), ["미국 생산자물가 발표 뒤,", "뉴욕 증시와 국내 증시는 어느 쪽일까요?"]);
+});
+
+// 2026-12-27 '이번 주 일정' 개선: 발표가 없어도 투자자 날짜가 있는 날은 탭을 만든다
+test('날짜 페이지에 투자자 날짜: 발표 없는 날도 열고, 발표 있는 날에는 덧붙인다', () => {
+  const md = marketDays('2026-12-28');
+  const days = eventDays([{ k: 0, date: '2027-01-01' }, { k: 1, date: '2026-12-31' }], md);
+  assert.deepEqual(days.map((d) => d.date).slice(0, 2), ['2026-12-28', '2026-12-29']);
+  assert.deepEqual(days[0]!.ks, []);
+  assert.ok(days[0]!.days!.length >= 1);
+  assert.deepEqual(days.find((d) => d.date === '2026-12-31')!.ks, [1]);
+  assert.ok(days.find((d) => d.date === '2026-12-31')!.days!.length >= 1);
+  // 투자자 날짜가 없는 주는 전과 같다
+  assert.deepEqual(eventDays([{ k: 0, date: '2027-01-20' }], []), [{ date: '2027-01-20', ks: [0] }]);
+});
+
+test('발표 뒤 코스피: 그날과 전 거래일 마감으로, 쉬는 날·값 없는 날은 없음', () => {
+  const markets = [{ key: 'kospi' as const, name: '코스피', unit: '', points: [{ date: '2026-12-09', value: 5000 }, { date: '2026-12-10', value: 5100 }] }] as unknown as Parameters<typeof kospiMove>[0];
+  assert.equal(kospiMove(markets, '2026-12-10')!.pct.toFixed(1), '2.0');
+  assert.equal(kospiMove(markets, '2026-12-09'), undefined);
+  assert.equal(kospiMove(markets, '2026-12-12'), undefined);
+  assert.equal(kospiMove([], '2026-12-10'), undefined);
+});
+
+test('다음 주 숫자에 투자자 날짜도: 새해 첫 거래일은 오전 10시 개장', () => {
+  const list = nextWeekNumbers('2026-12-28', []);
+  const first = list.find((x) => x.date === '2027-01-04');
+  assert.ok(first);
+  assert.equal(first!.time, '오전 10시');
 });

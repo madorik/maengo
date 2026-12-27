@@ -4,10 +4,9 @@
 
 /**
  * 한국은행 통화정책방향 결정회의(기준금리 결정) 날짜. 확인거리에 '금통위'만 있고 날짜가 없으면 이 표에서 다음 회의를 찾는다.
- * 2027-01-14는 기사(SBS Biz '한은, 내년 첫 금리 결정 1월 14일…금통위 일정 확정')로 확인했다. 한국은행 일정 페이지는 화면에서 그려져
- * 자동으로 읽히지 않아(2026-11-28) 나머지 2027년 날짜는 bok.or.kr에서 확인한 뒤 더한다(맹고-문서/오늘의-흐름.md)
+ * 2027년 여덟 번은 한국은행이 2026-10-29에 정한 일정(SBS Biz biz.sbs.co.kr/amp/article/20000343023)으로 2026-12-27 확인. 금융안정회의(3·6·9·12월)는 금리를 정하지 않아 뺐다
  */
-export const BOK_RATE_DECISIONS: readonly string[] = ["2027-01-14"];
+export const BOK_RATE_DECISIONS: readonly string[] = ["2027-01-14", "2027-02-25", "2027-04-09", "2027-05-27", "2027-07-15", "2027-08-26", "2027-10-15", "2027-11-25"];
 
 /**
  * 미국 연준 FOMC 금리 결정일(회의 둘째 날, 미국 날짜. 발표는 한국 시각 다음 날 새벽). 확인거리에 'FOMC'만 있고 날짜가 없으면 이 표에서 다음 회의를 찾는다.
@@ -26,15 +25,15 @@ export const KR_RELEASES: readonly { date: string; label: string; re: RegExp }[]
   { date: "2026-12-30", label: "한국 11월 산업활동동향", re: /산업활동|산업\s?생산|광공업|생산.*소비|소비.*투자/ },
   { date: "2026-12-31", label: "한국 12월·연간 소비자물가", re: /물가/ },
 ];
-/** 한국 수출입 동향: 산업통상부가 매달 1일(휴일에도) 오전 9시쯤 */
-const KR_TRADE = { label: "한국 지난달 수출입 동향", re: /수출|무역/ };
+/** 한국 수출입 동향: 산업통상부가 매달 1일(휴일에도) 오전 9시쯤. 이름에 몇 월 것인지 적는다('지난달'은 12월 말에 보면 11월로 읽힌다, 2026-12-27) */
+const krTrade = (date: string) => ({ label: `한국 ${Number(plusDays(date, -1).slice(5, 7))}월 수출입 동향`, re: /수출|무역/ });
 const isMonthStart = (date: string) => date.endsWith("-01");
 
 /** 그날 나오는 국내 큰 지표(없으면 빈 배열). min은 한국 시각 하루 중 분 */
 export function krReleasesOn(date: string): { label: string; re: RegExp; min: number }[] {
   return [
     ...KR_RELEASES.filter((r) => r.date === date).map((r) => ({ label: r.label, re: r.re, min: 8 * 60 })),
-    ...(isMonthStart(date) ? [{ ...KR_TRADE, min: 9 * 60 }] : []),
+    ...(isMonthStart(date) ? [{ ...krTrade(date), min: 9 * 60 }] : []),
   ];
 }
 
@@ -131,6 +130,28 @@ export const US_RELEASE_LABEL: Readonly<Record<number, string>> = {
  * FRED 발표 일정(fred/releases/dates): base부터 days일 동안(앞으로의 날짜는 include_release_dates_with_no_data). 발표 번호·날짜(미국 날짜).
  * 실패하면 던진다(부르는 쪽이 빈 배열로). 2026-11-29 확인: 60일 치 935건, 0.3초 안팎
  */
+/**
+ * 2027년 미국 큰 지표 발표일(미국 날짜, 모두 동부 8:30). FRED 발표 일정은 새해 날짜가 늦게 올라온다(2026-12-27에 고용·물가·성장률이 3월까지 하나도 없었다):
+ * 그대로 두면 1월 8일 고용보고서·13일 소비자물가가 이번 주 일정과 확인거리에서 통째로 빠진다. 2026-12-27 공식 일정으로 확인:
+ * 노동통계국 bls.gov/schedule/news_release, 경제분석국 bea.gov/news/schedule/next-year, 인구조사국 census.gov/economic-indicators/calendar-listview.html
+ */
+const US_2027: Readonly<Record<number, readonly string[]>> = {
+  50: ["01-08", "02-05", "03-05", "04-02", "05-07", "06-04", "07-02", "08-06", "09-03", "10-08", "11-05", "12-03"],
+  10: ["01-13", "02-11", "03-10", "04-13", "05-12", "06-10", "07-14", "08-11", "09-14", "10-14", "11-10", "12-10"],
+  46: ["01-14", "02-12", "03-12", "04-14", "05-13", "06-11", "07-15", "08-10", "09-10", "10-15", "11-12", "12-15"],
+  9: ["01-15", "02-17", "03-16", "04-16", "05-14", "06-16", "07-16", "08-16", "09-16", "10-15", "11-16", "12-15"],
+  53: ["01-28", "02-25", "03-31", "04-29", "05-27", "06-25", "07-29", "08-25", "09-30", "10-28", "11-24", "12-22"],
+  54: ["01-28", "02-25", "03-31", "04-29", "05-27", "06-25", "07-29", "08-25", "09-30", "10-28", "11-24", "12-22"],
+};
+
+/** FRED가 준 발표 일정에 적어 둔 공식 날짜를 더한다. FRED에 같은 지표가 열흘 안에 있으면 그쪽을 믿는다(셧다운으로 미뤄진 날짜). fetchUsReleases가 실패했을 때도 부른다(빈 목록) */
+export function withKnownReleases(list: readonly { id: number; date: string }[], base: string, days: number): { id: number; date: string }[] {
+  const end = plusDays(base, days);
+  const known = Object.entries(US_2027).flatMap(([id, dates]) => dates.map((d) => ({ id: Number(id), date: `2027-${d}` })));
+  const add = known.filter((k) => k.date >= base && k.date <= end && !list.some((r) => r.id === k.id && Math.abs(daysBetween(r.date, k.date)) <= 10));
+  return [...list, ...add].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export async function fetchUsReleases(
   apiKey: string,
   base: string,
@@ -144,9 +165,10 @@ export async function fetchUsReleases(
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = (await res.json()) as { release_dates?: { release_id?: number; date?: string }[] };
-  return (json.release_dates ?? [])
+  const list = (json.release_dates ?? [])
     .map((r) => ({ id: Number(r.release_id), date: String(r.date ?? '') }))
     .filter((r) => Number.isInteger(r.id) && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.date >= base);
+  return withKnownReleases(list, base, days);
 }
 
 /** 날짜가 없는 미국 지표 확인거리의 다음 발표일(FRED 발표 일정 releases, 미국 날짜). 한국 지표 이야기('국내'·'한국'·'한은')는 잇지 않는다. 못 찾으면 null */
@@ -208,7 +230,7 @@ export function watchFollowable(text: string, due: string | null | undefined): b
 // MSCI 정기변경·한국 ETF 분배금은 날짜를 미리 못 박지 못해 소식 후보(MARKET_EVENT의 MSCI)로 둔다
 
 /** 그 달 n번째 요일(0=일요일)의 날짜. n이 -1이면 마지막 */
-function nthWeekday(y: number, m: number, weekday: number, n: number): string {
+export function nthWeekday(y: number, m: number, weekday: number, n: number): string {
   if (n < 0) {
     const last = new Date(Date.UTC(y, m, 0));
     const back = (last.getUTCDay() - weekday + 7) % 7;
@@ -263,7 +285,7 @@ export function usMarketHolidays(y: number): { date: string; name: string }[] {
 }
 
 /** 그해 미국 증시 단축 거래일(오후 1시 마감): 추수감사절 다음 날, 성탄 전날이 평일이면 그날 */
-function usEarlyCloses(y: number): string[] {
+export function usEarlyCloses(y: number): string[] {
   const out = [plusDays(nthWeekday(y, 11, 4, 4), 1)];
   const eve = iso(y, 12, 24);
   const w = new Date(`${eve}T00:00:00Z`).getUTCDay();
@@ -272,7 +294,7 @@ function usEarlyCloses(y: number): string[] {
 }
 
 /** 선물·옵션 동시만기(3·6·9·12월 둘째 목요일, 그날 국내 증시가 쉬면 앞 거래일) */
-function quarterlyExpiries(y: number, isClosed: (d: string) => boolean): string[] {
+export function quarterlyExpiries(y: number, isClosed: (d: string) => boolean): string[] {
   return [3, 6, 9, 12].map((m) => {
     let d = nthWeekday(y, m, 4, 2);
     while (isClosed(d)) d = plusDays(d, -1);
@@ -351,7 +373,7 @@ export interface EventClock {
  * 미국 서머타임인지(3월 둘째 일요일 ~ 11월 첫째 일요일, 날짜만 본다). 미국 발표는 동부 8시 30분·FOMC는 오후 2시라
  * 서머타임엔 한국 시각이 한 시간 당겨진다(밤 9:30·새벽 3시)
  */
-function usSummerTime(date: string): boolean {
+export function usSummerTime(date: string): boolean {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];
   // 그 달 n번째 일요일의 날짜
   const sunday = (month: number, n: number) => 1 + ((7 - new Date(Date.UTC(y, month - 1, 1)).getUTCDay()) % 7) + (n - 1) * 7;

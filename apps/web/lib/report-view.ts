@@ -3,6 +3,7 @@ import { tidyAmount } from "./insight-card";
 import { BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween, eventPlainName, fomcMinutesDays, krReleasesOn, majorEvent, shortTitle } from "@maengo/core/calendar";
 import { isRateDecision } from "@maengo/core/expect";
 import { MARKET_SERIES, formatMarket, type InsightMarket, type MarketKey } from "@maengo/core/markets";
+import { marketDays, type DayMove, type MarketDay, type MarketDayKind } from "@maengo/core/market-days";
 import type { OutlookEvent } from "@maengo/core/outlook";
 import { dayName } from "@maengo/core/report";
 import { monthEdge } from "@maengo/core/issue";
@@ -55,13 +56,24 @@ export const tinyTitle = (title: string) => shortTitle(title).split(/\s+/)[0] ??
 export interface EventDay {
   date: string;
   ks: number[];
+  /** 그날의 투자자 날짜(배당락·휴장 같은 것, core/market-days). 없으면 없다 */
+  days?: MarketDay[];
 }
 
-/** 일정이 있는 날만 날짜 차례로(2026-12-10 리포트 날짜별 시안: 날짜 칸을 좌우로 밀어 넘긴다) */
-export function eventDays(events: readonly (Pick<OutlookEvent, "date"> & { k: number })[]): EventDay[] {
+/**
+ * 일정이 있는 날만 날짜 차례로(2026-12-10 리포트 날짜별 시안: 날짜 칸을 좌우로 밀어 넘긴다).
+ * 투자자 날짜(days, 2026-12-27)만 있는 날도 칸이 된다. 이어지는 휴장 둘째 날(follow)은 일정이 있을 때만 그날에 붙는다
+ */
+export function eventDays(events: readonly (Pick<OutlookEvent, "date"> & { k: number })[], marketDays: readonly MarketDay[] = []): EventDay[] {
   const by = new Map<string, number[]>();
   for (const e of [...events].sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k)) by.set(e.date, [...(by.get(e.date) ?? []), e.k]);
-  return [...by].map(([date, ks]) => ({ date, ks }));
+  for (const d of marketDays) if (!d.follow && !by.has(d.date)) by.set(d.date, []);
+  return [...by]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, ks]) => {
+      const days = marketDays.filter((d) => d.date === date);
+      return { date, ks, ...(days.length ? { days } : {}) };
+    });
 }
 
 /**
@@ -199,6 +211,13 @@ export function roundLine(values: number[], step = 1000): number | null {
   return lines.length === 1 ? lines[0]! : null;
 }
 
+/** 그날 코스피가 전 거래일보다 얼마나 움직였는지(%). 값이 아직 없으면 undefined(결과가 나온 일정의 '발표 뒤 코스피', 2026-12-27) */
+export function kospiMove(markets: readonly InsightMarket[], date: string): DayMove | undefined {
+  const points = markets.find((m) => m.key === "kospi")?.points ?? [];
+  const at = points.findIndex((p) => p.date === date);
+  return at > 0 ? { date, pct: (points[at]!.value / points[at - 1]!.value - 1) * 100 } : undefined;
+}
+
 /** 다음 주에 나올 숫자 하나(화면은 '12/15 화 밤 10:30', 2026-12-07 'D-8 밤 10:30'은 날짜를 몰랐다) */
 export interface NextNumber {
   date: string;
@@ -206,6 +225,17 @@ export interface NextNumber {
   time: string;
   label: string;
 }
+
+/** 다음 주 일정 줄에 쓰는 투자자 날짜 이름(한 줄에 들어가게). 없으면 제목 그대로 */
+const DAY_LABEL: Partial<Record<MarketDayKind, string>> = {
+  dividend: "올해 결산배당 막차",
+  ex_dividend: "배당락",
+  year_first: "새해 첫 거래일",
+  us_closed: "미국 증시 휴장",
+  us_early: "미국 증시 단축 거래",
+  us_expiry: "미국 선물·옵션 동시 만기",
+  us_dst: "미국 장 시작 시각 바뀜",
+};
 
 /**
  * 다음 주(그 주 월요일 + 7일부터 7일)에 나올 숫자: FOMC(미국 날짜 다음 날 한국 새벽 4시), 금통위(오전), 미국 지표(FRED 발표일, 한국 같은 날 밤 10:30).
@@ -230,6 +260,8 @@ export function nextWeekNumbers(start: string, releases: readonly { id: number; 
     const label = US_RELEASE_LABEL[r.id];
     if (label && inside(r.date)) out.push({ date: r.date, time: "밤 10:30", label });
   }
+  // 다음 주 투자자 날짜(새해 첫 거래일·동시 만기·휴장, 2026-12-27)
+  for (const d of marketDays(from)) if (!d.follow) out.push({ date: d.date, time: d.kind === "year_first" ? "오전 10시" : "", label: DAY_LABEL[d.kind] ?? d.title });
   const seen = new Set<string>();
   return out.sort((a, b) => a.date.localeCompare(b.date)).filter((x) => (seen.has(`${x.date}${x.label}`) ? false : (seen.add(`${x.date}${x.label}`), true)));
 }

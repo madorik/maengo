@@ -2,7 +2,7 @@ import { OPENAI_MODELS } from '@maengo/core/ai';
 import { keywordOr, titleHits } from '@maengo/core/result';
 import {
   cleanDeep, cleanDeepScript, cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, DEEP_MARKET_LAST_WEEK, DEEP_MARKET_NOW, DEEP_SCHEMA, DEEP_SCRIPT_SCHEMA, DEEP_SCRIPT_SYSTEM,
-  DEEP_SYSTEM, deepDue, deepPrompt, deepScriptPrompt, deepTargets, eventWithDeep, keywordPrompt, type DeepArticle, type OutlookDeep,
+  DEEP_SYSTEM, deepDue, deepPrompt, deepScriptPrompt, deepTargets, deepWithSplit, eventWithDeep, keywordPrompt, type DeepArticle, type OutlookDeep,
 } from '@maengo/core/deep';
 import { addDays, kstDate } from '@maengo/core/kst';
 import { marketPromptLine } from '@maengo/core/markets';
@@ -144,7 +144,7 @@ export async function deepSource(outlook: Outlook, k: number, articles: readonly
     .map((m) => marketPromptLine(m, outlook.start))
     .filter((l): l is string => !!l);
   const markets = fresh.length ? fresh : (outlook.markets ?? []).map((m) => marketPromptLine(m, addDays(outlook.start, -7))).filter((l): l is string => !!l);
-  return deepPrompt(outlook.events[k]!, articles, markets, nowIso, fresh.length ? DEEP_MARKET_NOW : DEEP_MARKET_LAST_WEEK);
+  return deepPrompt(outlook.events[k]!, articles, markets, nowIso, fresh.length ? DEEP_MARKET_NOW : DEEP_MARKET_LAST_WEEK, outlook);
 }
 
 /** 출근길 3분 음성 대본(Premium '딥리서치 듣기'). 못 만들면 null(듣기 없이 둔다) */
@@ -192,7 +192,9 @@ export async function composeDeep(outlook: Outlook, k: number, now = new Date(),
     const [fred] = cleaned.expect ? await withExpectPrev([{ title: e.title, date: e.date, expect: cleaned.expect, expectPrev: cleaned.expectPrev }], kstDate(now)) : [];
     const { expect: _x, expectPrev: _p, ...bare } = cleaned;
     // 기준 모르는 숫자 하나면 예상째 뺀다(withExpectPrev가 expect를 지웠다)
-    const draft: OutlookDeep = !fred ? cleaned : fred.expect ? { ...bare, expect: fred.expect, ...(fred.expectPrev ? { expectPrev: fred.expectPrev } : {}) } : bare;
+    let draft: OutlookDeep = !fred ? cleaned : fred.expect ? { ...bare, expect: fred.expect, ...(fred.expectPrev ? { expectPrev: fred.expectPrev } : {}) } : bare;
+    // 앞 두 갈래의 조건은 일정 화면과 같은 기준 숫자로(2026-12-27)
+    draft = deepWithSplit(e, draft);
     if (opts.trace) opts.trace.draft = draft;
     const until = opts.until ?? Date.now() + 180_000;
     const deep = await reviewDeep(

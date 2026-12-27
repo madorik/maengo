@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asOfLabel, cleanDeep, cleanDeepScript, scriptMinutes, spaceAmounts, cleanKeywords, deepDue, deepPreview, deepPrompt, deepTargets, DEEP_MARKET_NOW, eventWithDeep, numbersIn, numbersOk, sourceNumbers, type DeepArticle } from '../deep';
+import { deepWithSplit, asOfLabel, cleanDeep, cleanDeepScript, scriptMinutes, spaceAmounts, cleanKeywords, deepDue, deepPreview, deepPrompt, deepTargets, DEEP_MARKET_NOW, eventWithDeep, numbersIn, numbersOk, sourceNumbers, type DeepArticle } from '../deep';
 import { aheadPreview, type Outlook } from '../outlook';
 
 const SOURCE = [
@@ -207,4 +207,22 @@ test('딥리서치 형광펜: 쟁점은 어느 한 입장 글 안의 구절만, 
   assert.equal(d.issues[0]!.mark, '국채 상환에 먼저 써야 한다고 해요');
   assert.equal(d.issues[1]!.mark, undefined); // 글에 없는 구절은 버린다
   assert.deepEqual(d.scenarios.map((s) => s.mark), ['운용 규칙이 좁아질 가능성이 커요', '집행 일정이 늦춰질 수 있어요', undefined]); // 끝 마침표는 뗀다
+});
+
+test('딥리서치: 일정의 기준 숫자를 갈래 조건으로 쓰고, 찾은 시장 예상이 있으면 예상이 기준(2026-12-27)', () => {
+  const e = { date: '2026-12-31', title: '한국 소비자물가, 생활비 부담', teaser: 't', detail: 'd', tags: [], ids: [], source: 'calendar' as const, last: [{ value: '2.7%', basis: '전년 대비', period: '11월' }], split: ['2.7%보다 높으면', '2.7%보다 낮으면'] as [string, string] };
+  const p = deepPrompt(e, articles, [], '2026-12-28T12:00:00Z');
+  assert.match(p, /직전 값\(통계 원자료\): 11월 2\.7%\(전년 대비\)/);
+  assert.match(p, /\[갈래 조건\] '2\.7%보다 높으면' \/ '2\.7%보다 낮으면'/);
+  const d = { ...cleanDeep(good, { source: SOURCE, articles, model: 'm', asOf: 'x' })!, scenarios: [{ when: '높으면', then: '시장금리 부담 확대' }, { when: '낮으면', then: '대출 이자 부담 완화' }] };
+  assert.deepEqual(deepWithSplit(e, d).scenarios.slice(0, 2).map((s) => s.when), e.split);
+  const found = deepWithSplit(e, { ...d, expect: '전년 대비 2.6% 상승' });
+  assert.equal(found.scenarios[0]!.when, '예상 2.6%보다 높으면');
+  // 일정 화면의 갈래와 기억하는 조건도 같이 바뀐다
+  const next = eventWithDeep(e, found);
+  assert.deepEqual(next.split, ['예상 2.6%보다 높으면', '예상 2.6%보다 낮으면']);
+  assert.equal(next.paths![0]!.when, '예상 2.6%보다 높으면');
+  assert.deepEqual(next.last, e.last);
+  // 코드가 정한 조건이 없으면 그대로
+  assert.equal(deepWithSplit({ ...e, split: undefined }, d), d);
 });

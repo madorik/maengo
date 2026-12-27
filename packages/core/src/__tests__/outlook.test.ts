@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, pushTitleEvent, cleanAhead, cleanOutlook, cleanPaths, cleanWatch, eventDateLabel, markIn, interestTags, outlookCandidates, outlookPrompt,
-  majorEvent, pickOutlookNews, pickTeaser, UNCHECKABLE_EVENT, type NewsLine, type Outlook,
+  aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, pushTitleEvent, cleanAhead, cleanOutlook, cleanPaths, cleanWatch, eventDateLabel, expectSplit, keyCandidate, markIn, mergeBetter, moodClash, outlookStyleIssues, withSplit, interestTags, outlookCandidates, outlookPrompt,
+  majorEvent, pickOutlookNews, pickTeaser, UNCHECKABLE_EVENT, type NewsLine, type Outlook, laterLines, pathRecordLine, recordFactLines, type OutlookEvent,
 } from '../outlook';
 import { watchFollowable } from '../calendar';
 
@@ -37,7 +37,9 @@ test('일정 후보: 발표 일정 먼저, 브리핑 확인거리는 같은 일�
     news: [news(7, '오는 2일 국회 예산안 처리 시한', { date: '2026-11-28' }), news(8, '코스피 4.3% 급등')],
   });
   // 발표 일정: 목록에 없는 발표(397)·다음 주(10)는 뺀다. 매달 1일 수출입 동향은 달력이 넣는다(2026-12-26)
-  assert.deepEqual(list.filter((c) => c.source === 'calendar').map((c) => c.text), ['한국 지난달 수출입 동향 발표(오전 9시)', '미국 고용보고서 발표(한국 시간 밤 10시 30분)']);
+  // 브리핑이 다른 말로 부른 같은 지표('미국 11월 고용보고서')는 발표 일정에 합치고 횟수를 더한다(2026-12-27)
+  assert.deepEqual(list.filter((c) => c.source === 'calendar').map((c) => [c.text, c.mentions]), [['미국 고용보고서 발표(한국 시간 밤 10시 30분)', 1], ['한국 11월 수출입 동향 발표(오전 9시)', 0]]);
+  assert.equal(list.filter((c) => c.text.includes('고용보고서')).length, 1);
   assert.equal(list[0]!.source, 'calendar');
   const meeting = list.find((c) => c.text.includes('증안펀드'))!;
   assert.equal(meeting.mentions, 2);
@@ -259,7 +261,7 @@ test('정리: 갈래가 있으면 detail은 갈래를 이어 붙인 글, Free에
           { when: '예상보다 강하면', then: '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요.', signal: 'red' },
           { when: '예상보다 약하면', then: '금리 인하 기대가 살아나지만 경기 둔화 우려가 함께 커질 수 있어요.', signal: 'yellow' },
         ],
-        watch: { label: '지난주 마감', value: '4,915.68' },
+        watch: { label: '연준 금리 상단', value: '4,915.68' },
         tags: ['미국 주식'],
         ids: [],
       },
@@ -272,7 +274,7 @@ test('정리: 갈래가 있으면 detail은 갈래를 이어 붙인 글, Free에
   const e = out!.events[0]!;
   assert.equal(e.paths?.length, 2);
   assert.equal(e.detail, '예상보다 강하면 연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요. 예상보다 약하면 금리 인하 기대가 살아나지만 경기 둔화 우려가 함께 커질 수 있어요.');
-  assert.deepEqual(e.watch, { label: '지난주 마감', value: '4,915.68' });
+  assert.deepEqual(e.watch, { label: '연준 금리 상단', value: '4,915.68' });
   // Free는 첫 갈래의 조건과 앞부분만, 둘째 갈래는 갈래 수로만(2026-12-01)
   const p = aheadPreview({ ...outlook, events: out!.events });
   assert.deepEqual(p.events[0]!.peek, { when: '예상보다 강하면', signal: 'red', then: '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요' });
@@ -331,4 +333,181 @@ test('알림 본문은 제목(이번 주 승부처)과 같은 일정(2026-12-25:
   // 제목이 어느 일정도 가리키지 않으면 예전대로
   assert.equal(pushTitleEvent(o.events, '운명의 한 주'), -1);
   assert.equal(aheadPushBody({ ...o, pushTitle: '운명의 한 주' }, { teaser: 0 }), '12월 21일(월) 대신동 542가구 분양, 청약 경쟁에 실수요 갈림');
+});
+
+// ---- 이번 주 일정 검토 여섯 가지(2026-12-27) ----
+
+const YEAR_END = outlookCandidates('2026-12-28', { us: [], watches: [], news: [], earnings: [] });
+
+test('일정 후보: 성장률과 개인소비지출 물가가 같은 날이면 한 일정으로', () => {
+  const list = outlookCandidates('2026-12-21', { us: [{ id: 53, date: '2026-12-23' }, { id: 54, date: '2026-12-23' }], watches: [{ date: '2026-12-19', text: '22일 미국 3분기 GDP 확정치 발표' }], news: [], earnings: [] });
+  const us = list.filter((c) => c.text.includes('GDP'));
+  assert.equal(us.length, 1);
+  assert.match(us[0]!.text, /^미국 GDP·개인소비지출\(PCE\) 물가 발표/);
+  assert.equal(us[0]!.date, '2026-12-23'); // 하루 어긋난 브리핑 날짜가 아니라 발표 일정의 날짜
+});
+
+test('승부처: 발표 일정 가운데 증시를 가장 크게 움직여 온 것이 맨 앞, 직전 값·기준 숫자·지난 발표 뒤를 일정에 옮긴다', () => {
+  const facts = { last: [{ value: '100.2% 증가', basis: '전년 대비', period: '11월' }], split: ['증가율이 100.2%보다 높으면', '100.2%보다 낮으면'] as [string, string], reaction: { days: [{ date: '2026-12-01', pct: 1.21 }, { date: '2026-11-02', pct: 2.24 }, { date: '2026-10-01', pct: 1.95 }] } };
+  const list = YEAR_END.map((c) => (c.text.includes('수출입') ? { ...c, facts } : c));
+  const key = keyCandidate(list)!;
+  assert.match(key.text, /수출입/);
+  const prompt = outlookPrompt('2026-12-28', list, [], [], [], ['12월 29일(화) 배당락일']);
+  assert.match(prompt, /수출입 동향 발표\(오전 9시\) · 발표 일정 · 이번 주 승부처/);
+  assert.match(prompt, /직전 값: 11월 100\.2% 증가\(전년 대비\)/);
+  assert.match(prompt, /국내 증시 반영: 1월 4일\(월\) 오전 10시/);
+  assert.match(prompt, /갈래 조건: '증가율이 100\.2%보다 높으면'/);
+  assert.match(prompt, /\[증시 달력\]\n12월 29일\(화\) 배당락일/);
+  const ref = (re: RegExp) => list.find((c) => re.test(c.text))!.ref;
+  const paths = (a: string, b: string) => [{ when: a, then: '원가 부담이 줄어 유통주 실적 기대 확대', signal: 'green' }, { when: b, then: '시장금리가 올라 대출 이자 부담 확대', signal: 'red' }];
+  const out = cleanOutlook(
+    {
+      headline: '반도체 수출 두 배 행진, 새해 첫 장 훈풍 이어지나',
+      events: [
+        { ref: ref(/소비자물가/), title: '한국 소비자물가, 장바구니 부담 이어질까', teaser: '먹거리 가격이 전체 물가를 끌어올린 흐름. 대출 금리 방향을 가를 숫자.', paths: paths('예상보다 높으면', '낮으면'), tags: ['물가·생활비'], ids: [] },
+        // 낮은 쪽을 앞에 쓴 답도 기준 숫자에 맞춰 차례를 바로잡는다
+        { ref: ref(/수출입/), title: '한국 수출입 동향, 반도체 훈풍 계속될까', teaser: '반도체가 수출을 이끈 한 해의 마지막 성적표. 새해 실적 기대의 출발점.', paths: paths('증가세가 약하면', '증가세가 강하면'), tags: ['반도체'], ids: [] },
+      ],
+      recap: [],
+    },
+    list, [], [], [], prompt,
+  )!;
+  assert.match(out.events[0]!.title, /수출입/);
+  assert.equal(out.events[0]!.key, true);
+  assert.equal(out.events[1]!.key, undefined);
+  assert.deepEqual(out.events[0]!.paths!.map((p) => [p.when, p.signal]), [['증가율이 100.2%보다 높으면', 'red'], ['100.2%보다 낮으면', 'green']]);
+  assert.equal(out.events[0]!.last![0]!.value, '100.2% 증가');
+  assert.equal(out.events[0]!.reaction!.days.length, 3);
+  // Free도 직전 값과 지난 발표 뒤 코스피는 본다. 갈래 글은 가린다
+  const free = aheadPreview({ v: 1, start: '2026-12-28', ...out, dayPast: { ex_dividend: [{ date: '2025-12-29', pct: 2.2 }] }, items: {}, model: 'm' });
+  const trade = free.events.find((e) => e.title.includes('수출입'))!;
+  assert.equal(trade.key, true);
+  assert.equal(trade.last![0]!.value, '100.2% 증가');
+  assert.equal(free.dayPast!.ex_dividend!.length, 1);
+  assert.ok(!JSON.stringify(free).includes('시장금리가 올라'));
+});
+
+test('갈래 조건: 시장 예상을 찾으면 예상이 기준, 조건이 이미 맞으면 차례를 바꾸지 않는다', () => {
+  const p = [{ when: '2.7%보다 높으면', then: '가' }, { when: '2.7%보다 낮으면', then: '나' }];
+  assert.deepEqual(withSplit(p, ['2.7%보다 높으면', '2.7%보다 낮으면']).map((x) => x.then), ['가', '나']);
+  assert.deepEqual(withSplit(p, undefined), p);
+  const e = { date: '2027-01-13', title: '미국 소비자물가, 금리 부담', teaser: 't', detail: 'd', tags: [], ids: [], source: 'calendar' as const, last: [{ value: '2.7%', basis: '전년 대비' }], split: ['2.7%보다 높으면', '2.7%보다 낮으면'] as [string, string], paths: p, expect: '전년 대비 2.8% 상승' };
+  assert.deepEqual(expectSplit(e).paths!.map((x) => x.when), ['예상 2.8%보다 높으면', '예상 2.8%보다 낮으면']);
+  assert.equal(expectSplit({ ...e, expect: undefined }).split![0], '2.7%보다 높으면');
+});
+
+const THEN = '석 달 새 크게 빠진 건설주에 되돌릴 여지. 이어진 금리 결정까지 하루 반등에 그칠 가능성.';
+test('남는 게 없는 말: 갈림길·시험대, 다른 지표로 읽히는 이름, 되풀이한 숫자, 무엇보다인지 모를 조건', () => {
+  const ev = (title: string, teaser: string, when = '집행안이 나오면') => ({ date: '2026-12-30', title, teaser, detail: '', tags: [], ids: [], source: 'calendar' as const, paths: [{ when, then: THEN }, { when: '미뤄지면', then: '많이 오른 건설주부터 차익 매물 부담. 이틀 뒤 고용 발표까지 하루 흔들림에 그칠 가능성.' }] });
+  const issues = outlookStyleIssues({
+    headline: '반도체 수출, 새해 증시 갈림길',
+    events: [ev('한국 산업활동, 수출 물가 부담', '지난달 21.7% 급락. 반도체'), ev('한국 소비자물가, 생활비', '지난달 21.7% 급락 뒤', '예상보다 강하면')],
+  });
+  assert.equal(issues.length, 4);
+  const trade = { ...ev('한국 수출입 동향, 반도체 독주', '반도체를 뺀 수출은 제자리. 자동차·화학 실적이 숨 고르는 중'), paths: [], last: [{ value: '100.2% 증가', basis: '전년 대비' }] };
+  assert.match(outlookStyleIssues({ headline: '수출 증가율 100.2%, 반도체 기대', events: [trade] })[0]!, /지난번 숫자/);
+  assert.deepEqual(outlookStyleIssues({ headline: '11월 100.2% 뛴 수출, 반도체 독주 이어지나', events: [trade] }), []);
+  assert.equal(outlookStyleIssues({ headline: '두 배 뛴 수출, 새해 첫 장 훈풍', events: [ev('한국 산업활동, 두 달째 줄어들까', '생산이 뒷걸음. 경기 흐름을 가를 발표. 제조업 실적에 닿는 지표.')] }).length, 3);
+  assert.deepEqual(outlookStyleIssues({ headline: '반도체 수출 두 배, 새해 첫 장 훈풍', events: [ev('한국 산업활동, 두 달째 줄어들까', '생산이 뒷걸음')] }), []);
+});
+
+// 2026-12-27 사용자 '결과에 따라에 들어가는 내용이 너무 당연한거'
+test('갈래 글이 조건을 뒤집은 말뿐이면 다시 쓰게 하고, 업종 위치·기간을 말하면 둔다', () => {
+  const ev = (then: string) => ({ date: '2026-12-31', title: '한국 소비자물가, 장바구니 부담', teaser: '석유류가 다시 오름세', detail: '', tags: [], ids: [], source: 'calendar' as const, split: ['2.7%보다 높으면', '2.7%보다 낮으면'] as [string, string], paths: [{ when: '2.7%보다 높으면', then }, { when: '2.7%보다 낮으면', then: THEN }] });
+  const of = (then: string) => outlookStyleIssues({ headline: '석유류 오름세, 연말 물가 부담', events: [ev(then)] });
+  assert.match(of('물가 부담 지속과 시장금리 하락 기대 후퇴')[0]!, /두 문장/);
+  assert.match(of('물가 부담 지속. 시장금리 하락 기대 후퇴')[0]!, /뒤집은 말/);
+  assert.deepEqual(of('한 달 새 뒷걸음친 건설주에 금리 기대. 물가 하나로는 금리 결정까지 이어지기 어려워 하루 반응에 그칠 가능성.'), []);
+});
+
+test('갈래 기록 줄: 코드가 정한 조건에만 붙고, 시장 예상으로 기준이 바뀌면 떨어진다. Free는 보이는 첫 갈래만', () => {
+  const e = {
+    date: '2026-12-31', title: '한국 소비자물가, 장바구니 부담', teaser: '석유류가 다시 오름세', detail: 'x', tags: [], ids: [], source: 'calendar' as const,
+    last: [{ value: '2.7%', basis: '전년 대비', period: '11월' }], split: ['2.7%보다 높으면', '2.7%보다 낮으면'] as [string, string],
+    records: [{ of: 15, kospi: 11, mid: 0.4, semi: 10 }, { of: 14, kospi: 9, mid: 0.9 }] as OutlookEvent['records'],
+    paths: [{ when: '2.7%보다 높으면', then: THEN }, { when: '2.7%보다 낮으면', then: THEN }],
+  };
+  assert.equal(pathRecordLine(e, '2.7%보다 높으면'), '지난 3년 15번 중 코스피 11번, 반도체 10번 상승');
+  assert.equal(pathRecordLine(e, '예상과 비슷하면'), undefined);
+  assert.match(recordFactLines(e).at(-1)!, /비슷함/);
+  const moved = expectSplit({ ...e, expect: '전년 대비 2.9%' });
+  assert.equal(moved.paths![0]!.when, '예상 2.9%보다 높으면');
+  assert.equal(moved.records, undefined);
+  const free = aheadPreview({ v: 1, start: '2026-12-28', headline: 'h', events: [e], recap: [], items: {}, model: 'm' } as unknown as Outlook);
+  assert.equal(free.events[0]!.peek?.record, '지난 3년 15번 중 코스피 11번, 반도체 10번 상승');
+  assert.ok(!JSON.stringify(free).includes('14번')); // 둘째 갈래 기록은 보내지 않는다
+});
+
+test('앞으로의 일정: 다음 두 주의 큰 발표와 증시 날짜', () => {
+  const lines = laterLines('2026-12-28').join('\n');
+  assert.match(lines, /1월 8일\(금\) 미국 고용보고서/);
+  assert.match(lines, /1월 14일\(목\) 한국은행 금리 결정/);
+  assert.match(lines, /10시/);
+});
+
+test('다시 쓴 글에서 나아진 칸만 가져온다: 일정 종류·차례·승부처는 처음 글 그대로', () => {
+  const ev = (date: string, title: string, ids: number[] = [], key = false) => ({ date, title, teaser: '반도체를 뺀 수출은 제자리. 자동차 실적이 숨 고르는 중', detail: '', tags: [], ids, source: 'calendar' as const, ...(key ? { key: true as const } : {}) });
+  const a: Pick<Outlook, 'headline' | 'pushTitle' | 'events' | 'recap'> = { headline: '새해 증시 갈림길', events: [ev('2027-01-01', '한국 수출입 동향, 반도체 시험대', [1], true), ev('2026-12-31', '한국 소비자물가, 장바구니 부담', [2])], recap: [] };
+  const b = { headline: '반도체 수출 두 배, 새해 첫 장 훈풍', pushTitle: '반도체 수출, 새해 첫 관문', events: [ev('2026-12-31', '한국 소비자물가, 물가 갈림길'), ev('2027-01-01', '한국 수출입 동향, 반도체 독주', [2, 3])] };
+  const m = mergeBetter(a, b);
+  assert.equal(m.headline, b.headline);
+  assert.equal(m.pushTitle, b.pushTitle);
+  assert.deepEqual(m.events.map((e) => e.title), ['한국 수출입 동향, 반도체 독주', '한국 소비자물가, 장바구니 부담']);
+  assert.equal(m.events[0]!.key, true);
+  assert.deepEqual(m.events[0]!.ids, [3]); // 다른 일정이 이미 쓰는 소식은 붙이지 않는다
+  assert.deepEqual(m.recap, []);
+});
+
+test('다시 쓴 글이 넣은 공식 발표는 처음에 빠졌어도 더한다(소식에서 온 일정은 아니다)', () => {
+  const ev = (title: string, date: string, extra: Partial<OutlookEvent> = {}): OutlookEvent => ({ date, title, teaser: '앞서 나온 잠정치가 방향을 보여 준 상태.', detail: '', tags: [], ids: [], source: 'calendar', ...extra });
+  const last = [{ label: '생산', at: '10월', value: '0.9% 감소' }];
+  const a = { headline: '12월 수출, 반도체주 되살릴까', events: [ev('한국 수출입 동향, 반도체 독주 이어질까', '2027-01-01', { key: true, ids: [3] })] };
+  const b = { headline: a.headline, events: [ev('한국 수출입 동향, 반도체 독주 이어질까', '2027-01-01'), ev('한국 산업활동동향, 두 달째 줄면 경기 부담', '2026-12-30', { key: true, last, ids: [3, 4] }), ev('어느 회사 설명회, 새 제품 나올까', '2026-12-29')] };
+  const m = mergeBetter(a, b);
+  assert.deepEqual(m.events.map((e) => e.title), [a.events[0]!.title, b.events[1]!.title]);
+  assert.equal(m.events[1]!.key, undefined);
+  assert.deepEqual(m.events[1]!.ids, [4]);
+});
+
+test('아직 안 나온 결과를 나온 것처럼 끝맺은 제목은 다시 쓰게 한다', () => {
+  const of = (title: string) => outlookStyleIssues({ headline: '', events: [{ date: '2026-12-31', title, teaser: '앞서 나온 잠정치가 방향을 보여 준 상태.', detail: '', tags: [], ids: [], source: 'calendar' }] }).filter((s) => s.includes('끝맺었다')).length;
+  assert.equal(of('미국 FOMC 의사록, 12월 금리 뒤 긴축 부담 재점화'), 1);
+  assert.equal(of('한국 수출입 동향, 11월 100.2% 뒤 반도체주 반색'), 1);
+  assert.equal(of('한국 소비자물가, 2.7% 웃돌면 대출 부담 찬바람'), 0);
+  assert.equal(of('미국 고용보고서, 5,000선 탈환이냐 추락이냐'), 0);
+});
+
+test('다시 쓴 글이 같은 발표를 다른 이름으로 불러도 두 번 넣지 않는다', () => {
+  const last = [{ value: '2.7%', basis: '전년 대비', period: '11월' }];
+  const ev = (title: string): OutlookEvent => ({ date: '2026-12-31', title, teaser: '앞서 나온 소비심리가 약해진 상태.', detail: '', tags: [], ids: [], source: 'calendar', last });
+  const m = mergeBetter({ headline: '12월 물가, 대출 이자 줄까', events: [ev('한국 12월 소비자물가, 2.7% 웃돌면 부담')] }, { headline: '', events: [ev('한국 12월 생활물가, 기름값 부담 이어질까')] });
+  assert.equal(m.events.length, 1);
+});
+
+test('갈래 글은 먼저 반응하는 업종으로 시작하고, 너무 길면 줄이게 한다', () => {
+  const of = (then: string) => outlookStyleIssues({ headline: '', events: [{ date: '2027-01-01', title: '한국 12월 수출, 반도체 독주 이어질까', teaser: '앞서 나온 잠정치가 방향을 보여 준 상태.', detail: '', tags: [], ids: [], source: 'calendar', split: ['높으면', '낮으면'], paths: [{ when: '높으면', then }] }] }).filter((s) => s.startsWith('then'));
+  assert.match(of('자동차·화학은 수출 비중이 작아 반응이 제한될 여지. 하루 반응에 그칠 가능성.').join(), /반도체/);
+  assert.deepEqual(of('석 달 새 크게 빠진 반도체주에 되돌릴 여지. 하루 반응에 그칠 가능성.'), []);
+  assert.match(of(`석 달 새 크게 빠진 반도체주에 되돌릴 여지. ${'앞서 나온 잠정치 때문에 '.repeat(6)}하루 반응에 그칠 가능성.`).join(), /안쪽으로 줄인다/);
+});
+
+test('금리에 닿는 일정 제목: 조건과 파장의 방향이 반대면 짚는다', () => {
+  assert.equal(moodClash('미국 FOMC 의사록, 더 올리자는 말 강하면 반도체주 반색'), true);
+  assert.equal(moodClash('한국 소비자물가, 2.7% 밑돌면 대출 부담 비상'), true);
+  for (const t of ['미국 FOMC 의사록, 더 올리자는 말 강하면 반도체 찬바람', '한국 소비자물가, 2.7% 웃돌면 대출 부담 재점화', '한국 소비자물가, 2.7% 밑돌면 건설주 숨통', '한국 12월 수출, 100.2% 웃돌면 반도체 기대감', '미국 소비자물가, 석 달째 둔화 이어질까']) assert.equal(moodClash(t), false, t);
+});
+
+test("자료에서 쓰는 이름은 화면 글로 새지 않는다", () => {
+  const [a] = cleanPaths([{ when: '높으면', then: '반도체주에 부담. 두 갈래의 과거 기록이 비슷해 방향은 가늠하기 어려움.' }, { when: '낮으면', then: '반도체주가 숨을 돌릴 여지. 과거 기록상 코스피 방향은 엇갈림.' }]);
+  assert.equal(a!.then, '반도체주에 부담. 두 결과의 과거 기록이 비슷해 방향은 가늠하기 어려움.');
+});
+
+test("공식 발표의 '결과에 따라'가 통째로 빠지면 다시 쓰게 하고, 빠진 글을 나아진 글로 치지 않는다", () => {
+  const last = [{ value: '2.7%', basis: '전년 대비', period: '11월' }];
+  const paths = [{ when: '2.7%보다 높으면', then: '금리 부담 지속.' }, { when: '2.7%보다 낮으면', then: THEN }];
+  const ev = (over: Partial<OutlookEvent>): OutlookEvent => ({ date: '2026-12-31', title: '한국 12월 소비자물가, 2.7% 웃돌면 대출 부담', teaser: '앞서 나온 소비심리가 약해진 상태.', detail: '', tags: [], ids: [], source: 'calendar', last, ...over });
+  assert.match(outlookStyleIssues({ headline: '', events: [ev({})] }).join(), /paths/);
+  const m = (a: OutlookEvent, b: OutlookEvent) => mergeBetter({ headline: '', events: [a] }, { headline: '', events: [b] }).events[0]!.paths;
+  assert.deepEqual(m(ev({ paths }), ev({})), paths);
+  assert.deepEqual(m(ev({}), ev({ paths })), paths);
 });

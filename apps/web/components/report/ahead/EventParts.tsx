@@ -1,13 +1,16 @@
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { clockLabel, releaseClock, type Gate } from "@maengo/core/calendar";
+import { moveLabel, reactsAt, type EventReaction } from "@maengo/core/event-facts";
 import { isExpectFigure, isRateDecision, shownExpect, shownPrev } from "@maengo/core/expect";
-import { pathLine, type Outlook, type OutlookEvent, type OutlookPath, type OutlookSignal } from "@maengo/core/outlook";
+import type { DayMove, MarketDay, PastKind } from "@maengo/core/market-days";
+import { pathLine, pathRecordLine, type Outlook, type OutlookEvent, type OutlookPath, type OutlookSignal } from "@maengo/core/outlook";
 import { dayName } from "@maengo/core/report";
 import type { OutlookResult } from "@maengo/core/result";
 import { IconChevronRight } from "@/components/icons";
 import { UnlockCrown } from "@/components/premium/UnlockCrown";
 import { CheckMark } from "@/components/today/issue/parts";
+import { Phrases } from "@/components/ui/Phrases";
 import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { Signed } from "@/components/ui/Signed";
 import { figureText, keepNumbers } from "@/lib/insight-card";
@@ -45,7 +48,7 @@ export interface TrioCell {
   locked?: boolean;
 }
 
-type CellEvent = Pick<OutlookEvent, "date" | "title" | "source" | "expect" | "expectPrev">;
+type CellEvent = Pick<OutlookEvent, "date" | "title" | "source" | "expect" | "expectPrev" | "last">;
 
 /**
  * 일정 머리 칸: 결과 전엔 발표(시각을 알 때)·시장 예상·지금(금리 결정)이나 직전, 결과 뒤엔 실제·시장 예상·직전. 모르는 값은 칸을 뺀다.
@@ -65,6 +68,13 @@ export function eventCells(e: CellEvent, result?: Pick<OutlookResult, "at"> & Pa
   }
   if (expect) cells.push({ label: "시장 예상", ...splitValue(expect) });
   if (prev) cells.push({ label: !result && isRateDecision(e.title) ? "지금" : "직전", ...splitValue(prev) });
+  // 시장 예상이 없어도 지난번 값은 보인다(통계 원자료, 2026-12-27). 값이 둘이면(성장률·물가) 둘 다, 금리 일정은 지금 금리
+  else
+    for (const l of e.last ?? []) {
+      const rate = l.name === "지금 금리";
+      const sub = [l.period, l.basis].filter(Boolean).join(", ");
+      cells.push({ label: rate ? (result ? "발표 전 금리" : l.name!) : l.name ? `직전 ${l.name}` : "직전", value: l.value, ...(sub ? { sub } : {}) });
+    }
   // 금리 결정은 값만: '1.50% 인상'의 '인상'은 지금 값과 견주면 보이고, 칸이 두 줄이 된다. 실제가 1.5%면 예상도 1.5%로(1.50%와 달라 보인다)
   if (isRateDecision(e.title)) {
     const actual = cells.find((c) => c.hit)?.value;
@@ -144,6 +154,100 @@ export function ResultHeadLocked({ at }: { at: string }) {
   );
 }
 
+const DAY_TONE = (pct: number) => DIR_TEXT[pct >= 0.05 ? "up" : pct <= -0.05 ? "down" : "flat"];
+
+/** 이름 왼쪽·값 오른쪽 한 줄(가는 선 위) */
+export function FactRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <p className="flex items-baseline justify-between gap-3 border-b border-line py-[11px]">
+      <span className="shrink-0 text-[14.5px] font-semibold text-sub">{label}</span>
+      <b className="whitespace-nowrap text-right text-[15.5px] font-extrabold tracking-[-0.03em] tabular-nums">{children}</b>
+    </p>
+  );
+}
+
+/**
+ * 머리 칸 아래 한 줄(2026-12-27, 이번 주 일정 검토 2·5번): 결과 전엔 이 발표가 국내 증시에 처음 반영되는 때, 그 장이 끝난 뒤엔 그날 코스피.
+ * 휴장 중에 나오는 발표(12/31 물가, 1/1 수출)는 며칠 뒤 장에 반영된다는 걸 알게
+ */
+export function ReactsRow({ event, move }: { event: Pick<OutlookEvent, "date" | "title" | "source">; move?: DayMove }) {
+  const at = reactsAt(event);
+  if (!at) return null;
+  const day = `${slashDate(at.date)} ${dayName(at.date)}`;
+  if (move)
+    return (
+      <FactRow label="발표 뒤 코스피">
+        <span className="mr-2 text-[14px] font-semibold text-sub">{day}</span>
+        <span className={DAY_TONE(move.pct)}>{moveLabel(move.pct)}</span>
+      </FactRow>
+    );
+  return <FactRow label="국내 증시 반영">{`${day} ${at.label}`}</FactRow>;
+}
+
+/** 날짜마다 코스피 등락 셋(최근 것부터). 칸 사이 가는 선 */
+export function PastMoves({ days, note }: { days: readonly DayMove[]; note?: string }) {
+  return (
+    <>
+      <dl className="mt-3 grid border-t border-line pt-3" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+        {days.map((d, i) => (
+          <div key={d.date} className={`min-w-0 ${i ? "border-l border-line pl-3.5" : ""}`}>
+            <dt className="truncate text-[13px] font-semibold tabular-nums text-sub">{days.some((x) => x.date.slice(0, 4) !== days[0]!.date.slice(0, 4)) ? `${d.date.slice(0, 4)}년 ${slashDate(d.date)}` : `${slashDate(d.date)} ${dayName(d.date)}`}</dt>
+            <dd className={`mt-[3px] text-[20px] font-extrabold leading-[1.35] tracking-[-0.03em] tabular-nums ${DAY_TONE(d.pct)}`}>{moveLabel(d.pct)}</dd>
+          </div>
+        ))}
+      </dl>
+      {note && <p className="mt-2.5 break-keep text-[13.5px] font-medium leading-[1.55] text-sub">{note}</p>}
+    </>
+  );
+}
+
+/** 승부처의 '지난 발표 뒤 코스피' 아래 한 줄 */
+export const reactionNote = (r: EventReaction): string =>
+  `발표 뒤 처음 열린 장의 등락.${r.of ? ` 최근 ${r.of}번 가운데 ${r.big}번은 평소의 1.5배 넘게 움직임.` : ""}`;
+
+/** 승부처가 아닌 일정은 한 줄로(날짜까지 넣으면 좁은 화면에서 넘친다) */
+export function ReactionRow({ days }: { days: readonly DayMove[] }) {
+  return (
+    <FactRow label="지난 세 번 뒤 코스피">
+      {days.map((d) => (
+        <span key={d.date} className={`ml-3 ${DAY_TONE(d.pct)}`}>
+          <span className="sr-only">{`${slashDate(d.date)} `}</span>
+          {moveLabel(d.pct)}
+        </span>
+      ))}
+    </FactRow>
+  );
+}
+
+const PAST_NAME: Record<PastKind, string> = { ex_dividend: "배당락일", year_last: "마지막 거래일", year_first: "첫 거래일", expiry: "동시 만기일" };
+
+/** 투자자 날짜만 있는 날의 페이지(배당 막차·배당락·휴장, 2026-12-27): 무슨 날인지 제목과 뜻 두세 줄, 지난 세 번 그날 코스피 */
+export function MarketDayBlock({ day, past, first }: { day: MarketDay; past?: readonly DayMove[]; first: boolean }) {
+  return (
+    <article className={first ? "pt-5" : "-mx-5 mt-8 border-t-[10px] border-band px-5 pt-7"}>
+      <h2 className="break-keep">
+        <span className="block text-[14px] font-extrabold leading-[1.4] tracking-[-0.02em] text-mango-deep">{day.name}</span>
+        <span className="mt-1.5 block text-[24px] font-black leading-[1.38] tracking-[-0.045em] text-balance">
+          <Phrases text={day.title} />
+        </span>
+      </h2>
+      <div className="mt-3.5 border-t border-line pt-1">
+        {day.text.map((t) => (
+          <p key={t} className={BODY}>
+            {t}
+          </p>
+        ))}
+      </div>
+      {!!past?.length && (
+        <section className="mt-[26px]">
+          <h3 className="text-[18px] font-black tracking-[-0.03em] text-ink">{`지난 세 번 ${PAST_NAME[day.kind as PastKind]} 코스피`}</h3>
+          <PastMoves days={past} />
+        </section>
+      )}
+    </article>
+  );
+}
+
 /** 결과 뒤 '다음 관문' 줄: '12/23 수 밤 10:30 미국 GDP·물가' */
 export function NextGate({ gate }: { gate: Gate }) {
   return (
@@ -158,8 +262,8 @@ export function NextGate({ gate }: { gate: Gate }) {
 
 const line = (i: number) => ({ "--i": i }) as CSSProperties;
 
-/** 갈래 하나: 조건(신호 색 형광펜) + 뜻 한 줄 */
-function PathRow({ when, signal, text, hit = false, i = 0 }: { when: string; signal?: OutlookSignal; text: ReactNode; hit?: boolean; i?: number }) {
+/** 갈래 하나: 조건(신호 색 형광펜) + 분석 두 문장 + 이렇게 나왔던 지난 발표 뒤 증시(record, 2026-12-27) */
+function PathRow({ when, signal, text, record, hit = false, i = 0 }: { when: string; signal?: OutlookSignal; text: ReactNode; record?: string; hit?: boolean; i?: number }) {
   return (
     <div className="mt-3.5 flex gap-[9px]">
       {hit && <CheckMark className="size-[22px]" />}
@@ -174,13 +278,18 @@ function PathRow({ when, signal, text, hit = false, i = 0 }: { when: string; sig
         <dd className="pu-line mt-[5px] break-keep text-[16px] font-medium leading-[1.55] text-ink/85 text-pretty" style={line(i * 2 + 1)}>
           {text}
         </dd>
+        {record && (
+          <dd className="text-pretty pu-line mt-[5px] break-keep text-[14px] font-semibold leading-[1.5] tracking-[-0.02em] text-sub tabular-nums" style={line(i * 2 + 1)}>
+            {record}
+          </dd>
+        )}
       </div>
     </div>
   );
 }
 
 /** Premium '결과에 따라': 갈래마다 조건 + 한 줄. 결과가 나왔으면 맞은 갈래를 위에 체크와 함께, 나머지는 조건만 회색으로 */
-export function Paths({ paths, detail, deep, matched }: { paths?: OutlookPath[]; detail: string; deep?: string; matched?: string }) {
+export function Paths({ paths, detail, deep, matched, event }: { paths?: OutlookPath[]; detail: string; deep?: string; matched?: string; event?: Pick<OutlookEvent, "title" | "split" | "records"> }) {
   const hit = matched ? paths?.find((p) => p.when === matched) : undefined;
   const shown = hit ? [hit] : (paths ?? []);
   const rest = hit ? (paths ?? []).filter((p) => p !== hit) : [];
@@ -202,7 +311,7 @@ export function Paths({ paths, detail, deep, matched }: { paths?: OutlookPath[];
           </span>
           <dl>
             {shown.map((p, i) => (
-              <PathRow key={p.when} when={p.when} signal={p.signal} text={pathLine(p)} hit={p === hit} i={i} />
+              <PathRow key={p.when} when={p.when} signal={p.signal} text={pathLine(p)} record={event && pathRecordLine(event, p.when)} hit={p === hit} i={i} />
             ))}
           </dl>
           {rest.map((p) => (
@@ -221,17 +330,17 @@ export function Paths({ paths, detail, deep, matched }: { paths?: OutlookPath[];
 
 /** 가린 갈래 자리의 가짜 글(흐리게만 보인다) */
 const FAKE_PATHS: [string, string][] = [
-  ["이렇게 결정되면 커지는 영향", "환율과 물가가 움직이는 쪽을 한 줄로"],
-  ["반대로 결정되면 달라지는 것", "수입물가와 소비에 남는 부담"],
+  ["이렇게 결정되면 먼저 움직일 업종", "얼마나 크게, 얼마나 오래 이어질지"],
+  ["반대로 결정되면 달라지는 업종", "지난 발표 뒤 증시가 움직인 기록"],
   ["예상과 비슷하면 이어지는 흐름", "지금 흐름이 이어질 까닭 한 줄"],
 ];
 
 /** Free '결과에 따라': 결과가 아직인 첫 일정만 첫 갈래를 보이고, 나머지는 왕관과 흐린 글(진짜 글은 서버가 보내지 않는다) */
-export function PathsLocked({ peek, count, deep }: { peek?: { when?: string; signal?: OutlookSignal; then: string }; count: number; deep?: string }) {
+export function PathsLocked({ peek, count, deep }: { peek?: { when?: string; signal?: OutlookSignal; then: string; record?: string }; count: number; deep?: string }) {
   const hidden = FAKE_PATHS.slice(0, Math.min(2, Math.max(0, count - (peek ? 1 : 0))));
   return (
     <>
-      {peek && (peek.when ? <dl><PathRow when={peek.when} signal={peek.signal} text={peek.then} /></dl> : <p className={BODY}>{peek.then}</p>)}
+      {peek && (peek.when ? <dl><PathRow when={peek.when} signal={peek.signal} text={peek.then} record={peek.record} /></dl> : <p className={BODY}>{peek.then}</p>)}
       {hidden.length > 0 && (
         <div className="mt-3.5 flex gap-[9px]">
           <PremiumBadge className="mt-0.5 self-start [&_svg]:size-5" />

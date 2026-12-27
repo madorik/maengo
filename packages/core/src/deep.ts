@@ -1,7 +1,9 @@
 import { ADVICE_TO } from './context';
+import { indicatorOf, lastText, splitFor } from './event-facts';
 import { cleanExpect, cleanPrev, combinedEvent, EXPECT_BASIS_RULE, EXPECT_PREV_RULE } from './expect';
 import type { OutlookReview } from './outlook-review';
-import { eventDateLabel, markIn, OUTLOOK_SIGNALS, PRICE_CALL, type OutlookEvent, type OutlookPath, type OutlookSignal } from './outlook';
+import { firstSectors, reachSpots, reachText, spotLines } from './event-record';
+import { eventDateLabel, laterLines, markIn, OUTLOOK_SIGNALS, PATH_MAX, PATH_THEN_RULE, PRICE_CALL, recordFactLines, sectorHead, withSplit, type Outlook, type OutlookEvent, type OutlookPath, type OutlookSignal } from './outlook';
 
 // 이번 주 리포트의 '딥리서치'(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로).
 // 주요 일정 최대 3개(DEEP_EVENTS)에 일정 하나씩 분석 노트를 붙인다: 세 줄 요약 · 숫자로 보기 · 쟁점과 양쪽 입장 · 지난 기록 · 시나리오 · 확인할 숫자 · 참고한 기사.
@@ -231,9 +233,9 @@ export const DEEP_SYSTEM = `'이번 주 리포트'의 '딥리서치'를 쓴다. 
   - mark: 이 쟁점이 갈리는 지점을 가장 잘 보여 주는 한 구절. 어느 한 입장의 says에서 글자 그대로 옮긴다(10~28자). 화면이 이 구절에 형광펜을 긋는다. 구절은 뜻이 끝나는 곳에서 끊는다(서술어나 명사로 끝나게, 꾸밈말이나 숫자 바로 앞에서 끊지 않는다).
 - history: [기사]에 같은 일정의 지난 결과나 비슷한 사례가 나오면 한두 줄(40~160자). 개조식으로 쓴다: 명사로 끝내는 짧은 요약체('~ 유지'·'~ 확대'·'~ 전환'·'~ 기록'·'~ 상승'·'~ 결정'). '~했다'·'~이다'·'~요'·'~니다'로 끝내지 않고 조사·꾸밈말을 줄인다(예: '2023년 예산안, 법정 시한 18일 넘겨 12월 21일 처리'). 두 가지면 쉼표로 잇는다. 없으면 빈 말. 기사에 없는 과거 사실은 쓰지 않는다.
 - scenarios: 결과에 따른 갈래 2~3개. 앞은 예상보다 높거나 결정이 나올 때, 뒤는 낮거나 미뤄질 때, 셋째는 그 사이(필요할 때만).
-  - when: 4~16자, 조건만('여야 합의로 처리되면', '예상보다 강하면').
+  - when: 4~16자, 조건만. [갈래 조건]이 있으면 그 두 말을 첫째·둘째 갈래에 차례 그대로 옮긴다. 없으면 정해질 내용이나 숫자로('여야 합의로 처리되면', '1.5%로 인상하면'). '예상보다 강하면'처럼 무엇보다인지 알 수 없는 조건은 쓰지 않는다.
   - then: 2~3줄, 70~160자, 개조식(명사로 끝내는 짧은 요약체). 줄마다 명사로 끝내고 마침표로 나눈다. ① 바로 생기는 일(무엇이 정해지거나 늦춰지는지) ② 그래서 시장이나 생활에서 어느 쪽 가능성이 커지는지('~ 가능성 확대', '~ 쪽에 무게') ③ 근거가 되는 [기사]의 사실·숫자. 지수·주가·환율이 오른다·내린다고 단정하지 않는다.
-  - line: 화면에 조건 아래 한 줄로 보이는 뜻. 18~45자, 개조식(명사로 끝, 마침표 없이). 그 결과로 무엇이 커지거나 줄어드는지만. 조건을 풀어 다시 쓰거나 근거 숫자를 넣지 않고, 갈래마다 끝말을 다르게 한다(예: '수입물가 압력 완화, 위축된 소비엔 부담').
+${PATH_THEN_RULE.replace('    - then:', '  - line: 일정 화면의 조건 아래 보이는 분석.')}
   - signal: green(기대가 커지거나 부담이 줄어드는 쪽), neutral(큰 변화 없이 지금 흐름이 이어지는 쪽), yellow(좋은 점과 부담이 엇갈리는 쪽), red(부담·불확실성이 커지는 쪽). then의 내용과 맞게.
   - mark: then에서 가장 중요한 한 구절을 then 글자 그대로 옮긴다(10~28자, 보통 ②의 어느 쪽 가능성이 커지는지). 화면이 이 구절에 형광펜을 긋는다. 뜻이 끝나는 곳에서 끊는다(서술어나 명사로 끝나게, 꾸밈말이나 숫자 바로 앞에서 끊지 않는다).
 - checks: 결과가 나올 때 확인할 것 3~6개.
@@ -302,14 +304,39 @@ export function spaceAmounts(s: string): string {
 export const DEEP_MARKET_LAST_WEEK = '앞 주 마지막 거래일 → 지난주 마지막 거래일';
 export const DEEP_MARKET_NOW = '지난주 마지막 거래일 → 가장 최근 거래일(오른쪽이 지금 값)';
 
-export function deepPrompt(e: Pick<OutlookEvent, 'date' | 'title' | 'teaser'>, articles: readonly DeepArticle[], markets: readonly string[], nowIso: string, marketHead = DEEP_MARKET_LAST_WEEK): string {
+export function deepPrompt(e: Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'last' | 'split' | 'records'>, articles: readonly DeepArticle[], markets: readonly string[], nowIso: string, marketHead = DEEP_MARKET_LAST_WEEK, week?: Pick<Outlook, 'start' | 'sectors'>): string {
   const lines = [`[지금] ${asOfLabel(nowIso)}`, `[일정] ${eventDateLabel(e.date)} · ${e.title}`, oneLine(e.teaser)];
+  // 일정 화면과 같은 기준으로 가르게(2026-12-27, core/event-facts)
+  if (e.last?.length) lines.push(`직전 값(통계 원자료): ${e.last.map(lastText).join(', ')}`);
+  if (e.split) lines.push(`[갈래 조건] '${e.split[0]}' / '${e.split[1]}'`);
+  const reach = reachText(indicatorOf(e.title));
+  if (reach) lines.push(`증시에 닿는 길: ${reach}`);
+  const first = firstSectors(indicatorOf(e.title));
+  if (first.length) lines.push(`먼저 반응하는 업종: ${first.join(', ')}`);
+  const spots = reachSpots(indicatorOf(e.title), week?.sectors?.list);
+  if (spots) lines.push(`이 업종들의 지금 위치: ${spots}`);
+  lines.push(...recordFactLines(e));
   lines.push(`[시장] ${marketHead}`, ...(markets.length ? markets : ['없음']));
+  if (week) {
+    const later = laterLines(week.start);
+    if (later.length) lines.push('[앞으로의 일정] 이번 주 다음 두 주', ...later);
+    if (week.sectors?.list.length) lines.push(sectorHead(week.sectors.asOf), ...spotLines(week.sectors.list));
+  }
   lines.push('[기사]');
   for (const a of articles) {
     lines.push(`${a.ref} ${a.outlet} · ${eventDateLabel(a.date)} · ${oneLine(a.title)}`, a.text, '');
   }
   return lines.join('\n');
+}
+
+/**
+ * 딥리서치의 앞 두 시나리오 조건을 일정 화면과 같은 기준 숫자로 맞춘다(2026-12-27). 딥리서치가 시장 예상을 찾았으면 그 값이 기준이다.
+ * 코드가 정한 조건이 없는 일정(예산·관세·금리 결정)은 그대로
+ */
+export function deepWithSplit(e: Pick<OutlookEvent, 'date' | 'title' | 'last' | 'split' | 'expect'>, deep: OutlookDeep): OutlookDeep {
+  if (!e.split || deep.scenarios.length < 2) return deep;
+  const split = splitFor(indicatorOf(e.title), e.last, { date: e.date, expect: deep.expect ?? e.expect }) ?? e.split;
+  return { ...deep, scenarios: withSplit(deep.scenarios, split) };
 }
 
 /**
@@ -320,15 +347,20 @@ export function eventWithDeep(e: OutlookEvent, deep: Pick<OutlookDeep, 'scenario
   // 시장 예상도 딥리서치 값으로(원문을 읽었고, 일정 전날 저녁에 다시 만들어 더 새롭다). 딥리서치가 못 찾았으면 있던 값 그대로(2026-12-09).
   // 직전 값은 예상과 한 쌍(기준이 같아야 한다, 2026-12-24): 딥리서치 값, 없으면 예상 값이 그대로일 때만 있던 직전 값
   // 지표 둘을 묶은 일정은 시장 예상 한 값으로 견줄 수 없어 넣지 않는다(core/expect combinedEvent, 2026-12-25)
-  const { expectPrev: was, ...rest } = e;
+  const moved = !!e.split && (deep.scenarios[0]?.when !== e.split[0] || deep.scenarios[1]?.when !== e.split[1]);
+  // 갈래 기준이 바뀌었으면 직전 값으로 가른 지난 기록은 맞지 않는다
+  const { expectPrev: was, records, ...bareEvent } = e;
+  const kept = { ...bareEvent, ...(records && !moved ? { records } : {}) };
   // 리포트 화면의 갈래는 조건 + 뜻 한 줄(2026-12-26). 긴 글은 딥리서치 화면('자세히 보기')에 그대로 있다
   const paths = deep.scenarios.map((p): OutlookPath => (p.line ? { when: p.when, then: p.line, ...(p.signal ? { signal: p.signal } : {}) } : p));
+  // 코드가 정한 조건이 있던 일정은 딥리서치가 쓴 조건(deepWithSplit이 같은 규칙으로 맞춘 것)을 이어 기억한다
+  const rest = e.split && paths.length >= 2 ? { ...kept, split: [paths[0]!.when, paths[1]!.when] as [string, string] } : kept;
   if (combinedEvent(e.title)) {
     const { expect: _x, ...bare } = rest;
     return deep.scenarios.length < 2 ? bare : { ...bare, paths, detail: paths.map((p) => `${p.when} ${p.then}`).join(' ') };
   }
   const prev = deep.expectPrev ?? (deep.expect === e.expect ? was : undefined);
-  const withExpect = deep.expect ? { ...rest, expect: deep.expect, ...(prev ? { expectPrev: prev } : {}) } : e;
+  const withExpect = deep.expect ? { ...rest, expect: deep.expect, ...(prev ? { expectPrev: prev } : {}) } : e.split ? { ...rest, ...(was ? { expectPrev: was } : {}) } : e;
   if (deep.scenarios.length < 2) return withExpect;
   return { ...withExpect, paths, detail: paths.map((p) => `${p.when} ${p.then}`).join(' ') };
 }
@@ -393,7 +425,7 @@ export function cleanDeep(raw: unknown, input: { source: string; articles: reado
     const mark = text(s.mark);
     // 화면 한 줄 뜻: 모양이 안 맞으면 없이 둔다(화면이 then에서 한 문장을 고른다, core/outlook pathLine)
     const line = text(s.line).replace(/\.$/, '');
-    const lineOk = fits(line, 10, 60) && !PRICE_CALL.test(line) && ok(line);
+    const lineOk = fits(line, 10, PATH_MAX) && !PRICE_CALL.test(line) && ok(line);
     scenarios.push({ when, then, ...(lineOk ? { line } : {}), ...(signal ? { signal } : {}), ...(mark ? { mark } : {}) });
     if (scenarios.length === 3) break;
   }

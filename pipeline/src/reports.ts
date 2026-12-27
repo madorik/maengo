@@ -1,16 +1,17 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
-import { fetchUsReleases } from '@maengo/core/calendar';
+import { fetchUsReleases, withKnownReleases } from '@maengo/core/calendar';
 import { isCategory } from '@maengo/core/categories';
 import { contextFacts, personalOn, type UserContext } from '@maengo/core/context';
 import { fredExpectPrev, unclearExpect, type FredObs } from '@maengo/core/expect-prev';
 import { isImpact } from '@maengo/core/feed';
 import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
+import { marketDayLines, marketDays } from '@maengo/core/market-days';
 import { marketPromptLine } from '@maengo/core/markets';
 import { openaiChatJson } from '@maengo/core/openai';
 import { reviewDue } from '@maengo/core/outlook-review';
 import {
-  AHEAD_SCHEMA, AHEAD_SYSTEM, aheadDue, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, interestTags, isAheadData,
-  OUTLOOK_SCHEMA, OUTLOOK_SYSTEM, outlookCandidates, outlookPrompt, pickOutlookNews, pickTeaser, REPORT_PUSH_TITLE,
+  AHEAD_SCHEMA, AHEAD_SYSTEM, aheadDue, aheadPrompt, aheadPushBody, aheadStart, cleanAhead, cleanOutlook, expectSplit, interestTags, isAheadData, mergeBetter,
+  OUTLOOK_SCHEMA, OUTLOOK_SYSTEM, outlookCandidates, outlookPrompt, outlookStyleIssues, pickOutlookNews, pickTeaser, REPORT_PUSH_TITLE,
   type AheadData, type AheadPersonal, type NewsLine, type Outlook, type OutlookCandidate, type PrevEvent, type WatchMention,
 } from '@maengo/core/outlook';
 import { periodEnd, type ReportPeriod } from '@maengo/core/report';
@@ -20,6 +21,7 @@ import { isLinkTopicId, TOPIC_BY_ID } from '@maengo/core/topics';
 import { check, db, selectAll } from './lib/db';
 import { earningsDates } from './lib/dart';
 import { env } from './lib/env';
+import { eventFacts } from './lib/event-facts';
 import { marketsFor } from './lib/markets';
 import { pushToUser, rememberNotification } from './lib/push';
 import { recordOpenAiUsage } from './lib/usage';
@@ -137,9 +139,9 @@ export async function composeOutlook(
     env.fredKey
       ? fetchUsReleases(env.fredKey, start, 6).catch((e: unknown) => {
           console.warn('[reports] FRED 발표 일정 받기 실패', String((e as Error)?.message ?? e).slice(0, 120));
-          return [];
+          return withKnownReleases([], start, 6);
         })
-      : Promise.resolve([]),
+      : Promise.resolve(withKnownReleases([], start, 6)),
     // 지난주 시장: 앞앞 주부터 받아 지난주 한 주 등락을 견준다. 키가 없거나 못 받으면 빈 배열(지표 칸 없이 만든다)
     marketsFor(addDays(start, -14), from, addDays(start, -1)),
     outlookOf(from),
@@ -161,34 +163,40 @@ export async function composeOutlook(
   const watches: WatchMention[] = insightRows.flatMap((r) =>
     (r.flows ?? []).flatMap((f) => (f.watch ?? []).map((text, j) => ({ date: r.date, text, ...(f.watchDates?.[j] ? { due: f.watchDates[j] } : {}) }))),
   );
-  const candidates = outlookCandidates(start, { us, watches, news, earnings });
-  if (!candidates.length) throw new Error('이번 주 일정 후보가 없음');
+  const found = outlookCandidates(start, { us, watches, news, earnings });
+  if (!found.length) throw new Error('이번 주 일정 후보가 없음');
+  // 직전 값·갈래의 기준 숫자·지난 발표 뒤 코스피(통계 원자료, 2026-12-27). 못 받은 칸은 비운다
+  const { facts, dayPast, sectors } = await eventFacts(found.map((c) => ({ date: c.date, title: c.text })), start, kstDate());
+  const candidates = found.map((c, i) => (facts[i] ? { ...c, facts: facts[i] } : c));
   const picked = pickOutlookNews(news, candidates);
   const marketLines = markets.map((m) => marketPromptLine(m, from)).filter((l): l is string => !!l);
   const prev: PrevEvent[] = (prevOutlook?.events ?? []).map((e, k) => ({ ref: `P${k + 1}`, date: e.date, title: e.title }));
-  const prompt = outlookPrompt(start, candidates, picked, marketLines, prev);
+  const prompt = outlookPrompt(start, candidates, picked, marketLines, prev, marketDayLines(marketDays(start)), sectors);
   opts.onPrompt?.(prompt);
   console.info('[reports] 이번 주 일정 후보', start, JSON.stringify({ candidates: candidates.length, calendar: candidates.filter((c) => c.source === 'calendar').length, news: picked.length, markets: markets.length, prev: prev.length }));
 
+  const write = (nudge?: string) =>
+    generate({ system: OUTLOOK_SYSTEM, user: nudge ? `${prompt}\n\n${nudge}` : prompt, schema: OUTLOOK_SCHEMA, name: 'week_outlook' }, (raw, model) => {
+      opts.onRaw?.(raw, model);
+      const out = cleanOutlook(raw, candidates, picked.map((n) => n.id), markets.map((m) => m.key), prev, prompt);
+      if (!out) throw new Error(`이번 주 정리 모양이 맞지 않음(${model})`);
+      return out;
+    });
   const cleaned =
     process.env.NODE_ENV !== 'production' && process.env.REPORT_LOCAL_DIGEST === '1'
       ? { value: localOutlook(candidates), model: 'local' }
-      : await tryOutlook((nudge) =>
-          generate({ system: OUTLOOK_SYSTEM, user: nudge ? `${prompt}\n\n${nudge}` : prompt, schema: OUTLOOK_SCHEMA, name: 'week_outlook' }, (raw, model) => {
-            opts.onRaw?.(raw, model);
-            const out = cleanOutlook(raw, candidates, picked.map((n) => n.id), markets.map((m) => m.key), prev, prompt);
-            if (!out) throw new Error(`이번 주 정리 모양이 맞지 않음(${model})`);
-            return out;
-          }),
-        );
-  const events = await withExpectPrev(cleaned.value.events, kstDate());
-  const draft: Outlook = { v: 1, start, ...cleaned.value, events, ...(markets.length ? { markets } : {}), items: {}, model: cleaned.model };
+      : await tryOutlook(write).then((v) => ((opts.review?.until ?? 0) - Date.now() > RESTYLE_MIN_MS ? betterStyle(v, write) : v));
+  // 시장 예상을 찾은 일정은 갈래의 기준도 그 예상으로
+  const events = (await withExpectPrev(cleaned.value.events, kstDate())).map(expectSplit);
+  const draft: Outlook = { v: 1, start, ...cleaned.value, events, ...(markets.length ? { markets } : {}), ...(dayPast ? { dayPast } : {}), ...(sectors ? { sectors } : {}), items: {}, model: cleaned.model };
   opts.onDraft?.(draft);
   // 직전 값을 미국 통계(FRED)로 넣은 일정은 자료와 견주지 않는다
   const prevTrusted = new Set(events.flatMap((e, i) => (e.expectPrev && e.expectPrev !== cleaned.value.events[i]?.expectPrev ? [i] : [])));
   let made = cleaned.model === 'local' ? draft : await reviewOutlook(draft, { source: prompt, periods: await reviewPeriods(draft, addDays(start, -1)), prevTrusted }, opts.review ?? {});
   // 재검토가 시장 예상을 고쳤으면 직전 값을 그 기준으로 다시
-  if (made.review?.notes.some((n) => /\.expect$/.test(n.key) && n.action === 'fixed')) made = { ...made, events: await withExpectPrev(made.events, kstDate()) };
+  if (made.review?.notes.some((n) => /\.expect$/.test(n.key) && n.action === 'fixed')) made = { ...made, events: (await withExpectPrev(made.events, kstDate())).map(expectSplit) };
+  // 재검토가 승부처를 뺐으면 남은 것 가운데 맨 앞이 승부처
+  if (!made.events.some((e) => e.key)) made = { ...made, events: made.events.map((e, i) => (i === 0 ? { ...e, key: true as const } : e)) };
   const byId = new Map(news.map((n) => [n.id, n]));
   const items: Outlook['items'] = {};
   for (const id of [...made.events.flatMap((e) => e.ids), ...made.recap.flatMap((r) => r.ids)]) {
@@ -235,6 +243,27 @@ async function tryOutlook<T>(make: (nudge?: string) => Promise<T>): Promise<T> {
       console.warn(`[reports] 정리 만들기 ${n}번째 실패`, String((e as Error)?.message ?? e).slice(0, 160));
       if (n >= 3) throw e;
     }
+  }
+}
+
+/** 말을 다듬느라 한 번 더 쓸 시간: 다시 쓰기 한 번과 재검토까지 남아야 한다(화면의 '지금 만들기'는 60초라 하지 않는다) */
+const RESTYLE_MIN_MS = 110_000;
+
+/**
+ * 거르기는 넘었지만 남는 게 없는 말(갈림길·시험대, 일정마다 되풀이한 숫자, 무엇보다인지 모를 조건)이 있으면 짚어 주고 한 번 다시 쓰게 한다(2026-12-27, core outlookStyleIssues).
+ * 다시 쓴 것 가운데 나아진 칸만 가져온다(core mergeBetter). 실패하면 처음 글 그대로
+ */
+async function betterStyle<T extends { value: Pick<Outlook, 'headline' | 'pushTitle' | 'events'> }>(first: T, make: (nudge?: string) => Promise<T>): Promise<T> {
+  const issues = outlookStyleIssues(first.value);
+  if (!issues.length) return first;
+  try {
+    const again = await make(`[다시] 지난 답에서 고칠 것이다. 이 줄들을 고치고 나머지 규칙은 그대로 지켜 전체를 다시 쓴다.\n${issues.slice(0, 12).map((s) => `- ${s}`).join('\n')}`);
+    const value = mergeBetter(first.value, again.value);
+    console.info('[reports] 일정 글 다시 씀', JSON.stringify({ before: issues.length, after: outlookStyleIssues(value).length }));
+    return { ...first, value };
+  } catch (e) {
+    console.warn('[reports] 일정 글 다시 쓰기 실패', String((e as Error)?.message ?? e).slice(0, 160));
+    return first;
   }
 }
 

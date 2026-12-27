@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } f
 import { track } from "@/lib/analytics";
 import { CheckMark } from "@/components/today/issue/parts";
 import { Phrases } from "@/components/ui/Phrases";
+import { IconChevronRight } from "@/components/icons";
 import { WeekStep, type WeekNav } from "../WeekStep";
 
 /**
@@ -36,8 +37,20 @@ export interface DayPage {
   content: ReactNode;
 }
 
+/** 이번 주 승부처(2026-12-27): 머리에서 누르면 그날로 */
+export interface KeyDay {
+  /** pages 차례 */
+  page: number;
+  /** '1/1 금 오전 9시' */
+  when: string;
+  /** '한국 수출' */
+  name: string;
+  done: boolean;
+}
+
 export function AheadDays({
   headline,
+  keyDay,
   nav,
   pages,
   initial,
@@ -45,6 +58,7 @@ export function AheadDays({
   after,
 }: {
   headline: string;
+  keyDay?: KeyDay;
   /** 주 넘기기: 기간('12/7 – 12/13')과 이전·다음 주. 남색 머리 아래 < >로 */
   nav?: WeekNav;
   pages: DayPage[];
@@ -69,7 +83,7 @@ export function AheadDays({
     const stick = Number.parseFloat(getComputedStyle(a).scrollMarginTop) || 0;
     if (a.getBoundingClientRect().top < stick) a.scrollIntoView({ block: "start", behavior: reduced() ? "auto" : "smooth" });
   };
-  const go = (next: number, by: "tap" | "swipe") => {
+  const go = (next: number, by: "tap" | "swipe" | "key") => {
     if (next < 0 || next >= pages.length) return;
     if (next !== at) {
       track("report_day", { kind: by, step: next + 1 });
@@ -230,9 +244,18 @@ export function AheadDays({
             <Phrases text={headline} />
           </span>
         </h2>
+        {/* 이번 주 승부처 한 줄(2026-12-27 이번 주 일정 검토 4번): 일곱 일정이 같은 크기라 무엇부터 볼지 몰랐다. 누르면 그날로 */}
+        {keyDay && (
+          <button type="button" onClick={() => go(keyDay.page, "key")} className="mt-3.5 flex min-h-11 w-full items-center gap-2.5 text-left text-[16px] tracking-[-0.03em] text-white">
+            <b className="shrink-0 font-extrabold text-mango">승부처</b>
+            <span className="min-w-0 flex-1 truncate font-bold tabular-nums">{`${keyDay.when} ${keyDay.name}`}</span>
+            {keyDay.done && <span className="shrink-0 text-[14px] font-bold text-white/75">결과 나옴</span>}
+            <IconChevronRight className="size-5 shrink-0 text-white/60" />
+          </button>
+        )}
         {/* 기간과 주 넘기기(2026-12-10 사용자 '기간은 밑에 일정 표에 < > 이렇게 주 단위로 이동할 수 있게 해주자'): 예전엔 맨 위 제목 줄 오른쪽 끝 알약이었다 */}
         {nav && (
-          <div className="mt-[18px] flex items-center justify-between border-t border-white/16 pt-1">
+          <div className={`${keyDay ? "mt-1.5" : "mt-[18px]"} flex items-center justify-between border-t border-white/16 pt-1`}>
             <WeekStep to={nav.prev} label="지난주 일정" dir="prev" navy />
             <p className="text-[17px] font-extrabold tabular-nums tracking-[-0.01em]">
               <span aria-hidden="true">{nav.label}</span>

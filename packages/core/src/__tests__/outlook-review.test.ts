@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OutlookDeep } from '../deep';
+import { fixDataMonth } from '../event-facts';
 import type { ReportMarket } from '../markets';
 import type { Outlook, OutlookEvent } from '../outlook';
 import type { OutlookResult } from '../result';
@@ -269,4 +270,27 @@ test('제목이 일정을 말하는지, 다시 볼 차례, AI 답 받기와 줄 
   assert.match(text, /\[서버가 확인한 값\]\n한 주 등락/);
   assert.match(text, /\[규칙 검사가 의심한 곳\]\n- headline: 요일/);
   assert.match(text, /headline \| 맨 위 큰 제목 \| 제목/);
+});
+
+test('월 지표의 달: 발표하는 달이 아니라 지표의 달로 맞춘다', () => {
+  const events = [
+    { title: '한국 수출입 동향, 반도체 독주 이어질까', last: [{ value: '100.2% 증가', basis: '전년 대비', period: '11월' }] },
+    { title: '한국 소비자물가, 2.7% 웃돌면 대출 부담', last: [{ value: '2.7%', basis: '전년 대비', period: '11월' }] },
+    { title: '미국 FOMC 의사록, 더 올리자는 말 많으면 부담', last: [{ value: '지금 금리 4.00~4.25%' }] },
+  ];
+  const f = (t: string) => fixDataMonth(t, events);
+  assert.equal(f('1월 수출 증가율 100.2%, 반도체주 기대에 쏠린 시선'), '12월 수출 증가율, 반도체주 기대에 쏠린 시선');
+  assert.equal(f('1월 수출 100.2% 넘으면 반도체 기대'), '12월 수출 100.2% 넘으면 반도체 기대');
+  assert.equal(f('1월 수출, 반도체주 되살릴까'), '12월 수출, 반도체주 되살릴까');
+  assert.equal(f('1월 소비자물가 2.7% 웃돌면 부담'), '12월 소비자물가 2.7% 웃돌면 부담');
+  assert.equal(f('12월 수출 100.2%, 반도체 숨통'), '12월 수출, 반도체 숨통');
+  assert.equal(f('11월 수출 증가율 100.2%, 12월 수출은 반도체 기대'), '11월 수출 증가율 100.2%, 12월 수출은 반도체 기대');
+  assert.equal(f('한국 1월 수출, 100.2% 증가 재현할까'), '한국 12월 수출, 100.2% 증가 재현할까');
+  for (const t of ['한국 12월 수출, 100.2% 증가 재현할까', '11월 수출 100.2% 증가 뒤, 반도체 독주 이어질까', '12월 수출, 11월 100.2% 증가 뒤 반도체 기대', '11월 두 배 뛴 수출, 반도체 독주 이어질까', '1월 1일 수출 발표, 새해 첫 장에 반영', '12월 소비자물가, 2.7% 웃돌까']) assert.equal(f(t), t);
+});
+
+test('갈래 말투: 반대쪽 말이 섞이면 신호를 뒤집지 않는다', () => {
+  assert.equal(outlookTone('금리 민감한 증권주에 숨통이 트일 여지. 은행주는 이자 이익 기대 약화가 상쇄 요인.'), 'mixed');
+  assert.equal(outlookTone('석 달 새 밀린 건설주부터 반등할 여지. 다음 결정까지는 제한적.'), null);
+  assert.equal(outlookTone('건설주에 금리 부담 확대. 지수 전체로 번질 가능성.'), 'bad');
 });

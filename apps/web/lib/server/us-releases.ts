@@ -1,5 +1,5 @@
 import 'server-only';
-import { fetchUsReleases } from '@maengo/core/calendar';
+import { fetchUsReleases, withKnownReleases } from '@maengo/core/calendar';
 
 // 미국 지표 발표 날짜(2026-11-28 '정리한 할 일 다 해' — 내일로 이어지는 확인거리). 확인거리에 '11월 고용보고서'처럼 날짜 없이 미국 지표가 나오면
 // 세인트루이스 연준 FRED의 발표 일정에서 날짜를 찾아 붙인다(받기는 @maengo/core/calendar fetchUsReleases, 고르기는 usReleaseFor — 발표 번호로).
@@ -16,15 +16,15 @@ const SHARED = { next: { revalidate: 21_600 } } as RequestInit;
 type Release = { id: number; date: string };
 let cache: { at: number; base: string; value: Promise<Release[]> } | null = null;
 
-/** 앞으로 60일 발표 일정(발표 번호·날짜). 키가 없거나 실패하면 빈 배열 */
+/** 앞으로 60일 발표 일정(발표 번호·날짜). 키가 없거나 실패하면 적어 둔 공식 날짜만(core US_2027) */
 export async function usReleaseDates(base: string): Promise<Release[]> {
   const apiKey = process.env.FRED_API_KEY?.trim();
-  if (!apiKey) return [];
+  if (!apiKey) return withKnownReleases([], base, 60);
   if (cache && cache.base === base && Date.now() - cache.at < CACHE_MS) return cache.value;
   const value = fetchUsReleases(apiKey, base, 60, 6_000, SHARED).catch((e: unknown) => {
     console.warn('[fred] 발표 일정 받기 실패', String((e as Error)?.message ?? e).slice(0, 120));
     cache = null;
-    return [];
+    return withKnownReleases([], base, 60);
   });
   cache = { at: Date.now(), base, value };
   return value;

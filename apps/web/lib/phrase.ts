@@ -15,6 +15,9 @@ const TIME_TAIL = /^(밤|아침|새벽|저녁|오전|오후|낮|주|주말|달|�
 /** 끊어도 되는 끝(조사·어미) */
 const END = /(이|가|을|를|에|에서|에선|엔|로|으로|와|과|도|만|까지|부터|보다|처럼|에게|한테|께|이나|며|고|서|면|데|지만|요|다|죠|니|게|지)$/;
 
+/** 앞 낱말에 기대는 한 글자 말('우려 속' '급락 뒤'): 줄 첫머리에 혼자 오지 않게(2026-12-27 '반도체 규제 우려 / 속 새해 증시') */
+const LEAN = /^(속|뒤|앞|후|전|중|내|외|간)$/;
+
 /** 두 글자면 조사가 아니라 이름의 끝으로 보는 글자 */
 const NOUN2_END = /[도가고서지게며데니과만요다면]$/;
 
@@ -95,10 +98,11 @@ export function segments(text: string, max: number): string[] {
     const after = words[i]!;
     if (i === words.length - 1 && shortTail(after, true)) continue;
     if (TIME_HEAD.test(bare(before)) && TIME_TAIL.test(bare(after))) continue;
+    if (LEAN.test(bare(after))) continue;
     const left = phraseWidth(words.slice(0, i).join(" "));
     const right = phraseWidth(words.slice(i).join(" "));
     // 고를수록(두 쪽 중 긴 쪽이 짧을수록) 좋고, 한 쪽이 너무 짧거나('저PBR / …') 수 낱말 뒤('1330곳 / 기준')면 덜 좋다(다른 데가 없을 때만)
-    const cost = Math.max(left, right) + (Math.min(left, right) <= 3 ? 5 : 0) + (/^[\d±+\-−.]/.test(before) && !END.test(bare(before)) ? 2 : 0);
+    const cost = Math.max(left, right) + (Math.min(left, right) <= 3 ? 5 : 0) + (/^[\d±+\-−.]/.test(before) && !END.test(bare(before)) ? 2 : 0) - (LEAN.test(bare(before)) ? 2 : 0);
     if (cost < bestCost) {
       best = i;
       bestCost = cost;

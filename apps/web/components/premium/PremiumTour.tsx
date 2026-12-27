@@ -84,7 +84,12 @@ export function PremiumTour() {
         timers.push(
           window.setTimeout(() => {
             const target = document.querySelector("[data-unlock-event]");
-            if (target) return target.scrollIntoView({ block: "start" });
+            if (target) {
+              // 처음 펼친 날이 배당락 같은 투자자 날짜면 풀 일정이 다른 날에 있다: 그날부터 펼친다(2026-12-27)
+              const page = target.closest<HTMLElement>("[role=tabpanel]");
+              if (page?.hidden) document.getElementById(page.getAttribute("aria-labelledby") ?? "")?.click();
+              return window.requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+            }
             markUnlock(null);
             setNoReport(true);
             setReadyFor(1);

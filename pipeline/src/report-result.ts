@@ -1,5 +1,5 @@
 import { OPENAI_MODELS } from '@maengo/core/ai';
-import { fetchUsReleases, nextGate, releaseAt } from '@maengo/core/calendar';
+import { fetchUsReleases, withKnownReleases, nextGate, releaseAt } from '@maengo/core/calendar';
 import { cleanKeywords, DEEP_KEYWORD_SCHEMA, DEEP_KEYWORD_SYSTEM, keywordPrompt, type OutlookDeep } from '@maengo/core/deep';
 import { earningsCorp, prelimText } from '@maengo/core/dart';
 import { combinedEvent } from '@maengo/core/expect';
@@ -347,7 +347,7 @@ async function refreshWeekLine(start: string, now: Date): Promise<boolean> {
   const lines = markets.map((m) => marketPromptLine(m, start)).filter((x): x is string => !!x);
   const today = kstDate(now);
   // 남은 승부처: 이번 주 남은 일정, 없으면 다음 주 큰 발표(2026-12-26 리포트 점검 → 사용자 '위에 고칠것 모두 작업해서')
-  const releases = env.fredKey ? await fetchUsReleases(env.fredKey, start, 14).catch(() => []) : [];
+  const releases = env.fredKey ? await fetchUsReleases(env.fredKey, start, 14).catch(() => withKnownReleases([], start, 14)) : withKnownReleases([], start, 14);
   const gate = nextGate(start, o.events, (k) => !!o.results?.[String(k)], releases, today);
   const prompt = weekLinePrompt(o, lines, now.toISOString(), gate);
   const raw = await ask({ system: WEEK_LINE_SYSTEM, user: prompt, schema: WEEK_LINE_SCHEMA, name: 'week_line', timeoutMs: 30_000 }, (u) => void recordOpenAiUsage(u));

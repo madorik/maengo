@@ -37,6 +37,8 @@ export const env = {
   fredKey: process.env.FRED_API_KEY?.trim() ?? '',
   /** 금융감독원 OpenDART 키(큰 기업 실적 발표 예고·잠정실적, 2026-12-26, lib/dart.ts). 없으면 실적 일정·결과는 기사로만 */
   dartKey: process.env.DART_API_KEY?.trim() ?? '',
+  /** 공공데이터포털(금융위원회 지수시세정보). 없으면 '결과에 따라'의 업종 위치·반도체 기록 없이 만든다(2026-12-27) */
+  dataGoKey: process.env.DATA_GO_KR_API_KEY?.trim() ?? '',
   /** 알림을 눌렀을 때 열 맹고 주소(웹 푸시 링크). 도메인 + /maengo, 끝에 / 없음 */
   siteUrl: new URL(process.env.NEXT_PUBLIC_SITE_URL?.trim() || DEFAULT_SITE_ORIGIN).origin + MAENGO_BASE_PATH,
 };
