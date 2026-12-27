@@ -134,3 +134,14 @@ test("금액 표기: 새 분석과 저장된 분석 모두 칸 숫자와 같게"
   assert.equal(cleanDetailText("기관은 1조273억원을 순매수하고 개인은 457억원을 순매도", "text", source), "기관은 1조 273억 원을 순매수하고 개인은 457억 원을 순매도");
   assert.equal(tidyDetail({ lead: "기관 1조273억원 순매수", points: [{ title: "기관 457억원 순매도", text: "678억원" }], counter: "" }).points[0]!.title, "기관 457억 원 순매도");
 });
+
+test("해가 기사와 다른 것에 붙은 칸은 기사의 해로 고치고, 두 까닭을 같은 글로 고치지 않는다(2026-12-27)", () => {
+  const src = `${source} 한국은행은 2029년 경제전망을 앞당겨 2027년 8월에 공개한다.`;
+  const d = one({ counter: "한국은행이 2027년 경제전망을 앞당겨 공개하기로 해 정책 불확실성은 완화" });
+  const f = facts({ source: src });
+  assert.deepEqual(marketProblems(why, d, f).map((p) => [p.key, p.kind]), [["counter", "number"]]);
+  assert.match(dropMarketProblems(why, d, f, { ...opts, source: src }).detail!.counter, /^한국은행이 2029년 경제전망을/);
+  const same = "외국인이 1조1천357억원을 순매도하며 지수가 크게 하락";
+  const out = applyMarketReview(why, detail, { problems: [problem("p1.text", "logic", same), problem("p2.text", "logic", same)] }, opts);
+  assert.equal(out.detail!.points.length, 1);
+});

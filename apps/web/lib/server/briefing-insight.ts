@@ -81,10 +81,11 @@ import { articleToken } from './share-token';
 import { usReleaseDates } from './us-releases';
 import { openAiKey, openaiJson } from './openai';
 import { reviewBriefing, reviewItems } from './briefing-review';
-import { fixFlowPeriods, fixFlowRates, type BriefingReview } from '../briefing-review';
-import { applyDetailReview, DETAIL_REVIEW_SCHEMA, DETAIL_REVIEW_SYSTEM, detailReviewPrompt, detailTargets, distinctReasons, repeatedCounter } from '../detail-review';
+import { fixFlowPeriods, fixFlowRates, fixFlowSizes, type BriefingReview } from '../briefing-review';
+import { applyDetailReview, DETAIL_REVIEW_SCHEMA, DETAIL_REVIEW_SYSTEM, detailReviewPrompt, detailTargets, withoutRepeats } from '../detail-review';
 import { dropRepeatedBranches, eventKey, fitFlowWatch, fixFlowDates, fixInsightDates, settleBranches } from '../issue-outcome';
 import { plainItem } from '@maengo/core/plain-terms';
+import { dropCondition, plainSaid, WRITTEN_WORDS } from '@maengo/core/said';
 import { BRANCH_RETRY_SYSTEM, BRANCH_RULE, officialDateFor, sectorLine, watchReach, type WeekSectors } from '@maengo/core/issue-watch';
 import { db } from './db';
 
@@ -458,7 +459,7 @@ const SYSTEM = `너는 재테크하는 출퇴근길 직장인에게 오늘 받�
 - '요약에는·입력에는·소식에 따르면'처럼 자료를 가리키는 말은 쓰지 않고 사실을 그대로 쓴다.
 - 말투는 경제 기자·애널리스트 노트처럼 차분하고 단정한 개조식이다. 확인된 사실은 '~ 상승'·'~ 결정'처럼, 판단은 근거를 붙여 '~ 요인'·'~ 신호'처럼 짧게 쓴다. '~ 가능성'을 줄마다 붙이지 않는다. 과장·감탄·짐작('~것 같다')은 쓰지 않는다. 숫자는 요약에 있는 그대로 넣는다.
 - 사라·팔라 같은 투자 권유, 정치적 편들기, 단정적 전망은 하지 않는다. '지켜볼 것'(watch)은 말해도 된다.
-- 글 자리의 말투(2026-12-19 사용자 '매매가격 상승세 유지. 뭐 이런 문체로' → '원고랑 권유 정도만 해요체이면 되지않나'): headline·push는 신문 제목처럼(명사나 '~다'). 그 밖의 모든 글 자리(headlineFact·pushNote, 흐름의 claim·fact·effect·figureNote·reasons·counter·checklist·branches·numberNote, checks, personal의 title·text, followups의 result)는 개조식으로 쓴다: 명사로 끝내는 짧은 요약체('~ 유지'·'~ 확대'·'~ 전환'·'~ 기록'·'~ 상승'·'~ 결정'·'~ 필요'·'~ 가능성'). '~요'·'~니다'·'~했다'·'~이다'로 끝내지 않고 조사·꾸밈말을 줄인다. 두 줄이면 마침표로 나눈다.
+- 글 자리의 말투(2026-12-19 사용자 '매매가격 상승세 유지. 뭐 이런 문체로' → '원고랑 권유 정도만 해요체이면 되지않나'): headline·push는 신문 제목처럼(명사나 '~다'). 그 밖의 모든 글 자리(headlineFact·pushNote, 흐름의 claim·fact·effect·figureNote·reasons·counter·checklist·branches·numberNote, checks, personal의 title·text, followups의 result)는 개조식으로 쓴다: 명사로 끝내는 짧은 요약체('~ 유지'·'~ 확대'·'~ 전환'·'~ 기록'·'~ 상승'·'~ 결정'·'~ 필요'·'~ 가능성'). '~요'·'~니다'·'~했다'·'~이다'로 끝내지 않고 조사·꾸밈말을 줄인다. 두 줄이면 마침표로 나눈다. 시장이 어떻게 될지 말할 때 쓰지 않는 글말: ${WRITTEN_WORDS}.
   개조식 예: "반도체 기대 꺾이며 삼성전자·SK하이닉스 급락. 다음 주 미국 물가 발표가 분위기 가를 변수."
 - 회원을 부르는 말(이름·OO님·회원님·회원·고객님·당신)은 쓰지 않는다. '~하는 회원에게'처럼 쓰지 말고 주어 없이 쓴다. 예: "국내·미국 주식을 신경 쓰고 있다면 반도체 변동성이 먼저 닿아요"
 - 기사·뉴스는 '소식'이라고 쓴다. 이모지·마크다운·따옴표 강조 없이 평문.
@@ -814,17 +815,19 @@ async function reviewDetails(
   at: readonly number[],
   env: { openai?: string; ai: boolean; textOf: (f: BriefingInsight['flows'][number]) => string; spots?: WeekSectors['list']; rates: Awaited<ReturnType<typeof ratesNow>>; items: TodayData['items']; known: string[] },
 ): Promise<void> {
-  for (const k of at) {
-    const reasons = distinctReasons(merged[k]!);
-    if (reasons.length < (merged[k]!.reasons?.length ?? 0)) {
-      console.info('[insight] 되풀이한 근거 뺌', merged[k]!.title.slice(0, 40), merged[k]!.reasons!.filter((r) => !reasons.includes(r)).join(' / '));
-      merged[k] = { ...merged[k]!, reasons };
+  // 해가 엉뚱한 말에 붙은 것·조건의 크기·장중을 규칙으로 고치고 되풀이한 줄을 뺀다. AI 재검토가 고친 뒤에도 한 번 더(고침이 소식의 숫자를 다시 잘못 붙이거나 두 줄을 같게 만들 수 있다)
+  const settle = (when: string) => {
+    for (const k of at) {
+      const f = merged[k]!;
+      const fixed = fixFlowSizes(f, reviewItems(env.items));
+      const next = withoutRepeats(fixed, when === '재검토 뒤');
+      const said = (x: BriefingInsight['flows'][number]) => [...(x.reasons ?? []), x.counter ?? '', ...(x.numbers ?? []).map((n) => `${n.label} ${n.note}`), ...(x.checklist ?? []).map((c) => c.text)].filter(Boolean);
+      const gone = said(f).filter((t) => !said(next).includes(t));
+      if (gone.length) console.info(`[insight] ${when} 규칙이 고치거나 뺀 줄`, f.title.slice(0, 40), gone.join(' / ').slice(0, 300));
+      merged[k] = next;
     }
-    const f = merged[k]!;
-    if (!repeatedCounter(f)) continue;
-    console.info('[insight] 되풀이한 반대 신호 뺌', f.title.slice(0, 40), f.counter);
-    merged[k] = { ...f, counter: undefined };
-  }
+  };
+  settle('재검토 전');
   if (!env.ai || !env.openai || !detailTargets(merged, at).length) return;
   const started = Date.now();
   try {
@@ -843,6 +846,7 @@ async function reviewDetails(
     // AI 고침도 기준금리 방향이 틀리면 되돌린다
     const rated = flows.map((f) => fixFlowRates(f, { items: reviewItems(env.items), known: env.known.join(' '), rates: env.rates }).flow);
     merged.splice(0, merged.length, ...rated);
+    settle('재검토 뒤');
     console.info('[insight] 시트 안 항목 재검토', `${Date.now() - started}ms`, notes.length ? JSON.stringify(notes.map((n) => `${n.action} ${n.key} ${n.problem}`)) : '짚은 곳 없음');
   } catch (e) {
     console.warn('[insight] 시트 안 항목 재검토 못 함', String((e as Error)?.message ?? e).slice(0, 160));
@@ -976,6 +980,8 @@ export async function briefingInsight(profile: Profile, data: TodayData, ctx: Us
 export function plainInsight<T extends BriefingInsight | null>(insight: T): T {
   if (!insight) return insight;
   const line = (s: string) => briefText(s);
+  // 판단을 말하는 줄은 글말도 쉬운 말로(core/said, 저장된 지난 글까지)
+  const said = (s: string) => plainSaid(line(s));
   const opt = (s: string | undefined) => (s ? line(s) : s);
   return {
     ...insight,
@@ -983,14 +989,14 @@ export function plainInsight<T extends BriefingInsight | null>(insight: T): T {
     // 숫자 칸 다듬기(2026-12-26 점검: 날짜를 큰 숫자로·% 값을 종가로·주어 없는 이름표·어긋나는 숫자 줄·출처만 적은 줄·남의 말을 옮긴 의미 줄, lib/figure-tidy)
     flows: insight.flows.map(tidyFlowNumbers).map((f) => ({
       ...f,
-      claim: opt(f.claim),
+      claim: f.claim ? said(f.claim) : f.claim,
       fact: opt(f.fact),
-      effect: opt(f.effect),
+      effect: f.effect ? said(f.effect) : f.effect,
       figureNote: opt(f.figureNote),
       reasons: f.reasons?.map(line),
       counter: opt(f.counter),
       checklist: f.checklist?.map((c) => ({ ...c, text: line(c.text) })),
-      branches: f.branches?.map((x) => ({ ...x, then: line(x.then) })),
+      branches: f.branches?.map((x) => ({ ...x, then: said(x.then) })),
       numberNote: opt(f.numberNote),
     })),
     checks: insight.checks.map((c) => ({ ...c, text: line(c.text) })),
@@ -1960,7 +1966,8 @@ function issueOf(f: RawFlow, source: string, fix: (t: string) => string, politic
   const branches = list(f?.branches)
     .map((b) => {
       const x = (b ?? {}) as { when?: unknown; then?: unknown };
-      return { when: branchWhen(plainWords(str(x.when, 160))), then: sentence(x.then, 130) };
+      const when = branchWhen(plainWords(str(x.when, 160)));
+      return { when, then: dropCondition(plainSaid(sentence(x.then, 130)), when, 10) };
     })
     .filter((b) => b.when && b.then && !ADVICE_TO.test(b.when))
     .slice(0, 3);

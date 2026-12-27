@@ -99,3 +99,11 @@ test("숫자의 조건에서 크기가 빠진 문장은 자료의 크기를 넣�
   assert.equal(out.notes.length, 1);
   assert.deepEqual(periodFixes(script, [], src), { paragraphs: script, notes: [] });
 });
+
+test("해가 자료와 다른 것에 붙은 문장은 자료의 해로 고친다(2026-12-27)", () => {
+  const src = `${source} 한국은행은 2029년 경제전망을 앞당겨 2027년 8월에 공개한다.`;
+  const given = [...script.slice(0, 3), "한국은행은 2027년 경제전망을 기존 계획보다 앞당겨 공개하기로 했습니다.", ...script.slice(3)];
+  const out = periodFixes(given, [], src);
+  assert.equal(out.paragraphs[3], "한국은행은 2029년 경제전망을 기존 계획보다 앞당겨 공개하기로 했습니다.");
+  assert.match(out.notes[0]!.problem, /해가 자료와 다른/);
+});

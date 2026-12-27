@@ -401,3 +401,20 @@ test('이미 반영된 소식이 오르내림과 거꾸로면 짚는다', () => 
   assert.deepEqual(of('반도체가 석 달 새 크게 빠진 만큼 호재가 이미 반영돼 반응이 작을 수 있습니다.'), ['0.then']);
   for (const ok of ['석 달 새 크게 빠진 만큼 나쁜 소식이 상당 부분 반영됐을 여지도 있습니다.', '한 달 새 많이 오른 만큼 호재가 이미 반영됐을 가능성이 있어 차익 매물이 나오기 쉽습니다.', '한 달 새 오른 종목에는 이미 기대가 반영돼 차익 매물이 나올 수 있습니다.']) assert.deepEqual(of(ok), [], ok);
 });
+
+test('해가 자료와 다른 것에 붙으면 고치고, 한 번에 두 줄을 같은 글로 고치지 않는다(2026-12-27)', async () => {
+  const src = `${SOURCE}\n한국은행은 2029년 경제전망을 앞당겨 2027년 8월에 공개한다.`;
+  const said = '한국은행이 2027년 경제전망을 앞당겨 공개하면 금리 경로를 미리 볼 수 있습니다.';
+  const o = outlook({ events: [{ ...GDP, teaser: said }, IPO] });
+  const found = outlookIssues(o, { source: src }).filter((i) => /해가 자료와/.test(i.problem));
+  assert.deepEqual(found.map((i) => i.key), ['e1.teaser']);
+  const done = await reviewOutlookWith(o, { source: src }, async () => null);
+  assert.match(done.value.events[0]!.teaser, /2029년 경제전망/);
+  // 딥리서치와 결과도 같은 규칙을 거친다
+  const deep = { ...DEEP, expect: undefined, expectPrev: undefined, summary: [DEEP.summary[0]!, '한국은행의 2027년 경제전망 공개도 앞당김', DEEP.summary[2]!] };
+  assert.deepEqual(deepIssues(deep, { source: src, event: GDP }).filter((i) => /해가 자료와/.test(i.problem)).map((i) => i.key), ['s2']);
+  assert.deepEqual(resultIssues({ ...RESULT, meaning: said, mark: undefined }, { source: src, event: IPO, scenarios: IPO.paths! }).filter((i) => /해가 자료와/.test(i.problem)).map((i) => i.key), ['meaning']);
+  const same = '근원 PCE 월간 0.2% 상승 전망과 연준 추가 인상 관측 대립';
+  const twice = await reviewDeepWith({ ...DEEP, expect: undefined, expectPrev: undefined }, { source: src, event: GDP }, answer({ key: 's2', fix: same }, { key: 's3', fix: same }));
+  assert.equal(twice.value.summary.filter((s) => s === same).length, 1);
+});

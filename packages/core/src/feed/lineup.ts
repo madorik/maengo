@@ -62,8 +62,18 @@ const PROMO = /(기부|후원|봉사|(?<!무)연탄|김장|나눔|사회\s?공�
 /** 금융상품 홍보: 자산운용사의 상장지수펀드 상장·출시, 로보어드바이저(12-21 퇴근길 연습에 "삼성액티브운용, 'KoAct 미국S&P액티브' 22일 상장"이 들어왔다. 이름에 지수가 있어 시장 소식으로 봤다) */
 const PRODUCT = /(?:운용|KODEX|TIGER|KoAct|HANARO|KIWOOM|TIMEFOLIO|\bACE\b|\bRISE\b|\bPLUS\b)[^…]{0,50}(?:상장(?!\s?폐지|폐지)|출시|순자산\s?\S{0,8}\s?(?:돌파|증가|급증|불어)|ETF\s?(?:전략|라인업|시리즈))|로보어드바이저|일임\s?서비스/;
 
+/**
+ * 투자 상품 권하기·재테크 안내: 무엇에 넣으라는 기사지 시장 소식이 아니다. 2026-12-27 퇴근길 소식 열 개에 '“매수 아닌 고배당 예금 가입” … 삼전닉스 반토막으로 흘린 눈물 닦아주는 ETF'가
+ * '고배당 해외 ETF의 분산 투자와 위험 소개'로 들어왔다(운용사 이름·상장·출시가 없어 PRODUCT에 안 걸렸다). 자금 유입·유출, 당국 규제·상장폐지, 통계(역대 최대·돌파), 배당 막차는 시장 소식이라 남긴다
+ */
+const NEST = /(ETF|펀드|적금|예금|저축|ISA|TDF|IRP|연금|커버드콜|배당주|포트폴리오|재테크|절세|노후|은퇴|목돈|분산\s?투자)/;
+const PITCH =
+  /(닦아\s?주는|지켜\s?준다|지쳤다면|대안$|추천하는|활용법|고르는\s?법|투자법|투자\s?(?:전략$|가이드|4분법)|굴려\s?보니|자산\s?배분|재테크|절세|노후\s?(?:준비|월세|파산|자산|자금\s?\d)|월세\s?번다|혹하지|낭패|쏠쏠|똑똑한|1억\s?만드는|유리하다|절반은|세후\s?수익률|경품|머니\s?컨설팅|배짱\s?편한\s?은퇴)/;
+const FLOW = /(순유[입출]|순자산|순매[수도]|유[입출]세|상장\s?폐지|상폐|금감원|금융위|당국|규제|심사|역대|사상\s?(?:첫|최대|최고)|중도인출|적립금|이탈|배당락|배당\s?(?:받으려면|기준일)|국민연금|국민성장펀드|기준금리|불완전\s?판매|코스피\s?수급|거래일\s?남|광고)/;
+export const isPitch = (title: string | null | undefined): boolean => !!title && NEST.test(title) && PITCH.test(title) && !FLOW.test(title);
+
 export function isPromo(title: string | null | undefined): boolean {
-  if (title && PRODUCT.test(title)) return true;
+  if (title && (PRODUCT.test(title) || isPitch(title))) return true;
   return !!title && PROMO.test(title) && !KR_INDEX.test(title) && !US_INDEX.test(title);
 }
 
@@ -251,17 +261,21 @@ export function spineCandidates<C extends LineupCandidate>(
 
 /** 쉬는 날 뒤 첫 출근길에 넣는 '쉬는 사이 큰 소식' 수 */
 export const REOPEN_CAP = 2;
+/** 쉬는 사이 소식이 식는 시간: 같은 크기면 새것이 앞이라는 정도만(사흘에 26%) */
+const REOPEN_FADE_H = 240;
 
 /**
  * 쉬는 날(주말·휴장) 뒤 첫 출근길에 넣을, 우리 장이 멈춘 사이 나온 큰 증시 소식(2026-12-27 점검): 언론사 여러 곳이 다룬 소식을 큰 순서로.
  * 쉬는 날 브리핑은 알림이 없고 읽는 사람도 적은데(12-19~27 하루 1~5명), 월요일 출근길은 그 브리핑에 나온 소식을 '이미 준 것'으로 빼고 새로움(18시간)으로 골라
- * 금요일 밤~일요일에 나온 큰 소식('트럼프 칩통제법 서명')을 말하지 않았다. 지수 마감은 따로 앞자리(us-close)가 있고 기업 하나의 소식은 뺀다
+ * 금요일 밤~일요일에 나온 큰 소식('트럼프 칩통제법 서명')을 말하지 않았다. 지수 마감은 따로 앞자리(us-close)가 있고 기업 하나의 소식은 뺀다.
+ * 장이 멈춘 뒤의 일은 언제 나왔든 모두 월요일 9시에 처음 주가에 반영되니 오래됐다고 깎지 않는다(REOPEN_FADE_H). 전엔 사흘에 3분의 1로 깎아
+ * 12-28 월요일 연습에서 언론사 8곳의 '수출통제법 서명 방침'(73시간 전)이 일요일의 'HBM4E 조기 양산'·'제조업 기상도'에 밀려 빠졌다
  */
 export function reopenCandidates<C extends LineupCandidate>(pool: readonly C[], opts: { sinceHours: number; outletsOf: (id: number) => number; exclude: ReadonlySet<number> }): C[] {
   const score = (c: C) => {
     const k = marketDriver(c.title);
     const major = impactOf(c) === 'major' ? 1.5 : 1;
-    return (k ? DRIVERS[k].boost : 0) * headlineBoost(c.title, opts.outletsOf(c.id)) * major * (1 + 0.3 * Math.log(Math.max(1, c.size))) * Math.exp(-Math.max(0, c.ageHours) / 72);
+    return (k ? DRIVERS[k].boost : 0) * headlineBoost(c.title, opts.outletsOf(c.id)) * major * (1 + 0.3 * Math.log(Math.max(1, c.size))) * Math.exp(-Math.max(0, c.ageHours) / REOPEN_FADE_H);
   };
   return pool
     .filter((c) => {

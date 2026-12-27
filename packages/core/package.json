@@ -54,7 +54,11 @@
     "./plain-terms": "./src/plain-terms.ts",
     "./amount": "./src/util/amount.ts",
     "./condition-size": "./src/condition-size.ts",
-    "./intraday": "./src/intraday.ts"
+    "./intraday": "./src/intraday.ts",
+    "./said": "./src/said.ts",
+    "./subject-year": "./src/subject-year.ts",
+    "./overlap": "./src/util/overlap.ts",
+    "./trust": "./src/trust.ts"
   },
   "dependencies": {
     "@google/genai": "^2.28.0"

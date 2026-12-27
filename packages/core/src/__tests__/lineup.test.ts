@@ -177,3 +177,17 @@ test('무연탄 관세는 연탄 나눔이 아니다(2026-12-27: 언론사 여�
   assert.equal(driver('[오늘의 원화] 달러-원 1,335.4원…3.5원 내려'), 'fx-rates');
   assert.equal(promo('롯데건설, 연탄 8만 장 나눔'), true);
 });
+
+test('쉬는 사이 큰 소식은 먼저 나왔다고 밀리지 않는다(2026-12-28 월요일 연습의 실제 후보·언론사 수·시간)', () => {
+  const pool = [
+    c(71324, 'SK하이닉스, 7세대 HBM4E 8단 개발 완료…양산 돌입', { ageHours: 18, size: 1 }),
+    c(71374, '엔비디아, 내년 고대역폭메모리 수요 비중 43%로 하락 전망', { ageHours: 15, size: 2 }),
+    c(71259, 'SK하이닉스 "8단 HBM4E 조기 양산"…삼성 대비 성능 우위 강조', { ageHours: 31, size: 5 }),
+    c(71303, '새해 제조업 기상도 ‘흐림’…반도체 웃고 자동차 울고', { ageHours: 21, size: 2 }),
+    c(69475, '주미 中대사관, 트럼프 美칩통제법 서명 방침에 "단호 대응"', { ageHours: 73, size: 5 }),
+    c(69061, '국민연금, 국내주식 투자비중 허용범위 축소…환헤지 1년 연장', { ageHours: 83, size: 7 }),
+  ];
+  const outlets = new Map([[71324, 7], [71374, 4], [71259, 5], [71303, 4], [69475, 8], [69061, 8]]);
+  const got = reopenCandidates(pool, { sinceHours: 88, outletsOf: (id) => outlets.get(id) ?? 0, exclude: new Set() });
+  assert.deepEqual(got.slice(0, 2).map((x) => x.id), [69475, 69061]);
+});

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { indexPeriod, type IndexPeriod } from "@maengo/core/index-period";
 import { applyReview, avoidLines, housingProblems, fixFlowPeriods, fixFlowRates, fixFlowSizes, periodProblems, rateProblems, withRates, shortPeriodPush, problemsOf, reviewPrompt, reviewSummary, reviewTargets, sizeProblems, type ReviewEnv } from "../briefing-review";
@@ -295,4 +296,39 @@ test("경제 이슈의 핵심·의미 줄이 집값이면 그 줄만 뺀다(12-2
   assert.equal(out.flows[0]!.claim, undefined);
   assert.equal(out.flows[0]!.text, "12월 소비자심리지수 102.0");
   assert.equal(housingProblems(insight()).length, 0);
+});
+
+// 2026-12-27 일요일 오후 '한은 물가·성장 함께 고려': 소식은 2029년 전망을 2027년 8월에 공개인데 할 일과 숫자 줄이 '2027년 경제전망'이라 했고 AI 재검토도 넘겼다
+test("해가 엉뚱한 것에 붙은 칸은 소식의 해로 고친다: 이슈 줄과 시트 안 항목 모두", () => {
+  const items = [{ id: 1, title: "한은, 물가·성장·금융안정 고려해 기준금리 결정", text: "한국은행은 2027년 통화신용정책 운영방향을 공개했어요. 2029년 경제전망은 기존 계획보다 앞당겨 2027년 8월에 공개해요." }];
+  const x = {
+    headline: "한은 금리 결정에 물가·성장 함께 고려",
+    flows: [
+      {
+        title: "한은 물가·성장 함께 고려",
+        text: "",
+        claim: "물가·성장을 함께 고려한 금리 결정 방침",
+        fact: "2027년 경제전망 공개 앞당김",
+        ids: [1],
+        reasons: ["2027년 경제전망 8월 공개 계획"],
+        numbers: [{ label: "2027년 경제전망 공개", value: "2027년 8월", note: "기존 계획보다 앞당김" }],
+        checklist: [{ state: "done", text: "2027년 경제전망 8월 공개 계획" }],
+      },
+    ],
+    checks: [],
+  } as unknown as BriefingInsight;
+  const found = sizeProblems(x, items);
+  assert.deepEqual(found.map((p) => [p.key, p.kind]), [["f1.fact", "number"]]);
+  assert.equal(applyReview(x, found, { items, known: "", advises: () => false, date: "2026-12-27" }).insight.flows[0]!.fact, "2029년 경제전망 공개 앞당김");
+  const f = fixFlowSizes(x.flows[0]!, items);
+  assert.deepEqual(f.reasons, ["2029년 경제전망 2027년 8월 공개 계획"]);
+  assert.deepEqual(f.numbers, [{ label: "2029년 경제전망 공개", value: "2027년 8월", note: "기존 계획보다 앞당김" }]);
+  assert.equal(f.checklist![0]!.text, "2029년 경제전망 2027년 8월 공개 계획");
+});
+
+test("시트 안 항목은 두 번째로 받아 붙은 뒤에도 규칙을 거친다: AI 재검토 앞뒤로 한 번씩", () => {
+  const code = readFileSync(new URL("../server/briefing-insight.ts", import.meta.url), "utf8");
+  const body = code.slice(code.indexOf("async function reviewDetails("));
+  assert.match(body.slice(0, 1800), /fixFlowSizes\([^]*?withoutRepeats\(/);
+  assert.match(body, /settle\('재검토 전'\);[^]*?applyDetailReview\([^]*?settle\('재검토 뒤'\);/);
 });

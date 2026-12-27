@@ -1,7 +1,8 @@
+import { plainSaid } from '../said';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spotClash } from '../event-record';
-import { alignOfficialDates, branchFault, hollowEffect, hollowThen, koreanDates, officialDateFor, sectorLine, tonightUs, watchFitsIssue, watchReach, yenLink } from '../issue-watch';
+import { alignOfficialDates, branchFault, hollowEffect, hollowThen, koreanDates, mixedThen, BRANCH_RULE, officialDateFor, sectorLine, tonightUs, watchFitsIssue, watchReach, yenLink } from '../issue-watch';
 
 test('공식 발표 날짜는 한국 날짜로(12-26 퇴근길 의사록 30일 → 31일)', () => {
   const day = (t: string, base = '2026-12-26') => alignOfficialDates(t, base);
@@ -186,4 +187,29 @@ test('국내 성장률 속보·일본은행 회의 날짜는 공식 일정으로
   assert.equal(officialDateFor('한국 4분기 성장률 속보', '2027-01-15'), '2027-01-21');
   assert.equal(officialDateFor('한국 1분기 성장률 속보', '2027-01-15'), null);
   assert.equal(alignOfficialDates('1월 21일 일본은행 금리 결정', '2027-01-18'), '1월 22일 일본은행 금리 결정');
+});
+
+test('한 갈래 안에서 방향이 엇갈리면 다시 쓴다(12-27 퇴근길 의사록 이슈)', () => {
+  assert.equal(mixedThen('금리에 민감한 반도체·인터넷주가 먼저 눌릴 가능성. 반도체는 석 달 새 35% 하락해 되돌림 여지도 남은 자리.'), true);
+  assert.equal(mixedThen('석 달 새 크게 빠진 반도체주가 먼저 반등할 가능성. 한 달 새 올라 추가 하락 가능성.'), true);
+  // 크기·기간을 말한 둘째 마디는 같은 이야기다
+  for (const t of [
+    '반도체주가 먼저 밀릴 가능성. 석 달 새 35% 빠진 뒤라 추가 하락은 크지 않을 가능성.',
+    '반도체주가 먼저 밀릴 가능성. 반등은 고용 발표 뒤로 늦어지기 쉬움.',
+    '건설주가 먼저 반등할 가능성. 한 달 새 23% 올라 이익을 챙기려는 매물도 나오기 쉬움.',
+    '빚이 많은 건설주가 먼저 눌릴 가능성. 한 달 새 크게 올라 차익 매물도 나오기 쉬움.',
+    '이미 끝난 회의의 기록이라 하루 반응에 그칠 가능성.',
+  ]) assert.equal(mixedThen(t), false, t);
+  assert.match(branchFault([{ when: '추가 인상 의견이 강하면', then: '반도체주가 먼저 눌릴 가능성. 석 달 새 35% 내려 반등 가능성도 있음.' }, { when: '의견이 약하면', then: '건설주가 먼저 반등할 가능성. 하루에 그칠 수 있음.' }])!, /방향이 엇갈림/);
+  assert.match(branchFault([{ when: '추가 인상 의견이 강하면', then: '반도체주가 먼저 밀릴 가능성.' }, { when: '금리 부담이 덜하면', then: '반도체·인터넷주의 숨 고르기 가능성.' }])!, /숨 고르기/);
+});
+
+test("지시문의 좋은 예에 쓰지 않기로 한 말이 남지 않는다: 예시가 그대로 말버릇이 된다", () => {
+  const samples = [...BRANCH_RULE.split('모양 예:')[1]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+  assert.ok(samples.length >= 2);
+  for (const t of samples) {
+    assert.equal(plainSaid(t), t, t);
+    assert.ok(!/여지|되돌|제한|눈높이|숨\s?고르|민감|자리/.test(t), t);
+    assert.equal(mixedThen(t), false, t);
+  }
 });

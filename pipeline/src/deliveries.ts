@@ -62,7 +62,8 @@ const BUILD_BUDGET_MS = 200_000;
 const AI_RETRY_BUDGET_MS = 240_000;
 const AI_MAX_ATTEMPTS = 3;
 /** 동시에 돌리는 요약 수(모든 사람을 통틀어) */
-const SUMMARY_CONCURRENCY = 4;
+// 2026-12-27 요약마다 근거 확인(약 5초, jobs/summarize groundOnArticles)이 붙어 4 → 6: 다 만드는 시간은 그대로다
+const SUMMARY_CONCURRENCY = 6;
 /** AI가 막혀 못 만들었을 때 다시 해 볼 간격 */
 const BLOCKED_RETRY_MS = 30 * 60_000;
 /** 14일 안에도 맞는 소식이 없을 때 다시 해 볼 간격과 횟수(새 글은 하루 한 번 06:00에 들어온다) */

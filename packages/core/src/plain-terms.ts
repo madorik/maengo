@@ -34,9 +34,36 @@ export function streakEnd(text: string): string {
     .replace(/((?:상승|급등|반등)(?:하며|하면서|해|으로)\s(?:[가-힣A-Za-z&]+(?<![은는이가도])\s)?\S{1,4}\s?연속\s?하락)세?\s?마감/g, '$1 끝');
 }
 
+/** 기간을 말한 곳. '같은 기간'은 이 가운데 바로 앞에 나온 것을 가리킨다 */
+const PERIOD =
+  /\d+\s?(?:거래일|일|주일|주|개월|달|년|분기)(?:간|\s?동안|째|\s?연속|\s?만에|\s?내내)|\d+\s?[~∼]\s?\d+\s?(?:일|월|분기)|(?:이번|지난|앞선|올해|작년|지난해|최근|올|전)\s?(?:주|달|해|분기|들어)|(?:올해|지난해|작년|상반기|하반기|\d+분기|\d+월|\d+일)(?:까지|부터|\s?들어)|누적/g;
+const WEEK_STREAK = /^\d+\s?주(?:째|\s?연속)$/;
+/**
+ * '32주 연속 하락' 뒤의 '같은 기간'은 32주로 읽힌다. 2026-12-27 오후 앵커 원고 '전국 평균이 32주 연속 하락했습니다. 다만 같은 기간 국제유가는 올라'는
+ * 한 주 동안의 이야기였고(소식 원문도 그렇게 썼다) AI 재검토는 '짚은 곳 없음'이었다. 바로 앞에 나온 기간이 몇 주째·몇 주 연속이면 '한 주 동안'으로 바꾼다.
+ * '9거래일 연속 순매수… 같은 기간 외국인은 순매도'처럼 정말 그 기간인 것은 그대로 둔다. before는 앞에 나온 글(제목·앞 문단)
+ */
+export function weekNotStreak(text: string, before = ''): string {
+  if (!text.includes('같은 기간')) return text;
+  return text.replace(/같은 기간(?:\s?동안)?/g, (whole, at: number) => {
+    const last = [...`${before}\n${text.slice(0, at)}`.matchAll(PERIOD)].at(-1)?.[0];
+    return last && WEEK_STREAK.test(last) ? '한 주 동안' : whole;
+  });
+}
+
+/** 문단마다 앞 문단까지 보고 고친다(원고·소식 본문) */
+export function weekNotStreakAll(paragraphs: readonly string[], before = ''): string[] {
+  let seen = before;
+  return paragraphs.map((p) => {
+    const out = weekNotStreak(p, seen);
+    seen = `${seen}\n${out}`;
+    return out;
+  });
+}
+
 /** 소식 하나를 재료로 쓰기 전에: 공식 발표 날짜는 한국 날짜로, bp는 %p로, 금액 표기는 하나로(제목만 '2조1409억 원'으로 남던 것, 2026-12-27) */
 export function plainItem<T extends { title: string; short: string; body: string[] }>(item: T, base: string): T {
   const d = koreanDates(item, base);
   const f = (s: string) => streakEnd(tidyAmount(plainBp(s)));
-  return { ...d, title: f(d.title), short: f(d.short), body: d.body.map(f) };
+  return { ...d, title: f(d.title), short: weekNotStreak(f(d.short), d.title), body: weekNotStreakAll(d.body.map(f), d.title) };
 }

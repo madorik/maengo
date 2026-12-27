@@ -1,6 +1,9 @@
 import { tidyAmount } from "@maengo/core/amount";
 import { fixPeriods, type IndexPeriod } from "@maengo/core/index-period";
+import { repeatsLine } from "@maengo/core/overlap";
 import { neutralRate, rateClash, rateProblem, type RateNow } from "@maengo/core/rate-way";
+import { WRITTEN_WORDS } from "@maengo/core/said";
+import { withSubjectYear } from "@maengo/core/subject-year";
 import { newNumberPhrase, REVIEW_KINDS, reviewSchema, type BriefingReview, type ReviewKind, type ReviewNote } from "./briefing-review";
 import { ADVICE_TO, levelMismatch, unknownNumber } from "./insight-rules";
 import { cleanWhy, type MarketKey } from "./market-board";
@@ -100,6 +103,7 @@ export const DETAIL_SYSTEM = `너는 증권사 시황 담당 애널리스트다.
 - 투자자별 매매 금액과 업종 등락이 [시장 숫자]에 있으면 그 값을 쓴다(기사 값은 장중 것일 수 있다). '기사는 ~라고 설명'처럼 기사를 옮겼다는 말은 쓰지 않는다.
 - 칸끼리 같은 말을 되풀이하지 않는다. lead에 쓴 숫자를 points에서 다시 설명하지 않는다.
 - 개조식: 문장 끝은 명사('~ 하락'·'~ 확대'·'~ 영향'). '요'·'니다'·'다'로 끝내지 않는다.
+- 쓰지 않는 글말: ${WRITTEN_WORDS}. 뉴스에서 들어 본 쉬운 말로 쓴다.
 - 지난 일만. 앞날 이야기(전망·예상·목표주가)와 사라·팔라는 말은 쓰지 않는다. 부동산 이야기도 쓰지 않는다.
 - 어려운 말은 풀어서(순매수→사들인 금액이 더 많음은 그대로 '순매수'로 두되 '수급'·'밸류에이션' 같은 업계 말은 피한다). 한자 약자(美·中)는 한글로.
 - 기사 문장을 그대로 옮기지 말고 네 말로 정리한다.`;
@@ -127,7 +131,7 @@ export function marketTargets(why: string, d: MarketDetail | null): MarketTarget
 export const MARKET_REVIEW_SYSTEM = `너는 경제 뉴스 데스크의 교열 기자다. 시장이 왜 움직였는지 정리한 글을 내보내기 전에 [기사]·[시장 숫자]와 한 칸씩 견줘 읽고, 확실히 잘못된 곳만 짚는다.
 짚는 것:
 1. fact: 기사에 없는 사실, 기사와 다른 주체·방향·날짜, 기사가 잇지 않은 원인과 결과. 다른 날이나 다른 시장의 일을 이날 이 시장의 까닭으로 쓴 것.
-2. number: 기사·숫자판과 다른 숫자, 무엇의 숫자인지 잘못 붙인 것(코스닥 숫자를 코스피에, 외국인 금액을 기관에, 장중 값을 마감 값으로).
+2. number: 기사·숫자판과 다른 숫자, 무엇의 숫자인지 잘못 붙인 것(코스닥 숫자를 코스피에, 외국인 금액을 기관에, 장중 값을 마감 값으로), 해·달·분기가 엉뚱한 것에 붙은 것('2029년 경제전망을 2027년 8월에 공개'인데 '2027년 경제전망').
 3. wording: 읽고 바로 뜻이 들어오지 않는 말, 무엇의 이야기인지 빠진 말.
 4. time: 전날·다음 날 일을 이날 일처럼 쓴 것, 앞으로의 일을 이미 일어난 것처럼 쓴 것.
 5. rule: 앞날을 점치는 말, 사라·팔라는 말, 부동산 이야기.
@@ -212,6 +216,7 @@ export function marketProblems(why: string, detail: MarketDetail | null, f: Mark
     if (period.notes.length) return [{ key: t.key, kind: "number", problem: period.notes.join(", ").slice(0, 80), must: true }];
     const way = f.source ? rateClash(t.text, { own: f.source, now: f.rates }) : null;
     if (way) return [{ key: t.key, kind: "logic", problem: rateProblem(way), must: true }];
+    if (f.source && withSubjectYear(t.text, f.source) !== t.text) return [{ key: t.key, kind: "number", problem: "해가 기사와 다른 것에 붙음", must: true }];
     if (f.streaks.length && t.key !== "why") {
       const run = [...t.text.matchAll(RUN_WORD)].find((m) => !NOT_INDEX.test(t.text.slice(0, m.index)) && !runs.has(runDays(m[1]!)));
       if (run) return [{ key: t.key, kind: "consistency", problem: `'${run[0]}'이 실제 연속 일수(${[...new Set(f.streaks)].filter(Boolean).join("·") || "연속 아님"})와 다름`, must: true }];
@@ -233,7 +238,7 @@ export function dropMarketProblems(why: string, detail: MarketDetail | null, f: 
   const problems = left.map((p) => {
     const period = fixPeriods(cell.get(p.key)!, f.periods);
     const way = f.source ? rateClash(cell.get(p.key)!, { own: f.source, now: f.rates }) : null;
-    return { key: p.key, kind: p.kind, problem: p.problem, evidence: "", fix: period.notes.length && !period.bad ? period.text : way ? neutralRate(cell.get(p.key)!, way) : "" };
+    return { key: p.key, kind: p.kind, problem: p.problem, evidence: "", fix: period.notes.length && !period.bad ? period.text : way ? neutralRate(cell.get(p.key)!, way) : f.source && withSubjectYear(cell.get(p.key)!, f.source) !== cell.get(p.key) ? withSubjectYear(cell.get(p.key)!, f.source) : "" };
   });
   const out = applyMarketReview(why, detail, { problems }, { ...opts, source: `${opts.source} ${problems.map((p) => p.fix).join(" ")}` });
   return out;
@@ -255,7 +260,10 @@ export function applyMarketReview(
     const t = p.key ? targets.get(p.key) : undefined;
     if (!t || !p.kind || !MARKET_KINDS.includes(p.kind) || notes.some((n) => n.key === t.key)) continue;
     const kind = t.key === "why" ? null : t.key.endsWith(".title") ? "title" : t.key.endsWith(".text") ? "text" : (t.key as "lead" | "counter");
-    const fix = !p.fix?.trim() ? "" : kind ? cleanDetailText(p.fix, kind, opts.source) : cleanWhy(p.fix, opts.sign, opts.streak, opts.source);
+    const given = !p.fix?.trim() ? "" : kind ? cleanDetailText(p.fix, kind, opts.source) : cleanWhy(p.fix, opts.sign, opts.streak, opts.source);
+    // 옆 까닭과 같은 글로 고치면 받지 않는다. 이번에 먼저 고친 글과도 견준다(cells는 그때그때 바뀐다)
+    const twin = /^p\d\./.test(t.key) ? [...cells].filter(([k]) => k !== t.key && /^p\d\./.test(k) && k.split(".")[1] === t.key.split(".")[1]).map(([, v]) => v) : [];
+    const fix = given !== t.text && repeatsLine(given, twin) ? "" : given;
     if (fix === t.text) continue;
     const action = fix ? "fixed" : p.kind === "wording" ? "kept" : "dropped";
     if (action !== "kept") cells.set(t.key, fix);

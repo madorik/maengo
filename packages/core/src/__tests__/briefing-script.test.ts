@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexPeriod } from '../index-period';
-import { anchorFull, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, HOLLOW_CLOSE, fixScriptPeriods, heldSentences, keepSentences, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, scriptSentenceOk, spokenNumbers, spokenRanges, spokenZero, tidyJoins, withClose, withoutHollow, withUsDay } from '../briefing-script';
+import { anchorFull, opensElsewhere, reopenNote, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, HOLLOW_CLOSE, fixScriptPeriods, heldSentences, keepSentences, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, scriptSentenceOk, spokenNumbers, spokenRanges, spokenZero, tidyJoins, withClose, withoutHollow, withUsDay } from '../briefing-script';
 
 test('앵커 브리핑 끝까지: Premium은 늘, Free는 출근길만(2026-12-25)', () => {
   assert.equal(anchorFull(true, 'pm'), true);
@@ -289,4 +289,34 @@ test('검수에서 근거 없다고 나온 말은 쓰지 않는 말로 넘긴다
   const base = { dateLabel: '12월 23일 수요일', slotLabel: '출근길', headline: '', issues: [{ title: '수출규제 강화' }], items: [{ title: 'a', short: 'b', body: [] }] };
   assert.match(briefingScriptPrompt({ ...base, avoid: ['신용등급 하향은 하락 원인으로 나오지 않음'] }), /\[쓰지 않는 말\][^\n]*\n- 신용등급 하향은/);
   assert.doesNotMatch(briefingScriptPrompt(base), /쓰지 않는 말/);
+});
+
+test('첫마디가 큰 제목과 다른 이야기인지(실제로 나간 원고 다섯)', () => {
+  const day = '12월 27일 일요일 오후 경제 브리핑입니다. ';
+  // 다른 이야기로 열린 둘
+  assert.equal(
+    opensElsewhere([`${day}한국은행이 금융중개지원대출 한도를 30조 원으로 유지하고, 물가와 성장, 금융안정을 함께 고려해 기준금리를 결정하겠다고 밝혔습니다.`, '한은은 물가상승률이 상당 기간 목표 수준을 웃돌 것으로 내다봤습니다.'], '목요일 FOMC 의사록 공개, 금리 부담 더 커질지 갈림길', '연준 의사록 금리 변수'),
+    true,
+  );
+  assert.equal(
+    opensElsewhere([`${day}연말 시장에서는 투자금이 반도체 대형주로 쏠리는 흐름이 나타났고, 온라인 플랫폼의 보안 사고도 잇따랐습니다.`, '해킹 소식이 전해진 뒤 비트코인은 고점에서 후퇴했습니다.'], '비트코인 5만 달러 돌파 뒤 후퇴, 상승폭 반납…', '코인베이스 해킹에 비트코인 후퇴'),
+    false, // 두 번째 문장에서 바로 말한다
+  );
+  assert.equal(
+    opensElsewhere([`${day}연말 시장에서는 투자금이 반도체 대형주로 쏠리는 흐름이 나타났고, 온라인 플랫폼의 보안 사고도 잇따랐습니다. 자산과 개인정보를 지키는 문제가 함께 부각되고 있습니다.`, '해킹 소식이 전해진 뒤 비트코인은 고점에서 후퇴했습니다.'], '비트코인 5만 달러 돌파 뒤 후퇴, 상승폭 반납…', '코인베이스 해킹에 비트코인 후퇴'),
+    true,
+  );
+  // 같은 이야기로 열린 셋(제목과 낱말이 달라도 첫 이슈와 같으면 된다)
+  assert.equal(opensElsewhere([`${day}S&P 500이 기술주 반등에 힘입어 지난주 1.8% 상승했습니다.`], 'S&P 500 한 주 1.8% 반등, 사상 최고치엔 아직 5% 가까이 밑돌아'), false);
+  assert.equal(opensElsewhere([`${day}연말을 앞두고 전기차 세제 혜택은 줄고, 국민연금 출산크레딧은 확대되는 등 가계에 영향을 주는 제도가 바뀌고 있습니다.`], '하이브리드 감면 종료, 차 세금 부담 100만 원 껑충', '전기차 세제 혜택 축소'), false);
+  assert.equal(opensElsewhere([`${day}이번 주 가장 눈여겨볼 일정은 목요일 새벽에 나오는 연준의 12월 회의 의사록입니다.`], '목요일 FOMC 의사록 공개, 금리 부담 더 커질지 갈림길', '연준 의사록 금리 변수'), false);
+  // 큰 제목이 없으면(회원마다 다르던 날) 보지 않는다
+  assert.equal(opensElsewhere([`${day}한국은행이 기준금리를 동결했습니다.`], ''), false);
+});
+
+test('원고 지시와 자료에 오늘의 한 줄이 함께 들어간다', () => {
+  const rule = briefingScriptSystem({ slotLabel: '오후', ahead: true });
+  assert.match(rule, /'오늘의 한 줄'이 있으면 그 일이 오늘 가장 큰 일이다/);
+  assert.match(rule, /맨 앞에서 오늘의 한 줄로 이미 말한 일정은 되풀이하지 않는다/);
+  assert.match(reopenNote('목요일 FOMC 의사록 공개', '연준 의사록 금리 변수', '한국은행이 한도를 유지하고'), /목요일 FOMC 의사록 공개.*연준 의사록 금리 변수/s);
 });

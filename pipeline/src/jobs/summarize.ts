@@ -1,13 +1,14 @@
-import { GEMINI_MODELS } from '@maengo/core/ai';
+import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { credibilityLabel, itemQuality, linkCap, rankFeed, tidySummary } from '@maengo/core/feed';
 import { GeminiOutputError, GeminiQuotaError, PROMPT_VERSION } from '@maengo/core/gemini';
-import { openaiSummarize } from '@maengo/core/openai';
+import { openaiChatJson, openaiSummarize } from '@maengo/core/openai';
 import { isCustomTopicId, isLinkTopicId, isNewsSection, NEWS_SECTIONS, TOPIC_BY_ID, whyLead, withParents } from '@maengo/core/topics';
 import { FOCUS_SECTIONS, focusFactor } from '@maengo/core/sections';
 import { fixSummaryPeriods } from '@maengo/core/index-period';
 import { isMarketClosedDate, kstDate } from '@maengo/core/kst';
 import { plainItem } from '@maengo/core/plain-terms';
 import { pressName } from '@maengo/core/title';
+import { groundSummary, runTrust, summaryItems, TRUST_SCHEMA, TRUST_SYSTEM } from '@maengo/core/trust';
 import { KRX_STORY, closeFirst } from '../lib/close-first';
 import type { SummarizeSource } from '@maengo/core/ai';
 import type { Tier } from '@maengo/core/types';
@@ -56,6 +57,37 @@ interface MemberRow {
 }
 
 export type SummaryResult = 'ok' | 'skipped' | 'deferred' | 'failed';
+
+/** 요약 하나를 원문과 견주는 데 기다리는 최대 시간. 배송이 요약을 기다린다 */
+const GROUND_MS = 15_000;
+
+/** 요약 문장마다 언론사 원문에 근거가 있는지 보고, 없는 문장은 원문대로 고치거나 뺀다. 못 하면(키 없음·시간 초과) 요약 그대로 */
+async function groundOnArticles<T extends { title: string; short: string; body: string[] }>(ctx: Ctx, clusterId: number, given: T, sources: SummarizeSource[], publishedAt: string | null): Promise<T> {
+  if (!env.openaiKey) return given;
+  const text = sources.map((x) => `(${x.sourceName}${x.publishedAt ? `, ${kstDate(new Date(x.publishedAt))}` : ''}) ${x.title}\n${x.text}`).join('\n\n');
+  const items = summaryItems(given);
+  const until = Date.now() + GROUND_MS;
+  const trust = await runTrust(items, text, publishedAt ? `기사가 나온 날은 ${kstDate(new Date(publishedAt))}이다.` : '', (user) =>
+    openaiChatJson<unknown>({
+      apiKey: env.openaiKey,
+      model: OPENAI_MODELS.summary,
+      kind: 'summary_trust',
+      system: TRUST_SYSTEM,
+      user,
+      schema: TRUST_SCHEMA,
+      name: 'summary_trust',
+      timeoutMs: Math.max(1_000, until - Date.now()),
+      onUsage: (u) => void recordOpenAiUsage(u),
+    }),
+  );
+  if (trust.error) {
+    ctx.log(`요약 근거 확인 못 함 #${clusterId}: ${trust.error}`);
+    return given;
+  }
+  const out = groundSummary(given, trust);
+  ctx.log(`요약 근거 #${clusterId}: ${trust.total}문장 중 ${trust.confirmed}문장 확인${out.trust.open.length ? ` ${JSON.stringify(out.trust.open.map((o) => `${o.action} ${o.key} ${o.why}`)).slice(0, 400)}` : ''}`);
+  return out.summary;
+}
 
 /**
  * 묶음 하나를 요약해 summaries·cluster_topics·cluster_why에 넣는다. pro 등급은 토픽을 바꾸지 않는다.
@@ -168,7 +200,9 @@ export async function summarizeCluster(
   // 말투(~습니다 → ~요)를 맞추고, 원문에 없는 기간 숫자('약 96주 만에', 원문은 95주) 문장도 뺀다(같은 날 데이터 점검)
   const tidied = tidySummary({ short: out.short, body: out.body }, sources.map((x) => `${x.title} ${x.text}`).join(' '));
   // 지수의 한 주·한 달·올해 등락은 우리가 적어 둔 종가와 견줘 크게 다르면 뺀다(2026-12-27, 외신을 옮긴 기사의 'S&P 500 한 주 7% 반등'. 실제 1.8%)
-  const { summary: fixed, notes: periodNotes } = fixSummaryPeriods({ title: out.title, ...tidied }, await indexPeriodsAt(rep.published_at));
+  // 그 전에 문장마다 원문에 근거가 있는지 확인한다(2026-12-27, @maengo/core/trust). 브리핑·원고는 이 요약을 자료로 쓰니 여기서 틀리면 뒤에서는 못 잡는다
+  const grounded = videoUrl ? { title: out.title, ...tidied } : await groundOnArticles(ctx, clusterId, { title: out.title, ...tidied }, sources, rep.published_at);
+  const { summary: fixed, notes: periodNotes } = fixSummaryPeriods(grounded, await indexPeriodsAt(rep.published_at));
   // 연준 의사록처럼 현지 날짜로 적힌 공식 발표는 한국 날짜로(2026-12-27)
   const tidy = plainItem(fixed, kstDate(rep.published_at ? new Date(rep.published_at) : new Date()));
   if (periodNotes.length) ctx.log(`지수 기간 등락 고침 #${clusterId}: ${periodNotes.join(', ').slice(0, 160)}`);

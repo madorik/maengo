@@ -5,6 +5,7 @@
 import { BOJ_DECISIONS, BOK_RATE_DECISIONS, KR_RELEASES, daysBetween, fomcMinutesDays, plusDays } from './calendar';
 import { indicatorOf, type Indicator } from './event-facts';
 import { firstSectors, reachText, spotClash, spotLines, type SectorSpot } from './event-record';
+import { WRITTEN_WORDS } from './said';
 
 // ---- 공식 발표 날짜(한국 날짜) ----
 
@@ -239,6 +240,25 @@ const RIGHT_YEN = new RegExp(`${YEN_UP}[^.,]{0,34}${EXPORTER}[^.,]{0,18}${HELP}|
  */
 export const yenLink = (then: string): number => (WRONG_YEN.test(then) ? -1 : RIGHT_YEN.test(then) ? 1 : 0);
 
+/** 내려가는 쪽·올라가는 쪽을 말한 마디인지 */
+const DOWNSIDE = /눌릴|눌려|눌리|밀릴|밀려|밀리|약세|내릴|빠질|흔들릴|흔들리|타격|부담이\s?(?:커|먼저)|악재/;
+const UPSIDE = /반등|되돌[릴림]|오를|오르기|강세|숨을\s?돌|힘을\s?받|호재|수혜/;
+/** 크기나 기간이 작다는 말(같은 방향 이야기의 마무리) */
+const SMALLER = /(?<!시)작[은을아]|제한|그칠|그치|크지\s?않|쉽지|짧|약할|더딜|어렵|늦|가능성(?:은|이)?\s?낮/;
+const MORE_DOWN = /(?:더|추가로?)\s?(?:밀릴|빠질|내릴|하락|눌릴)|하락(?:이|세가)?\s?이어/;
+/**
+ * 한 갈래 안에서 방향이 엇갈리는지: 눌린다고 해 놓고 반등으로 끝나거나 그 반대. 2026-12-27 퇴근길 '추가 인상 의견이 강하면' → '반도체·인터넷주가 먼저 눌릴 가능성.
+ * 반도체는 석 달 새 35% 하락해 되돌림 여지도 남은 자리'(읽고 나면 오른다는 건지 내린다는 건지 모른다). '반등 폭은 작을 가능성'처럼 크기를 말한 것은 괜찮다
+ */
+export function mixedThen(then: string): boolean {
+  const [first, ...rest] = then.split(/(?<=[^\d])\.\s*/).filter((x) => x.trim());
+  if (!first || !rest.length) return false;
+  const down = DOWNSIDE.test(first);
+  const up = UPSIDE.test(first);
+  if (down === up) return false;
+  return rest.some((r) => !SMALLER.test(r) && (down ? UPSIDE.test(r) && !DOWNSIDE.test(r) : MORE_DOWN.test(r)));
+}
+
 /** 갈래를 쓸 수 없는 까닭(없으면 null). 화면엔 갈래가 통째로 있거나 없거나 둘 중 하나다. sectors를 주면 글 속 업종 등락 숫자도 견준다 */
 export function branchFault(branches: readonly IssueBranch[] | undefined, sectors?: readonly SectorSpot[]): string | null {
   if (!branches || branches.length < 2) return '갈래가 둘보다 적음';
@@ -250,6 +270,10 @@ export function branchFault(branches: readonly IssueBranch[] | undefined, sector
   if (hollow) return `'${hollow.when}': 조건을 되풀이하거나 뒤집은 말뿐임`;
   const yen = branches.find((b) => yenLink(b.then) < 0);
   if (yen) return `'${yen.when}': 엔화와 우리 수출주의 방향이 거꾸로임(엔화가 비싸지면 일본과 겨루는 우리 수출주에 도움, 싸지면 부담)`;
+  const mixed = branches.find((b) => mixedThen(b.then));
+  if (mixed) return `'${mixed.when}': 첫 마디와 둘째 마디의 방향이 엇갈림(눌린다고 했으면 더 밀릴지 덜 밀릴지로, 반등한다고 했으면 이어질지 그칠지로 끝낸다)`;
+  const pause = branches.find((b) => /숨\s?고르기/.test(b.then));
+  if (pause) return `'${pause.when}': '숨 고르기'는 오른다는 건지 쉰다는 건지 알 수 없는 말. 무엇이 어떻게 될지로 쓴다`;
   if (new Set(branches.map((b) => bare(b.then))).size < branches.length) return '갈래마다 같은 말';
   for (const b of branches) {
     const clash = spotClash(b.then, sectors);
@@ -276,11 +300,11 @@ export function branchOffTopic(watch: string | undefined, branches: readonly Iss
 export const BRANCH_RULE = `첫 번째 watch의 결과가 어느 쪽으로 나오느냐에 따라 증시에서 먼저 반응할 곳이 달라질 때만 2~3갈래 쓴다 {when, then}. 그렇지 않으면 빈 배열이다(억지로 채우지 않는다).
     - 빈 배열로 두는 때: 이미 정해진 시행·발효·상장·보호예수 해제·청약·착공처럼 그대로 되느냐 늦어지느냐뿐인 일, 절차가 진행되느냐 마느냐뿐인 일, 이 흐름과 주제나 나라가 다른 지표, 날짜도 결과의 기준도 없는 일.
     - when: 결과를 가르는 조건, 14자 안팎. 요약에 예상치·지난 값이 있으면 그 숫자로('10만 명 이상이면'), 없으면 결과의 내용으로('추가 인상 의견이 많으면', '거부권을 쓰면'). '시행되면'·'미뤄지면'·'늦어지면'·'절차가 진행되면'은 쓰지 않는다.
-    - then: 그 결과가 증시에 어떻게 번질지 분석. 두 마디, 40~80자, 개조식(마디마다 명사로 끝내고 마침표로 나눈다). 첫 마디는 가장 먼저 반응할 업종이나 자산 하나와 왜 거기인지, 둘째 마디는 그 반응이 클지 작을지, 이어질지 하루에 그칠지와 그 근거. '증시에 닿는 길'이 있으면 거기 적힌 업종과 방향을 따르고, '업종 위치'가 있으면 근거로 쓴다(석 달 새 크게 빠졌으면 되돌릴 여지가 크고, 한 달 새 크게 올랐으면 차익 매물이 나오기 쉽다). 둘째 마디의 근거는 그 갈래의 방향과 맞아야 한다: 눌리는 쪽이면 더 밀릴지 덜 밀릴지, 숨을 돌리는 쪽이면 더 이어질지 그칠지. 업종 등락 숫자는 갈래마다 하나까지만, 그 업종의 것을 그대로 쓴다('코스피'의 등락을 다른 업종에 붙이지 않는다).
+    - then: 그 결과가 증시에 어떻게 번질지 분석. 두 마디, 40~80자, 개조식(마디마다 명사로 끝내고 마침표로 나눈다). 첫 마디는 가장 먼저 반응할 업종이나 자산 하나와 왜 거기인지, 둘째 마디는 그 반응이 클지 작을지, 이어질지 하루에 그칠지와 그 근거. '증시에 닿는 길'이 있으면 거기 적힌 업종과 방향을 따르고, '업종 위치'가 있으면 근거로 쓴다(석 달 새 크게 빠졌으면 반등이 크거나 더 밀릴 폭이 작고, 한 달 새 크게 올랐으면 이익을 챙기려는 매물이 나오기 쉽다). 둘째 마디의 근거는 그 갈래의 방향과 맞아야 한다: 눌리는 쪽이면 더 밀릴지 덜 밀릴지, 오르는 쪽이면 더 이어질지 그칠지. 눌린다고 해 놓고 반등 이야기로 끝내지 않는다(나쁜 예: '반도체주가 먼저 눌릴 가능성. 석 달 새 35% 내려 반등 가능성도 있음'). 업종 등락 숫자는 갈래마다 하나까지만, 그 업종의 것을 그대로 쓴다('코스피'의 등락을 다른 업종에 붙이지 않는다).
     - 흐름에 '증시에 닿는 길'이 있으면 결과가 갈리는 지표 발표라는 뜻이다. 이때는 비우지 않고 꼭 쓴다.
     - 조건을 되풀이하거나 뒤집은 말은 쓰지 않는다(나쁜 예: '물가 부담 지속', '규제 우려 완화 가능성', '공급 시점 지연', '적용 범위 구체화'). 두 갈래를 거울처럼 뒤집지 않는다: 반응할 곳이나 근거가 서로 달라야 한다.
-    - 오른다·내린다고 단정하지 않고 '~ 여지'·'~ 가능성'·'~에 그칠 전망'처럼 쓴다. 요약과 주어진 자료에 없는 숫자, 사고팔라는 말은 쓰지 않는다.
-    - 모양 예: '빚이 많은 건설주가 먼저 눌릴 가능성. 한 달 새 크게 올라 차익 매물도 나오기 쉬운 자리.' / '석 달 새 크게 빠진 반도체주에 되돌릴 여지. 이틀 뒤 고용 발표가 있어 하루 반등에 그칠 가능성.'`;
+    - 오른다·내린다고 단정하지 않고 '~ 가능성'·'~하기 쉬움'·'~에 그칠 전망'처럼 쓴다. 뉴스에서 들어 본 쉬운 말로 쓴다. 쓰지 않는 말: ${WRITTEN_WORDS}, '~한 자리'. 요약과 주어진 자료에 없는 숫자, 사고팔라는 말은 쓰지 않는다.
+    - 모양 예: '이자 부담이 큰 건설주가 먼저 밀릴 가능성. 한 달 새 크게 올라 이익을 챙기려는 매물까지 나오기 쉬움.' / '석 달 새 크게 빠진 반도체주가 먼저 반등할 가능성. 이틀 뒤 고용 발표를 앞두고 있어 하루에 그칠 수 있음.'`;
 
 /** 갈래만 다시 쓰는 지시문(거르기에 걸렸을 때 한 번) */
 export const BRANCH_RETRY_SYSTEM = `경제 이슈의 '결과에 따라'(branches)만 다시 쓴다. 지난 글은 규칙에 어긋나 빠졌다(까닭은 fault). 이슈마다 받은 index를 그대로 돌려준다.

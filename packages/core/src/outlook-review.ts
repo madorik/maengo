@@ -12,8 +12,10 @@ import { neutralRate, rateClash, rateProblem, type RateNow } from './rate-way';
 import { dayName } from './report';
 import { cleanResultPush, cleanShort, eventPushName, resultFine, type OutlookResult } from './result';
 import { dropCondition, SAID_RULE, stiffIssues } from './said';
+import { withSubjectYear } from './subject-year';
 import { briefText } from './util/josa';
 import { flatAmounts } from './util/amount';
+import { repeatsLine } from './util/overlap';
 import { isPolite, politeText, politeThen, type Tense } from './util/polite';
 import { addDays } from './util/kst';
 
@@ -478,6 +480,15 @@ function rateIssues(cells: readonly ReviewCell[], source: string, now: RateNow |
   });
 }
 
+/** 해가 엉뚱한 말에 붙은 칸('2027년 경제전망 공개', 자료는 2029년 전망을 2027년 8월에. core/subject-year). 두 해가 다 자료에 있어 숫자 검사를 넘는다 */
+function yearIssues(cells: readonly ReviewCell[], source: string): ReviewIssue[] {
+  return cells.flatMap((c) => {
+    if (/(?:^|\.)(?:signal|expect|expected|prev|last|scenario)$/.test(c.key)) return [];
+    const fix = withSubjectYear(c.text, source);
+    return fix === c.text ? [] : [{ key: c.key, kind: 'number' as const, problem: '해가 자료와 다른 것에 붙음', fix }];
+  });
+}
+
 export interface OutlookReviewContext {
   /** 쓴 AI에게 준 자료 글 그대로 */
   source: string;
@@ -718,7 +729,7 @@ export function outlookIssues(o: OutlookDraft, ctx: OutlookReviewContext): Revie
     const spot = spotClash(c.text, o.sectors?.list);
     if (spot) out.push({ key: c.key, kind: 'number', problem: `업종 등락이 그 업종의 값이 아님: ${spot}` });
   }
-  out.push(...rateIssues(cells, ctx.source, ctx.rates), ...toneIssues(cells));
+  out.push(...rateIssues(cells, ctx.source, ctx.rates), ...yearIssues(cells, ctx.source), ...toneIssues(cells));
   for (const key of ['headline', 'pushTitle'] as const) {
     const text = o[key];
     if (!text) continue;
@@ -879,6 +890,8 @@ function deepEditor(d: OutlookDeep, ctx: DeepReviewContext): Editor & { value: O
       if (/^s\d$/.test(key)) {
         const t = briefText(fix); // 세 줄 요약은 개조식(2026-12-27 '요약은 개조식으로 해도돼')
         if (!t || !len(t, 20, 170) || PRICE_CALL.test(t)) return false;
+        // 옆 줄(이번에 먼저 고친 줄 포함)과 같은 글이 되면 받지 않는다
+        if (repeatsLine(t, v.summary.filter((_, i) => i !== at(/^s(\d)/)))) return false;
         ed.value = { ...v, summary: v.summary.map((s, i) => (i === at(/^s(\d)/) ? t : s)) };
         return true;
       }
@@ -894,6 +907,7 @@ function deepEditor(d: OutlookDeep, ctx: DeepReviewContext): Editor & { value: O
         const [i, j] = [Number(side[1]) - 1, Number(side[3]) - 1];
         const t = side[2] === 'title' ? (fine(fix) && brief(fix) ? fix : null) : said(fix, v.issues[i]?.sides[j]?.says);
         if (!t || (side[2] === 'title' ? !len(t, 4, 30) : !len(t, 10, 150))) return false;
+        if (side[2] !== 'title' && repeatsLine(t, v.issues[i]?.sides.filter((_, n) => n !== j).map((s) => s.says) ?? [])) return false;
         ed.value = {
           ...v,
           issues: v.issues.map((x, k) => {
@@ -985,7 +999,7 @@ export function deepIssues(d: OutlookDeep, ctx: DeepReviewContext): ReviewIssue[
   if (d.expect && combinedEvent(ctx.event.title)) out.push({ key: 'expect', kind: 'logic', problem: '지표 둘을 묶은 일정에 시장 예상 한 값' });
   const moved = rebasedIn(ctx.event.last, ctx.event.title, ctx.source);
   if (moved) out.push({ key: 'last', kind: 'number', ...moved, late: true });
-  out.push(...rateIssues(cells, ctx.source, ctx.rates), ...toneIssues(cells));
+  out.push(...rateIssues(cells, ctx.source, ctx.rates), ...yearIssues(cells, ctx.source), ...toneIssues(cells));
   return out;
 }
 
@@ -1104,7 +1118,7 @@ function resultEditor(r: OutlookResult, ctx: ResultReviewContext): Editor & { va
 
 export function resultIssues(r: OutlookResult, ctx: ResultReviewContext): ReviewIssue[] {
   const cells = resultEditor(r, ctx).cells();
-  const out: ReviewIssue[] = [...rateIssues(cells, ctx.source, ctx.rates), ...toneIssues(cells)];
+  const out: ReviewIssue[] = [...rateIssues(cells, ctx.source, ctx.rates), ...yearIssues(cells, ctx.source), ...toneIssues(cells)];
   const expected = ctx.event.expect ?? r.expected;
   const real = versusExpected(r.actual, expected);
   if (real) {
@@ -1173,7 +1187,7 @@ export const OUTLOOK_REVIEW_SYSTEM = `너는 경제 매체의 깐깐한 데스�
 
 짚는 것(kind):
 1. fact: [자료]에 없는 사실이나 [자료]와 다른 주체·방향·결정. 무엇의 이야기인지 바꿔 쓴 것(예: '공모가가 희망 범위 하단을 밑돎'을 '공모가 하회'로 — 주가가 공모가를 밑돈다는 뜻이 된다).
-2. number: [자료]와 다른 숫자, 무엇의 숫자인지·기준(전월/전년, 전체/근원, 하루/한 주, 확정치/예상치)을 잘못 붙인 것.
+2. number: [자료]와 다른 숫자, 무엇의 숫자인지·기준(전월/전년, 전체/근원, 하루/한 주, 확정치/예상치)을 잘못 붙인 것, 해·달·분기가 엉뚱한 것에 붙은 것('2029년 경제전망을 2027년 8월에 공개'인데 '2027년 경제전망').
 3. logic: 분석이 타당하지 않은 것.
    - 조건과 결과의 방향이 경제 원리나 [자료]와 반대(예: 물가가 예상보다 높은데 금리 인하 기대 확대, 원화 강세인데 수입물가 부담 확대).
    - 비약: 종목·회사 하나의 결과로 업종이나 시장 전체를 말함, 하루 움직임으로 추세를 말함, 이 일정의 결과로는 알 수 없는 것을 결과라고 씀.

@@ -1,9 +1,12 @@
 import { ADVICE_TO } from "@maengo/core/context";
 import { withConditionSize } from "@maengo/core/condition-size";
 import { withIntraday, withOutlookYear } from "@maengo/core/intraday";
+import { withSubjectYear } from "@maengo/core/subject-year";
 import { cleanBriefingScript, fixScriptPeriods, LEANING, scriptSentenceOk, sentencesOf } from "@maengo/core/briefing-script";
 import type { IndexPeriod } from "@maengo/core/index-period";
 import { rateClash, rateProblem, type RateNow } from "@maengo/core/rate-way";
+import type { Trust } from "@maengo/core/trust";
+import { repeatsLine } from "@maengo/core/overlap";
 import type { ReviewNote } from "./briefing-review";
 
 // 앵커 원고 재검토(2026-12-26 사용자 '이것도 처음 만들어지고 규칙이나 AI 재검토까지 해?' → '응 원고 재검토도 넣어').
@@ -25,13 +28,18 @@ export interface ScriptProblem {
   fix: string;
 }
 
-export type ScriptReviewNote = Omit<ReviewNote, "kind"> & { kind: ScriptReviewKind };
+/** logic은 AI가 아니라 규칙이 남긴다(첫마디가 큰 제목과 다른 이야기, server/anchor sharedAnchor) */
+export type ScriptReviewNote = Omit<ReviewNote, "kind"> & { kind: ScriptReviewKind | "logic" };
 
 /** 공통 원고에 남기는 재검토 기록(briefing_anchors.data.review). 관리자 종이 읽는다 */
 export interface ScriptReview {
   at: string;
   ms: number;
   notes: ScriptReviewNote[];
+  /** 내부 신뢰 점수(2026-12-27, @maengo/core/trust): 문장마다 소식에 근거가 있는지 */
+  trust?: Trust;
+  /** 같은 브리핑 이슈 글의 점수(관리자 종이 이 표만 읽고 이레 평균을 낸다) */
+  cells?: Pick<Trust, "total" | "confirmed">;
   error?: string;
 }
 
@@ -39,7 +47,7 @@ export const SCRIPT_REVIEW_SYSTEM = `너는 경제 방송 보도국의 사실 �
 
 짚는 것(이 여섯 가지만):
 1. fact(사실): [자료]에 없는 사건·발표·주체를 지어낸 것, 누가 한 일인지 바뀐 것(하원 표결을 의회 전체의 표결로, 증권사 전망을 회사 발표로), 계획·전망·가능성을 이미 일어난 일로 쓴 것, [자료]가 잇지 않은 두 일을 원인과 결과로 단정한 것.
-2. number(숫자): 값·단위·무엇의 숫자인지가 [자료]와 다른 것. 반올림하고 '약'을 붙인 값은 맞는 것이다.
+2. number(숫자): 값·단위·무엇의 숫자인지가 [자료]와 다른 것, 해·달·분기가 엉뚱한 것에 붙은 것('2029년 경제전망을 2027년 8월에 공개'인데 '2027년 경제전망'). 반올림하고 '약'을 붙인 값은 맞는 것이다.
 3. direction(방향): 상승·하락, 순매수·순매도, 인상·인하, 예상보다 높고 낮음이 [자료]와 다르거나 반대로 읽히는 것. '엇갈렸다·혼조'는 바로 이어지는 문장이 말하는 숫자들에 오른 것과 내린 것이 비슷한 크기로 섞였을 때만 맞다(모두 오른 쪽인데 보합이나 아주 작은 반대 움직임 하나뿐이면 틀린 것). 뒤 문장과 견줘 본다. 또 금리 인상 이야기인데 인하 쪽으로 쓴 것.
 4. time(때): 지난 일을 오늘 일로, 앞으로의 일정을 지난 일로 쓴 것, 날짜·요일·'밤사이'·'전 거래일'이 [자료]와 다른 것.
 5. referent(가리키는 말): '두 회사'·'양사'·'이 업체'·'그는'처럼 앞을 가리키는 말인데 바로 앞 문장들에 그 이름이 나오지 않아 듣는 사람이 누구·무엇인지 모르는 것. fix에서 [자료]의 이름으로 바꾼다('두 회사의 시가총액은' → '삼성전자와 마이크론의 시가총액은').
@@ -128,6 +136,10 @@ export function rateProblems(paragraphs: readonly string[], source: string, foun
   return [...extra, ...found.map((p) => (p.fix && rateClash(p.fix, { own: source, now }) ? { ...p, fix: "" } : p))];
 }
 
+/** 근거가 없다고 나온 문장(@maengo/core/trust)을 재검토가 짚은 것과 같은 꼴로 */
+export const scriptTrustProblems = (trust: Trust): ScriptProblem[] =>
+  trust.open.filter((o) => o.says).map((o) => ({ key: o.key, kind: "fact", problem: `근거 없음: ${o.why}`.slice(0, 80), fix: o.fix ?? "" }));
+
 /** 한 번에 이보다 많이 짚으면 재검토가 헛짚은 것으로 보고 앞의 이만큼만 넣는다 */
 const FIX_MAX = 6;
 const FIX_LEN = 140;
@@ -143,10 +155,11 @@ function sizeFixes(paragraphs: readonly string[], source: string): { paragraphs:
   const out = paragraphs.map((p, i) =>
     sentencesOf(p)
       .map((s, j) => {
-        const sized = withConditionSize(s, source, { spoken: true });
+        const dated = withSubjectYear(s, source);
+        const sized = withConditionSize(dated, source, { spoken: true });
         const day = withIntraday(sized, source);
         const after = withOutlookYear(day, source);
-        if (after !== s) notes.push({ key: `원고 ${i + 1}-${j + 1}`, kind: "number", problem: day !== sized ? "장중 등락률인데 '장중'이 빠짐" : sized !== s ? "숫자의 조건에 크기가 빠짐" : "그해 말 전망을 장기 금리라고 함", before: s, after, action: "fixed" });
+        if (after !== s) notes.push({ key: `원고 ${i + 1}-${j + 1}`, kind: "number", problem: dated !== s ? "해가 자료와 다른 것에 붙음" : day !== sized ? "장중 등락률인데 '장중'이 빠짐" : sized !== s ? "숫자의 조건에 크기가 빠짐" : "그해 말 전망을 장기 금리라고 함", before: s, after, action: "fixed" });
         return after;
       })
       .join(" "),
@@ -178,6 +191,9 @@ export function echoes(sentence: string, others: readonly (string | null | undef
   return others.some((o) => !!o && words.every((w) => o.includes(w)));
 }
 
+/** 사실 없이 문단을 맺는 말 */
+const HOLLOW = /(?:주목됩니다|주목할 (?:대목|부분)입니다|지켜볼 (?:대목|부분|필요가 있습니다|일입니다)|살펴볼 (?:대목|부분|필요가 있습니다)|관심이 [가-힣]+니다|눈여겨볼 [가-힣 ]+니다)[^.]*\.?$/;
+
 /**
  * 짚은 문장을 고침으로 바꾸고, 고칠 수 없으면 뺀다(뺀 문장에 기대는 바로 다음 문장도 같이, core briefing-script LEANING). 다 넣은 원고가 원고 거르기(문단 셋 이상·길이)를 못 넘으면 뺀 문장은 되돌려 둔다(kept, 관리자 종에 뜬다).
  * 원고를 비우는 일은 없다
@@ -193,7 +209,8 @@ export function applyScriptReview(paragraphs: readonly string[], problems: reado
     if (!before) continue;
     const base = { key: `원고 ${p.key}`, kind: p.kind, problem: p.problem, ...(p.evidence ? { evidence: p.evidence } : {}), before };
     // 고친 문장이 앞뒤 문장의 되풀이면 넣지 않고 뺀다
-    if (fixOk(p.fix, before, ok) && !echoes(p.fix, grid[i]!.filter((_s, n) => n !== j))) {
+    // 다른 문단에 이미 있는 문장으로 고친 것도 받지 않는다(2026-12-27 시험: 첫 문장을 다음 문단 첫 문장과 똑같이 고쳤다)
+    if (fixOk(p.fix, before, ok) && !echoes(p.fix, grid[i]!.filter((_s, n) => n !== j)) && !repeatsLine(p.fix, grid.flatMap((g, a) => g.filter((_s, n) => a !== i || n !== j)))) {
       grid[i]![j] = p.fix;
       if (cleanBriefingScript({ paragraphs: join() }, source)) {
         notes.push({ ...base, after: p.fix, action: "fixed" });
@@ -211,5 +228,13 @@ export function applyScriptReview(paragraphs: readonly string[], problems: reado
     grid[i] = row;
     notes.push({ ...base, action: "kept" });
   }
+  // 사실 문장을 빼고 맺는 말만 남은 문단은 그 말도 뺀다(2026-12-27 시험: '…다중채무자 대출이 58.6%…'를 빼자 '이자 부담에 미치는 영향도 주목됩니다' 한 줄만 남았다)
+  grid.forEach((g, i) => {
+    const left = g.filter(Boolean) as string[];
+    if (left.length !== 1 || left.length === g.length || /\d/.test(left[0]!) || !HOLLOW.test(left[0]!)) return;
+    grid[i] = g.map(() => null);
+    if (!cleanBriefingScript({ paragraphs: join() }, source)) return void (grid[i] = g);
+    notes.push({ key: `원고 ${i + 1}`, kind: "logic", problem: "앞 문장이 빠져 맺는 말만 남음", before: left[0]!, action: "dropped" });
+  });
   return { paragraphs: notes.some((n) => n.action !== "kept") ? join() : [...paragraphs], notes };
 }

@@ -10,6 +10,7 @@ import { paymentNotice, NOTICE_EVENT_TYPES } from '../billing/admin-notice';
 import type { RcEvent } from '../billing/revenuecat';
 import { MARKET_NAME, slashDay, type MarketKey } from '../market-board';
 import type { MarketReview } from '../market-review';
+import { trustNotice } from '../trust-notice';
 import { db, must } from './db';
 import { openInquiries, unsentInquiries } from './inquiry';
 
@@ -99,12 +100,16 @@ async function reviewNotices(now: Date): Promise<AdminAlert[]> {
     'briefing_insights review',
   ) as { slot: 'am' | 'pm'; review: BriefingReview | null }[];
   // 앵커 원고 재검토(같은 날, lib/script-review.ts)는 브리핑마다 한 줄뿐인 공통 원고에 남는다
-  const { data: anchors } = await db.from('briefing_anchors').select('slot,review:data->review').eq('date', today);
-  const scripts = (anchors ?? []) as { slot: 'am' | 'pm'; review: ScriptReview | null }[];
+  // 신뢰 점수의 이레 평균도 이 표에서 낸다(하루 두 줄)
+  const { data: anchors } = await db.from('briefing_anchors').select('date,slot,review:data->review').gte('date', addDays(today, 1 - TRUST_DAYS)).lte('date', today);
+  const past = (anchors ?? []) as { date: string; slot: 'am' | 'pm'; review: ScriptReview | null }[];
+  const scripts = past.filter((x) => x.date === today);
   const out: AdminAlert[] = [];
   for (const slot of ['am', 'pm'] as const) {
     const name = slotName(slot, today);
     out.push(...reviewAlerts(rows.find((x) => x.slot === slot && x.review)?.review, `오늘 ${name} 브리핑`), ...reviewAlerts(scripts.find((x) => x.slot === slot)?.review, `오늘 ${name} 앵커 원고`));
+    const trust = trustNotice(rows.find((x) => x.slot === slot && x.review)?.review?.trust, scripts.find((x) => x.slot === slot)?.review?.trust, past.map((x) => x.review), `오늘 ${name}`);
+    if (trust) out.push(trust);
   }
   // 증시 '왜 그랬나' 재검토(lib/market-review.ts): 까닭이 같은 시장은 기록도 같아 한 번만
   const { data: markets } = await db.from('market_notes').select('day,key,review').gte('day', addDays(today, -1)).not('review', 'is', null);
@@ -118,6 +123,9 @@ async function reviewNotices(now: Date): Promise<AdminAlert[]> {
   }
   return out;
 }
+
+/** 신뢰 점수 평균은 최근 이만큼 */
+const TRUST_DAYS = 7;
 
 /** 일정 재검토 소식은 최근 이만큼 */
 const OUTLOOK_NOTICE_MS = 48 * 60 * 60 * 1000;

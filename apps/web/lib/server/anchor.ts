@@ -4,7 +4,7 @@ import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
 import { PREVIEW_PUBLIC } from '@maengo/core/market-call';
-import { anchorFull, spokenOps, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, withClose, withUsDay, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { anchorFull, opensElsewhere, reopenNote, sentencesOf, spokenOps, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, scriptGround, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, withClose, withUsDay, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { periodLine, todayClose, type IndexPeriod } from '@maengo/core/index-period';
 import { addDays, isMarketClosedDate, isWeekendDate, kstDate } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
@@ -13,13 +13,13 @@ import { isLinkTopicId } from '@maengo/core/topics';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
 import { scriptBoard } from '../market-tape';
-import { nextWeekNumbers, soonNumbers, spokenAhead, spokenSoon } from '../report-view';
+import { nextWeekNumbers, officialWeek, soonNumbers, spokenAhead, spokenSoon } from '../report-view';
 import { lastUsSession } from '@maengo/core/market-days';
 import type { ScriptReview } from '../script-review';
 import { avoidLines } from '../briefing-review';
 import { basicTts, logUsage, premiumTts, ttsEngineFor, type TtsEngine } from './ai';
 import { alignOfficialDates, tonightUs } from '@maengo/core/issue-watch';
-import { plainItem } from '@maengo/core/plain-terms';
+import { plainItem, weekNotStreakAll } from '@maengo/core/plain-terms';
 import { audioStore } from './audio-store';
 import { usReleaseDates } from './us-releases';
 import { dayLine, type BriefingInsight } from './briefing-insight';
@@ -31,7 +31,7 @@ import { openAiKey, openaiJson } from './openai';
 import { loadProfile, type Profile } from './profile';
 import { indexPeriods } from './market-tape';
 import { ratesNow } from './markets';
-import { reviewScript } from './script-review';
+import { groundScript, reviewScript } from './script-review';
 
 // 앵커 브리핑(2026-12-05 사용자 '너가 얘기한 대로 진행해 봐, 구현까지 시작해', 이름 '앵커 브리핑'). Premium만 → 2026-12-25부터 Free도 출근길은 끝까지(core/briefing-script anchorFull).
 // 그 브리핑(출근길·퇴근길)의 이슈 분석과 소식으로 루나가 쓴 경제 뉴스 앵커 원고(core/briefing-script: 쓰기 → 데스크 다듬기, 합쇼체, 1,350자 안 = 3분 안)를
@@ -111,9 +111,21 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
   if (!apiKey) return run;
   const source = briefingScriptPrompt(input);
   let t = Date.now();
-  const draft = await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, close: !!input.close, week: !!input.week, ops: !!input.ops?.length, ahead: !!input.ahead?.length, soon: !!input.soon?.length, usDay: !!input.usDay }), user: source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
+  const write = (note = '') =>
+    openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, close: !!input.close, week: !!input.week, ops: !!input.ops?.length, ahead: !!input.ahead?.length, soon: !!input.soon?.length, usDay: !!input.usDay }), user: note ? `${source}\n\n${note}` : source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
+  let draft = await write();
+  const linesOf = (raw: unknown) => ((raw as { paragraphs?: unknown } | null)?.paragraphs as unknown[] | undefined)?.filter((p): p is string => typeof p === 'string') ?? [];
+  // 첫마디가 화면 큰 제목과 다른 이야기면 한 번 다시 쓰게 한다(2026-12-27 퇴근길: 의사록 제목에 한은 대출 한도로 열었다). 거르기에 첫 문장이 빠져 어긋나는 것도 보게 거른 글로 본다
+  const topic = input.issues[0]?.title ?? '';
+  const elsewhere = (raw: unknown) => opensElsewhere(cleanBriefingScript(raw, source) ?? linesOf(raw), input.headline, topic);
+  if (elsewhere(draft)) {
+    const was = sentencesOf(linesOf(draft).join(' ')).find((x) => !/경제 브리핑입니다\.?$/.test(x)) ?? '';
+    console.info('[anchor] 첫마디가 큰 제목과 달라 다시 씀', input.headline.slice(0, 60), '|', was.slice(0, 60));
+    const again = await write(reopenNote(input.headline, topic, was)).catch(() => null);
+    if (linesOf(again).length && !elsewhere(again)) draft = again;
+  }
   run.ms.draft = Date.now() - t;
-  run.draft = ((draft as { paragraphs?: unknown }).paragraphs as unknown[] | undefined)?.filter((p): p is string => typeof p === 'string') ?? [];
+  run.draft = linesOf(draft);
   if (!run.draft.length) return run;
   if (mode === 'none') {
     run.paragraphs = cleanBriefingScript(draft, source);
@@ -127,7 +139,8 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
     const fixed = await editRaw(run.draft, held, source, kinds.edit, true);
     run.ms.edit = Date.now() - t;
     const again = fixed ? cleanBriefingScript(fixed, source) : null;
-    if (again && heldSentences(fixed, source).length < held.length) {
+    // 고친 원고가 첫마디를 다른 이야기로 바꿔 놓았으면 쓰지 않는다
+    if (again && heldSentences(fixed, source).length < held.length && !(elsewhere(fixed) && !elsewhere(draft))) {
       run.edited = true;
       run.paragraphs = again;
     }
@@ -351,20 +364,20 @@ const idsOf = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter
  * 공통 원고 재료. 그 브리핑의 이슈 분석을 모두 보고, 이슈(흐름의 대표 소식)마다 받은 회원 수를 센다.
  * 많이 받은 이슈를 가장 많이 가진 회원을 대표로 골라 그 회원의 흐름과 소식으로 쓰되,
  * - 이슈는 둘 이상이 받은 것만(혼자 받은 이슈는 그 회원 관심 때문일 수 있다). 회원이 하나뿐이거나 둘 넘게 안 남으면 그 회원 흐름 그대로
- * - 흐름에서는 이슈 부분(제목·핵심·사실·근거·숫자·다음에 볼 것, lib/insight-rules.ts ISSUE_CARD_KEYS)만. 회원마다 다른 큰 제목·나에게 미치는 의미는 넣지 않는다
+ * - 흐름에서는 이슈 부분(제목·핵심·사실·근거·숫자·다음에 볼 것, lib/insight-rules.ts ISSUE_CARD_KEYS)만. 나에게 미치는 의미는 넣지 않는다. 큰 제목은 모두 같을 때만
  * - 내 관심 링크 소식(그 링크를 넣은 회원만 받는다)은 소식에서도 이슈에서도 뺀다
  * 시험(scripts/shared-anchor-try.ts)도 같은 재료를 쓴다
  */
-export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit<SharedAnchor, 'v' | 'paragraphs' | 'at'> & { input: BriefingScriptInput; periods: IndexPeriod[] } | null> {
+export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit<SharedAnchor, 'v' | 'paragraphs' | 'at'> & { input: BriefingScriptInput; periods: IndexPeriod[]; cells?: ScriptReview['cells'] } | null> {
   const periodsJob = indexPeriods(date, slot === 'pm').catch(() => [] as IndexPeriod[]);
   const { data, error } = await db
     .from('briefing_insights')
-    .select('user_id,f0:data->flows->0->ids,f1:data->flows->1->ids,f2:data->flows->2->ids,f3:data->flows->3->ids,f4:data->flows->4->ids')
+    .select('user_id,headline:data->>headline,f0:data->flows->0->ids,f1:data->flows->1->ids,f2:data->flows->2->ids,f3:data->flows->3->ids,f4:data->flows->4->ids')
     .eq('date', date)
     .eq('slot', slot);
   if (error) throw new Error(`briefing_insights: ${error.message}`);
   const rows = ((data ?? []) as Record<string, unknown>[])
-    .map((r) => ({ userId: String(r.user_id), keys: [r.f0, r.f1, r.f2, r.f3, r.f4].map(idsOf).filter((a) => a.length).map((a) => a[0]!) }))
+    .map((r) => ({ userId: String(r.user_id), headline: typeof r.headline === 'string' ? r.headline : '', keys: [r.f0, r.f1, r.f2, r.f3, r.f4].map(idsOf).filter((a) => a.length).map((a) => a[0]!) }))
     .filter((r) => r.keys.length >= 2);
   if (!rows.length) return null;
   const pop = new Map<number, number>();
@@ -373,6 +386,11 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
   const score = (r: (typeof rows)[number]) => [r.keys.filter((k) => top.has(k)).length, r.keys.reduce((n, k) => n + (pop.get(k) ?? 0), 0)] as const;
   const ranked = [...rows].sort((a, b) => score(b)[0] - score(a)[0] || score(b)[1] - score(a)[1]);
   const min = rows.length > 1 ? 2 : 1;
+  // 공통 브리핑(2026-12-24)부터 큰 제목도 모두 같다. 전엔 회원마다 달라 비워 두었는데 그대로 남아 원고가 화면 제목과 다른 이야기로 열렸다(2026-12-27).
+  // 절반 넘게 같은 제목을 받았을 때만 넣는다(회원마다 다른 날의 원고를 다시 쓸 땐 예전처럼 비운다)
+  const heads = new Map<string, number>();
+  for (const r of rows) if (r.headline) heads.set(r.headline, (heads.get(r.headline) ?? 0) + 1);
+  const headline = [...heads].find(([, n]) => n * 2 > rows.length)?.[0] ?? '';
   for (const cand of ranked.slice(0, SHARED_CANDIDATES)) {
     const [row, profile] = await Promise.all([readRow(cand.userId, date, slot), loadProfile(cand.userId, { provider: 'google', email: null, avatarUrl: null, demo: false })]);
     if (!row?.flows?.length || !profile) continue;
@@ -391,8 +409,10 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
     if (!chosen.length) continue;
     const periods = await periodsJob;
     const week = periodLine(periods);
+    const cells = row.review?.trust;
     return {
       periods,
+      ...(cells?.total ? { cells: { total: cells.total, confirmed: cells.confirmed } } : {}),
       input: {
         dateLabel: dateLabel(date),
         slotLabel: slotName(slot, date),
@@ -402,7 +422,7 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
         ...closeOf(date, slot, periods),
         ...(week ? { week } : {}),
         ...(await calendarOf(date, slot, row.ops)),
-        headline: '',
+        headline,
         issues: withPreview(
           chosen.map((f) => ({
             title: f.title,
@@ -444,10 +464,24 @@ export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<Sha
       return null;
     }
     // 음성을 만들기 전에 자료와 견줘 틀린 문장만 고치거나 뺀다(못 하면 쓴 그대로)
-    const { paragraphs: reviewed, review } = await reviewScript(draft, briefingScriptPrompt(built.input), dayLine(date, slot === 'pm'), { periods: built.periods, rates: await ratesNow(date) });
+    const source = briefingScriptPrompt(built.input);
+    const day = dayLine(date, slot === 'pm');
+    const rates = await ratesNow(date);
+    const { paragraphs: reviewed, review } = await reviewScript(draft, source, day, { periods: built.periods, rates });
     // 공식 발표 날짜는 한국 날짜로(2026-12-27, 12-26 오후 원고가 의사록을 30일이라고 읽었다)
     const releases = await usReleaseDates(date);
-    const paragraphs = reviewed.map((p) => alignOfficialDates(p, date, releases)).map((p) => (slot === 'am' ? tonightUs(p) : p));
+    const polish = (list: string[]) => weekNotStreakAll(list.map((p) => alignOfficialDates(p, date, releases)).map((p) => (slot === 'am' ? tonightUs(p) : p)));
+    // 신뢰 점수(2026-12-27): 문장마다 소식에 근거가 있는지 재고, 없는 문장은 고치거나 뺀다. 점수는 관리자 종에만
+    const ground = await groundScript(polish(reviewed), [scriptGround(built.input), '[이레 안에 나올 공식 숫자]', ...officialWeek(date, releases)].join('\n'), source, day, { periods: built.periods, rates });
+    const paragraphs = ground.notes.length ? polish(ground.paragraphs) : ground.paragraphs;
+    review.notes.push(...ground.notes);
+    review.trust = ground.trust;
+    if (built.cells) review.cells = built.cells;
+    // 다시 써도 첫마디가 큰 제목과 다르면 원고는 그대로 내보내고 관리자 종에 '못 고침'으로 남긴다(admin-alerts reviewNotices)
+    if (opensElsewhere(paragraphs, built.input.headline, built.input.issues[0]?.title)) {
+      const lead = sentencesOf(paragraphs.join(' '))[1] ?? '';
+      review.notes.push({ key: '원고 첫마디', kind: 'logic', problem: `큰 제목 '${built.input.headline}'과 다른 이야기로 시작`.slice(0, 80), before: lead, action: 'kept' });
+    }
     const anchor: SharedAnchor = { v: VERSION, paragraphs, topics: built.topics, ids: built.ids, rows: built.rows, at: new Date().toISOString(), review };
     const { error } = await db.from('briefing_anchors').upsert({ date, slot, data: anchor }, { onConflict: 'date,slot', ignoreDuplicates: true });
     if (error) {

@@ -1,7 +1,10 @@
 import { withConditionSize } from "@maengo/core/condition-size";
 import { withIntraday, withOutlookYear } from "@maengo/core/intraday";
 import { fixPeriodPair, fixPeriods, type IndexPeriod, type WrongWeek } from "@maengo/core/index-period";
+import { weekNotStreak } from "@maengo/core/plain-terms";
+import type { Trust, TrustItem } from "@maengo/core/trust";
 import { neutralRate, rateClash, rateNowLine, rateProblem, type RateNow } from "@maengo/core/rate-way";
+import { withSubjectYear } from "@maengo/core/subject-year";
 import type { BriefingInsight } from "./server/briefing-insight";
 import { PUSH_MAX, PUSH_NOTE_MAX, cleanPushLine, cleanPushNote, plainHeadline, rowTitleOk, stalePush, unknownNumber } from "./insight-rules";
 
@@ -16,7 +19,8 @@ import { PUSH_MAX, PUSH_NOTE_MAX, cleanPushLine, cleanPushNote, plainHeadline, r
 /** 짚는 종류: 사실·숫자·뜻·때·규칙. 이 밖의 말맛·취향은 짚지 않는다 */
 export const REVIEW_KINDS = ["fact", "number", "wording", "time", "rule"] as const;
 /** logic(분석 논리)·consistency(칸끼리 어긋남)는 증시 분석과 일정이 쓴다(lib/market-review.ts, 2026-12-27) */
-export type ReviewKind = (typeof REVIEW_KINDS)[number] | "logic" | "consistency";
+/** ground는 신뢰 점수가 남긴다: 소식에 근거가 일부만 있는 글(@maengo/core/trust). 고침을 못 넣으면 빼지 않고 그대로 둔다 */
+export type ReviewKind = (typeof REVIEW_KINDS)[number] | "logic" | "consistency" | "ground";
 
 /** AI가 짚은 곳 하나 */
 export interface ReviewProblem {
@@ -48,6 +52,8 @@ export interface BriefingReview {
   at: string;
   ms: number;
   notes: ReviewNote[];
+  /** 내부 신뢰 점수(2026-12-27, @maengo/core/trust). 재검토 전 글을 잰 것이라 잘못 쓰는 일이 주는지도 보인다 */
+  trust?: Trust;
   /** 검수를 못 했으면 그 까닭(AI 실패·시간 초과). 글은 만든 그대로 나간다 */
   error?: string;
 }
@@ -154,11 +160,14 @@ const textOfItems = (items: readonly ReviewItem[], ids: readonly number[]) => it
 
 /** 숫자의 조건에서 크기가 빠진 칸('금리 오르면 이자 1.9조 원 증가', @maengo/core/condition-size)과 장중 등락을 종가처럼 쓴 칸(intraday). 고침이 칸 길이를 넘으면 그대로 둔다(wording) */
 export function sizeProblems(insight: BriefingInsight, items: readonly ReviewItem[]): ReviewProblem[] {
-  return reviewTargets(insight).flatMap((t) => {
+  return reviewTargets(insight).flatMap((t): ReviewProblem[] => {
     const src = textOfItems(items, idsOf(insight, t.key));
-    const sized = withConditionSize(t.text, src);
+    // 해가 엉뚱한 말에 붙은 칸('2027년 경제전망 8월 공개', 소식은 2029년 전망을 2027년 8월에)은 사실이 틀린 것이다
+    const dated = withSubjectYear(t.text, src);
+    const sized = withConditionSize(dated, src);
     const fix = withOutlookYear(withIntraday(sized, src), src);
     if (fix === t.text) return [];
+    if (dated !== t.text) return [{ key: t.key, kind: "number" as const, problem: "해가 소식과 다른 것에 붙음", fix }];
     if (sized === t.text) return [{ key: t.key, kind: "wording" as const, problem: "장중 등락률인데 '장중'이 빠짐", fix }];
     // 넣어서 길이를 넘으면 그 조건이 든 마디만('대출 1,097조 원, 금리 0.25%p 오르면 이자 …' → '금리 0.25%p 오르면 이자 …')
     const part = fix.split(/,\s/).find((x) => /\d\s?(?:%p?|원|달러) (?:오르|오를|내리|내릴|상승|하락|인상|인하)/.test(x) && x.length >= 12);
@@ -178,12 +187,19 @@ export function housingProblems(insight: BriefingInsight): ReviewProblem[] {
   );
 }
 
-/** 시트 안 항목(근거·반론·결과에 따라·할 일)의 조건 크기 */
+/** 시트 안 항목(근거·반론·할 일·숫자 줄)의 조건 크기·장중·무엇의 해인지. 시트 안 항목은 두 번째로 받아 붙이니 그때도 부른다(briefing-insight reviewDetails) */
 export function fixFlowSizes(flow: FlowCell, items: readonly ReviewItem[]): FlowCell {
   const src = textOfItems(items, flow.ids);
-  const one = (t: string) => withOutlookYear(withIntraday(withConditionSize(t, src), src), src);
+  // '32주째 하락' 이슈의 '같은 기간 두바이유 3.4달러 상승'은 32주로 읽힌다(core/plain-terms weekNotStreak)
+  const week = (t: string) => weekNotStreak(t, `${flow.title}\n${flow.claim ?? ""}\n${flow.fact ?? ""}`);
+  const one = (t: string) => week(withOutlookYear(withIntraday(withConditionSize(withSubjectYear(t, src), src), src), src));
+  const year = (t: string) => week(withSubjectYear(t, src));
   return {
     ...flow,
+    ...(flow.effect ? { effect: week(flow.effect) } : {}),
+    ...(flow.figureNote ? { figureNote: year(flow.figureNote) } : {}),
+    ...(flow.numbers ? { numbers: flow.numbers.map((n) => ({ ...n, label: year(n.label), note: year(n.note) })) } : {}),
+    ...(flow.points ? { points: flow.points.map(year) } : {}),
     ...(flow.reasons ? { reasons: flow.reasons.map(one) } : {}),
     ...(flow.counter ? { counter: one(flow.counter) } : {}),
     ...(flow.numberNote ? { numberNote: one(flow.numberNote) } : {}),
@@ -296,7 +312,7 @@ export const REVIEW_SYSTEM = `너는 경제 뉴스 데스크의 교열 기자다
 
 짚는 것(이 다섯 가지만):
 1. fact(사실): 소식에 없는 사실(숫자·사건·발표·일정)을 지어낸 것, 소식과 다른 주체·방향·숫자·날짜(소식은 순유출인데 글은 순유입), 소식 어디에도 잇는 말이 없는 원인과 결과를 이은 것. 기준금리 이야기의 방향이 소식·[기준금리 방향]과 반대인 것(올리는 때인데 '인하 시점 지연'·'인하 기대 약화').
-2. number(숫자): 이름표와 값이 안 맞음(등락률에 '종가'·'마감', 개수에 '%'), 무엇의 숫자인지 주어가 없음('전일 대비'), 날짜를 숫자 자리에 씀, 같은 브리핑 안에서 같은 것의 숫자가 서로 다름(소식은 '보강 대상 8개'인데 글은 '보강 기둥 80개').
+2. number(숫자): 이름표와 값이 안 맞음(등락률에 '종가'·'마감', 개수에 '%'), 무엇의 숫자인지 주어가 없음('전일 대비'), 해·달·분기가 엉뚱한 것에 붙음(소식은 '2029년 경제전망을 2027년 8월에 공개'인데 '2027년 경제전망 공개'), 날짜를 숫자 자리에 씀, 같은 브리핑 안에서 같은 것의 숫자가 서로 다름(소식은 '보강 대상 8개'인데 글은 '보강 기둥 80개').
 3. wording(뜻): 읽고 바로 뜻이 들어오지 않는 말. 원인을 맨 명사 하나에 '에'만 붙여 끼운 것('…돌파 뒤 후퇴, 해킹에 상승폭 반납'은 무슨 해킹인지 모른다), 무엇의 이야기인지 빠진 말, 업계 말('수급 완충'), 앞뒤가 이어지지 않는 두 마디. 한 이슈의 줄 제목과 핵심 한 줄·사실 한 줄이 서로 다른 일을 말하는 것(줄 제목은 '미중 반도체 통제 갈등 재점화'인데 핵심·사실은 삼성전자 점유율 전망): 줄 제목을 핵심·사실이 말하는 일로 고친다. 알림은 잠금 화면에 제목(push)과 본문(pushNote) 두 줄만 보인다: 둘만 읽고 본문이 무엇의 이야기인지 모르면 짚는다(제목 '비트코인 5만 달러 돌파 뒤 후퇴' 아래 '고객 자산·계정 피해 없음'은 누구의 무슨 피해인지 모른다).
 4. time(때): 지난 일을 오늘 일처럼 쓴 것, 장이 쉬는 날인데 오늘 장이 움직인 것처럼 쓴 것, 퇴근길인데 오늘 출근길에 다룬 이야기를 새 사실 없이 되풀이한 것.
 5. rule(규칙): 개별 종목을 사라·팔라는 말, 부동산·집값·주택 이야기. 이슈 하나가 통째로 부동산이면 그 이슈 줄 제목(fN.title) 하나만 짚는다(이슈를 통째로 뺀다).
@@ -361,6 +377,24 @@ export function reviewPrompt(o: { dayLine: string; slot: string; items: ReviewIt
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** 신뢰 점수를 잴 칸: 이름표뿐인 큰 숫자와, 소식에 없는 풀이를 쓰는 자리인 의미 한 줄(effect, 재검토와 시트 재검토가 본다)은 뺀다 */
+export const trustTargets = (targets: readonly ReviewTarget[]): TrustItem[] => targets.filter((t) => !/\.(?:figure|effect)$/.test(t.key)).map(({ key, text }) => ({ key, text }));
+
+/** 제목이 앞일을 열어 두고 맺는 말('금리 부담 더 커질지 갈림길'). 사실이 아니라 틀이라, 근거가 없다고 밋밋한 제목으로 바꾸지 않는다(2026-12-27 시험: '…위원들의 금리 논의 담겨'로 바꿨다) */
+const OPEN_FRAME = /(?:갈림길|시험대|관문|분수령|고비|기로|변수|촉각|긴장|주목)[.…]*$/;
+const TITLE_KEY = /^(?:headline|push|f\d\.title)$/;
+
+/** 근거가 없다고 나온 칸을 재검토가 짚은 것과 같은 꼴로. 재검토가 이미 짚은 칸은 뺀다(그쪽 고침이 더 자세하다) */
+export function trustProblems(trust: Trust, found: readonly ReviewProblem[]): ReviewProblem[] {
+  const taken = new Set(found.map((p) => p.key));
+  return trust.open.filter((o) => o.says && !taken.has(o.key) && !(TITLE_KEY.test(o.key) && OPEN_FRAME.test(o.text))).map((o) => ({ key: o.key, kind: o.says === "none" ? "fact" : "ground", problem: `근거 없음: ${o.why}`.slice(0, 80), fix: o.fix ?? "" }));
+}
+
+/** 확인 안 된 글마다 어떻게 했는지 채운다. keyOf는 기록(notes)의 이름 */
+export function trustActions(trust: Trust, notes: readonly { key: string; action: ReviewNote["action"] }[], keyOf: (key: string) => string = (k) => k): Trust {
+  return { ...trust, open: trust.open.map((o) => ({ ...o, action: notes.find((n) => n.key === keyOf(o.key))?.action ?? "kept" })) };
 }
 
 /** AI 답에서 짚은 곳만 꺼낸다(모르는 칸·종류는 버리고 칸마다 처음 것 하나) */
@@ -555,7 +589,7 @@ export function avoidLines(review: { notes: readonly ReviewNote[] } | undefined)
   const out: string[] = [];
   for (const n of review?.notes ?? []) {
     const problem = n.problem.trim();
-    if (n.kind !== "fact" || !problem || /\d/.test(problem) || out.includes(problem)) continue;
+    if ((n.kind !== "fact" && n.kind !== "ground") || !problem || /\d/.test(problem) || out.includes(problem)) continue;
     out.push(problem);
   }
   return out.slice(0, AVOID_MAX);

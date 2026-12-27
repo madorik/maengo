@@ -279,6 +279,14 @@ export function soonNumbers(date: string, slot: "am" | "pm", releases: readonly 
     .map(({ date: d, time, label }) => ({ date: d, time, label }));
 }
 
+/** 앞으로 이레 동안 정부·중앙은행이 내는 숫자(때와 이름). 원고의 '12월 31일 새벽 의사록'처럼 소식에 시각이 없는 말을 확인할 때 자료로 준다(lib/server/anchor.ts, 2026-12-27) */
+export const officialWeek = (date: string, releases: readonly { id: number; date: string }[]): string[] =>
+  spokenAhead(
+    numbersBetween(date, addDays(date, 7), releases)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.min - b.min)
+      .map(({ date: d, time, label }) => ({ date: d, time, label })),
+  );
+
 /** 오늘·내일로 말하는 일정 줄: '오늘 밤 10시 30분, 미국 GDP·미국 개인소비지출(PCE) 물가'. 같은 시각에 나오는 것은 한 줄로 */
 export function spokenSoon(list: readonly NextNumber[], today: string): string[] {
   const lines = new Map<string, string[]>();

@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import { indicatorOf } from '../event-facts';
 import { reachText } from '../event-record';
 import { mergeBetter, outlookStyleIssues, type OutlookEvent } from '../outlook';
+import { BRANCH_RULE } from '../issue-watch';
 import { badFix, OUTLOOK_REVIEW_SYSTEM, outlookTone } from '../outlook-review';
-import { dropCondition, SAID_RULE, stiffIssues } from '../said';
+import { dropCondition, plainSaid, SAID_RULE, stiffIssues, WRITTEN_WORDS } from '../said';
 
 // 2026-12-27 사용자 '아 문장 너무 어색하다. 원고처럼 작성해줄수없어?' — 그날 운영에 나가 있던 글(왼쪽)과 원고처럼 다시 쓴 글(오른쪽)
 const PAIRS: [string, string][] = [
@@ -88,4 +89,32 @@ test('재검토가 말투를 고친다며 더 굳은 글로 바꾸면 받지 않
 
 test('재검토도 같은 말투로 고친다', () => {
   assert.ok(OUTLOOK_REVIEW_SYSTEM.includes(SAID_RULE));
+});
+
+test("'결과에 따라'의 글말은 쉬운 말로 바꾼다(12-26·27 브리핑에 나간 글)", () => {
+  const pairs: [string, string][] = [
+    ['석 달 새 35% 빠진 반도체주에 되돌릴 여지. 한 달 새 10% 올라 반등 폭은 제한될 가능성.', '석 달 새 35% 빠진 반도체주가 반등할 가능성. 한 달 새 10% 올라 반등 폭은 크지 않을 가능성.'],
+    ['앞날의 이익 비중이 큰 반도체주가 먼저 눌릴 가능성. 석 달 새 35% 빠진 뒤라 추가 하락은 제한될 여지.', '앞날의 이익 비중이 큰 반도체주가 먼저 눌릴 가능성. 석 달 새 35% 빠진 뒤라 추가 하락은 크지 않을 가능성.'],
+    ['눌렸던 인터넷·건설주가 먼저 숨을 돌릴 여지. 이미 끝난 회의의 기록이라 하루 반응에 그칠 여지.', '눌렸던 인터넷·건설주가 먼저 숨을 돌릴 가능성. 이미 끝난 회의의 기록이라 하루 반응에 그칠 가능성.'],
+    ['한 달 새 23% 올라 차익 매물도 나오기 쉬운 자리.', '한 달 새 23% 올라 차익 매물도 나오기 쉬움.'],
+    ['반도체는 석 달 새 35% 하락해 되돌림 여지도 남은 자리.', '반도체는 석 달 새 35% 하락해 반등 가능성도 있음.'],
+    ['가격 인상에도 수요 유지, 물가 압력 이어질 여지', '가격 인상에도 수요 유지, 물가 압력 이어질 가능성'],
+    ['금리에 민감한 반도체·인터넷주가 먼저 눌릴 가능성', '금리에 크게 흔들리는 반도체·인터넷주가 먼저 눌릴 가능성'],
+    ['이틀 뒤 고용 발표까지 제한적일 가능성.', '이틀 뒤 고용 발표까지 크지 않을 가능성.'],
+  ];
+  for (const [was, now] of pairs) {
+    assert.equal(plainSaid(was), now);
+    assert.equal(plainSaid(now), now);
+  }
+  // 사실을 말한 글은 건드리지 않는다
+  for (const t of ['해석의 여지 있음', '정책 여지 축소', '1월부터 외국인 거래가 제한될 가능성', '정책 여력이 줄어든 상황', '대중 반도체 수출 제한 확대']) assert.equal(plainSaid(t), t);
+});
+
+test('쓰지 않는 말 목록은 하나다: 일정 말투 규칙에도 그대로 들어 있다', () => {
+  assert.ok(SAID_RULE.includes(WRITTEN_WORDS));
+  assert.ok(BRANCH_RULE.includes(WRITTEN_WORDS));
+});
+
+test('브리핑 갈래도 바로 위 조건을 되풀이한 첫마디를 뺀다(12-27 연습)', () => {
+  assert.equal(dropCondition('추가 인상 의견이 많으면 반도체주가 먼저 눌릴 가능성. 석 달 새 35% 내려 추가 하락은 줄어들 수 있음', '추가 인상 의견이 많으면', 10), '반도체주가 먼저 눌릴 가능성. 석 달 새 35% 내려 추가 하락은 줄어들 수 있음');
 });

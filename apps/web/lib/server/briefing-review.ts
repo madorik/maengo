@@ -3,10 +3,12 @@ import { OPENAI_MODELS } from '@maengo/core/ai';
 import { slotName } from '@maengo/core/sections';
 import type { IndexPeriod, WrongWeek } from '@maengo/core/index-period';
 import type { RateNow } from '@maengo/core/rate-way';
-import { REVIEW_SCHEMA, REVIEW_SYSTEM, applyReview, housingProblems, fixFlowPeriods, fixFlowRates, fixFlowSizes, periodProblems, problemsOf, rateProblems, reviewPrompt, reviewTargets, sizeProblems, withRates, wrongWeeks, type BriefingReview, type ReviewItem, type ReviewNote, type ReviewProblem } from '../briefing-review';
+import { trustScore, type Trust } from '@maengo/core/trust';
+import { REVIEW_SCHEMA, REVIEW_SYSTEM, applyReview, housingProblems, fixFlowPeriods, fixFlowRates, fixFlowSizes, periodProblems, problemsOf, rateProblems, reviewPrompt, reviewTargets, sizeProblems, trustActions, trustProblems, trustTargets, withRates, wrongWeeks, type BriefingReview, type ReviewItem, type ReviewNote, type ReviewProblem } from '../briefing-review';
 import type { TodayData } from '../types';
 import type { BriefingInsight } from './briefing-insight';
 import { openAiKey, openaiJson } from './openai';
+import { measureTrust, type TrustAsk } from './trust';
 
 // 브리핑 검수의 AI 부분(2026-12-26, 까닭과 규칙은 lib/briefing-review.ts). 공통 브리핑을 만든 직후 저장·알림 전에 한 번(briefing-insight make).
 // 쓰는 쪽과 같은 gpt-6-luna지만 지시가 다르다: 새로 쓰지 않고 소식 원문·시장 숫자와 견줘 잘못만 짚는다(생각 수준 medium, 한 번 약 ₩3).
@@ -37,6 +39,7 @@ export interface ReviewInput {
   /** 쉬는 날 뒤 첫 출근길이면 쉬기 시작한 날(briefing-insight reopenSince) */
   since?: string;
   ask?: ReviewAsk;
+  trustAsk?: TrustAsk;
 }
 
 const defaultAsk: ReviewAsk = (req) => {
@@ -93,6 +96,14 @@ export async function reviewBriefing(given: BriefingInsight, input: ReviewInput)
     const more = rates.flatMap((r, i): ReviewNote[] => (r.notes.length ? [{ key: `f${i + 1}.칸`, kind: 'fact', problem: r.notes.join(', ').slice(0, 160), before: r.flow.title, action: 'fixed' }] : []));
     return { insight: more.length ? { ...last.insight, flows: rates.map((r) => r.flow) } : last.insight, notes: [...first.notes, ...ai.notes, ...last.notes, ...more] };
   };
+  // 신뢰 점수(2026-12-27)는 같은 글을 재검토와 나란히 잰다: 칸마다 소식에 근거가 있는지. 던지지 않는다
+  const measured = measureTrust(trustTargets(targets), [...items.map((i) => `[소식 ${i.id}] ${i.title}\n${i.text}`), ...input.known.filter(Boolean)].join('\n'), input.dayLine, input.trustAsk ?? (input.ask ? () => Promise.reject(new Error('재검토만 시험')) : undefined));
+  /** 근거가 없다고 나온 칸은 재검토가 짚은 것에 보태 같은 거르기로 고친다 */
+  const finish = (problems: ReviewProblem[], trust: Trust) => {
+    const out = settle([...problems, ...trustProblems(trust, problems)]);
+    console.info('[trust] 브리핑', trust.error ? `못 잼 ${trust.error}` : `${trustScore(trust)}점 ${trust.total}칸 중 ${trust.confirmed}칸`, JSON.stringify(trust.open.map((o) => `${o.key} ${o.why}`)));
+    return { ...out, trust: trustActions(trust, out.notes) };
+  };
   try {
     const user = reviewPrompt({ dayLine: input.dayLine, slot: slotName(input.pm ? 'pm' : 'am', input.date), items, known: input.known.filter(Boolean), amFlows: input.amFlows, targets, rates: input.rates, found: rateProblems(insight, env) });
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -102,14 +113,14 @@ export async function reviewBriefing(given: BriefingInsight, input: ReviewInput)
         timer = setTimeout(() => reject(new Error(`검수 시간 초과 ${REVIEW_MS}ms`)), REVIEW_MS);
       }),
     ]).finally(() => clearTimeout(timer));
-    const out = settle(problemsOf(raw, targets));
+    const out = finish(problemsOf(raw, targets), await measured);
     console.info('[review] 검수', `${Date.now() - started}ms`, out.notes.length ? JSON.stringify(out.notes.map((n) => `${n.action} ${n.key} ${n.problem}`)) : '짚은 곳 없음');
-    return done(out.insight, { notes: out.notes });
+    return done(out.insight, { notes: out.notes, trust: out.trust });
   } catch (e) {
     const error = String((e as Error)?.message ?? e).slice(0, 160);
     console.warn('[review] 검수 못 함, 규칙으로만 고침', error);
     // AI가 못 봐도 규칙이 짚은 것(기간 등락·금리 방향)은 고쳐서 내보낸다
-    const out = settle([]);
-    return done(out.insight, { notes: out.notes, error });
+    const out = finish([], await measured);
+    return done(out.insight, { notes: out.notes, trust: out.trust, error });
   }
 }

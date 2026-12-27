@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyDetailReview, detailTargets, distinctReasons, repeatedCounter } from "../detail-review";
+import { applyDetailReview, detailTargets, distinctReasons, repeatedCounter, restatesClaim, withoutRepeats } from "../detail-review";
 
 const advicePlain = (t: string) => /사세요|팔아/.test(t);
 const SOURCE = "미 10년물 국채금리가 한 주간 5.25bp 올랐다. 2년물 금리는 4.23bp 상승했다. 물가 둔화 기대에 장기물 매수도 늘었다. 2년물 4.8533%";
@@ -98,4 +98,60 @@ test("재검토가 엔화와 우리 수출주의 맞는 방향을 거꾸로 바�
 test("근거가 집값 줄이면 다른 근거가 있을 때 뺀다", () => {
   assert.deepEqual(distinctReasons({ claim: "내수 업종 매출 기대 약화", reasons: ["소비자심리지수 102.0, 8개월 만에 최저", "주택가격전망지수 12포인트 하락"] }), ["소비자심리지수 102.0, 8개월 만에 최저"]);
   assert.deepEqual(distinctReasons({ claim: "내수 업종 매출 기대 약화", reasons: ["주택가격전망지수 12포인트 하락"] }), ["주택가격전망지수 12포인트 하락"]);
+});
+
+// 2026-12-27 일요일 오후 '자영업 대출 이자 민감': 재검토가 근거 둘을 한 번에 같은 문장으로 고쳤는데 둘 다 고치기 전 글하고만 견줘 '근거 1'과 '근거 2'가 똑같이 나갔다
+test("재검토 한 번에 두 근거를 같은 글로 고치면 하나만 넣는다", () => {
+  const same = "다중채무자 대출은 643조 6천억 원으로 전체의 58.6% 차지";
+  const loan = flow({ title: "자영업 대출 이자 민감", claim: "빚이 많은 자영업자의 이자 부담 확대", reasons: ["자영업자 대출 1,097조 4천억 원, 1년 전보다 증가", "소득 하위 30% 연체율 2.15%"], counter: "" });
+  const src = { ...env, source: () => `${same}. 자영업자 대출 1,097조 4천억 원. 소득 하위 30% 연체율 2.15%.` };
+  const both = { problems: [...ask("f1.r1", "logic", same).problems, ...ask("f1.r2", "logic", same).problems] };
+  const out = applyDetailReview([loan], both, src);
+  assert.deepEqual(out.flows[0]!.reasons, [same]);
+  assert.deepEqual(out.notes.map((n) => n.action), ["fixed", "dropped"]);
+  // 짚은 차례가 거꾸로여도 같다
+  assert.deepEqual(applyDetailReview([loan], { problems: [...both.problems].reverse() }, src).flows[0]!.reasons, [same]);
+  // 반대 신호도 이번에 고친 근거와 견준다
+  const counter = applyDetailReview([flow({ counter: "30년물 금리 상승" })], { problems: [...ask("f1.r1", "logic", "물가 둔화 기대에 장기물 매수 증가").problems, ...ask("f1.counter", "logic", "물가 둔화 기대에 장기물 매수 증가").problems] }, env);
+  assert.equal(counter.flows[0]!.counter, undefined);
+  assert.deepEqual(counter.flows[0]!.reasons, ["물가 둔화 기대에 장기물 매수 증가", "2년물 금리는 4.23bp 상승"]);
+});
+
+test("고친 근거가 그대로 둔 반대 신호·옆 근거와 같아지면 하나만 남긴다", () => {
+  const kept = applyDetailReview([flow({ counter: "물가 둔화 기대에 장기물 매수 증가" })], ask("f1.r1", "logic", "물가 둔화 기대에 장기물 매수 증가"), env).flows[0]!;
+  assert.equal(kept.reasons!.includes("물가 둔화 기대에 장기물 매수 증가"), true);
+  assert.equal(kept.counter, undefined);
+  const tidy = withoutRepeats(
+    flow({
+      numbers: [{ label: "미 2년물 금리", value: "4.8533%", note: "" }, { label: "미 2년물 금리", value: "4.8533%", note: "주간 상승" }, { label: "미 10년물 금리", value: "4.91%", note: "" }],
+      checklist: [{ state: "wait", text: "1월 28일 PCE 확인" }, { state: "must", text: "1월 28일 PCE 확인" }],
+    }),
+  );
+  assert.equal(tidy.numbers!.length, 2);
+  assert.equal(tidy.checklist!.length, 1);
+});
+
+test("핵심 한 줄을 다시 말한 근거를 가려내, 재검토가 바꾸게 하고 끝까지 못 바꾸면 뺀다(12-27 자영업 대출)", () => {
+  const claim = "다중채무자 대출이 전체의 58.6% 차지";
+  const same = "다중채무자 대출은 643조 6천억 원으로 전체의 58.6% 차지";
+  assert.equal(restatesClaim(same, claim), true);
+  assert.equal(restatesClaim("확인서 미제출 시 거래·출금 일시 제한 가능", "거주지 확인서 미제출 시 거래·출금 제한 가능"), true);
+  // 앞 값이나 견줄 값을 더 알려 주면 되풀이가 아니다
+  assert.equal(restatesClaim("15일 2조 8천억 원이던 순매도액, 18일 2천680억 원으로 축소", "18일 순매도는 2천680억 원으로 축소"), false);
+  assert.equal(restatesClaim("하반기 일평균 거래대금 6조4,810억 원, 상반기 13조6,396억 원에서 절반 넘게 감소", "하반기 일평균 거래대금, 상반기보다 절반 넘게 감소"), false);
+  const loan = flow({ title: "자영업 대출 이자 민감", claim, reasons: [same], counter: "" });
+  // 재검토 앞에서는 표시만 하고 남겨 둔다
+  assert.deepEqual(withoutRepeats(loan).reasons, [same]);
+  assert.match(detailTargets([loan], [0])[0]!.label, /되풀이함/);
+  // 끝까지 그대로면 뺀다. 시트에 다른 항목이 없으면 남긴다
+  assert.equal(withoutRepeats(loan, true).reasons, undefined);
+  assert.deepEqual(withoutRepeats(flow({ claim, reasons: [same], counter: "", numbers: undefined, branches: undefined }), true).reasons, [same]);
+  // 다른 근거가 있으면 되풀이한 것만 뺀다
+  assert.deepEqual(withoutRepeats(flow({ claim, reasons: [same, "소득 하위 30% 연체율 2.15%"] })).reasons, ["소득 하위 30% 연체율 2.15%"]);
+  // 고침이 또 핵심 한 줄이면 받지 않는다
+  const src = { ...env, source: () => `${same}. 소득 하위 30% 연체율 2.15%.` };
+  assert.equal(applyDetailReview([loan], ask("f1.r1", "logic", `전체의 58.6%가 다중채무자 대출`), src).notes[0]!.action, "dropped");
+  assert.deepEqual(applyDetailReview([loan], ask("f1.r1", "logic", "소득 하위 30% 연체율 2.15%"), src).flows[0]!.reasons, ["소득 하위 30% 연체율 2.15%"]);
+  // 핵심 한 줄이 비면 제목과 견준다
+  assert.deepEqual(distinctReasons({ title: "휘발유값 32주째 하락", reasons: ["전국 휘발유값 32주 연속 하락", "서울 휘발유값도 L당 20.6원 하락"] }), ["서울 휘발유값도 L당 20.6원 하락"]);
 });
