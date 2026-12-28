@@ -285,12 +285,11 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     });
 
   if (!kind) return null;
-  // 들은 직후 묻기 문구: 웹의 같은 자리(WebAppNudges after_listen)와 같은 '내일 출근길에도 알려 드릴까요?'(토·일엔 알림이 없어 금·토에는 '월요일 출근길에도…', 2026-12-13)
+  // 들은 직후엔 다음 그 브리핑을 짚어 '내일 출근길에'(토·일엔 알림이 없어 금·토에는 '월요일 출근길에', 2026-12-13), 이 휴대폰만 빠진 회원에겐 '이 휴대폰으로', 그 밖엔 '출퇴근길마다'.
+  // 문구(2026-12-02 사용자): '알림 받기'처럼 시키는 말은 거부감이 들어 묻고 답하는 말로. '꺼져 있어요' 같은 상태 알림 대신 받고 싶게 묻는다(2026-12-09 사용자 '알림을 유도하는 문장으로 바꿔')
   const next = nextPushDay(kstDate());
-  const listenTitle = `${next.label} ${slotName(data.slot, next.date)}에도 알려 드릴까요?`;
-  // 문구(2026-12-02 사용자): '알림 받기'처럼 시키는 말은 거부감이 들어 묻고 답하는 말로. 처음·다시 묻기 모두 같은 문구.
-  // 이 휴대폰만 빠진 회원도 '꺼져 있어요' 같은 상태 알림 대신 받고 싶게 묻는다(2026-12-09 사용자 '알림을 유도하는 문장으로 바꿔')
-  // 시각은 '5시 / 10분'처럼 중간에서 끊기지 않게 하나씩 묶는다
+  const evening = kind === "listen" && data.slot === "pm";
+  const when = kind === "listen" ? `${next.label} ${slotName(data.slot, next.date)}에` : pushOn ? "이 휴대폰으로" : "출퇴근길마다";
   return (
     <div role="status" data-push-offer="" className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+10px)] z-50 mx-auto max-w-[440px]">
       <div className="tile p-3 shadow-[0_8px_28px_rgb(31_35_64/0.18)]">
@@ -300,10 +299,12 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
             <BrandMango className="size-10 shrink-0" />
           </span>
           <div className="min-w-0 flex-1">
-            {/* 2026-12-28 받으면 무엇이 좋은지를 위에, 묻는 말은 아래에(기능 안내의 알림 묻기와 같은 차례, 사용자 '이득이 될만한걸 맨 위에 알려줘야지'). 퇴근길에도 뜨는 띠라 '아침마다'는 쓰지 않는다 */}
-            <p className="break-keep text-[14px] font-bold leading-snug text-balance">뉴스를 찾아보지 않아도 돼요</p>
-            <p className="mt-0.5 break-keep text-[12.5px] font-semibold leading-snug text-sub text-balance">
-              {kind === "listen" ? listenTitle : pushOn ? "브리핑이 나오면 이 휴대폰으로 알려 드릴까요?" : "브리핑이 나오면 알려 드릴까요?"}
+            {/* 2026-12-28 무엇을 알려 주는지를 바로 묻는다(기능 안내의 알림 묻기와 같은 말, 사용자 '지난밤 미국 증시나 주요 이슈들을 알려드릴까요? 뭐 이런식으로'). 퇴근길을 들은 직후엔 오늘 마감을 */}
+            <p className="break-keep text-[14px] font-bold leading-snug">
+              <span className="whitespace-nowrap">{evening ? "오늘 증시 마감," : "지난밤 미국 증시,"}</span> <span className="whitespace-nowrap">알려 드릴까요?</span>
+            </p>
+            <p className="mt-0.5 break-keep text-[12.5px] font-semibold leading-snug text-sub">
+              <span className="whitespace-nowrap">{when}</span> <span className="whitespace-nowrap">핵심만 보내 드려요</span>
             </p>
           </div>
           {/* 누르는 곳은 높이·너비 44px 넘게(2026-12-19 점검: '네, 받을게요' 95×36·✕ 32×32). ✕는 보이는 자리는 그대로 두고 누르는 곳만 띠 안쪽 여백으로 넓힌다 */}

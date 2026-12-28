@@ -3,7 +3,6 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { kstDate, nextPushDay } from "@maengo/core/kst";
 import { setPushEnabled } from "@/app/actions";
 import { useAnchor } from "@/components/providers/AnchorProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
@@ -53,39 +52,28 @@ import { registerThisBrowser } from "@/lib/web-push";
  */
 
 type Page = "today" | "report";
-type Step = { page: Page; target: string | null; title: string; body: string; ask?: true; question?: string; listen?: true; urgent?: true };
+type Step = { page: Page; target: string | null; title: string; body: string; ask?: true; listen?: true; urgent?: true };
 
 /** 들은 사람의 알림 묻기 자리: 첫 카드(막대의 재생 버튼) 바로 다음(2026-12-10, 맨 끝이던 것을 당겼다). 안 들은 사람은 맨 끝(2026-12-26) */
 const ASK_AT = 1;
 
 /**
- * 알림 묻기 카드 글(2026-12-19 온보딩 점검 5번): '브리핑이 오면…'에는 언제 무엇이 오는지가 없었다. 앱 안 들은 직후 띠(AppPushOffer)처럼 다음 출근길을 짚는다.
- * 토·일·공휴일엔 알림이 없어(2026-12-13·12-25) 그 전날엔 '월요일 출근길에'처럼 다음 알림 날(nextPushDay).
- * 본문은 받으면 무엇이 오는지(2026-12-25 방향 '국장 열기 전 밤사이 미장·오늘 장을 3분에 귀로'): '새 브리핑이 오면'은 무엇을 받는지 말하지 않았다.
- * 2026-12-28(사용자 '남은 것도 개선해봐'): 물어본 새 회원 6명 중 5명이 '나중에'였다(4명은 12-24까지의 옛 안내, 새 안내로 물은 사람은 아직 1명). 말로만 '들려 드려요'라 하고, 마지막 줄이 '설정에서 언제든 끌 수 있어요'라 끄는 이야기로 끝났다.
- * 그래서 실제로 나간 아침 알림을 그대로 보여 준다(아래 ASK_SAMPLE, 1분 긴급 브리핑 카드와 같은 꼴).
- * 같은 날 사용자가 글을 고름: 시각('7시 10분')과 '평일 두 번'은 빼고, 받으면 무엇이 좋은지를 맨 위 제목으로('이득이 될만한걸 맨 위에 알려줘야지. 그리고 그게 나한테 무슨 이득을 주는지 모르잖아'):
- * '먼저 알 수 있어요'는 그래서 무엇이 좋은지가 없었다. 안 해도 되는 일(아침마다 뉴스 찾기)과 걸리는 시간(3분)으로 말하고, 묻는 말은 단추 바로 위에 둔다
+ * 알림 묻기 카드 글. 무엇을 알려 주는지를 맨 위에서 바로 묻는다(2026-12-28 사용자 '지난밤 미국 증시나 주요 이슈들을 알려드릴까요? 뭐 이런식으로 유돟해야지').
+ * 그 앞에 거절된 것: '내일 출근길에 알려 드릴까요?'(무엇을 받는지 없음), '7시 10분'·'평일 두 번'·'언제든 끌 수 있어요'(시간·끄는 이야기, '별로야, 시간은 빼'),
+ * '먼저 알 수 있어요'·'뉴스를 찾아보지 않아도 돼요'(무슨 이득인지 와닿지 않음). 물어본 새 회원 6명 중 5명이 '나중에'였다(4명은 12-24까지의 옛 안내).
+ * 받는 것은 말로 풀지 않고 실제로 나간 아침 알림을 그대로 보여 준다(ASK_SAMPLE, 1분 긴급 브리핑 카드와 같은 꼴)
  */
-function askCopy(): { title: string; body: string; question: string } {
-  const next = nextPushDay(kstDate());
-  return {
-    title: "아침마다 뉴스를 찾아보지 않아도 돼요",
-    body: "밤사이 미국 증시와 오늘 경제 핵심을 브리핑해\u00a0드려요.",
-    question: `${next.label} 출근길에 알려 드릴까요?`,
-  };
-}
+const ASK = { title: "지난밤 미국 증시와 주요 이슈, 출근길에 알려 드릴까요?", body: "자는 사이 무슨 일이 있었는지, 장이\u00a0열리기\u00a0전에 3분으로 정리해\u00a0드려요." };
 /** 실제로 나간 아침 알림(2026-12-24 출근길, 글자 그대로) */
 const ASK_SAMPLE = { when: "12월 24일 오전", title: "다우 5만선 회복, 뉴욕증시 동반 상승", note: "엔비디아 3%·브로드컴 약 2% 반등" };
 
-/** 묻기 카드 제목: 안 해도 되는 일에 형광펜 */
+/** 묻기 카드 제목: 받는 것(쉼표 앞)에 형광펜, 묻는 말은 다음 줄에 */
 function AskTitle({ text }: { text: string }) {
-  const at = text.indexOf("찾아보지");
-  if (at < 0) return text;
+  const [what = "", ask = ""] = text.split(/, (.*)/);
   return (
     <>
-      {text.slice(0, at)}
-      <span className="outcome-mark whitespace-nowrap">{text.slice(at)}</span>
+      <span className="outcome-mark whitespace-nowrap">{what}</span>, <br />
+      {ask}
     </>
   );
 }
@@ -119,9 +107,9 @@ function steps(audio: boolean, ask: "heard" | "end" | null, anchorPreview: boole
         : "'일정'에서 이번 주 주요 발표와 결과에 따라 무엇이 달라지는지 미리 봐요. 결과가 나오는 순간 알림은 Premium에서 받아요.",
     },
   ];
-  if (ask === "heard") list.splice(ASK_AT, 0, { page: "today", target: null, ask: true, ...askCopy() });
+  if (ask === "heard") list.splice(ASK_AT, 0, { page: "today", target: null, ask: true, ...ASK });
   // 맨 끝은 리포트 화면 그대로 묻는다(오늘 화면으로 되돌아가느라 기다리지 않게. 답하면 finish가 오늘 화면으로 보낸다)
-  if (ask === "end") list.push({ page: "report", target: null, ask: true, ...askCopy() });
+  if (ask === "end") list.push({ page: "report", target: null, ask: true, ...ASK });
   return list;
 }
 
@@ -494,11 +482,6 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
           </h2>
           <p id="feature-tour-body" className="mt-1.5 whitespace-pre-line break-keep text-[15px] font-semibold leading-relaxed text-sub">
             {c.body}
-            {c.ask && (
-              <span className="mt-1 block font-extrabold text-ink">
-                출근길 3분이면 <span className="whitespace-nowrap">장이 열리기 전에</span> <span className="whitespace-nowrap">준비가 끝나요.</span>
-              </span>
-            )}
           </p>
           {/* 실제 2026-12-11 1분 긴급 브리핑(결제 페이지 '장이 크게 흔들리면'과 같은 예시). Free는 왜를 흐리게(긴급 브리핑 원고 시트와 같은 꼴) */}
           {c.urgent && (
@@ -525,10 +508,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
                 <p className="mt-0.5 break-keep text-[16px] font-extrabold tracking-[-0.02em]">{ASK_SAMPLE.title}</p>
                 <p className="mt-0.5 break-keep text-[14.5px] font-medium leading-[1.6] text-ink/80">{ASK_SAMPLE.note}</p>
               </div>
-              <div className="mt-4 border-t border-line pt-3.5">
-                <p className="break-keep text-[17px] font-extrabold leading-[1.5] tracking-[-0.02em]">{c.question}</p>
-                <p className="mt-0.5 break-keep text-[13.5px] font-semibold leading-relaxed text-sub">받는 시각은 설정에서 바꿀 수 있어요.</p>
-              </div>
+              <p className="mt-3.5 break-keep text-[13.5px] font-semibold leading-relaxed text-sub">받는 시각은 설정에서 바꿀 수 있어요.</p>
               {error && (
                 <p role="alert" className="mt-3 text-[13.5px] font-bold text-cherry">
                   {error}
