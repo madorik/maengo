@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { createPortal } from "react-dom";
 import { nextResultAlert, setPushEnabled } from "@/app/actions";
 import { usePlayer } from "@/components/providers/PlayerProvider";
+import { ALERT_YES } from "@/lib/alert-ask";
 import { track } from "@/lib/analytics";
 import {
   endTour,
@@ -25,7 +26,7 @@ import { registerThisBrowser } from "@/lib/web-push";
 // Premium 혜택 보기의 안내 카드(남색, 'Premium 혜택 n/4 · 다음'). (app) 레이아웃에 두어 화면을 옮겨도 이어진다(lib/premium-tour.ts).
 // 그 단계의 화면에 들어서면 풀리는 움직임을 한 번 보여 주고(data-unlock), 움직임이 끝날 때 카드를 올린다.
 //   1 /report: 가려져 있던 이번 주 일정이 열렸다 → 다음
-//   2 /today: (이슈 분석 상세가 열린 채) 결과 나오면 바로 알려 드릴까요? → 네, 받을게요(휴대폰 알림 허용 + 확인거리 결과 알림 켜기) → 다음
+//   2 /today: (이슈 분석 상세가 열린 채) 결과 나오면 바로 알려 드릴까요? → 네, 알려주세요(휴대폰 알림 허용 + 확인거리 결과 알림 켜기) → 다음
 //   3 /settings: (알림 줄로 내려 준 채) 브리핑 알림, 몇 시에 받을까요? → 줄을 눌러 시각을 저장하면 '고른 시각에…' → 다음 / 이대로 받을게요
 //   4 /today: 새 목소리로 브리핑을 들어 볼까요? → 들어 보기(재생 + 플레이어 맹고가 금빛으로) → 다음 결과 알림 한 줄 → 다 봤어요
 // 카드는 시트가 열려 있으면 시트 안 바닥(Toast와 같이), 4단계는 아래 플레이어가 보이게 화면 위쪽. 3단계 시각 바퀴 시트에선 저장 버튼을 가리지 않게 숨긴다.
@@ -166,7 +167,7 @@ export function PremiumTour() {
     }
   };
 
-  // 2단계 '네, 받을게요': 휴대폰 알림을 허용받고(이미 켜져 있으면 그대로), 열린 이슈의 확인거리 결과 알림을 모두 켠다
+  // 2단계 '네, 알려주세요': 휴대폰 알림을 허용받고(이미 켜져 있으면 그대로), 열린 이슈의 확인거리 결과 알림을 모두 켠다
   const follow = async () => {
     setBusy(true);
     try {
@@ -199,7 +200,7 @@ export function PremiumTour() {
       : step === 2
         ? cur.followed
           ? { text: "결과 기사가 나오는 그때 알려 드려요", label: "다음", act: next }
-          : { text: "결과 나오면 바로 알려 드릴까요?", label: "네, 받을게요", act: () => void follow() }
+          : { text: "결과 나오면 바로 알려 드릴까요?", label: ALERT_YES, act: () => void follow() }
         : step === 3
           ? cur.timed
             ? { text: "고른 시각에 브리핑을 알려 드릴게요", label: "다음", act: next }

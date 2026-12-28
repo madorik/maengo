@@ -8,6 +8,7 @@ import { useAnchor } from "@/components/providers/AnchorProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
+import { ALERT_CARD, ALERT_YES } from "@/lib/alert-ask";
 import { track } from "@/lib/analytics";
 import { isAppUserAgent } from "@/lib/app-client";
 import { withBase } from "@/lib/base-path";
@@ -45,7 +46,7 @@ import { registerThisBrowser } from "@/lib/web-push";
  * 알림은 들어 본 뒤에 물어야 '네'가 나온다. 안내 6단계 차례는 그대로다
  * 2026-12-19 온보딩 점검(사용자 '온보딩도 개선해봐'):
  *   - 이슈 분석이 그려지기 전에도 시작한다. 이슈 시트 단계는 그 단계에 닿을 때 분석이 있으면 하고, 없으면 건너뛴다
- *   - 알림 묻기는 '내일 출근길에 알려 드릴까요?'(토·일·금요일 저녁엔 '월요일 출근길에')와 시각으로 언제 무엇이 오는지 말한다
+ *   - 알림 묻기는 '지난밤 미국 증시와 주요 이슈 알림'(2026-12-28 사용자 글, 전엔 '내일 출근길에…')
  *   - 끝나면(어느 길이든) 그 브리핑의 듣기 권유는 건너뛰고(카드 1이 같은 말을 했다), 리포트 알림은 이번 실행엔 띄우지 않는다
  * 2026-12-26 사용자 모으기 전에(사용자 '진행해'): 안 들은 사람은 안내에서 알림을 한 번도 못 받아 봤다(12-25부터). 11-29 뒤 가입자 가운데 24시간 안에 알림을 켠 12명은 7명이,
  * 안 켠 39명은 6명이 7일 뒤에도 왔다. 최근 안내 기록 7명 가운데 '바로 써 보기'로 닫은 사람은 없고 4명이 끝까지 봐서 맨 끝에 둔다. '바로 써 보기'는 그대로 묻지 않고 닫는다
@@ -58,25 +59,10 @@ type Step = { page: Page; target: string | null; title: string; body: string; as
 const ASK_AT = 1;
 
 /**
- * 알림 묻기 카드 글. 무엇을 알려 주는지를 맨 위에서 바로 묻는다(2026-12-28 사용자 '지난밤 미국 증시나 주요 이슈들을 알려드릴까요? 뭐 이런식으로 유돟해야지').
- * 그 앞에 거절된 것: '내일 출근길에 알려 드릴까요?'(무엇을 받는지 없음), '7시 10분'·'평일 두 번'·'언제든 끌 수 있어요'(시간·끄는 이야기, '별로야, 시간은 빼'),
- * '먼저 알 수 있어요'·'뉴스를 찾아보지 않아도 돼요'(무슨 이득인지 와닿지 않음). 물어본 새 회원 6명 중 5명이 '나중에'였다(4명은 12-24까지의 옛 안내).
- * 받는 것은 말로 풀지 않고 실제로 나간 아침 알림을 그대로 보여 준다(ASK_SAMPLE, 1분 긴급 브리핑 카드와 같은 꼴)
+ * 알림 묻기 카드의 예: 실제로 나간 아침 알림(2026-12-24, 글자 그대로). 카드 글은 lib/alert-ask.ts(ALERT_CARD).
+ * 받는 것은 말로 풀지 않고 알림을 그대로 보여 준다(1분 긴급 브리핑 카드와 같은 꼴). 물어본 새 회원 6명 중 5명이 '나중에'였다(4명은 12-24까지의 옛 안내)
  */
-const ASK = { title: "지난밤 미국 증시와 주요 이슈, 출근길에 알려 드릴까요?", body: "자는 사이 무슨 일이 있었는지, 장이\u00a0열리기\u00a0전에 3분으로 정리해\u00a0드려요." };
-/** 실제로 나간 아침 알림(2026-12-24 출근길, 글자 그대로) */
 const ASK_SAMPLE = { when: "12월 24일 오전", title: "다우 5만선 회복, 뉴욕증시 동반 상승", note: "엔비디아 3%·브로드컴 약 2% 반등" };
-
-/** 묻기 카드 제목: 받는 것(쉼표 앞)에 형광펜, 묻는 말은 다음 줄에 */
-function AskTitle({ text }: { text: string }) {
-  const [what = "", ask = ""] = text.split(/, (.*)/);
-  return (
-    <>
-      <span className="outcome-mark whitespace-nowrap">{what}</span>, <br />
-      {ask}
-    </>
-  );
-}
 
 /** ask: 알림 묻기 카드 자리('heard' '지금 들어 보기'로 들은 사람은 그 바로 다음, 'end' 안 들은 사람은 맨 끝, null 이 기기에서 물을 수 없음) */
 function steps(audio: boolean, ask: "heard" | "end" | null, anchorPreview: boolean): Step[] {
@@ -107,9 +93,9 @@ function steps(audio: boolean, ask: "heard" | "end" | null, anchorPreview: boole
         : "'일정'에서 이번 주 주요 발표와 결과에 따라 무엇이 달라지는지 미리 봐요. 결과가 나오는 순간 알림은 Premium에서 받아요.",
     },
   ];
-  if (ask === "heard") list.splice(ASK_AT, 0, { page: "today", target: null, ask: true, ...ASK });
+  if (ask === "heard") list.splice(ASK_AT, 0, { page: "today", target: null, ask: true, ...ALERT_CARD });
   // 맨 끝은 리포트 화면 그대로 묻는다(오늘 화면으로 되돌아가느라 기다리지 않게. 답하면 finish가 오늘 화면으로 보낸다)
-  if (ask === "end") list.push({ page: "report", target: null, ask: true, ...ASK });
+  if (ask === "end") list.push({ page: "report", target: null, ask: true, ...ALERT_CARD });
   return list;
 }
 
@@ -477,8 +463,8 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
       <div className="fixed inset-x-4 mx-auto max-w-[380px]" style={shown.pos}>
         {/* 새 카드만 톡 튀어나온다(기다리는 앞 카드는 그릴 곳이 바뀌어도 그대로) */}
         <div key={shown.at} className={`${ready ? "pop " : ""}rounded-[24px] bg-paper p-5 text-ink shadow-[0_24px_60px_rgb(31_35_64/0.35)]`}>
-          <h2 id="feature-tour-title" className="break-keep text-[19px] font-black leading-snug tracking-[-0.03em]">
-            {c.ask ? <AskTitle text={c.title} /> : c.title}
+          <h2 id="feature-tour-title" className={`${c.ask ? "text-balance " : ""}break-keep text-[19px] font-black leading-snug tracking-[-0.03em]`}>
+            {c.ask ? <span className="outcome-mark">{c.title}</span> : c.title}
           </h2>
           <p id="feature-tour-body" className="mt-1.5 whitespace-pre-line break-keep text-[15px] font-semibold leading-relaxed text-sub">
             {c.body}
@@ -508,7 +494,6 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
                 <p className="mt-0.5 break-keep text-[16px] font-extrabold tracking-[-0.02em]">{ASK_SAMPLE.title}</p>
                 <p className="mt-0.5 break-keep text-[14.5px] font-medium leading-[1.6] text-ink/80">{ASK_SAMPLE.note}</p>
               </div>
-              <p className="mt-3.5 break-keep text-[13.5px] font-semibold leading-relaxed text-sub">받는 시각은 설정에서 바꿀 수 있어요.</p>
               {error && (
                 <p role="alert" className="mt-3 text-[13.5px] font-bold text-cherry">
                   {error}
@@ -520,7 +505,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
                 </button>
                 {!error && (
                   <button ref={ready ? nextRef : undefined} type="button" onClick={() => void turnOn()} disabled={busy || !ready} className="btn min-h-12 flex-1 text-[16px]">
-                    네, 받을게요
+                    {ALERT_YES}
                   </button>
                 )}
               </div>

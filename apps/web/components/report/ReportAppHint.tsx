@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { AppQr } from "@/components/app-install/AppQr";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { isAppUserAgent } from "@/lib/app-client";
+import { ALERT_YES } from "@/lib/alert-ask";
 import { isMobileWeb, SAME_ACCOUNT } from "@/lib/app-install";
 import { AppOpenLink } from "@/components/app-install/AppOpenLink";
 
@@ -11,7 +12,7 @@ import { AppOpenLink } from "@/components/app-install/AppOpenLink";
 // 휴대폰 웹은 '알림 받기'(스토어로), PC는 휴대폰으로 찍을 QR. 앱 안·앱을 연 적 있는 회원에겐 안 보인다. 늘 있는 자리라 하루 한 번 셈에 넣지 않는다
 // 2026-11-25 6안: 테두리 상자 대신 회색 둥근 면, 알림 받기는 검정이 아니라 주황 알약(주 행동).
 // 2026-12-04 사용자 '박스랑 회색 안좋아해': 회색 면 없이 위 선 하나로 나눈다
-// 2026-12-19 점검: 권유는 묻고 답하기로('…알려 드릴까요?' + '네, 받을게요', 12-02 사용자 결정)
+// 2026-12-19 점검: 권유는 묻고 답하기로('…알려 드릴까요?' + '네, 알려주세요', 12-02·12-28 사용자 결정)
 
 const noSubscribe = () => () => {};
 
@@ -28,7 +29,7 @@ export function ReportAppHint() {
       </div>
       {where === "mobile" && (
         <AppOpenLink where="report_end" className="btn min-h-11 shrink-0 px-4 text-[14px]">
-          네, 받을게요
+          {ALERT_YES}
         </AppOpenLink>
       )}
     </section>

@@ -2,8 +2,6 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { kstDate, nextPushDay } from "@maengo/core/kst";
-import { slotName } from "@maengo/core/sections";
 import { setPushEnabled } from "@/app/actions";
 import { BrandMango } from "@/components/BrandMango";
 import { IconClose } from "@/components/icons";
@@ -13,6 +11,7 @@ import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { useTourSeen } from "@/components/today/FeatureTour";
 import { Spinner } from "@/components/ui/Spinner";
+import { ALERT_ASK, ALERT_SEND, ALERT_THIS_PHONE, ALERT_WHAT, ALERT_WHEN, ALERT_YES } from "@/lib/alert-ask";
 import { track } from "@/lib/analytics";
 import { listenAskDue, nextOfferRecord, OFFER_KEY, offerKind, type OfferKind, type OfferRecord, parseOfferRecord, recentlyAsked } from "@/lib/push-offer";
 import { updateNewsQuiet } from "@/lib/update-news-state";
@@ -285,32 +284,28 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     });
 
   if (!kind) return null;
-  // 들은 직후엔 다음 그 브리핑을 짚어 '내일 출근길에'(토·일엔 알림이 없어 금·토에는 '월요일 출근길에', 2026-12-13), 이 휴대폰만 빠진 회원에겐 '이 휴대폰으로', 그 밖엔 '출퇴근길마다'.
+  // 글은 lib/alert-ask.ts: 무엇을 알려 주는지를 바로 묻고 출근길·퇴근길·시각은 넣지 않는다(2026-12-28 사용자). 저녁에 들은 직후에도 다음에 오는 알림은 아침 것이라 같은 말로 묻는다
   // 문구(2026-12-02 사용자): '알림 받기'처럼 시키는 말은 거부감이 들어 묻고 답하는 말로. '꺼져 있어요' 같은 상태 알림 대신 받고 싶게 묻는다(2026-12-09 사용자 '알림을 유도하는 문장으로 바꿔')
-  const next = nextPushDay(kstDate());
-  const evening = kind === "listen" && data.slot === "pm";
-  const when = kind === "listen" ? `${next.label} ${slotName(data.slot, next.date)}에` : pushOn ? "이 휴대폰으로" : "출퇴근길마다";
   return (
     <div role="status" data-push-offer="" className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+10px)] z-50 mx-auto max-w-[440px]">
       <div className="tile p-3 shadow-[0_8px_28px_rgb(31_35_64/0.18)]">
         <div className="flex items-center gap-3">
-          {/* 350px 아래에서는 표시를 뺀다: 320px에서 제목이 네 줄이 되고 아래 글이 '네, 받을게요' 단추 밑으로 들어갔다(2026-12-28) */}
+          {/* 350px 아래에서는 표시를 뺀다: 320px에서 제목이 네 줄이 되고 아래 글이 단추 밑으로 들어갔다(2026-12-28) */}
           <span className="hidden shrink-0 min-[350px]:flex">
             <BrandMango className="size-10 shrink-0" />
           </span>
           <div className="min-w-0 flex-1">
-            {/* 2026-12-28 무엇을 알려 주는지를 바로 묻는다(기능 안내의 알림 묻기와 같은 말, 사용자 '지난밤 미국 증시나 주요 이슈들을 알려드릴까요? 뭐 이런식으로'). 퇴근길을 들은 직후엔 오늘 마감을 */}
             <p className="break-keep text-[14px] font-bold leading-snug">
-              <span className="whitespace-nowrap">{evening ? "오늘 증시 마감," : "지난밤 미국 증시,"}</span> <span className="whitespace-nowrap">알려 드릴까요?</span>
+              <span className="whitespace-nowrap">{ALERT_WHAT}</span> <span className="whitespace-nowrap">{ALERT_ASK}</span>
             </p>
             <p className="mt-0.5 break-keep text-[12.5px] font-semibold leading-snug text-sub">
-              <span className="whitespace-nowrap">{when}</span> <span className="whitespace-nowrap">핵심만 보내 드려요</span>
+              <span className="whitespace-nowrap">{pushOn && kind !== "listen" ? ALERT_THIS_PHONE : ALERT_WHEN}</span> <span className="whitespace-nowrap">{ALERT_SEND}</span>
             </p>
           </div>
           {/* 누르는 곳은 높이·너비 44px 넘게(2026-12-19 점검: '네, 받을게요' 95×36·✕ 32×32). ✕는 보이는 자리는 그대로 두고 누르는 곳만 띠 안쪽 여백으로 넓힌다 */}
           <button type="button" disabled={busy} onClick={turnOn} className="btn btn-ink min-h-11 shrink-0 px-3.5 text-[14px]">
             {busy && <Spinner />}
-            네, 받을게요
+            {ALERT_YES}
           </button>
           <button type="button" aria-label="닫기" onClick={close} className="-my-1 -ml-2.5 -mr-1.5 flex size-11 shrink-0 items-center justify-center rounded-full text-sub">
             <IconClose className="size-4" />

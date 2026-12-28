@@ -60,7 +60,7 @@ export const ANALYTICS_EVENTS = [
   // 그 브리핑에 한 번(화면을 열 때마다), count 그 목록 소식 수, slot
   "news_view",
   // 앱 알림 권유 띠(components/app/AppPushOffer.tsx, 2026-12-17 개선 점검: 켰을 때만 notify_toggle이 남아 iPhone 알림 켬 1/14가 '못 봄·넘김·휴대폰 거절' 중 어디서 새는지 몰랐다).
-  // action show(가려지지 않고 3초 보임)·dismiss(✕)·accept('네, 받을게요')·on(켜짐)·denied(휴대폰이 거절)·fail(그 밖, reason), kind first·again·listen(들은 직후)·device(이 휴대폰만 빠짐)
+  // action show(가려지지 않고 3초 보임)·dismiss(✕)·accept('네, 알려주세요')·on(켜짐)·denied(휴대폰이 거절)·fail(그 밖, reason), kind first·again·listen(들은 직후)·device(이 휴대폰만 빠짐)
   "push_offer",
   // 결제 페이지 할인 코드 적용(components/coupon/PromoCodeForm.tsx, 2026-12-03 만들고 보류, 2026-12-19 살림): via code, kind 혜택, action first·extend
   "coupon_redeem",

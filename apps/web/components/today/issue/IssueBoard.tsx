@@ -153,7 +153,7 @@ export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: 
   });
 
   // Premium 혜택 보기 2단계(lib/premium-tour.ts): 결과 알림을 걸 수 있는 일정(날짜가 정해진 확인거리)이 있는 첫 이슈를 '다음에 볼 것' 탭으로 열고,
-  // 안내 카드의 '네, 받을게요'면 그 이슈의 일정 결과 알림을 모두 켠다(2026-12-25 결과 알림은 일정만)
+  // 안내 카드의 '네, 알려주세요'면 그 이슈의 일정 결과 알림을 모두 켠다(2026-12-25 결과 알림은 일정만)
   useEffect(() => {
     const firstWatch = flows.findIndex((f) => (f.watch ?? []).some((_, j) => followableWatch(f, j, data.date)));
     const openForTour = () => {
