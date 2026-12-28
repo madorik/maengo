@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { BRIEFING_TIMES, kstDate, nextPushDay, notifyTimeLabel } from "@maengo/core/kst";
+import { kstDate, nextPushDay } from "@maengo/core/kst";
 import { slotName } from "@maengo/core/sections";
 import { setPushEnabled } from "@/app/actions";
 import { BrandMango } from "@/components/BrandMango";
@@ -295,13 +295,16 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
     <div role="status" data-push-offer="" className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+10px)] z-50 mx-auto max-w-[440px]">
       <div className="tile p-3 shadow-[0_8px_28px_rgb(31_35_64/0.18)]">
         <div className="flex items-center gap-3">
-          <BrandMango className="size-10 shrink-0" />
+          {/* 350px 아래에서는 표시를 뺀다: 320px에서 제목이 네 줄이 되고 아래 글이 '네, 받을게요' 단추 밑으로 들어갔다(2026-12-28) */}
+          <span className="hidden shrink-0 min-[350px]:flex">
+            <BrandMango className="size-10 shrink-0" />
+          </span>
           <div className="min-w-0 flex-1">
             {/* 2026-12-10 '핵심 요약 브리핑 나오면…'에서 옛 이름(11-29~12-07 '오늘 경제 핵심 요약')을 뺐다. 기능 안내의 '브리핑이 오면 알려 드릴까요?'와 같은 말 */}
             <p className="text-[14px] font-bold leading-snug text-balance">{kind === "listen" ? listenTitle : pushOn ? "브리핑이 나오면 이 휴대폰으로 알려 드릴까요?" : "브리핑이 나오면 알려 드릴까요?"}</p>
-            <p className="mt-0.5 text-[12px] font-medium text-sub">
-              <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.am)}</span>·<wbr />
-              <span className="whitespace-nowrap">{notifyTimeLabel(BRIEFING_TIMES.pm)}에 나와요</span>
+            <p className="mt-0.5 break-keep text-[12px] font-medium text-sub">
+              {/* 2026-12-28: 시각만 적으면 '7시 10분은 이르다'로 끝난다. 얼마나 자주 오는지와 시각을 바꿀 수 있다는 것을(기능 안내의 알림 묻기와 같은 말) */}
+              <span className="whitespace-nowrap">평일 출퇴근길 두 번,</span> <span className="whitespace-nowrap">시각은 바꿀 수 있어요</span>
             </p>
           </div>
           {/* 누르는 곳은 높이·너비 44px 넘게(2026-12-19 점검: '네, 받을게요' 95×36·✕ 32×32). ✕는 보이는 자리는 그대로 두고 누르는 곳만 띠 안쪽 여백으로 넓힌다 */}

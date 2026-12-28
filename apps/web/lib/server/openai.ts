@@ -1,5 +1,5 @@
 import 'server-only';
-import { noReasoningModels, openaiChatJson, openAiUsage, type OpenAiJsonInput, type OpenAiUsage } from '@maengo/core/openai';
+import { isOutOfCredit, noReasoningModels, openaiChatJson, openAiUsage, type OpenAiJsonInput, type OpenAiUsage } from '@maengo/core/openai';
 import { gptLive } from '../site';
 import { db } from './db';
 
@@ -28,9 +28,27 @@ const noReasoning = noReasoningModels;
 
 export type { OpenAiJsonInput };
 
-/** JSON 한 번(공용 openaiChatJson) + 사용량을 usage_log에 */
+/** JSON 한 번(공용 openaiChatJson) + 사용량을 usage_log에. 크레딧이 바닥났으면 관리자 종에 알린다 */
 export function openaiJson<T>(input: OpenAiJsonInput): Promise<T> {
-  return openaiChatJson<T>({ ...input, onUsage: saveOpenAiUsage });
+  return openaiChatJson<T>({ ...input, onUsage: saveOpenAiUsage }).catch((e: unknown) => {
+    if (isOutOfCredit(e)) flagOutOfCredit();
+    throw e;
+  });
+}
+
+/** 크레딧 소진 표시(service_flags). Gemini에는 있던 종이 OpenAI에는 없어 바닥난 줄 모른 채 품질이 낮아졌다(2026-12-13·12-28 두 번) */
+export const OPENAI_FLAG = 'openai_blocked';
+/** 마지막으로 막힌 때부터 이만큼 보인다. 충전하면 더 갱신되지 않아 저절로 사라진다(브리핑이 아침·오후라 반나절 넘게) */
+const OPENAI_FLAG_MS = 14 * 60 * 60 * 1000;
+let flaggedAt = 0;
+/** 브리핑 하나에 여러 번 막혀도 10분에 한 번만 적는다 */
+function flagOutOfCredit(now = Date.now()) {
+  if (now - flaggedAt < 10 * 60 * 1000) return;
+  flaggedAt = now;
+  void db
+    .from('service_flags')
+    .upsert({ key: OPENAI_FLAG, until: new Date(now + OPENAI_FLAG_MS).toISOString(), note: '크레딧 소진' }, { onConflict: 'key' })
+    .then(({ error }) => error && console.error('service_flags openai_blocked', error.message));
 }
 
 /** 호출 하나의 사용량과 추정 비용(생각 토큰은 출력 단가)을 usage_log에 */
@@ -76,7 +94,11 @@ export async function* openaiStream(input: OpenAiStreamInput): AsyncGenerator<st
       res = await call(false);
     } else throw new Error(`openai 400 ${err.slice(0, 200)}`);
   }
-  if (!res.ok || !res.body) throw new Error(`openai ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`);
+  if (!res.ok || !res.body) {
+    const e = new Error(`openai ${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`);
+    if (isOutOfCredit(e)) flagOutOfCredit();
+    throw e;
+  }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

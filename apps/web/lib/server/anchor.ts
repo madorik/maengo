@@ -114,8 +114,24 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
   if (!apiKey) return run;
   const source = briefingScriptPrompt(input);
   let t = Date.now();
-  const write = (note = '') =>
-    openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, close: !!input.close, week: !!input.week, ops: !!input.ops?.length, ahead: !!input.ahead?.length, soon: !!input.soon?.length, usDay: !!input.usDay, carry: !!input.carry?.length }), user: note ? `${source}\n\n${note}` : source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
+  const system = briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, close: !!input.close, week: !!input.week, ops: !!input.ops?.length, ahead: !!input.ahead?.length, soon: !!input.soon?.length, usDay: !!input.usDay, carry: !!input.carry?.length });
+  // OpenAI가 막히면(크레딧 소진·혼잡·시간 초과) 이슈 분석처럼 Gemini가 대신 쓴다(2026-12-28: 크레딧이 바닥나자 글은 Gemini로 나왔는데 원고만 없어 브리핑에서 들을 것이 사라졌다).
+  // 한 번 막히면 이 원고는 끝까지 Gemini로. Gemini 키도 없으면 예전처럼 못 쓴 것으로
+  const gemini = process.env.GEMINI_API_KEY?.trim();
+  let blocked = false;
+  const write = async (note = ''): Promise<unknown> => {
+    const user = note ? `${source}\n\n${note}` : source;
+    if (!blocked) {
+      try {
+        return await openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system, user, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
+      } catch (e) {
+        if (!gemini) throw e;
+        console.error('[anchor] OpenAI 실패, Gemini로', String((e as Error)?.message ?? e).slice(0, 160));
+        blocked = true;
+      }
+    }
+    return geminiChatJson<unknown>({ apiKey: gemini!, model: GEMINI_MODELS.insight, kind: 'anchor', system, turns: [{ role: 'user', text: user }], schema: BRIEFING_SCRIPT_SCHEMA, timeoutMs: 60_000, onUsage: logUsage });
+  };
   let draft = await write();
   const linesOf = (raw: unknown) => ((raw as { paragraphs?: unknown } | null)?.paragraphs as unknown[] | undefined)?.filter((p): p is string => typeof p === 'string') ?? [];
   // 첫마디가 화면 큰 제목과 다른 이야기면 한 번 다시 쓰게 한다(2026-12-27 퇴근길: 의사록 제목에 한은 대출 한도로 열었다). 거르기에 첫 문장이 빠져 어긋나는 것도 보게 거른 글로 본다

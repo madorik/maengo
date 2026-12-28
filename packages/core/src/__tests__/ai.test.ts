@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isKoreanSummary } from '../ai/gemini';
 import { GEMINI_MODELS } from '../ai/models';
+import { isOutOfCredit } from '../ai/openai';
 import { createDummyAi } from '../ai/dummy';
 import { closingLine, templateScript } from '../ai/script';
 import { layoutChapters } from '../audio/chapters';
@@ -152,4 +153,11 @@ test('앞뒤 무음 자르기: 소리 앞뒤로 keepMs만 남기고, 다 무음�
   assert.equal(new DataView(out.buffer, out.byteOffset).getInt16(20 * 2, true), 8000 * (100 % 2 ? 1 : -1));
   const quiet = new Uint8Array(200);
   assert.equal(trimSilence(quiet, rate, 20), quiet);
+});
+
+test('OpenAI 크레딧 소진은 혼잡·시간 초과와 가른다(2026-12-28: 바닥난 줄 모른 채 앵커 원고가 비었다)', () => {
+  assert.equal(isOutOfCredit(new Error('openai 429 credit_balance_exhausted You have no credits remaining.')), true);
+  assert.equal(isOutOfCredit(new Error('openai 429 {"error":{"code":"insufficient_quota"}}')), true);
+  assert.equal(isOutOfCredit(new Error('openai 429 rate_limit_exceeded Rate limit reached')), false);
+  assert.equal(isOutOfCredit(new Error('openai 시간 초과 60000ms')), false);
 });

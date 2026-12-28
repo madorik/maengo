@@ -13,6 +13,7 @@ import type { MarketReview } from '../market-review';
 import { trustNotice } from '../trust-notice';
 import { db, must } from './db';
 import { openInquiries, unsentInquiries } from './inquiry';
+import { OPENAI_FLAG } from './openai';
 
 // 관리자 화면 알림(위 막대의 종, components/admin/AlertBell.tsx): Gemini가 막혔는지(크레딧 소진 표시, 하루 지출 상한. 파이프라인 lib/ai-guard.ts와 같은 기준),
 // 결제 웹훅을 처리하지 못했는지(app/api/billing/revenuecat), 배송·수집이 멈췄거나 실패가 몰렸는지(판단은 lib/admin-ops.ts),
@@ -43,7 +44,7 @@ export async function flagBillingWebhookFailure(note: string, now = new Date()):
 
 export async function adminAlerts(now = new Date()): Promise<AdminAlert[]> {
   const out: AdminAlert[] = [];
-  const flags = must(await db.from('service_flags').select('key,until,note').in('key', [FLAG, BILLING_FLAG, HEADLINE_FLAG, MISSED_FLAG]), 'service_flags') as { key: string; until: string | null; note: string | null }[];
+  const flags = must(await db.from('service_flags').select('key,until,note').in('key', [FLAG, OPENAI_FLAG, BILLING_FLAG, HEADLINE_FLAG, MISSED_FLAG]), 'service_flags') as { key: string; until: string | null; note: string | null }[];
   const live = (key: string) => flags.find((f) => f.key === key && f.until && Date.parse(f.until) > now.getTime());
   const billing = live(BILLING_FLAG);
   if (billing) {
@@ -56,6 +57,12 @@ export async function adminAlerts(now = new Date()): Promise<AdminAlert[]> {
   if (headline) out.push({ title: '큰 소식이 브리핑에서 빠졌어요', detail: `${headline.note ?? ''}. 요약을 만들지 못해 넣지 못했어요. 하루 뒤 사라져요.` });
   const missed = live(MISSED_FLAG);
   if (missed) out.push({ title: '출근길이 놓친 큰 소식이 있었어요', detail: `${missed.note ?? ''}. 퇴근길 브리핑에서 챙겼는지까지 적혀 있어요. 하루 뒤 사라져요.` });
+  if (live(OPENAI_FLAG)) {
+    out.push({
+      title: 'OpenAI 크레딧이 바닥났어요',
+      detail: '글과 앵커 원고를 Gemini가 대신 쓰고, 검수와 신뢰 점수는 건너뛰어요. 이번 주 일정 글은 만들지 못해요. OpenAI 결제 화면에서 충전하면 반나절 안에 사라져요.',
+    });
+  }
   const flag = live(FLAG);
   if (flag?.until) {
     const until = new Date(flag.until).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' });

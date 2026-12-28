@@ -13,7 +13,7 @@ import { track } from "@/lib/analytics";
 import { isAppUserAgent } from "@/lib/app-client";
 import { withBase } from "@/lib/base-path";
 import { endTour, setTour, subscribeTour as subscribe, tourState } from "@/lib/feature-tour-state";
-import { nextOfferRecord, OFFER_KEY, parseOfferRecord } from "@/lib/push-offer";
+import { nextOfferRecord, OFFER_KEY, parseOfferRecord, recentlyAsked } from "@/lib/push-offer";
 import type { TourLog } from "@/lib/tour-log";
 import { registerThisBrowser } from "@/lib/web-push";
 
@@ -61,13 +61,16 @@ const ASK_AT = 1;
 /**
  * 알림 묻기 카드 글(2026-12-19 온보딩 점검 5번): '브리핑이 오면…'에는 언제 무엇이 오는지가 없었다. 앱 안 들은 직후 띠(AppPushOffer)처럼 다음 출근길을 짚는다.
  * 토·일·공휴일엔 알림이 없어(2026-12-13·12-25) 그 전날엔 '월요일 출근길에'처럼 다음 알림 날(nextPushDay).
- * 본문은 받으면 무엇이 오는지(2026-12-25 방향 '국장 열기 전 밤사이 미장·오늘 장을 3분에 귀로'): 12-19~24 안내를 지난 Android 5명 가운데 4명이 '나중에'였고
- * 아무도 알림을 켜지 않았다(다음 날 다시 오는 것을 가르는 게 24시간 안 알림 켜기다). '새 브리핑이 오면'은 무엇을 받는지 말하지 않았다
+ * 본문은 받으면 무엇이 오는지(2026-12-25 방향 '국장 열기 전 밤사이 미장·오늘 장을 3분에 귀로'): '새 브리핑이 오면'은 무엇을 받는지 말하지 않았다.
+ * 2026-12-28(사용자 '남은 것도 개선해봐'): 물어본 새 회원 6명 중 5명이 '나중에'였다(4명은 12-24까지의 옛 안내, 새 안내로 물은 사람은 아직 1명). 말로만 '들려 드려요'라 하고, 마지막 줄이 '설정에서 언제든 끌 수 있어요'라 끄는 이야기로 끝났다.
+ * 그래서 실제로 나간 아침 알림을 그대로 보여 주고(아래 ASK_SAMPLE, 1분 긴급 브리핑 카드와 같은 꼴), 얼마나 자주 오는지와 시각을 바꿀 수 있다는 말로 바꿨다
  */
 function askCopy(): { title: string; body: string } {
   const next = nextPushDay(kstDate());
-  return { title: `${next.label} 출근길에 알려 드릴까요?`, body: `밤사이 미국 증시 마감과 오늘 경제 핵심을 ${notifyTimeLabel(BRIEFING_TIMES.am).replaceAll(" ", "\u00a0")}에 3분으로 들려 드려요.\n설정에서 언제든 끌 수 있어요.` };
+  return { title: `${next.label} 출근길에 알려 드릴까요?`, body: `밤사이 미국 증시와 오늘 경제 핵심을 ${notifyTimeLabel(BRIEFING_TIMES.am).replaceAll(" ", "\u00a0")}에 이렇게 알려 드려요.` };
 }
+/** 실제로 나간 아침 알림(2026-12-24 07:10 출근길, 글자 그대로) */
+const ASK_SAMPLE = { when: "12월 24일 오전 7시 10분 · 출근길 브리핑", title: "다우 5만선 회복, 뉴욕증시 동반 상승", note: "엔비디아 3%·브로드컴 약 2% 반등" };
 
 /** ask: 알림 묻기 카드 자리('heard' '지금 들어 보기'로 들은 사람은 그 바로 다음, 'end' 안 들은 사람은 맨 끝, null 이 기기에서 물을 수 없음) */
 function steps(audio: boolean, ask: "heard" | "end" | null, anchorPreview: boolean): Step[] {
@@ -154,6 +157,15 @@ function markPushAsked() {
   } catch {}
 }
 
+/** 이 기기에서 방금(30분 안) 물었는지: 답하고 안내 도중 앱을 닫았다가 다시 열면 안내가 처음부터라 같은 것을 또 물었다(2026-12-28) */
+const askedJustNow = (): boolean => {
+  try {
+    return recentlyAsked(parseOfferRecord(localStorage.getItem(OFFER_KEY)), Date.now());
+  } catch {
+    return false;
+  }
+};
+
 /** 이 기기에서 알림을 물을 수 있는지(이미 켜고 이 기기도 받는 중이거나, 거절했거나, 못 받는 기기면 false. 앱은 거절했어도 1.4.4부터 맹고 알림 설정 화면을 열어 켠다) */
 async function canAskPush(pushOn: boolean): Promise<boolean> {
   if (isAppUserAgent(navigator.userAgent)) {
@@ -230,6 +242,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
     if (!tour || askable !== null) return;
     let alive = true;
     canAskPush(pushOn)
+      .then((v) => v && !askedJustNow())
       .catch(() => false)
       .then((v) => {
         if (!alive) return;
@@ -484,6 +497,15 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
           )}
           {c.ask ? (
             <>
+              <div className="mt-4 border-t border-line pt-3.5">
+                <p className="text-[13px] font-bold text-sub">{ASK_SAMPLE.when}</p>
+                <p className="mt-0.5 break-keep text-[16px] font-extrabold tracking-[-0.02em]">{ASK_SAMPLE.title}</p>
+                <p className="mt-0.5 break-keep text-[14.5px] font-medium leading-[1.6] text-ink/80">{ASK_SAMPLE.note}</p>
+              </div>
+              <p className="mt-3.5 break-keep text-[13.5px] font-semibold leading-relaxed text-sub">
+                <span className="block">브리핑 알림은 평일 출근길·퇴근길 두 번,</span>
+                <span className="block">받는 시각은 설정에서 바꿀 수 있어요.</span>
+              </p>
               {error && (
                 <p role="alert" className="mt-3 text-[13.5px] font-bold text-cherry">
                   {error}

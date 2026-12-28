@@ -9,6 +9,18 @@ import { useSyncExternalStore } from "react";
 
 const TOUR_KEY = "maengo_feature_tour_seen";
 const STATE_KEY = "maengo_feature_tour_state";
+/**
+ * 안내에서 '지금 들어 보기'를 누른 적이 있는지. 안내 도중 앱을 닫으면 진행 상태(sessionStorage)가 지워져, 이미 들은 사람도 다시 열었을 때 알림 묻기가 맨 끝으로 밀렸다
+ * (2026-12-28 점검: 12-27 밤 가입한 사람이 듣고도 4장 중 3장째에서 나가 알림을 한 번도 못 물었다). 이 기기에 남겨 다음에 열어도 둘째 장에서 묻는다
+ */
+const HEARD_KEY = "maengo_feature_tour_heard";
+const heardBefore = () => {
+  try {
+    return localStorage.getItem(HEARD_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
 
 /**
  * heard: 첫 카드에서 '지금 들어 보기'를 눌렀는지(눌렀으면 알림 묻기 카드가 그 바로 다음, 아니면 맨 끝, 2026-12-26). listening: 그걸 눌러 듣는 동안(안내를 접어 둔다)
@@ -41,6 +53,7 @@ export const tourState = (): TourState => state;
 export function setTour(next: TourState) {
   state = next;
   try {
+    if (next?.heard) localStorage.setItem(HEARD_KEY, "1");
     if (next) sessionStorage.setItem(STATE_KEY, JSON.stringify(next));
     else sessionStorage.removeItem(STATE_KEY);
   } catch {}
@@ -71,7 +84,7 @@ export function endTour() {
  */
 export function startTour() {
   if (state || tourSeenHere()) return;
-  setTour({ step: 0 });
+  setTour({ step: 0, ...(heardBefore() ? { heard: true } : {}) });
 }
 
 /** 'ahead' 아직 안 봄(안내 전·안내 중) · 'ended' 이번 실행에서 막 끝냄 · 'seen' 전에 봄. 서버에서는 안 본 것으로 */

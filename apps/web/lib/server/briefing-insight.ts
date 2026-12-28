@@ -91,6 +91,7 @@ import { dropRepeatedBranches, eventKey, fitFlowWatch, fixFlowDates, fixInsightD
 import { plainItem } from '@maengo/core/plain-terms';
 import { dropCondition, plainSaid, WRITTEN_WORDS } from '@maengo/core/said';
 import { BRANCH_RETRY_SYSTEM, BRANCH_RULE, officialDateFor, sectorLine, watchReach, type WeekSectors } from '@maengo/core/issue-watch';
+import { withoutGuessedEffect } from '../changed-effects';
 import { carryNotes } from './carry';
 import { db } from './db';
 
@@ -1705,6 +1706,7 @@ async function make(
     if (!generate) console.info('[insight] 만듦', via, `${Date.now() - started}ms`);
     if (extra?.tape.length) out = fixLevels(out, extra.tape);
     if (wantPreview) out = withoutOpeningCall(out);
+    if (changedIds.size) out = withoutGuessedEffect(out, items, carry);
     const cleaned = clean(out, items, personal, pending, known, date, pm ? new Set((extra?.amFlows ?? []).flatMap((f) => f.ids)) : undefined);
     const made = cleaned && (await withCards(cleaned, items, date, cards, known, saveCards));
     // 시트 안 항목이 없는 흐름이 남았으면(이슈 카드로 받지 못함) 두 번째로 받을 차례
@@ -1793,9 +1795,10 @@ function fixLevels(out: RawInsight, tape: readonly string[]): RawInsight {
 function withoutOpeningCall(out: RawInsight): RawInsight {
   const fix = (main: unknown, ideas: unknown, what: string): unknown => {
     if (typeof main !== 'string' || !DOMESTIC_CALL.test(main)) return main;
+    // '…'로 이은 마디도 따로 본다(2026-12-28: '뉴욕증시 상승, 트럼프 반도체법 서명 철회…국내 증시 훈풍 불까'가 '뉴욕증시 상승'만 남았다)
     const kept = main
-      .split(/,\s*/)
-      .filter((p) => !DOMESTIC_CALL.test(p))
+      .split(/(?:,(?!\d{3})|…)\s*/)
+      .filter((p) => p.trim() && !DOMESTIC_CALL.test(p))
       .join(', ')
       .trim();
     const next = kept.length >= 6 ? kept : ((Array.isArray(ideas) ? ideas : []).find((x) => typeof x === 'string' && x.trim() && !DOMESTIC_CALL.test(x)) ?? '');

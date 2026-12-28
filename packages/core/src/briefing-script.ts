@@ -628,6 +628,9 @@ export function headlineFlow(headline: string, flows: readonly { title: string; 
   return top >= 2 ? said.indexOf(top) : 0;
 }
 
+/** 제목의 말 가운데 그 글에도 있는 것의 수(달라진 조사·다른 이름을 같은 말로 본다). 둘 넘으면 같은 이야기로 본다 */
+export const sharedWords = (headline: string, text: string): number => wordsOf(headline).filter((w) => saidIn(w, text)).length;
+
 /** 첫마디가 어긋난 원고를 다시 쓰게 할 때 자료 뒤에 붙이는 말 */
 export const reopenNote = (headline: string, issue: string, was: string) =>
   `[다시 쓰기]\n- 앞서 쓴 원고는 '${was.slice(0, 80)}'(으)로 시작해 화면의 큰 제목 '${headline}'과 다른 이야기였다. 날짜 문장 바로 다음 문장을 이 큰 제목 이야기${issue ? `(이슈 '${issue}')` : ''}로 시작하고, 나머지 이슈는 그 뒤에 둔다. 다른 규칙은 그대로다.`;

@@ -15,6 +15,8 @@ const URL = 'https://api.openai.com/v1/responses';
 /** 생각 수준 설정을 받지 않는 모델(한 번 400을 받으면 이 서버 인스턴스에서는 빼고 부른다) */
 export const noReasoningModels = new Set<string>();
 const NO_CREDIT = /insufficient_quota|credit_balance_exhausted|billing/;
+/** 이 함수들이 던진 오류가 크레딧 소진인지(혼잡·시간 초과와 가른다) */
+export const isOutOfCredit = (e: unknown): boolean => /^openai 429\b/.test(String((e as Error)?.message ?? e)) && /insufficient_quota|credit_balance_exhausted/.test(String((e as Error)?.message ?? e));
 
 /** OpenAI 구조화 출력(strict json_schema)에 맞게: 객체마다 additionalProperties:false, 모든 속성을 required로 */
 export function strictSchema<T>(schema: T): T {
