@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isCoin, isHousing, isKrClose, isOldDecision, isOldIntraday, isPromo, isUsClose, nextBatch, reopenCandidates, spineCandidates, spineKinds, type LineupCandidate } from '../feed/lineup';
+import { isCoin, isHousing, isKrClose, isOldDecision, isOldIntraday, isPromo, isTip, isUsClose, nextBatch, reopenCandidates, spineCandidates, spineKinds, type LineupCandidate } from '../feed/lineup';
 
 const c = (id: number, title: string, extra: Partial<LineupCandidate> = {}): LineupCandidate => ({
   id,
@@ -190,4 +190,31 @@ test('쉬는 사이 큰 소식은 먼저 나왔다고 밀리지 않는다(2026-1
   const outlets = new Map([[71324, 7], [71374, 4], [71259, 5], [71303, 4], [69475, 8], [69061, 8]]);
   const got = reopenCandidates(pool, { sinceHours: 88, outletsOf: (id) => outlets.get(id) ?? 0, exclude: new Set() });
   assert.deepEqual(got.slice(0, 2).map((x) => x.id), [69475, 69061]);
+});
+
+test('한 사람의 매매·종목 고르기 글은 고르지 않는다(2026-12-28: 12-27 퇴근길 넷째가 크레이머의 스페이스X 권하기였다, 2주치 실제 제목)', () => {
+  for (const t of [
+    '“엔비디아가 강세주? 30% 팔았다”…대신 ‘이 주식’ 사라는 美 전문가, 종목 보니',
+    '“삼전닉스도 코스피도 더 갈 수 있다”…20년 가치투자 고수의 통찰',
+    '‘빅쇼트’ 버리 “닷컴버블 붕괴 재현 땐 주도주보다 하락주가 유리”',
+    '2027년 증시 폭락한다면?…워런 버핏은 이렇게 했다',
+    '초고수, 삼전닉스 풀매수…레인보우로보틱스는 ‘차익 실현’[주식 초고수는 지금]',
+    '[MK시그널] 한라캐스트, 로봇 부품 수주 확대에 주가 상승세... MK시그널 추천 후 상승률 28.24% 기록',
+    '"하나만 산다면 2차전지"…2027년 주목할 투자처로 꼽힌 이유',
+    'UBS가 꼽은 2027년 유럽 자본재 유망주 5종목',
+    '삼전닉스 요란떨때… 수익률 400·500% 찍은 톱종목 따로 있었다',
+    '엔비디아 팔더니 또 돈 냄새 맡았나 “상당한 규모” 매수…‘빅쇼트’ 주인공이 꽂힌 종목',
+  ]) assert.ok(isPromo(t), t);
+  for (const t of [
+    '외국인, 11월 국내 주식 20조원 가까이 팔았다…3개월째 순매도',
+    '9일 연속 코스피 쓸어담은 기관…‘6조’ 장바구니 들여다보니 [마켓시그널]',
+    '외국인 코스피 비중 8개월來 최저…삼성전자는 17년 만에 최저 [이런국장 저런주식]',
+    '중국 전문가 “반도체 수출통제 시행하면 휴전 깨고 반격할 것”',
+    '[올댓차이나] 中 증권 당국, AI 악용 불법 주식 추천·허위정보 단속 강화',
+    '이찬진 "단일종목 레버리지 ETF 도입 후회…일부 상폐 논의"(종합)',
+    '삼성전자 주주들 ‘새해 선물’ 받나…75조 주주환원에 쏠리는 눈 [줍줍리포트]',
+    '비트코인 현물 ETF 순자산 539억8406만 달러...하루 1982만 달러 더 담았다',
+  ]) assert.ok(!isPromo(t), t);
+  // '고수'(지킨다)·'버리'(지명)는 사람이 아니다
+  for (const t of ['트럼프, 주식 기부한 머스크에 "위대한 사람"…민주 \'부자 증세\' 고수', '버리 카운티 공장 가동, 반도체 투자 확대']) assert.ok(!isTip(t), t);
 });

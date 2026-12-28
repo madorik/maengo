@@ -72,8 +72,21 @@ const PITCH =
 const FLOW = /(순유[입출]|순자산|순매[수도]|유[입출]세|상장\s?폐지|상폐|금감원|금융위|당국|규제|심사|역대|사상\s?(?:첫|최대|최고)|중도인출|적립금|이탈|배당락|배당\s?(?:받으려면|기준일)|국민연금|국민성장펀드|기준금리|불완전\s?판매|코스피\s?수급|거래일\s?남|광고)/;
 export const isPitch = (title: string | null | undefined): boolean => !!title && NEST.test(title) && PITCH.test(title) && !FLOW.test(title);
 
+/**
+ * 한 사람이 무엇을 사고팔았다·사라는 글과 종목 고르기 글. 맹고는 사라 팔라 하지 않는데(ADVICE_TO), 2026-12-27 퇴근길 넷째가 '크레이머, 엔비디아 보유분 30% 넘게 팔고 스페이스X 장기 보유 권고'였고
+ * 12-28 출근길 다섯째가 '가치투자자 최광욱 "삼전닉스 고점 버블 아냐"'였다. 제목에 증시 말이 있어 시장 소식으로 봤다(12-28 점검, 2주치 실제 제목으로 고름).
+ * 외국인·기관·국민연금이 산 것, 당국이 단속한 것은 시장 소식이라 남긴다
+ */
+const TIP_SERIES = /초고수|\d\s?%\s?(?:고수|동향)|MK시그널|InvestingPro|고수\s?PICK|오늘\s?나온\s?보고서|투자\s?고수|추천\s?후\s?상승률/;
+const GURU = /(버핏|버리(?=[\s,"”'’…]|$)|크레이머|애크먼|아이칸|달리오|하워드\s?막스|캐시\s?우드|피터\s?린치|투자의\s?귀재|가치\s?투자|투자\s?대가|구루|고수(?=[의가는들\s,"”…]|$)|족집게|슈퍼\s?개미|펀드\s?매니저|(?:^|[\s…”"’'])(?:美|미|日|미국|월가)?\s?전문가(?=[가의들\s,"”…]|$))/;
+const GURU_SAYS = /(사라|팔았|팔고|담았|담은|매수|매도|베팅|돈\s?걸|롱\s?포지션|숏\s?치|유리|비결|비밀|원칙|통찰|조언|교훈|처방|쓴소리|기회|투자\s?(?:기준|전망|전략|실패|사례|심리)|더\s?갈|더\s?간다|종목|추천|이렇게\s?했다|꼽은|안\s?맞아|옵션\s?보유|1억)/;
+const PICKS = /(?:이|그)\s?(?:주식|종목)[’'”"]?\s?(?:사라|담아라|주목|은\?|은$)|종목\s?보니|유망주|톱\s?픽|(?:주목할|눈여겨\s?볼)\s?(?:만한\s?)?(?:종목|업종|투자처|주식)|(?:꽂힌|톱|대박)\s?종목|종목(?:은|이)?\s?따로|투자\s?기회\s?제시|(?:매수|저가\s?매수|줍줍)\s?(?:기회|타이밍|적기)|하나만\s?산다면|투자처로?\s?(?:꼽|어디)|투자\s?포트폴리오|꼽은\s?종목|주식\s?앱\s?지워|따라\s?(?:팔|사)(?:아야|야)/;
+const TIP_NEWS = /(외국인|기관|국민연금|연기금|개인\s?순매|당국|금감원|금융위|단속|규제|제재|혐의|사기|실형|유산|유언|별세|수출\s?통제|반격)/;
+export const isTip = (title: string | null | undefined): boolean =>
+  !!title && (TIP_SERIES.test(title) || (!TIP_NEWS.test(title) && ((GURU.test(title) && GURU_SAYS.test(title)) || PICKS.test(title))));
+
 export function isPromo(title: string | null | undefined): boolean {
-  if (title && (PRODUCT.test(title) || isPitch(title))) return true;
+  if (title && (PRODUCT.test(title) || isPitch(title) || isTip(title))) return true;
   return !!title && PROMO.test(title) && !KR_INDEX.test(title) && !US_INDEX.test(title);
 }
 
