@@ -300,11 +300,10 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
             <BrandMango className="size-10 shrink-0" />
           </span>
           <div className="min-w-0 flex-1">
-            {/* 2026-12-10 '핵심 요약 브리핑 나오면…'에서 옛 이름(11-29~12-07 '오늘 경제 핵심 요약')을 뺐다. 기능 안내의 '브리핑이 오면 알려 드릴까요?'와 같은 말 */}
-            <p className="text-[14px] font-bold leading-snug text-balance">{kind === "listen" ? listenTitle : pushOn ? "브리핑이 나오면 이 휴대폰으로 알려 드릴까요?" : "브리핑이 나오면 알려 드릴까요?"}</p>
-            <p className="mt-0.5 break-keep text-[12px] font-medium text-sub">
-              {/* 2026-12-28: 시각 대신 받으면 무엇이 좋은지(기능 안내의 알림 묻기와 같은 말, 사용자 '큰 이득이 된다는 점을 좀 부곽해봐'). 퇴근길에도 뜨는 띠라 '장이 열리기 전'은 쓰지 않는다 */}
-              <span className="whitespace-nowrap">앱을 열지 않아도</span> <span className="whitespace-nowrap">핵심을 먼저 알 수 있어요</span>
+            {/* 2026-12-28 받으면 무엇이 좋은지를 위에, 묻는 말은 아래에(기능 안내의 알림 묻기와 같은 차례, 사용자 '이득이 될만한걸 맨 위에 알려줘야지'). 퇴근길에도 뜨는 띠라 '아침마다'는 쓰지 않는다 */}
+            <p className="break-keep text-[14px] font-bold leading-snug text-balance">뉴스를 찾아보지 않아도 돼요</p>
+            <p className="mt-0.5 break-keep text-[12.5px] font-semibold leading-snug text-sub text-balance">
+              {kind === "listen" ? listenTitle : pushOn ? "브리핑이 나오면 이 휴대폰으로 알려 드릴까요?" : "브리핑이 나오면 알려 드릴까요?"}
             </p>
           </div>
           {/* 누르는 곳은 높이·너비 44px 넘게(2026-12-19 점검: '네, 받을게요' 95×36·✕ 32×32). ✕는 보이는 자리는 그대로 두고 누르는 곳만 띠 안쪽 여백으로 넓힌다 */}

@@ -53,7 +53,7 @@ import { registerThisBrowser } from "@/lib/web-push";
  */
 
 type Page = "today" | "report";
-type Step = { page: Page; target: string | null; title: string; body: string; ask?: true; listen?: true; urgent?: true };
+type Step = { page: Page; target: string | null; title: string; body: string; ask?: true; question?: string; listen?: true; urgent?: true };
 
 /** 들은 사람의 알림 묻기 자리: 첫 카드(막대의 재생 버튼) 바로 다음(2026-12-10, 맨 끝이던 것을 당겼다). 안 들은 사람은 맨 끝(2026-12-26) */
 const ASK_AT = 1;
@@ -64,14 +64,31 @@ const ASK_AT = 1;
  * 본문은 받으면 무엇이 오는지(2026-12-25 방향 '국장 열기 전 밤사이 미장·오늘 장을 3분에 귀로'): '새 브리핑이 오면'은 무엇을 받는지 말하지 않았다.
  * 2026-12-28(사용자 '남은 것도 개선해봐'): 물어본 새 회원 6명 중 5명이 '나중에'였다(4명은 12-24까지의 옛 안내, 새 안내로 물은 사람은 아직 1명). 말로만 '들려 드려요'라 하고, 마지막 줄이 '설정에서 언제든 끌 수 있어요'라 끄는 이야기로 끝났다.
  * 그래서 실제로 나간 아침 알림을 그대로 보여 준다(아래 ASK_SAMPLE, 1분 긴급 브리핑 카드와 같은 꼴).
- * 같은 날 사용자가 글을 고름: 시각('7시 10분')과 '평일 두 번'은 빼고, 받으면 무엇이 좋은지를 단추 바로 위에 형광펜으로('알림 받는게 사용자에게 큰 이득이 된다는 점을 좀 부곽해봐')
+ * 같은 날 사용자가 글을 고름: 시각('7시 10분')과 '평일 두 번'은 빼고, 받으면 무엇이 좋은지를 맨 위 제목으로('이득이 될만한걸 맨 위에 알려줘야지. 그리고 그게 나한테 무슨 이득을 주는지 모르잖아'):
+ * '먼저 알 수 있어요'는 그래서 무엇이 좋은지가 없었다. 안 해도 되는 일(아침마다 뉴스 찾기)과 걸리는 시간(3분)으로 말하고, 묻는 말은 단추 바로 위에 둔다
  */
-function askCopy(): { title: string; body: string } {
+function askCopy(): { title: string; body: string; question: string } {
   const next = nextPushDay(kstDate());
-  return { title: `${next.label} 출근길에 알려 드릴까요?`, body: "밤사이 미국 증시와 오늘 경제 핵심을 브리핑해\u00a0드려요." };
+  return {
+    title: "아침마다 뉴스를 찾아보지 않아도 돼요",
+    body: "밤사이 미국 증시와 오늘 경제 핵심을 브리핑해\u00a0드려요.",
+    question: `${next.label} 출근길에 알려 드릴까요?`,
+  };
 }
 /** 실제로 나간 아침 알림(2026-12-24 출근길, 글자 그대로) */
 const ASK_SAMPLE = { when: "12월 24일 오전", title: "다우 5만선 회복, 뉴욕증시 동반 상승", note: "엔비디아 3%·브로드컴 약 2% 반등" };
+
+/** 묻기 카드 제목: 안 해도 되는 일에 형광펜 */
+function AskTitle({ text }: { text: string }) {
+  const at = text.indexOf("찾아보지");
+  if (at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="outcome-mark whitespace-nowrap">{text.slice(at)}</span>
+    </>
+  );
+}
 
 /** ask: 알림 묻기 카드 자리('heard' '지금 들어 보기'로 들은 사람은 그 바로 다음, 'end' 안 들은 사람은 맨 끝, null 이 기기에서 물을 수 없음) */
 function steps(audio: boolean, ask: "heard" | "end" | null, anchorPreview: boolean): Step[] {
@@ -473,10 +490,15 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
         {/* 새 카드만 톡 튀어나온다(기다리는 앞 카드는 그릴 곳이 바뀌어도 그대로) */}
         <div key={shown.at} className={`${ready ? "pop " : ""}rounded-[24px] bg-paper p-5 text-ink shadow-[0_24px_60px_rgb(31_35_64/0.35)]`}>
           <h2 id="feature-tour-title" className="break-keep text-[19px] font-black leading-snug tracking-[-0.03em]">
-            {c.title}
+            {c.ask ? <AskTitle text={c.title} /> : c.title}
           </h2>
           <p id="feature-tour-body" className="mt-1.5 whitespace-pre-line break-keep text-[15px] font-semibold leading-relaxed text-sub">
             {c.body}
+            {c.ask && (
+              <span className="mt-1 block font-extrabold text-ink">
+                출근길 3분이면 <span className="whitespace-nowrap">장이 열리기 전에</span> <span className="whitespace-nowrap">준비가 끝나요.</span>
+              </span>
+            )}
           </p>
           {/* 실제 2026-12-11 1분 긴급 브리핑(결제 페이지 '장이 크게 흔들리면'과 같은 예시). Free는 왜를 흐리게(긴급 브리핑 원고 시트와 같은 꼴) */}
           {c.urgent && (
@@ -504,11 +526,8 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
                 <p className="mt-0.5 break-keep text-[14.5px] font-medium leading-[1.6] text-ink/80">{ASK_SAMPLE.note}</p>
               </div>
               <div className="mt-4 border-t border-line pt-3.5">
-                <p className="break-keep text-[17px] font-extrabold leading-[1.5] tracking-[-0.02em]">
-                  앱을 열지 않아도, <br />
-                  <span className="outcome-mark">장이 열리기 전에 먼저</span> 알 수 있어요
-                </p>
-                <p className="mt-1.5 break-keep text-[13.5px] font-semibold leading-relaxed text-sub">받는 시각은 설정에서 바꿀 수 있어요.</p>
+                <p className="break-keep text-[17px] font-extrabold leading-[1.5] tracking-[-0.02em]">{c.question}</p>
+                <p className="mt-0.5 break-keep text-[13.5px] font-semibold leading-relaxed text-sub">받는 시각은 설정에서 바꿀 수 있어요.</p>
               </div>
               {error && (
                 <p role="alert" className="mt-3 text-[13.5px] font-bold text-cherry">
