@@ -1,6 +1,7 @@
 import { ADVICE_TO } from "@maengo/core/context";
 import { withConditionSize } from "@maengo/core/condition-size";
 import { withIntraday, withOutlookYear } from "@maengo/core/intraday";
+import { withDecided } from "@maengo/core/decided";
 import { withSubjectYear } from "@maengo/core/subject-year";
 import { cleanBriefingScript, fixScriptPeriods, LEANING, scriptSentenceOk, sentencesOf } from "@maengo/core/briefing-script";
 import type { IndexPeriod } from "@maengo/core/index-period";
@@ -155,11 +156,12 @@ function sizeFixes(paragraphs: readonly string[], source: string): { paragraphs:
   const out = paragraphs.map((p, i) =>
     sentencesOf(p)
       .map((s, j) => {
-        const dated = withSubjectYear(s, source);
+        const sure = withDecided(s, source);
+        const dated = withSubjectYear(sure, source);
         const sized = withConditionSize(dated, source, { spoken: true });
         const day = withIntraday(sized, source);
         const after = withOutlookYear(day, source);
-        if (after !== s) notes.push({ key: `원고 ${i + 1}-${j + 1}`, kind: "number", problem: dated !== s ? "해가 자료와 다른 것에 붙음" : day !== sized ? "장중 등락률인데 '장중'이 빠짐" : sized !== s ? "숫자의 조건에 크기가 빠짐" : "그해 말 전망을 장기 금리라고 함", before: s, after, action: "fixed" });
+        if (after !== s) notes.push({ key: `원고 ${i + 1}-${j + 1}`, kind: sure !== s ? "fact" : "number", problem: sure !== s ? "이미 정해진 일을 기대로 말함" : dated !== s ? "해가 자료와 다른 것에 붙음" : day !== sized ? "장중 등락률인데 '장중'이 빠짐" : sized !== s ? "숫자의 조건에 크기가 빠짐" : "그해 말 전망을 장기 금리라고 함", before: s, after, action: "fixed" });
         return after;
       })
       .join(" "),

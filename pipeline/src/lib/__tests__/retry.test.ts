@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { afterTaskFailure, afterTaskSuccess, anchoredNext, DELIVERY_BUILT_BY, existingFeedResult, isInactive, pushDeadline, sendRetryAt, TASK_RETRIES } from '../retry';
+import { afterTaskFailure, afterTaskSuccess, anchoredNext, DELIVERY_BUILT_BY, existingFeedResult, isInactive, pushDeadline, sendRetryAt, skipLateIngest, TASK_RETRIES } from '../retry';
 
 const kst = (s: string) => new Date(`${s}+09:00`);
 
@@ -121,4 +121,10 @@ test('수집이 실패하면 5분 뒤 다시: 16:40 수집이 퇴근길(17:10) �
   const task = { every_minutes: 1440, next_run_at: at, last_status: null, last_stats: null };
   assert.equal(afterTaskFailure({ ...task, name: 'ingest_pm' }, now).nextRunAt.getTime() - now.getTime(), 5 * 60_000);
   assert.equal(afterTaskFailure({ ...task, name: 'reports' }, now).nextRunAt.getTime() - now.getTime(), 30 * 60_000);
+});
+
+test('아침 추가 수집: 월요일에도 돌고 일요일만 쉰다(2026-12-28 월요일 새벽 속보를 놓쳤다)', () => {
+  assert.equal(skipLateIngest(kst('2026-12-28T07:00:00')), false);
+  assert.equal(skipLateIngest(kst('2026-12-26T07:00:00')), false);
+  assert.equal(skipLateIngest(kst('2026-12-27T07:00:00')), true);
 });

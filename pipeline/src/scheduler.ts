@@ -10,7 +10,7 @@ import type { Ctx } from './lib/ctx';
 import { check, db, selectAll } from './lib/db';
 import { guardAi } from './lib/ai-guard';
 import { env } from './lib/env';
-import { afterTaskFailure, afterTaskSuccess, type TaskRow } from './lib/retry';
+import { afterTaskFailure, afterTaskSuccess, skipLateIngest, type TaskRow } from './lib/retry';
 import { TRIAL_PUSH_MS } from './lib/trial';
 import { flushUsage, recordUsage } from './lib/usage';
 import { runReportDeep } from './report-deep';
@@ -184,8 +184,9 @@ async function runTask(task: Task, now: Date, deadline: number, hooks: Scheduler
   try {
     // 아침 추가 수집(ingest_late, 06:58 KST → 07:00 차례, 2026-12-19 브리핑·리포트 점검 → 사용자 '지금 해도 되는 것들 진행해'):
     // 06:40 수집 뒤에 나온 뉴욕 마감 기사(12-18 '뉴욕증시 급등, 나스닥 4.14% 올라' 06:56)를 07:10 출근길에 넣는다. 최근 2주 화~토 아침 8번 중 5번 출근길에 미국 마감 기사가 없었다.
-    // 밤사이 미국 장이 없는 일·월 아침은 건너뛴다(한국 요일 기준. 미국 휴장일은 웹 쪽 달력이라 여기선 보지 않는다, 그날은 새 글이 적어 금방 끝난다)
-    if (task.name === 'ingest_late' && [0, 1].includes(new Date(now.getTime() + 9 * 3600_000).getUTCDay())) return { stats: { skipped: 1 } };
+    // 일요일 아침만 건너뛴다(밤사이 미국 장이 없고 알림도 없는 날. 한국 요일 기준). 월요일은 2026-12-28까지 같이 쉬었는데, 미국 장은 없어도 주말 정치 소식은 새벽에 나온다:
+    // 그날 06:35 '트럼프, 반도체 수출통제법 서명 않겠다'를 06:38~07:07에 다섯 곳이 더 다뤘지만 07:10 출근길은 제목 한 줄짜리 속보만 받아 빠뜨렸다
+    if (task.name === 'ingest_late' && skipLateIngest(now)) return { stats: { skipped: 1 } };
     // 오후 수집(ingest_pm, 15:00 KST)은 퇴근길 브리핑 몫(2026-11-10). 하는 일은 오전 수집과 같다
     if (task.name === 'ingest' || task.name === 'ingest_late' || task.name === 'ingest_pm') {
       await collect(ctx);

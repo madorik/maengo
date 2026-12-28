@@ -332,3 +332,12 @@ test("시트 안 항목은 두 번째로 받아 붙은 뒤에도 규칙을 거�
   assert.match(body.slice(0, 1800), /fixFlowSizes\([^]*?withoutRepeats\(/);
   assert.match(body, /settle\('재검토 전'\);[^]*?applyDetailReview\([^]*?settle\('재검토 뒤'\);/);
 });
+
+test("이미 정해진 일을 '기대'로 쓴 칸은 규칙이 고친다(2026-12-28 무역휴전)", () => {
+  const items = [{ id: 1, title: '뉴욕증시 상승 마감, 다우 0.86% 올라', text: '미·중 무역휴전이 6개월 연장된 데 따른 낙관론과 기술주 매수세가 지수 상승을 이끌었어요.' }];
+  const base = insight();
+  const given = { ...base, flows: [{ ...base.flows[0]!, title: '뉴욕 3대 지수 상승', claim: '무역휴전 연장 기대에 뉴욕 지수 상승', reasons: ['미·중 무역휴전 연장 기대와 연말 기술주 매수세가 상승 뒷받침'], ids: [1] }] } as BriefingInsight;
+  const p = sizeProblems(given, items).find((x) => x.key === 'f1.claim');
+  assert.deepEqual([p?.kind, p?.fix], ['fact', '무역휴전 연장에 뉴욕 지수 상승']);
+  assert.equal(fixFlowSizes(given.flows[0]!, items).reasons?.[0], '미·중 무역휴전 연장과 연말 기술주 매수세가 상승 뒷받침');
+});

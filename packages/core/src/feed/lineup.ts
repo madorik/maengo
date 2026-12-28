@@ -93,6 +93,27 @@ export function isHousing(title: string | null | undefined): boolean {
   return !!title && HOUSING.test(title) && !MARKET_WORD.test(title) && !KR_INDEX.test(title) && !US_INDEX.test(title) && !/건설(?:주|사)|은행|대출|경기|영업익|순익|수주|적자|흑자|PF|사옥|부동산\s?(?:매각|신탁)/.test(title);
 }
 
+/** 글 속 집값 이야기 */
+const HOUSING_SAID = /(집값|주택\s?(?:가격|매매)|아파트\s?(?:값|가격|매매)|전셋?값|전월세|매매가격)/;
+/**
+ * 경제 지표 소식에 끼어 있는 집값 문장을 AI에 넘기기 전에 뺀다(2026-12-28). 부동산은 다루지 않는데(2026-12-24 사용자 '부동산 빼줘') 소비심리 소식을 넘기면
+ * 세 번에 두 번은 사실·핵심 줄을 '주택가격전망지수 12포인트 하락한 106'으로 골랐다. 재검토가 핵심 줄만 빼서 줄 제목과 사실이 어긋난 채 남았다.
+ * 제목부터 집값 이야기인 소식은 그대로 둔다(고르기에서 거른다). 다 빠지면 원래 글. 글 화면은 그대로다
+ */
+export function withoutHousing<T extends { title: string; short: string; body: string[] }>(x: T): T {
+  if (HOUSING_SAID.test(x.title.split(/,\s?|…|···/)[0] ?? '')) return x;
+  const sentences = (t: string) => t.split(/(?<=[.?!])\s+/).filter(Boolean);
+  // 짧은 요약은 명사로 끝나는 마디라 마디만, 본문은 문장째
+  const short = sentences(x.short)
+    .map((t) => (HOUSING_SAID.test(t) ? t.replace(/[.]$/, '').split(/,\s/).filter((c) => !HOUSING_SAID.test(c)).join(', ') : t))
+    .filter(Boolean)
+    .map((t) => (/[.?!]$/.test(t) ? t : `${t}.`))
+    .join(' ');
+  const body = x.body.map((p) => sentences(p).filter((t) => !HOUSING_SAID.test(t)).join(' ')).filter(Boolean);
+  const title = x.title.replace(/(?:,\s?|…|···)[^,…·]*/g, (m) => (HOUSING_SAID.test(m) ? '' : m));
+  return { ...x, title, short: short || x.short, body: body.length ? body : x.body };
+}
+
 /** 사고·보안·회사 안 추문: 회사 손익이 아니라 개인정보·서비스·사람 이야기(12-14 출근길 연습 열째가 'GC녹십자 계열사 대표, 직원들에 폭언 논란'이었다) */
 const INCIDENT = /(개인\s?정보|정보\s?유출|해킹|유출\s?추정|금융\s?사고|보이스\s?피싱|불법\s?사금융|개인정보위|폭언|막말|갑질|성희롱|성추행|폭행|음주\s?운전|마약)/;
 /** 생활 제도·요금·행정: 지원금·연금 인정·세제 혜택·보험료·임대·청약 */
@@ -233,6 +254,8 @@ function fits(kind: SpineKind, c: LineupCandidate, date: string, now: Date, usCl
 
 /** 마감 기사는 '마감'이 제목에 있는 것을 먼저, 그다음 점수(출처·크기·새로움) */
 function spineScore(kind: SpineKind, c: LineupCandidate): number {
+  // 숫자 한 줄짜리 시세 글('[코스닥] 3.30p(0.45%) 내린 737.23(장종료)')은 읽을 이야기가 없다. 12-24 퇴근길 연습의 첫 자리가 이것이었고 마감 기사('코스피 이틀 연속 올랐지만…')가 밀렸다(2026-12-28)
+  if (kind === 'kr-close' && /\(장\s?종료\)|^\s*\[(?:코스피|코스닥)\]\s?[\d,.]+\s?(?:p|포인트)/i.test(c.title ?? '')) return 0.1 * baseScore(c);
   const closeWord = (kind === 'us-close' || kind === 'kr-close') && /마감/.test(c.title ?? '') ? 2 : 1;
   return closeWord * baseScore(c);
 }

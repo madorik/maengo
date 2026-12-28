@@ -39,5 +39,7 @@ export function flatAmounts(s: string): string {
     .replace(/(?<![\d,.])(\d{1,2})천\s?(\d{1,3})(?![\d,]|\.\d|\s?(?:천|%|년|월|일|분기|배))/g, (_m, a: string, b: string) => String(Number(a) * 1000 + Number(b)))
     .replace(/(?<![\d,.])(\d{1,2})천/g, (_m, a: string) => String(Number(a) * 1000))
     .replace(/(?<![\d,.])([\d,]*\d)만\s?(\d{3,4}|\d,\d{3})(?![\d,]*\d|\s?(?:[만억조%년]))(?:\.\d+)?/g, (_m, a: string, b: string) => man(num(a) * 10000 + num(b)))
-    .replace(/(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d{5,})(?:\.\d+)?(?![\d,]*\d|\s?(?:[만억조천%]))/g, (m, a: string) => (num(a) >= 10000 ? man(num(a)) : m));
+    .replace(/(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d{5,})(?:\.\d+)?(?![\d,]*\d|\s?(?:[만억조천%]))/g, (m, a: string) => (num(a) >= 10000 ? man(num(a)) : m))
+    // '50,539.15에 마감' → '5.0539만에'의 만에는 '사흘 만에'의 만에로 읽혀 금액이 아니게 된다(core/deep UNIT_CH). 12-28 다우·나스닥 마감 값이 '자료에 없는 숫자'로 걸렸다
+    .replace(/(\d만)(?=에(?!서))/g, '$1 ');
 }

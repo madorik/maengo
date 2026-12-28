@@ -559,6 +559,8 @@ export interface Gate {
   /** 한국 시각('밤 10:30'). 모르면 없다 */
   time?: string;
   name: string;
+  /** 그 앞에 결과를 기다리는 다른 일정이 있다(승부처를 앞당겨 말할 때). '다음은'이 아니라 '승부처는'으로 쓴다 */
+  ahead?: true;
 }
 
 /** 다음 주에 나오는 것 가운데 무엇을 관문으로 말할지(앞이 먼저) */
@@ -566,23 +568,28 @@ const GATE_RANK = [10, 50, 54, 53, 46, 9];
 
 /**
  * 다음 관문: 이번 주(start 월요일) 일정 가운데 결과가 아직이고 지나지 않은(today부터) 첫 일정, 없으면 다음 주의 가장 큰 발표(FOMC → 금통위 → 물가·고용 → GDP…).
+ * keyFirst면 이번 주 승부처(key, 알림 제목과 큰 제목이 말한 일정)가 아직일 때 그것부터: 맨 위 한 줄은 승부처를 말하는데 첫 일정을 넘겨, 12-28 주 알림은
+ * '12월 수출'인데 화면 맨 위는 '30일 산업활동 주목'이 됐다(2026-12-28).
  * 같은 날 GDP와 PCE가 같이 나오면 '미국 GDP·물가' 하나로. 오늘보다 앞선 것은 말하지 않는다(지난 리포트를 다시 볼 때). 없으면 null
  */
 export function nextGate(
   start: string,
-  events: readonly { date: string; title: string; source?: string }[],
+  events: readonly { date: string; title: string; source?: string; key?: boolean }[],
   hasResult: (k: number) => boolean,
   releases: readonly { id: number; date: string }[],
   today: string,
+  opts: { keyFirst?: boolean } = {},
 ): Gate | null {
-  const left = events
+  const waiting = events
     .map((e, k) => ({ e, k }))
     // 오늘 것은 발표 시각을 아는 것만(시각을 모르는 오늘 일정은 이미 지났을 수 있다)
     .filter(({ e, k }) => !hasResult(k) && (e.date > today || (e.date === today && !!releaseClock(e))))
-    .sort((a, b) => a.e.date.localeCompare(b.e.date) || a.k - b.k)[0]?.e;
+    .sort((a, b) => a.e.date.localeCompare(b.e.date) || a.k - b.k)
+    .map(({ e }) => e);
+  const left = (opts.keyFirst ? waiting.find((e) => e.key) : undefined) ?? waiting[0];
   if (left) {
     const c = releaseClock(left);
-    return { date: left.date, ...(c ? { time: clockLabel(c) } : {}), name: eventPlainName(left.title) };
+    return { date: left.date, ...(c ? { time: clockLabel(c) } : {}), name: eventPlainName(left.title), ...(left !== waiting[0] ? { ahead: true as const } : {}) };
   }
   const from = plusDays(start, 7);
   const to = plusDays(start, 13);

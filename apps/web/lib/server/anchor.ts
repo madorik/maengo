@@ -4,7 +4,8 @@ import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
 import { PREVIEW_PUBLIC } from '@maengo/core/market-call';
-import { anchorFull, opensElsewhere, reopenNote, sentencesOf, spokenOps, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, scriptGround, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, withClose, withUsDay, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { anchorFull, carryMarks, carryNoteText, unsaidCarry, type ScriptCarry, opensElsewhere, reopenNote, sentencesOf, spokenOps, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, scriptGround, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, withClose, withUsDay, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { withoutHousing } from '@maengo/core/feed';
 import { periodLine, todayClose, type IndexPeriod } from '@maengo/core/index-period';
 import { addDays, isMarketClosedDate, isWeekendDate, kstDate } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
@@ -17,10 +18,12 @@ import { nextWeekNumbers, officialWeek, soonNumbers, spokenAhead, spokenSoon } f
 import { lastUsSession } from '@maengo/core/market-days';
 import type { ScriptReview } from '../script-review';
 import { avoidLines } from '../briefing-review';
+import { cameOut } from '../insight-rules';
 import { basicTts, logUsage, premiumTts, ttsEngineFor, type TtsEngine } from './ai';
 import { alignOfficialDates, tonightUs } from '@maengo/core/issue-watch';
 import { plainItem, weekNotStreakAll } from '@maengo/core/plain-terms';
 import { audioStore } from './audio-store';
+import { carryNotes } from './carry';
 import { usReleaseDates } from './us-releases';
 import { dayLine, type BriefingInsight } from './briefing-insight';
 import { db } from './db';
@@ -112,7 +115,7 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
   const source = briefingScriptPrompt(input);
   let t = Date.now();
   const write = (note = '') =>
-    openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, close: !!input.close, week: !!input.week, ops: !!input.ops?.length, ahead: !!input.ahead?.length, soon: !!input.soon?.length, usDay: !!input.usDay }), user: note ? `${source}\n\n${note}` : source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
+    openaiJson<unknown>({ apiKey, model: OPENAI_MODELS.anchor, kind: kinds.draft, system: briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, close: !!input.close, week: !!input.week, ops: !!input.ops?.length, ahead: !!input.ahead?.length, soon: !!input.soon?.length, usDay: !!input.usDay, carry: !!input.carry?.length }), user: note ? `${source}\n\n${note}` : source, schema: BRIEFING_SCRIPT_SCHEMA, name: 'briefing_script', timeoutMs: 60_000, effort: 'medium' });
   let draft = await write();
   const linesOf = (raw: unknown) => ((raw as { paragraphs?: unknown } | null)?.paragraphs as unknown[] | undefined)?.filter((p): p is string => typeof p === 'string') ?? [];
   // 첫마디가 화면 큰 제목과 다른 이야기면 한 번 다시 쓰게 한다(2026-12-27 퇴근길: 의사록 제목에 한은 대출 한도로 열었다). 거르기에 첫 문장이 빠져 어긋나는 것도 보게 거른 글로 본다
@@ -123,6 +126,14 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
     console.info('[anchor] 첫마디가 큰 제목과 달라 다시 씀', input.headline.slice(0, 60), '|', was.slice(0, 60));
     const again = await write(reopenNote(input.headline, topic, was)).catch(() => null);
     if (linesOf(again).length && !elsewhere(again)) draft = again;
+  }
+  // 바뀐 소식·놓친 소식을 빠뜨렸으면 한 번 다시 쓰게 한다(2026-12-28). 다시 쓴 것이 덜 빠뜨리고 첫마디도 맞을 때만 쓴다
+  const unsaid = (raw: unknown) => unsaidCarry(cleanBriefingScript(raw, source) ?? linesOf(raw), input.carry);
+  const left = linesOf(draft).length ? unsaid(draft) : [];
+  if (left.length) {
+    console.info('[anchor] 꼭 전할 소식이 빠져 다시 씀', JSON.stringify(left.map((x) => `${x.why} ${x.title.slice(0, 50)}`)));
+    const again = await write(carryNoteText(left)).catch(() => null);
+    if (linesOf(again).length && unsaid(again).length < left.length && !(elsewhere(again) && !elsewhere(draft))) draft = again;
   }
   run.ms.draft = Date.now() - t;
   run.draft = linesOf(draft);
@@ -228,6 +239,18 @@ function avoidOf(row: Pick<BriefingInsight, 'review'>): { avoid?: string[] } {
   return avoid.length ? { avoid } : {};
 }
 
+/** 원고에 꼭 넣을 소식: 앞서 전한 것이 바뀐 소식과 출근길이 놓친 큰 소식(공통 목록의 표시, lib/server/carry.ts, 2026-12-28) */
+export async function carryOf(date: string, slot: 'am' | 'pm', items: readonly Pick<FeedItem, 'clusterId' | 'title' | 'short' | 'body' | 'publishedAt'>[]): Promise<{ carry?: ScriptCarry[] }> {
+  const notes = await carryNotes(date, slot).catch(() => new Map<number, never>());
+  const carry = items.map((i) => withoutHousing(i)).flatMap((i): ScriptCarry[] => {
+    const n = notes.get(i.clusterId);
+    if (!n) return [];
+    const marks = carryMarks(`${i.title} ${i.short}`);
+    return [{ ...(n.kind === 'missed' ? { kind: 'missed' as const, title: i.title, when: cameOut(i.publishedAt, date) } : { kind: 'changed' as const, title: i.title, ...(n.before ? { before: n.before } : {}), ...(n.told ? { told: n.told } : {}) }), ...(marks.length ? { marks } : {}) }];
+  });
+  return carry.length ? { carry } : {};
+}
+
 /** 평일 출근길인데 밤사이 뉴욕 장이 없었으면(월요일·미국 휴장 다음 날) 마지막 장의 요일(core/market-days lastUsSession, 2026-12-27) */
 export function usDayOf(date: string, slot: 'am' | 'pm'): { usDay?: string } {
   const usDay = slot === 'am' && !isMarketClosedDate(date) ? lastUsSession(date) : null;
@@ -308,7 +331,7 @@ export async function anchorInput(profile: Profile, date: string, slot: 'am' | '
       })),
       data.preview,
     ),
-    items: list.map((i) => plainItem(i, date)).map((i) => ({ title: i.title, short: i.short, body: i.body })),
+    items: list.map((i) => withoutHousing(plainItem(i, date))).map((i) => ({ title: i.title, short: i.short, body: i.body })),
   };
 }
 
@@ -419,6 +442,7 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
         ...(isMarketClosedDate(date) ? { marketClosed: true } : boardOf(slot, row)),
         ...usDayOf(date, slot),
         ...avoidOf(row),
+        ...(await carryOf(date, slot, items)),
         ...closeOf(date, slot, periods),
         ...(week ? { week } : {}),
         ...(await calendarOf(date, slot, row.ops)),
@@ -434,7 +458,7 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
           })),
           row.preview,
         ),
-        items: items.map((i) => plainItem(i, date)).map((i) => ({ title: i.title, short: i.short, body: i.body })),
+        items: items.map((i) => withoutHousing(plainItem(i, date))).map((i) => ({ title: i.title, short: i.short, body: i.body })),
       },
       topics: topicsOf(chosen),
       ids: chosen.map((f) => f.ids[0]!),
@@ -482,6 +506,8 @@ export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<Sha
       const lead = sentencesOf(paragraphs.join(' '))[1] ?? '';
       review.notes.push({ key: '원고 첫마디', kind: 'logic', problem: `큰 제목 '${built.input.headline}'과 다른 이야기로 시작`.slice(0, 80), before: lead, action: 'kept' });
     }
+    // 꼭 전할 소식이 끝까지 빠졌으면 관리자 종에
+    for (const x of unsaidCarry(paragraphs, built.input.carry)) if (x.why === 'missing') review.notes.push({ key: '원고 꼭 전할 소식', kind: 'logic', problem: '바뀐 소식·놓친 소식이 원고에 없음', before: x.title, action: 'kept' });
     const anchor: SharedAnchor = { v: VERSION, paragraphs, topics: built.topics, ids: built.ids, rows: built.rows, at: new Date().toISOString(), review };
     const { error } = await db.from('briefing_anchors').upsert({ date, slot, data: anchor }, { onConflict: 'date,slot', ignoreDuplicates: true });
     if (error) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexPeriod } from '../index-period';
-import { anchorFull, opensElsewhere, reopenNote, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, HOLLOW_CLOSE, fixScriptPeriods, heldSentences, keepSentences, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, scriptSentenceOk, spokenNumbers, spokenRanges, spokenZero, tidyJoins, withClose, withoutHollow, withUsDay } from '../briefing-script';
+import { headlineFlow, carryMarks, anchorFull, carryNoteText, unsaidCarry, type ScriptCarry, opensElsewhere, reopenNote, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, HOLLOW_CLOSE, fixScriptPeriods, heldSentences, keepSentences, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, scriptSentenceOk, spokenNumbers, spokenRanges, spokenZero, tidyJoins, withClose, withoutHollow, withUsDay } from '../briefing-script';
 
 test('앵커 브리핑 끝까지: Premium은 늘, Free는 출근길만(2026-12-25)', () => {
   assert.equal(anchorFull(true, 'pm'), true);
@@ -319,4 +319,43 @@ test('원고 지시와 자료에 오늘의 한 줄이 함께 들어간다', () =
   assert.match(rule, /'오늘의 한 줄'이 있으면 그 일이 오늘 가장 큰 일이다/);
   assert.match(rule, /맨 앞에서 오늘의 한 줄로 이미 말한 일정은 되풀이하지 않는다/);
   assert.match(reopenNote('목요일 FOMC 의사록 공개', '연준 의사록 금리 변수', '한국은행이 한도를 유지하고'), /목요일 FOMC 의사록 공개.*연준 의사록 금리 변수/s);
+});
+
+test('꼭 전할 소식: 바뀐 소식·놓친 소식이 자료와 지시에 들어가고, 빠뜨리면 짚는다(2026-12-28)', () => {
+  const changed: ScriptCarry = { kind: 'changed', title: '[속보] 트럼프 "대중 반도체 수출통제법 서명 않겠다"', before: '트럼프 반도체 수출통제법 서명 방침', told: 'today' };
+  const missed: ScriptCarry = { kind: 'missed', title: '미중 무역휴전 6개월 연장 합의', when: '오늘 아침' };
+  const base = { dateLabel: '12월 28일 월요일', slotLabel: '퇴근길', headline: '', issues: [], items: [] };
+  const source = briefingScriptPrompt({ ...base, carry: [changed, missed] });
+  assert.match(source, /\[꼭 전할 소식\]\n- 바뀜: 오늘 출근길에 '트럼프 반도체 수출통제법 서명 방침'로 전했는데[^\n]+\n- 오늘 아침 나온 큰 소식: 미중 무역휴전/);
+  assert.ok(!briefingScriptPrompt(base).includes('[꼭 전할 소식]'));
+  assert.match(briefingScriptSystem({ carry: true }), /아침에 전해 드린 내용이 이렇게 바뀌었습니다/);
+  assert.ok(!briefingScriptSystem().includes('[꼭 전할 소식]'));
+  const why = (p: string[]) => unsaidCarry(p, [changed, missed]).map((x) => x.why);
+  assert.deepEqual(why(['코스피가 1% 올랐습니다.']), ['missing', 'missing']);
+  assert.deepEqual(why(['트럼프 대통령이 대중 반도체 수출통제법에 서명하지 않겠다고 밝혔습니다.', '오늘 아침 미중 무역휴전이 6개월 연장됐습니다.']), ['unmarked']);
+  assert.deepEqual(why(['트럼프 대통령이 대중 반도체 수출통제법에 서명하지 않겠다고 밝혔습니다. 아침에 전해 드린 내용이 이렇게 바뀌었습니다.', '오늘 아침 미중 무역휴전이 6개월 연장됐습니다.']), []);
+  assert.deepEqual(unsaidCarry(['아무 말'], undefined), []);
+  assert.match(carryNoteText(unsaidCarry(['코스피가 올랐습니다.'], [missed])), /무역휴전 6개월 연장 합의' 소식이 없었다/);
+});
+
+test('큰 제목이 짚은 이슈가 뒤에 있으면 그 자리를 찾는다(2026-12-28 연습: 제목은 트럼프, 첫 이슈는 코스피 연간 상승)', () => {
+  const flows = [
+    { title: '코스피 연간 상승, 종목은 부진', fact: '코스피 연초 대비 24.5% 상승, 638개 종목 하락' },
+    { title: '트럼프, 반도체법 서명 거부', fact: '트럼프, 대중 반도체 수출통제법 서명 않겠다고 밝혀' },
+  ];
+  assert.equal(headlineFlow('트럼프, 반도체법 서명 거부, 통제 부담 덜어', flows), 1);
+  assert.equal(headlineFlow('트럼프, 반도체법 서명 거부, 통제 부담 덜어', [...flows].reverse()), 0);
+  // 12-25~28에 나간 브리핑은 그대로다(다르게 부른 말이라 안 겹쳐도 다른 이슈와 더 겹치지 않으면 옮기지 않는다)
+  assert.equal(headlineFlow('하이브리드 감면 종료, 차 세금 부담 100만 원 껑충', [{ title: '전기차 세제 혜택 축소', fact: '전기차 세제 혜택 최대 569만 원에서 내년 376만 원' }, { title: '둘째 출산크레딧 확대', fact: '둘째 자녀 가입 인정기간 12개월에서 15개월로 확대' }]), 0);
+  assert.equal(headlineFlow('비트코인 5만 달러 돌파 뒤 후퇴, 상승폭 반납…', [{ title: '코인베이스 해킹에 비트코인 후퇴' }, { title: '코스닥 한 주 하락세' }]), 0);
+  assert.equal(headlineFlow('', flows), 0);
+  assert.equal(headlineFlow('코스피 하락', []), 0);
+});
+
+test('꼭 전할 소식: 제목 말을 바꿔 말해도 그 소식의 숫자가 있으면 전한 것이다', () => {
+  const carry = [{ kind: 'missed' as const, title: '소비심리 3개월째 하락', when: '오늘 아침', marks: carryMarks('12월 소비자심리지수 102.0으로 1.1포인트 하락해 8개월 만에 최저.') }];
+  assert.deepEqual(carry[0]!.marks, ['102.0']);
+  assert.deepEqual(unsaidCarry(['오늘 아침 나온 12월 소비자심리지수는 102.0으로, 석 달 연속 내려 8개월 만에 최저를 기록했습니다.'], carry), []);
+  assert.equal(unsaidCarry(['코스피는 0.44% 올라 마감했습니다.', '수출이 하락했습니다.'], carry)[0]?.why, 'missing');
+  assert.deepEqual(carryMarks('2026년 12월 28일 코스피 5,246.43'), ['5,246.43']);
 });

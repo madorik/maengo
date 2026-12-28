@@ -98,3 +98,10 @@ export function assignPending<G extends VecGroup>(
   }
   return { assigned, joined, created };
 }
+
+/**
+ * 글이 모자라 건너뛴 묶음인지(요약 AI가 적은 skip_reason). 제목만 온 속보나 회원 전용 기사 하나로 시작한 묶음은 뒤에 다른 언론사 기사가 붙어도 계속 빠져 있었다
+ * (12-21~28에 '본문이 없어 내용을 확인할 수 없는 속보예요'로 빠진 묶음에 글이 셋까지 붙음, 2026-12-28). 광고·시세표·중복으로 뺀 것은 다시 보지 않는다
+ */
+export const lacksBody = (reason: string | null | undefined): boolean =>
+  !!reason && !/^중복/.test(reason) && !/홍보|광고|시세|종합 기사|정례/.test(reason) && /(?:본문|기사\s?내용)[^.]{0,20}(?:없|막|제한|확인할 수|볼 수)|(?:회원|구독자)\s?전용|로그인/.test(reason);

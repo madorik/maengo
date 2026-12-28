@@ -1,5 +1,6 @@
 import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { credibilityLabel, itemQuality, linkCap, rankFeed, tidySummary } from '@maengo/core/feed';
+import { withDecided } from '@maengo/core/decided';
 import { GeminiOutputError, GeminiQuotaError, PROMPT_VERSION } from '@maengo/core/gemini';
 import { openaiChatJson, openaiSummarize } from '@maengo/core/openai';
 import { isCustomTopicId, isLinkTopicId, isNewsSection, NEWS_SECTIONS, TOPIC_BY_ID, whyLead, withParents } from '@maengo/core/topics';
@@ -202,7 +203,10 @@ export async function summarizeCluster(
   // 지수의 한 주·한 달·올해 등락은 우리가 적어 둔 종가와 견줘 크게 다르면 뺀다(2026-12-27, 외신을 옮긴 기사의 'S&P 500 한 주 7% 반등'. 실제 1.8%)
   // 그 전에 문장마다 원문에 근거가 있는지 확인한다(2026-12-27, @maengo/core/trust). 브리핑·원고는 이 요약을 자료로 쓰니 여기서 틀리면 뒤에서는 못 잡는다
   const grounded = videoUrl ? { title: out.title, ...tidied } : await groundOnArticles(ctx, clusterId, { title: out.title, ...tidied }, sources, rep.published_at);
-  const { summary: fixed, notes: periodNotes } = fixSummaryPeriods(grounded, await indexPeriodsAt(rep.published_at));
+  // 이미 정해진 일을 '기대'로 쓴 것은 원문을 보고 뺀다(2026-12-28, core/decided)
+  const sourceText = sources.map((x) => `${x.title}\n${x.text}`).join('\n');
+  const sure = { ...grounded, title: withDecided(grounded.title, sourceText), short: withDecided(grounded.short, sourceText), body: grounded.body.map((p) => withDecided(p, sourceText)) };
+  const { summary: fixed, notes: periodNotes } = fixSummaryPeriods(sure, await indexPeriodsAt(rep.published_at));
   // 연준 의사록처럼 현지 날짜로 적힌 공식 발표는 한국 날짜로(2026-12-27)
   const tidy = plainItem(fixed, kstDate(rep.published_at ? new Date(rep.published_at) : new Date()));
   if (periodNotes.length) ctx.log(`지수 기간 등락 고침 #${clusterId}: ${periodNotes.join(', ').slice(0, 160)}`);

@@ -348,7 +348,7 @@ async function refreshWeekLine(start: string, now: Date): Promise<boolean> {
   const today = kstDate(now);
   // 남은 승부처: 이번 주 남은 일정, 없으면 다음 주 큰 발표(2026-12-26 리포트 점검 → 사용자 '위에 고칠것 모두 작업해서')
   const releases = env.fredKey ? await fetchUsReleases(env.fredKey, start, 14).catch(() => withKnownReleases([], start, 14)) : withKnownReleases([], start, 14);
-  const gate = nextGate(start, o.events, (k) => !!o.results?.[String(k)], releases, today);
+  const gate = nextGate(start, o.events, (k) => !!o.results?.[String(k)], releases, today, { keyFirst: true });
   const prompt = weekLinePrompt(o, lines, now.toISOString(), gate);
   const raw = await ask({ system: WEEK_LINE_SYSTEM, user: prompt, schema: WEEK_LINE_SCHEMA, name: 'week_line', timeoutMs: 30_000 }, (u) => void recordOpenAiUsage(u));
   // 규칙만 본다(2026-12-27): '예상대로'가 나온 결과와 다르거나 지수 등락이 틀리면 코드가 짓는 한 줄로

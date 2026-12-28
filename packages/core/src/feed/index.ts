@@ -8,3 +8,4 @@ export * from './lineup';
 export * from './driver';
 export * from './scope';
 export * from './events';
+export * from './develop';

@@ -1,7 +1,7 @@
 import { itemQuality, langBoost } from '@maengo/core/feed';
 import { db, check, fromVector, inChunks, selectAfterId, toVector } from '../lib/db';
 import { add, cosine, normalize } from '../lib/vec';
-import { assignPending, canJoin, type PendingVec, type VecGroup } from '../lib/assign';
+import { assignPending, canJoin, lacksBody, type PendingVec, type VecGroup } from '../lib/assign';
 import { HOUR, type Ctx } from '../lib/ctx';
 
 // 4. cluster: 창 안의 글을 묶음 중심 벡터와 비교해 코사인 ≥ 0.82이면 같은 소식으로 묶는다.
@@ -150,6 +150,17 @@ export async function cluster(ctx: Ctx) {
   await inChunks(updates, 100, async (chunk) => {
     check(await db.from('clusters').upsert(chunk, { onConflict: 'id' }), 'clusters update');
   });
+
+  // 본문이 없다고 건너뛴 묶음에 새 글이 붙었으면 다시 요약해 볼 수 있게 표시를 지운다(lib/assign.ts lacksBody, 2026-12-28)
+  let reopened = 0;
+  await inChunks([...existing.values()].filter((g) => g.touched && g.id != null).map((g) => g.id!), 100, async (chunk) => {
+    const skipped = check(await db.from('clusters').select('id,skip_reason').in('id', chunk).not('skip_reason', 'is', null), 'clusters skipped') as { id: number; skip_reason: string | null }[];
+    const again = skipped.filter((r) => lacksBody(r.skip_reason)).map((r) => r.id);
+    if (!again.length) return;
+    check(await db.from('clusters').update({ skip_reason: null }).in('id', again), 'clusters reopen');
+    reopened += again.length;
+  });
+  if (reopened) ctx.log(`cluster: 본문이 없어 건너뛴 묶음 ${reopened}개에 새 글이 붙어 다시 봄`);
 
   ctx.stats.cluster = { pending: pending.length, joined, created: fresh.length, touched: touched.length, compared: known.size, ...(legacy ? { legacy: 1 } : {}) };
   ctx.log(`cluster: 새 글 ${pending.length}개 → 기존 묶음에 ${joined}개, 새 묶음 ${fresh.length}개(견준 기존 묶음 ${known.size}개${legacy ? ', 마이그레이션 전이라 벡터를 다 읽음' : ''})`);

@@ -9,7 +9,7 @@
 // - 정치 소식을 증시 심리로 이었다('정국 혼란이 투자 심리를 위축') → 요약에 증시 얘기가 없는 정치 소식은 증시로 잇지 않는다
 import { flatAmounts } from "@maengo/core/amount";
 import type { ContextFact } from "@maengo/core/context";
-import { isCoin, isMarketShock, isSideStory, isUsMarketShock } from "@maengo/core/feed";
+import { isCoin, isMarketShock, isSideStory, isUsMarketShock, type CarryNote } from "@maengo/core/feed";
 import { MARKET_HOLIDAYS, addDays, isMarketClosedDate } from "@maengo/core/kst";
 import { tidyEllipsis } from "@maengo/core/title";
 
@@ -719,8 +719,9 @@ export const STALE_HEAD_HOURS_PM = 10;
  * 12-18(금) 출근길 큰 제목이 12-17 06:14 기사(미국 12-16 장)였고, 그날 새벽 나스닥 +4.14% 기사는 토요일 큰 제목이 됐다.
  * 미국 장이 있었던 아침(화~토)에만, 새 소식이 하나라도 있을 때만 붙인다(월요일 아침은 주말 소식이 주인공일 수 있다).
  * 퇴근길은 평일(월~금)에만, 그날 출근길 전에 나온 소식을 가린다(2026-12-25 사용자 '지난 소식이 다시 나오는 문제도 수정해'. 주말 오후는 한 주 결산·다음 주 미리 보기라 앞선 소식이 주인공일 수 있다)
+ * changed: 앞서 전한 것이 바뀐 소식(core/feed develop, 2026-12-28)은 아침에 나왔어도 지난 소식이 아니다
  */
-export function staleHeadRules(items: readonly { clusterId: number; publishedAt?: string | null }[], date: string, pm: boolean): string {
+export function staleHeadRules(items: readonly { clusterId: number; publishedAt?: string | null }[], date: string, pm: boolean, changed: ReadonlySet<number> = new Set()): string {
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
   if (pm ? weekday === 0 || weekday === 6 : !usSessionOvernight(date)) return "";
   // 쉬는 날 뒤 첫 출근길은 쉬는 사이 나온 큰 소식이 주인공일 수 있다(2026-12-27, 화요일이 첫 거래일인 연휴)
@@ -728,8 +729,8 @@ export function staleHeadRules(items: readonly { clusterId: number; publishedAt?
   const limit = pm ? STALE_HEAD_HOURS_PM : STALE_HEAD_HOURS;
   const ref = Date.parse(`${date}T${pm ? "17" : "07"}:10:00+09:00`);
   const age = (i: { publishedAt?: string | null }) => (i.publishedAt ? (ref - Date.parse(i.publishedAt)) / 3600_000 : NaN);
-  const old = items.filter((i) => age(i) > limit).map((i) => i.clusterId);
-  const fresh = items.filter((i) => age(i) <= limit).length;
+  const old = items.filter((i) => age(i) > limit && !changed.has(i.clusterId)).map((i) => i.clusterId);
+  const fresh = items.filter((i) => age(i) <= limit || changed.has(i.clusterId)).length;
   if (!old.length || !fresh) return "";
   return [
     pm
@@ -885,10 +886,6 @@ export function closeRules(): string {
 }
 
 /**
- * 시장 운영 소식(국내·미국 휴장, 단축장, 배당 막차·배당락, 미국 서머타임 전환, 선물·옵션 동시만기, 늦은 개장, core/market-days briefingOps) 규칙. 해당하는 날에만 붙는다.
- * 휴장일에 '뉴욕 마감' 꼭지가 틀리면 브리핑 전체의 신뢰가 흔들린다(보고서 제안 3)
- */
-/**
  * 퇴근길: 그날 출근길에 다룬 이슈를 새로 나온 것 없이 되풀이하지 않게(2026-12-26 점검: 12-13·12-15·12-25 같은 날 출근길·퇴근길 같은 이슈 7개,
  * 12-25 '석유값 2주 동결'은 제목까지 같았다). 서버도 출근길 소식만으로 만든 흐름(첫 흐름 빼고)은 뺀다(briefing-insight clean)
  */
@@ -900,6 +897,76 @@ export function amRepeatRules(): string {
   ].join("\n");
 }
 
+/** 소식이 나온 때를 그날 퇴근길에 부르는 말로(한국 시각): '간밤'·'오늘 아침'·'오늘 오전' */
+export function cameOut(publishedAt: string | null | undefined, date: string): string {
+  const at = publishedAt ? Date.parse(publishedAt) : NaN;
+  if (Number.isNaN(at)) return "오늘 오전";
+  const k = new Date(at + 9 * 3600_000);
+  const h = k.getUTCHours();
+  if (k.toISOString().slice(0, 10) !== date || h < 5) return "간밤";
+  return h < 8 ? "오늘 아침" : h < 12 ? "오늘 오전" : "오늘 낮";
+}
+
+type CarryItem = { clusterId: number; title: string; publishedAt?: string | null };
+
+/** 표시가 붙은 소식을 사실 한 줄씩으로(이슈 글·재검토·신뢰 점수가 같은 줄을 본다). 재검토가 '바뀌었다'를 자료에 없는 말로 보지 않게 자료에도 넣는다 */
+export function carryLines(items: readonly CarryItem[], carry: ReadonlyMap<number, CarryNote>, date: string, pm: boolean): string[] {
+  return items.flatMap((i) => {
+    const n = carry.get(i.clusterId);
+    if (n?.kind === "changed") {
+      const was = !n.before
+        ? "큰 사건에 새 결정이 나왔다"
+        : n.told === "today"
+          ? `오늘 출근길에는 '${n.before}'로 전했는데 그 뒤 바뀌었다`
+          : n.told
+            ? `앞선 브리핑에서는 '${n.before}'로 전했는데 그 뒤 바뀌었다`
+            : `앞서 알려진 것은 '${n.before}'였는데 그 뒤 바뀌었다`;
+      return [`소식 id ${i.clusterId} '${i.title}': ${was}`];
+    }
+    return pm && n?.kind === "missed" ? [`소식 id ${i.clusterId} '${i.title}': ${cameOut(i.publishedAt, date)} 나온 큰 소식`] : [];
+  });
+}
+
+/**
+ * 공통 목록에 표시가 붙은 소식(core/feed develop CarryNote)을 어떻게 쓸지(2026-12-28 사용자 '오전에 놓친 중요한 내용들은 오후 브리핑에 들어가도록 하면 어떨까?' → '응 아침 오후 함께 만들고').
+ * changed는 앞서 전한 것이나 큰 사건이 바뀐 소식이라 지금 상태로 쓰고, missed는 퇴근길에 전하는 아침 소식이라 언제 나왔는지 밝히고 오늘 장 마감보다 뒤에 둔다
+ */
+export function carryRules(items: readonly CarryItem[], carry: ReadonlyMap<number, CarryNote>, date: string, pm: boolean): string {
+  const of = (kind: CarryNote["kind"]) => items.filter((i) => carry.get(i.clusterId)?.kind === kind);
+  const changed = carryLines(of("changed"), carry, date, pm);
+  const missed = carryLines(of("missed"), carry, date, pm);
+  const out: string[] = [];
+  if (changed.length) {
+    out.push(
+      "[바뀐 소식] 아래 소식은 이미 알려진 사건의 결정이 새로 나온 것이다. 아래는 위 규칙보다 먼저 지킨다.",
+      ...changed.map((x) => `- ${x}.`),
+      "- 이 소식마다 흐름을 하나 만든다. title·claim은 바뀐 지금 상태로 쓰고, 앞 내용은 무엇에서 무엇으로 바뀌었는지 보일 때 한마디만 쓴다. 앞 내용을 지금 일처럼 쓰지 않는다.",
+      "- 다른 소식 요약이 앞 내용('서명할 방침')을 전제로 쓴 것이면 그 부분은 쓰지 않는다. 이 소식이 더 나중 일이다.",
+      "- 정해진 것과 아직 남은 것을 가른다. 이미 정해진 일을 '기대'·'전망'·'가능성'으로 쓰지 않는다.",
+      "- 이 소식을 headline으로 쓰면 둘째 마디는 무엇이 뒤집혔는지나 정해진 내용으로 쓴다(예: '트럼프, 반도체법 서명 방침 뒤집어', '미중 무역휴전 6개월 연장, 내년 7월까지'). 소식 요약에 파장이 없으면 '부담 덜어'·'우려 완화' 같은 파장을 지어 붙이지 않는다.",
+      "- 소식 글이 짧으면 짧은 만큼만 쓴다. 소식에 없는 까닭·반응·수치를 채우지 않는다.",
+    );
+  }
+  if (missed.length) {
+    if (out.length) out.push("");
+    out.push(
+      "[아침 뒤 전하는 큰 소식] 아래 소식은 큰 소식인데 오늘 출근길 브리핑에 없었다. 아래는 위 규칙보다 먼저 지킨다.",
+      ...missed.map((x) => `- ${x}.`),
+      "- 이 소식마다 흐름을 하나 만들고, fact에 언제 나온 소식인지 위에 적힌 말(간밤·오늘 아침·오늘 오전)로 밝힌다. 오늘 장이 이 소식에 어떻게 움직였는지가 소식 요약이나 마감 숫자에 있으면 함께 쓴다.",
+      "- headline·push·첫 흐름은 이 소식이 아니라 오늘 장 마감이나 오후에 나온 소식에서 고른다.",
+      "- '아침에 전하지 못한'·'뒤늦게' 같은 브리핑 만드는 이야기는 쓰지 않는다.",
+    );
+  }
+  return out.join("\n");
+}
+
+/** 표시가 붙은 소식 가운데 어느 흐름에도 들지 못한 것(로그용). 앵커 원고는 소식 목록으로도 읽어 한 문단으로 전한다 */
+export const uncarried = (ids: Iterable<number>, flows: readonly { ids: readonly number[] }[]): number[] => [...ids].filter((id) => !flows.some((f) => f.ids.includes(id)));
+
+/**
+ * 시장 운영 소식(국내·미국 휴장, 단축장, 배당 막차·배당락, 미국 서머타임 전환, 선물·옵션 동시만기, 늦은 개장, core/market-days briefingOps) 규칙. 해당하는 날에만 붙는다.
+ * 휴장일에 '뉴욕 마감' 꼭지가 틀리면 브리핑 전체의 신뢰가 흔들린다(보고서 제안 3)
+ */
 export function opsRules(ops: readonly string[]): string {
   if (!ops.length) return "";
   return [

@@ -158,3 +158,19 @@ test('회사 안 추문은 먼 소식으로 본다(12-14 출근길 연습)', () 
   for (const title of ['GC녹십자 계열사 대표, 직원들에 폭언 논란…"사실관계 확인중"', '○○그룹 회장, 갑질 의혹에 사과']) assert.equal(isSideStory({ title, topics: [], category: 'economy' }), true, title);
   assert.equal(isSideStory({ title: '회장 폭언 논란에 ○○ 주가 12% 급락', topics: [], category: 'economy' }), false);
 });
+
+test('이번 주 맨 위 한 줄은 승부처부터: 알림 제목과 같은 일정을 말한다(2026-12-28 알림은 수출, 화면은 산업활동)', () => {
+  const events = [
+    { date: '2027-01-01', title: '한국 12월 수출, 100.2% 웃돌면 반도체 기대', source: 'calendar', key: true },
+    { date: '2026-12-31', title: '미국 FOMC 의사록, 더 올리자는 말 많으면 반도체 부담', source: 'calendar' },
+    { date: '2026-12-30', title: '한국 11월 산업활동, 생산 반등하면 경기 기대', source: 'calendar' },
+  ];
+  const gate = (done: number[], today: string, keyFirst = true) => nextGate('2026-12-28', events, (k) => done.includes(k), [], today, { keyFirst });
+  assert.deepEqual([gate([], '2026-12-28')!.date, gate([], '2026-12-28')!.ahead], ['2027-01-01', true]);
+  assert.equal(gate([], '2026-12-28', false)!.date, '2026-12-30', '화면의 다음 관문 줄은 가까운 것부터');
+  assert.equal(gate([1, 2], '2026-12-31')!.ahead, undefined, '승부처만 남았으면 다음은');
+  const o = { headline: '12월 수출', events, results: { '2': { headline: '산업활동 0.8% 증가', short: '0.8% 증가' } } } as unknown as Outlook;
+  const g = gate([2], '2026-12-30')!;
+  assert.match(weekLinePrompt(o, [], '2026-12-30T01:00:00Z', g), /승부처는/);
+  assert.match(fallbackWeekLine(o, g, '2026-12-30')!, /, 승부처는 1일/);
+});

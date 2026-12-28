@@ -18,6 +18,14 @@ export const SCRIPT_CHARS_PER_SECOND = 7.8;
 /** 원고 전체에서 숫자로 말하는 값(날짜 빼고, 2026-12-09 '핵심적인 부분만 숫자로') */
 export const BRIEFING_SCRIPT_MAX_NUMBERS = 6;
 
+/** 꼭 전할 소식: changed는 앞 브리핑에서 before로 전한 것이 바뀐 소식(told: 오늘 출근길·그 전), missed는 출근길에 없던 아침의 큰 소식(when: '간밤'·'오늘 아침') */
+export type ScriptCarry = ({ kind: 'changed'; title: string; before?: string; told?: 'today' | 'past' } | { kind: 'missed'; title: string; when: string }) & {
+  /** 그 소식을 알아볼 숫자('102.0'). 원고가 제목 말을 바꿔 말해도 전했는지 보는 데만 쓴다(AI에 넘기지 않는다) */
+  marks?: string[];
+};
+/** 소식을 알아볼 만한 숫자(네 글자 이상, 연도 빼고) */
+export const carryMarks = (text: string): string[] => [...new Set((text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).filter((n) => n.length >= 4 && !/^(?:19|20)\d\d$/.test(n)))];
+
 export interface BriefingScriptInput {
   /** '12월 2일 수요일' */
   dateLabel: string;
@@ -51,6 +59,8 @@ export interface BriefingScriptInput {
   usDay?: string;
   /** 화면 글 검수에서 소식에 근거가 없다고 나온 말(apps/web/lib/briefing-review avoidLines, 숫자 없는 것만) */
   avoid?: string[];
+  /** 앞서 전한 것이 바뀐 소식·퇴근길에 전하는 아침의 큰 소식(core/feed develop CarryNote, 2026-12-28) */
+  carry?: ScriptCarry[];
   /** 토·일 브리핑이라 국내·미국 증시가 쉰다(2026-12-13 주말 브리핑: 금요일 급락을 일요일에도 지금 일처럼 말했다) */
   marketClosed?: boolean;
 }
@@ -114,6 +124,15 @@ const SOON_SCRIPT_RULE = `
 
 [곧 나올 숫자] 다음 브리핑 전에 발표되는 지표다. 다음에 볼 일정을 말하는 문단에서 이것부터, 적힌 때를 그대로 붙여 말한다('오늘 밤 10시 30분에는 미국 개인소비지출 물가가 나옵니다'). 셋이 넘으면 물가·금리·고용을 먼저 골라 둘까지. [이슈]의 '다음에 볼 것'과 같은 일정이면 한 번만 말한다. 그 숫자가 오늘 다룬 이슈와 어떻게 닿는지 [브리핑]에 있는 말로 한마디를 붙이고, 결과를 짐작하지 않는다. 날짜와 시각은 숫자 수에 세지 않는다.`;
 
+/** 바뀐 소식·놓친 소식(BriefingScriptInput.carry)을 말하는 규칙(2026-12-28 사용자 '오전에 놓친 중요한 내용들은 오후 브리핑에 들어가도록 하면 어떨까?' → '응 아침 오후 함께 만들고') */
+const CARRY_SCRIPT_RULE = `
+
+[꼭 전할 소식] 이 자료의 소식은 빠뜨리지 않는다. [이슈]에 있으면 그 문단에서, 없으면 [이슈] 문단들 뒤에 한 문단(두 문장)으로 전한다.
+- '바뀜'으로 적힌 것: 듣는 사람은 앞 내용을 이미 들었다. 그 문단에서 한 번만 '아침에 전해 드린 내용이 이렇게 바뀌었습니다'(오늘 출근길에 전한 것) 또는 '앞서 전해 드린 내용이 달라졌습니다'(그 전 브리핑에서 전한 것)로 짚고, 바로 지금 상태를 말한다. 앞 내용은 한마디로만 하고 지금 일처럼 말하지 않는다. 원고 맨 앞에서 전할 땐 바뀐 사실부터 말하고 그다음 문장에서 짚는다.
+- '새 결정'으로 적힌 것은 지금 상태만 전한다. 앞서 전했다는 말은 하지 않는다.
+- '간밤'·'오늘 아침'·'오늘 오전'으로 적힌 것: 언제 나온 소식인지 그 말로 밝히고, 오늘 증시 마감보다 뒤에 둔다. '아침에 전해 드리지 못한' 같은 말은 하지 않는다.
+- 이미 정해진 일을 '기대'·'전망'으로 말하지 않는다. 정해진 것과 남은 것을 가른다.`;
+
 /** 지수의 한 주 등락(BriefingScriptInput.week)을 말하는 규칙(2026-12-27: 원고가 'S&P 500이 지난주 7% 상승했습니다'라고 읽었다. 실제 1.8%) */
 const WEEK_SCRIPT_RULE = `
 
@@ -123,8 +142,8 @@ const WEEK_SCRIPT_RULE = `
  * 원고 지시문. slotLabel은 그 브리핑 이름('출근길'·'퇴근길', 토·일은 '오전'·'오후', core/kst slotName).
  * 2026-12-19 사용자 '12월19일은 주말인데 무슨 출근길이야': 여는 말 예시가 '출근길'로 박혀 있어 토요일 원고가 '토요일 출근길 경제 브리핑입니다'로 나갔다
  */
-export function briefingScriptSystem(opts: { marketClosed?: boolean; slotLabel?: string; board?: boolean; close?: boolean; week?: boolean; ops?: boolean; ahead?: boolean; soon?: boolean; usDay?: boolean } = {}): string {
-  return `${scriptSystem(opts.slotLabel || '출근길')}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}${opts.board && !opts.marketClosed ? BOARD_SCRIPT_RULE : ''}${opts.close && !opts.marketClosed ? CLOSE_SCRIPT_RULE : ''}${opts.week ? WEEK_SCRIPT_RULE : ''}${opts.ops ? OPS_SCRIPT_RULE : ''}${opts.ahead ? AHEAD_SCRIPT_RULE : ''}${opts.soon ? SOON_SCRIPT_RULE : ''}${opts.usDay && !opts.marketClosed ? US_DAY_SCRIPT_RULE : ''}`;
+export function briefingScriptSystem(opts: { marketClosed?: boolean; slotLabel?: string; board?: boolean; close?: boolean; week?: boolean; ops?: boolean; ahead?: boolean; soon?: boolean; usDay?: boolean; carry?: boolean } = {}): string {
+  return `${scriptSystem(opts.slotLabel || '출근길')}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}${opts.board && !opts.marketClosed ? BOARD_SCRIPT_RULE : ''}${opts.close && !opts.marketClosed ? CLOSE_SCRIPT_RULE : ''}${opts.week ? WEEK_SCRIPT_RULE : ''}${opts.ops ? OPS_SCRIPT_RULE : ''}${opts.ahead ? AHEAD_SCRIPT_RULE : ''}${opts.soon ? SOON_SCRIPT_RULE : ''}${opts.usDay && !opts.marketClosed ? US_DAY_SCRIPT_RULE : ''}${opts.carry ? CARRY_SCRIPT_RULE : ''}`;
 }
 
 /** 원고가 오늘 코스피 마감을 한 번도 말하지 않았으면 첫 문단 끝에 붙인다(자료에 있으면 그대로) */
@@ -307,6 +326,13 @@ export function judgeIssues(raw: unknown, paragraphs: number): BriefingIssue[] {
     .map((x) => ({ paragraph: x.paragraph as number, sentence: (x.sentence as string).trim().slice(0, 200), problem: (x.problem as string).trim().slice(0, 120) }));
 }
 
+const carryLine = (x: ScriptCarry): string =>
+  x.kind === 'missed'
+    ? `${x.when} 나온 큰 소식: ${x.title}`
+    : x.before
+      ? `바뀜: ${x.told === 'today' ? '오늘 출근길에' : '앞선 브리핑에서'} '${x.before}'로 전했는데 그 뒤 바뀌었다. 지금: ${x.title}`
+      : `새 결정: ${x.title}`;
+
 /** 소식 본문은 앞부분만(대본은 짧고, 자료가 길면 비용만 는다) */
 const ITEM_BODY_MAX = 700;
 
@@ -332,6 +358,7 @@ export function briefingScriptPrompt(input: BriefingScriptInput): string {
     if (watch.length) lines.push(`다음에 볼 것: ${watch.map((w) => (w.date ? `${w.date} ${w.text}` : w.text)).join(' / ')}`);
     if (f.fund) lines.push(`자금 한 줄: ${f.fund}`);
   });
+  if (input.carry?.length) lines.push('[꼭 전할 소식]', ...input.carry.map((x) => `- ${carryLine(x)}`));
   if (input.close) lines.push('[오늘 우리 증시 마감]', `- ${input.close.line}`);
   if (input.usDay) lines.push('[마지막 뉴욕 장]', `- ${input.usDay}(한국 시각으로는 다음 날 새벽에 끝남)`);
   if (input.week) lines.push('[지수의 한 주 등락]', `- ${input.week}`);
@@ -575,9 +602,47 @@ export function opensElsewhere(paragraphs: readonly string[], headline: string, 
   return !issue.length || issue.filter((w) => saidIn(w, lead)).length < Math.min(2, issue.length);
 }
 
+/**
+ * 큰 제목이 짚은 이슈의 자리. 첫 이슈가 큰 제목과 말이 하나도 안 겹치고 다른 이슈가 둘 넘게 겹치면 그 자리, 아니면 0(2026-12-28 연습: 큰 제목은 '트럼프, 반도체법 서명 거부'인데
+ * 첫 이슈가 '코스피 연간 상승, 종목은 부진'이었다. 화면 사진·그래프는 첫 이슈에서 고르니 제목과 다른 사진이 붙는다)
+ */
+export function headlineFlow(headline: string, flows: readonly { title: string; fact?: string }[]): number {
+  const words = wordsOf(headline);
+  const said = flows.map((f) => words.filter((w) => saidIn(w, `${f.title} ${f.fact ?? ''}`)).length);
+  if (!said.length || said[0]! > 0) return 0;
+  const top = Math.max(...said);
+  return top >= 2 ? said.indexOf(top) : 0;
+}
+
 /** 첫마디가 어긋난 원고를 다시 쓰게 할 때 자료 뒤에 붙이는 말 */
 export const reopenNote = (headline: string, issue: string, was: string) =>
   `[다시 쓰기]\n- 앞서 쓴 원고는 '${was.slice(0, 80)}'(으)로 시작해 화면의 큰 제목 '${headline}'과 다른 이야기였다. 날짜 문장 바로 다음 문장을 이 큰 제목 이야기${issue ? `(이슈 '${issue}')` : ''}로 시작하고, 나머지 이슈는 그 뒤에 둔다. 다른 규칙은 그대로다.`;
+
+/** 앞 내용이 바뀌었다고 말한 문단 */
+const CHANGE_SAID = /바뀌|바뀐|달라[졌진]|뒤집|번복|돌아섰|물러섰|선회/;
+
+/**
+ * 꼭 전할 소식(BriefingScriptInput.carry) 가운데 원고가 빠뜨린 것. 제목의 말이 둘 넘게(말이 적으면 모두) 든 문단이 있으면 전한 것으로 본다.
+ * 제목 말이 하나만 있어도 그 소식의 숫자(marks)를 말했으면 전한 것이다('소비심리 3개월째 하락' → '소비자심리지수는 102.0으로 석 달 연속 내려').
+ * 앞서 전한 것이 바뀐 소식은 그 문단이나 바로 옆 문단에서 바뀌었다고 말해야 한다(2026-12-28)
+ */
+export function unsaidCarry(paragraphs: readonly string[], carry: readonly ScriptCarry[] | undefined): { title: string; why: 'missing' | 'unmarked' }[] {
+  return (carry ?? []).flatMap((x): { title: string; why: 'missing' | 'unmarked' }[] => {
+    const same = (t: string) => t.replace(/소비자\s?심리/g, '소비심리');
+    const words = wordsOf(same(x.title).replace(/\[[^\]]*\]/g, ' '));
+    if (!words.length) return [];
+    const at = paragraphs.findIndex((p) => {
+      const said = words.filter((w) => saidIn(w, same(p))).length;
+      return said >= Math.min(2, words.length) || (said >= 1 && !!x.marks?.some((m) => p.includes(m)));
+    });
+    if (at < 0) return [{ title: x.title, why: 'missing' }];
+    return x.kind === 'changed' && x.before && !paragraphs.slice(Math.max(0, at - 1), at + 2).some((p) => CHANGE_SAID.test(p)) ? [{ title: x.title, why: 'unmarked' }] : [];
+  });
+}
+
+/** 꼭 전할 소식을 빠뜨린 원고를 다시 쓰게 할 때 자료 뒤에 붙이는 말 */
+export const carryNoteText = (left: readonly { title: string; why: 'missing' | 'unmarked' }[]): string =>
+  `[다시 쓰기]\n${left.map((x) => (x.why === 'missing' ? `- 앞서 쓴 원고에 '${x.title}' 소식이 없었다. [꼭 전할 소식]이라 꼭 넣는다.` : `- 앞서 쓴 원고가 '${x.title}'를 전하면서 앞서 전한 내용이 바뀌었다고 말하지 않았다. 그 문단에서 한 번 짚는다.`)).join('\n')}\n다른 규칙은 그대로다.`;
 
 /** 날짜는 숫자로 세지 않는다('12월 9일', '2027년 1월', '9일') */
 const DATE_PART = /\d{4}년(?=\s*\d{1,2}월)|\d{1,2}월(?:\s*\d{1,2}일)?|\d{1,2}일(?![가-힣])|\d{1,2}일(?=[에은는의부까,.])/g;

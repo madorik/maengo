@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { contextFactItems } from '@maengo/core/context';
-import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules, DOMESTIC_CALL, marketLinkRules, overnightResultRules, sideStoryRules } from '../insight-rules';
+import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules, DOMESTIC_CALL, marketLinkRules, overnightResultRules, sideStoryRules, cameOut, carryLines, carryRules, uncarried } from '../insight-rules';
 
 // 2026-11-13 맞춤 인사이트 품질 검토에서 운영에 실제로 나간 문장들로 시험한다
 
@@ -469,4 +469,26 @@ test('코인 전망은 일요일 오전에도 앞에 세우지 않고, 코인이
   assert.equal(sideStoryRules(list('이더리움 12% 폭락'), '2026-12-27', true), '');
   // 일요일 오전의 정책·생활 소식은 전처럼 주인공이 될 수 있다
   assert.equal(sideStoryRules(list('출산 가구 국민연금 가입 기간 더 인정'), '2026-12-20', false), '');
+});
+
+test('바뀐 소식·놓친 소식(2026-12-28): 지금 상태로 쓰게 하고, 지난 소식으로 가리지 않고, 놓친 것은 언제 나왔는지 밝힌다', () => {
+  const items = [
+    { clusterId: 1, title: '트럼프, 수출통제법 서명 않겠다', publishedAt: '2026-12-27T21:35:00Z' },
+    { clusterId: 2, title: '미중 무역휴전 6개월 연장', publishedAt: '2026-12-27T20:56:00Z' },
+    { clusterId: 3, title: '코스피 1% 상승 마감', publishedAt: '2026-12-28T06:40:00Z' },
+  ];
+  const carry = new Map([
+    [1, { kind: 'changed' as const, before: '트럼프, 수출통제법 서명 방침', told: 'today' as const }],
+    [2, { kind: 'missed' as const }],
+  ]);
+  const pm = carryRules(items, carry, '2026-12-28', true);
+  assert.match(pm, /소식 id 1 [^\n]*오늘 출근길에는 '트럼프, 수출통제법 서명 방침'로 전했는데/);
+  assert.match(pm, /소식 id 2 [^\n]*오늘 아침 나온 큰 소식/);
+  assert.equal(carryRules(items, new Map(), '2026-12-28', true), '');
+  assert.ok(!carryRules(items, carry, '2026-12-28', false).includes('소식 id 2'), '출근길엔 놓친 소식이 없다');
+  assert.equal(carryLines(items, carry, '2026-12-28', true).length, 2);
+  assert.match(staleHeadRules(items, '2026-12-28', true, new Set([1])), /소식 id 2는 퇴근길/);
+  assert.match(staleHeadRules(items, '2026-12-28', true), /소식 id 1, 2는 퇴근길/);
+  assert.deepEqual(['2026-12-27T10:00:00Z', '2026-12-27T18:00:00Z', '2026-12-27T21:35:00Z', '2026-12-28T01:00:00Z', null].map((t) => cameOut(t, '2026-12-28')), ['간밤', '간밤', '오늘 아침', '오늘 오전', '오늘 오전']);
+  assert.deepEqual(uncarried([1, 2], [{ ids: [1, 3] }]), [2]);
 });

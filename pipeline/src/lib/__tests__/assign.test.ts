@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assignPending, CLUSTER_SPAN_HOURS, canJoin, canMerge, inSpan, type PendingVec, type VecGroup } from '../assign';
+import { assignPending, CLUSTER_SPAN_HOURS, canJoin, canMerge, inSpan, lacksBody, type PendingVec, type VecGroup } from '../assign';
 import { add, cosine, normalize } from '../vec';
 
 // 같은 씨앗이면 같은 수열(시험이 매번 같게)
@@ -189,4 +189,9 @@ test('요약이 같아도 다른 날 시세·36시간 넘은 소식은 합치지
   assert.ok(!canMerge(at('뉴욕증시, 기술주 강세에 나흘 연속 상승…S&P 0.7%↑', '12-24T06:40'), at('코스피, 성탄연휴 앞두고 0.4% 상승 마감…코스닥은 하락', '12-24T15:40')));
   assert.ok(!canMerge(at('日, 핵추진잠수함 도입 검토 공식화', '12-24T10:00'), at('日, 2027년부터 5년간 방위비 66.3조엔', '12-18T10:00')));
   assert.ok(canMerge(at('한전, 고객 개인정보 150여만건 유출', '12-24T10:00'), at('개보위, 한전 유출 조사 착수', '12-23T12:00')));
+});
+
+test('본문이 없어 건너뛴 묶음만 새 글이 붙으면 다시 본다(실제 까닭 글, 2026-12-28)', () => {
+  for (const r of ['본문이 없어 내용을 확인할 수 없는 속보예요.', '본문이 거의 없어 내용을 확인할 수 없어요.', '본문이 회원 전용으로 막혀 있어 핵심 요약 외에 기사 내용을 확인할 수 없어요.', '유료 구독자 전용 콘텐츠로 본문을 확인할 수 없어요.', '회원 전용 기사로 로그인해야 본문을 볼 수 있어요.', '프리미엄 콘텐츠로 본문이 제한돼 핵심 내용이 충분하지 않아요.']) assert.ok(lacksBody(r), r);
+  for (const r of ['중복 #64944', '기업 브랜드 홍보가 중심인 기사예요.', '정례 시세표 기사로 새로운 소식이 아니에요.', '여러 분야의 헤드라인을 모은 종합 기사라 단일 소식으로 요약할 수 없어요.', '', null]) assert.equal(lacksBody(r), false, String(r));
 });

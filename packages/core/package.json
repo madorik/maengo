@@ -57,6 +57,7 @@
     "./intraday": "./src/intraday.ts",
     "./said": "./src/said.ts",
     "./subject-year": "./src/subject-year.ts",
+    "./decided": "./src/decided.ts",
     "./overlap": "./src/util/overlap.ts",
     "./trust": "./src/trust.ts"
   },

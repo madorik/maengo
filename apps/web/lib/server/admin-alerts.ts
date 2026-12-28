@@ -24,6 +24,8 @@ const FLAG = 'gemini_blocked';
 const BILLING_FLAG = 'billing_webhook_failed';
 /** 언론사 여러 곳이 다룬 증시 소식을 브리핑에 못 넣었을 때(pipeline deliveries.ts headlineGuard) */
 const HEADLINE_FLAG = 'headline_missed';
+/** 출근길이 놓친 큰 소식을 퇴근길이 챙겼을 때 무엇을 왜 놓쳤는지(pipeline deliveries.ts flagMorningMissed, 2026-12-28) */
+const MISSED_FLAG = 'morning_missed';
 /** 결제 웹훅 실패는 마지막 실패에서 하루 동안 보인다 */
 const BILLING_FLAG_MS = 24 * 60 * 60 * 1000;
 
@@ -41,7 +43,7 @@ export async function flagBillingWebhookFailure(note: string, now = new Date()):
 
 export async function adminAlerts(now = new Date()): Promise<AdminAlert[]> {
   const out: AdminAlert[] = [];
-  const flags = must(await db.from('service_flags').select('key,until,note').in('key', [FLAG, BILLING_FLAG, HEADLINE_FLAG]), 'service_flags') as { key: string; until: string | null; note: string | null }[];
+  const flags = must(await db.from('service_flags').select('key,until,note').in('key', [FLAG, BILLING_FLAG, HEADLINE_FLAG, MISSED_FLAG]), 'service_flags') as { key: string; until: string | null; note: string | null }[];
   const live = (key: string) => flags.find((f) => f.key === key && f.until && Date.parse(f.until) > now.getTime());
   const billing = live(BILLING_FLAG);
   if (billing) {
@@ -52,6 +54,8 @@ export async function adminAlerts(now = new Date()): Promise<AdminAlert[]> {
   }
   const headline = live(HEADLINE_FLAG);
   if (headline) out.push({ title: '큰 소식이 브리핑에서 빠졌어요', detail: `${headline.note ?? ''}. 요약을 만들지 못해 넣지 못했어요. 하루 뒤 사라져요.` });
+  const missed = live(MISSED_FLAG);
+  if (missed) out.push({ title: '출근길이 놓친 큰 소식이 있었어요', detail: `${missed.note ?? ''}. 퇴근길 브리핑에서 챙겼는지까지 적혀 있어요. 하루 뒤 사라져요.` });
   const flag = live(FLAG);
   if (flag?.until) {
     const until = new Date(flag.until).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' });

@@ -2,6 +2,9 @@ import { addDays, kstDate } from '@maengo/core/kst';
 
 // 배송·스케줄러의 다시 시도와 날짜 규칙(DB를 읽지 않는 계산만, 테스트: __tests__/retry.test.ts).
 
+/** 아침 추가 수집(07:00 차례)을 쉬는 날인지: 일요일만(한국 요일) */
+export const skipLateIngest = (now: Date): boolean => new Date(now.getTime() + 9 * 3600_000).getUTCDay() === 0;
+
 /** 푸시가 잠깐 실패했을 때(FCM 429·5xx·인증) 다시 보낼 간격(분). 다 쓰면 그날은 보내지 않는다 */
 export const SEND_RETRY_MINUTES = [1, 5, 15];
 

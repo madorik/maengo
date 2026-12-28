@@ -554,7 +554,7 @@ export function weekLinePrompt(o: Pick<Outlook, 'headline' | 'events' | 'results
     const r = o.results?.[String(k)];
     lines.push(`${eventDateLabel(e.date)} · ${e.title}${r ? ` → [결과] ${r.headline}` : ''}`);
   });
-  lines.push(`[다음 관문] ${gate ? `${gateText(gate, nowIso ? kstDay(nowIso) : '')}${gate.time ? ` (${eventDateLabel(gate.date)} ${gate.time})` : ''}` : '없음'}`);
+  lines.push(`[다음 관문] ${gate ? `${gateText(gate, nowIso ? kstDay(nowIso) : '')}${gate.time ? ` (${eventDateLabel(gate.date)} ${gate.time})` : ''}${gate.ahead ? " — 이번 주 승부처다. 그 앞에 다른 일정이 남아 있으니 '다음은'·'남은 관문은'이 아니라 '승부처는'으로 쓴다" : ''}` : '없음'}`);
   if (marketLines.length) lines.push('[시장 숫자]', ...marketLines);
   return lines.join('\n');
 }
@@ -577,7 +577,7 @@ export function fallbackWeekLine(o: Pick<Outlook, 'events' | 'results'>, gate: G
   const last = o.events.map((e, k) => ({ e, r: o.results?.[String(k)] })).filter((x) => x.r).sort((a, b) => b.e.date.localeCompare(a.e.date))[0];
   if (!last) return null;
   const short = last.r!.short?.split(/,\s+/)[0];
-  const line = `${eventPlainName(last.e.title)} ${short ?? '결과 나왔다'}, 다음은 ${gateText(gate, today)}`;
+  const line = `${eventPlainName(last.e.title)} ${short ?? '결과 나왔다'}, ${gate.ahead ? '승부처는' : '다음은'} ${gateText(gate, today)}`;
   return line.length <= 44 ? line : null;
 }
 

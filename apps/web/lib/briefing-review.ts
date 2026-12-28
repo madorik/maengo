@@ -4,6 +4,7 @@ import { fixPeriodPair, fixPeriods, type IndexPeriod, type WrongWeek } from "@ma
 import { weekNotStreak } from "@maengo/core/plain-terms";
 import type { Trust, TrustItem } from "@maengo/core/trust";
 import { neutralRate, rateClash, rateNowLine, rateProblem, type RateNow } from "@maengo/core/rate-way";
+import { withDecided } from "@maengo/core/decided";
 import { withSubjectYear } from "@maengo/core/subject-year";
 import type { BriefingInsight } from "./server/briefing-insight";
 import { PUSH_MAX, PUSH_NOTE_MAX, cleanPushLine, cleanPushNote, plainHeadline, rowTitleOk, stalePush, unknownNumber } from "./insight-rules";
@@ -163,6 +164,9 @@ export function sizeProblems(insight: BriefingInsight, items: readonly ReviewIte
   return reviewTargets(insight).flatMap((t): ReviewProblem[] => {
     const src = textOfItems(items, idsOf(insight, t.key));
     // 해가 엉뚱한 말에 붙은 칸('2027년 경제전망 8월 공개', 소식은 2029년 전망을 2027년 8월에)은 사실이 틀린 것이다
+    // 이미 정해진 일을 '기대'로 쓴 칸('무역휴전 연장 기대', 소식은 이미 연장됨. core/decided, 2026-12-28)
+    const sure = withDecided(t.text, src);
+    if (sure !== t.text) return [{ key: t.key, kind: "fact" as const, problem: "이미 정해진 일을 기대로 씀", fix: withSubjectYear(sure, src) }];
     const dated = withSubjectYear(t.text, src);
     const sized = withConditionSize(dated, src);
     const fix = withOutlookYear(withIntraday(sized, src), src);
@@ -192,8 +196,9 @@ export function fixFlowSizes(flow: FlowCell, items: readonly ReviewItem[]): Flow
   const src = textOfItems(items, flow.ids);
   // '32주째 하락' 이슈의 '같은 기간 두바이유 3.4달러 상승'은 32주로 읽힌다(core/plain-terms weekNotStreak)
   const week = (t: string) => weekNotStreak(t, `${flow.title}\n${flow.claim ?? ""}\n${flow.fact ?? ""}`);
-  const one = (t: string) => week(withOutlookYear(withIntraday(withConditionSize(withSubjectYear(t, src), src), src), src));
-  const year = (t: string) => week(withSubjectYear(t, src));
+  const dated = (t: string) => withDecided(withSubjectYear(t, src), src);
+  const one = (t: string) => week(withOutlookYear(withIntraday(withConditionSize(dated(t), src), src), src));
+  const year = (t: string) => week(dated(t));
   return {
     ...flow,
     ...(flow.effect ? { effect: week(flow.effect) } : {}),
