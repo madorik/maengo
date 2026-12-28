@@ -341,3 +341,11 @@ test("이미 정해진 일을 '기대'로 쓴 칸은 규칙이 고친다(2026-12
   assert.deepEqual([p?.kind, p?.fix], ['fact', '무역휴전 연장에 뉴욕 지수 상승']);
   assert.equal(fixFlowSizes(given.flows[0]!, items).reasons?.[0], '미·중 무역휴전 연장과 연말 기술주 매수세가 상승 뒷받침');
 });
+
+test("'기대'를 고친 칸도 나머지 규칙(조건 크기·장중)을 함께 거친다(2026-12-28 검토: 한 가지만 고치고 끝났다)", () => {
+  const items = [{ id: 1, title: "무역휴전 6개월 연장", text: "미·중 무역휴전이 6개월 연장됐어요. 코스피는 장중 2.5% 올랐어요." }];
+  const base = insight();
+  const given = { ...base, flows: [{ ...base.flows[0]!, title: "코스피 상승", claim: "무역휴전 연장 기대에 코스피 2.5% 상승", reasons: [], ids: [1] }] } as BriefingInsight;
+  const p = sizeProblems(given, items).find((x) => x.key === "f1.claim");
+  assert.deepEqual([p?.kind, p?.fix, p?.alt], ["fact", "무역휴전 연장에 코스피 장중 2.5% 상승", ["무역휴전 연장에 코스피 2.5% 상승"]]);
+});

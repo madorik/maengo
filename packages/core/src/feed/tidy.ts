@@ -21,6 +21,32 @@ const sentences = (text: string) => text.split(/(?<=[.!?])\s+/).map((s) => s.tri
 // 막연한 끝맺음은 숫자가 든 문장이면 남긴다('코스피가 4.8% 급락해 이목이 쏠리고 있어요'에서 4.8%가 사라졌다, 2026-12-04 리뷰)
 export const fillerSentence = (s: string) => DEFINITION.test(s) || ((VAGUE.test(s) || VAGUE_OUTLOOK.test(s)) && !/\d/.test(s));
 
+// ---- 기사를 가리키는 말 ----
+
+/** 우리가 읽은 기사에 없었다는 말만 하는 문장('이 기사에는 시행 시점에 관한 내용은 나오지 않아요'). 읽는 사람에게 소식이 아니다 */
+const ABOUT_ARTICLE = /(?:^|\s)(?:이\s|제공된\s)?(?:기사|원문|본문)(?:에는|에서는?|에)\s?.*(?:나오지 않|확인되지 않|담기지 않|언급되지 않|포함되지 않|제시되지 않|나와 있지 않|표기돼|없어요|없었어요)/;
+export const aboutArticle = (s: string) => ABOUT_ARTICLE.test(s);
+/**
+ * '기사에 따르면' 같은 말을 뗀다(2026-12-28 점검: 두 주치 요약 471개 중 39개). 출처는 글 화면에 따로 보이고, 앵커 원고와 이슈 글이 이 말을 옮겨 읽는다.
+ * 어느 매체인지 적은 '더인포메이션 보도에 따르면'과 확인 안 된 일에 붙는 '보도에 따르면'은 뜻이 있어 그대로 둔다
+ */
+export function plainSource(s: string): string {
+  // '개정안은 행안위를 통과했으며, 이 기사에는 …나오지 않아요'는 앞마디만 남긴다
+  const half = aboutArticle(s) ? /^(.*?)(으며|이며),\s[^,]*(?:기사|원문|본문)(?:에는|에)\s/.exec(s) ?? /^(.*?)(으며|이며),\s[^,]*\s기사에\s/.exec(s) : null;
+  if (half) {
+    const last = finalOf(half[1]!.slice(-1));
+    if (half[2] === '으며' && last === SSANG_SIOT) return `${half[1]}어요.`;
+    if (half[2] === '이며' && last >= 0) return `${half[1]}${last > 0 ? '이에요' : '예요'}.`;
+  }
+  return s
+    .replace(/^((?:다만|또|또한|한편|반면|이어|특히),?\s)?(?:이\s|해당\s)?기사에\s(?:따르면|의하면),?\s/, '$1')
+    .replace(/^((?:다만|또|또한|한편|반면),?\s)?(?:이\s)?기사에\s인용된\s/, '$1')
+    .replace(/(분석|전망|평가|의견|지적|설명|관측|우려|진단)(?:이|가|은|는)\s(?:이\s)?기사에\s(?:담겼어요|실렸어요|나왔어요)/g, (_m, w: string) => `${w}${/[석견적명측단]$/.test(w) ? '이' : w === '전망' ? '이' : '가'} 나왔어요`)
+    .replace(/^(?:이\s)?기사(?:에서는?|는)\s(.*)(분석|전망|의견|지적|설명|관측|진단)을\s(?:전했어요|소개했어요|실었어요|담았어요)/, '$1$2이 나왔어요')
+    .replace(/^(?:이\s)?기사(?:에서는?|는)\s(.*)(평가|우려)를\s(?:전했어요|소개했어요|실었어요|담았어요)/, '$1$2가 나왔어요')
+    .replace(/(다고|라고)\s(?:이\s)?기사(?:에서|는|가)\s전했어요/g, '$1 전해졌어요');
+}
+
 // ---- 말투: 합쇼체 → 해요체 ----
 
 /** 문장 끝 합쇼체 꼴 → 해요체. 틀리기 쉬운 불규칙(ㅂ·ㄷ·르·기)은 넣지 않는다(그대로 둔다) */
@@ -101,8 +127,8 @@ export function unsourcedPeriod(sentence: string, sourceText: string): boolean {
 
 /** 글 한 덩어리에서 빼야 할 문장을 빼고 말투를 맞춘다. 다 빠지면 원래 글(말투만 맞춘) */
 function tidyText(text: string, sourceText: string): string {
-  const all = sentences(text).map(haeyo);
-  const kept = all.filter((s) => !fillerSentence(s) && !unsourcedPeriod(s, sourceText));
+  const all = sentences(text).map(haeyo).map(plainSource);
+  const kept = all.filter((s) => !fillerSentence(s) && !aboutArticle(s) && !unsourcedPeriod(s, sourceText));
   return (kept.length ? kept : all).join(' ');
 }
 
@@ -112,8 +138,8 @@ function tidyText(text: string, sourceText: string): string {
  * sourceText(원문 제목·본문)를 주면 기간 숫자를 원문과 견준다
  */
 export function tidySummary(s: { short: string; body: string[] }, sourceText = ''): { short: string; body: string[] } {
-  const body = s.body.map((p) => sentences(p).map(haeyo).filter((x) => !fillerSentence(x) && !unsourcedPeriod(x, sourceText)).join(' ')).filter(Boolean);
-  const out = { short: tidyText(s.short, sourceText), body: body.length ? body : s.body.map((p) => sentences(p).map(haeyo).join(' ')) };
+  const body = s.body.map((p) => sentences(p).map(haeyo).map(plainSource).filter((x) => !fillerSentence(x) && !aboutArticle(x) && !unsourcedPeriod(x, sourceText)).join(' ')).filter(Boolean);
+  const out = { short: tidyText(s.short, sourceText), body: body.length ? body : s.body.map((p) => sentences(p).map(haeyo).map(plainSource).join(' ')) };
   return { short: spaceAmount(out.short), body: out.body.map(spaceAmount) };
 }
 

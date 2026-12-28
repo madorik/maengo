@@ -84,7 +84,7 @@ export const SIDE_CAP = 2;
 const MARKET_WORD =
   /(증시|주가|주식|지수|상장|공모가|시총|실적|영업이익|매출\s?(증가|감소|호조)|배당|주주환원|자사주|유상증자|ETF|펀드|외국인\s?\d*\s?(거래일|순매)|기관.*순매|순매[수도]|국채|채권|회사채|금리|환율|달러|엔화|유로화|물가|GDP|성장률|고용|소비심리|수출|관세|무역|반도체|유가|금값|연준|한은|국민연금\s?(국내|해외)|신용등급|경기\s?(둔화|회복|침체))/i;
 /** 집 이야기: 분양·청약·재건축·전셋값 */
-const HOUSING = /(분양|청약|재건축|재개발|아파트|오피스텔|빌라|다세대|전셋값|전세\s?(?:사기|시장|매물)|집값|주택\s?(?:공급|시장|매매|거래)|임대주택|공공임대|입주\s?(?:물량|예정|모집)|미리내집|행복주택|매입임대|장기전세|신혼\s?희망|\d\s?(?:세대|가구)\s?(?:공급|모집)|분담금|초과이익\s?환수|재초환|정비사업|부동산)/;
+const HOUSING = /(분양|청약|재건축|재개발|아파트|오피스텔|빌라|다세대|전셋값|전세\s?(?:사기|시장|매물)|집값|주택\s?(?:공급|시장|매매|거래)|임대주택|공공임대|안심주택|입주\s?(?:물량|예정|모집)|미리내집|행복주택|매입임대|장기전세|신혼\s?희망|\d\s?(?:세대|가구)\s?(?:공급|모집)|분담금|초과이익\s?환수|재초환|정비사업|부동산)/;
 /**
  * 집 이야기만 하는 소식(2026-12-24 사용자 '부동산 빼줘'). 요약한 뒤에야 분류로 걸러져(core/sections focusFactor) 후보 끝자리에서 요약만 하고 버리거나,
  * 증시 소식이 모자란 주말엔 섞여 나갈 수 있었다(2026-12-27 점검: 일요일 오후 후보에 '민간아파트 분양 18만 호'·'재건축의 역설'). 금리·소비심리·건설주처럼 증시 말이 있으면 남긴다
@@ -101,16 +101,16 @@ const HOUSING_SAID = /(집값|주택\s?(?:가격|매매)|아파트\s?(?:값|가�
  * 제목부터 집값 이야기인 소식은 그대로 둔다(고르기에서 거른다). 다 빠지면 원래 글. 글 화면은 그대로다
  */
 export function withoutHousing<T extends { title: string; short: string; body: string[] }>(x: T): T {
-  if (HOUSING_SAID.test(x.title.split(/,\s?|…|···/)[0] ?? '')) return x;
+  if (HOUSING_SAID.test(x.title.split(/,(?!\d{3})\s?|…|···/)[0] ?? '')) return x;
   const sentences = (t: string) => t.split(/(?<=[.?!])\s+/).filter(Boolean);
-  // 짧은 요약은 명사로 끝나는 마디라 마디만, 본문은 문장째
+  // 숫자의 쉼표('1,000명')에서는 자르지 않는다. 짧은 요약은 명사로 끝나는 마디라 마디만, 본문은 문장째
   const short = sentences(x.short)
     .map((t) => (HOUSING_SAID.test(t) ? t.replace(/[.]$/, '').split(/,\s/).filter((c) => !HOUSING_SAID.test(c)).join(', ') : t))
     .filter(Boolean)
     .map((t) => (/[.?!]$/.test(t) ? t : `${t}.`))
     .join(' ');
   const body = x.body.map((p) => sentences(p).filter((t) => !HOUSING_SAID.test(t)).join(' ')).filter(Boolean);
-  const title = x.title.replace(/(?:,\s?|…|···)[^,…·]*/g, (m) => (HOUSING_SAID.test(m) ? '' : m));
+  const title = x.title.replace(/(?:,(?!\d{3})\s?|…|···)(?:[^,…·]|,(?=\d{3})|(?<!·)·(?!·))*/g, (m) => (HOUSING_SAID.test(m) ? '' : m));
   return { ...x, title, short: short || x.short, body: body.length ? body : x.body };
 }
 

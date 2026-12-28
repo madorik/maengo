@@ -572,6 +572,9 @@ export async function commonFeed(
     const earlier: EarlierStory[] = [...mine.told, ...big.map((c) => ({ id: c.id, title: c.title ?? '', centroid: c.centroid, ageHours: c.ageHours }))];
     const found = developments([...new Set([...pool, ...big])], earlier, { outletsOf, exclude });
     for (const d of found) {
+      // 앞에 고른 바뀜으로 틀린 말이 된 묶음은 되살리지 않는다
+      const options = [d.item, ...d.twins].filter((c) => !outdated.has(c.id));
+      if (options[0]?.id !== d.item.id) continue;
       const suspects = usable().filter((c) => mayBeStale(d, c.title));
       await fillCentroids(suspects);
       const stale = staleBy(d, suspects);
@@ -581,7 +584,7 @@ export async function commonFeed(
       }
       if (carried.length >= CARRY_CAP) continue;
       let put: Candidate | undefined;
-      for (const c of [d.item, ...d.twins]) if (Date.now() <= deadline && (await ensureSummary(c.id))) { put = c; break; }
+      for (const c of options) if (Date.now() <= deadline && (await ensureSummary(c.id))) { put = c; break; }
       const what = `${d.before.told ? '앞서 전한' : '이미 큰'} '${d.before.title}' → '${d.item.title}'(${d.change.act} ${d.change.how === 'reversed' ? '뒤집힘' : '진행'}, 언론사 ${Math.max(1, outletsOf(d.item.id))}곳)`;
       if (!put) {
         missedChange.push(d.item.title ?? String(d.item.id));
@@ -668,7 +671,8 @@ export async function commonFeed(
     const picks = missedCandidates(usable(), { outletsOf, exclude: skip });
     await fillCentroids(picks);
     for (const c of picks) {
-      if (missedAll.length >= CARRY_CAP || !c.centroid) break;
+      if (missedAll.length >= CARRY_CAP) break;
+      if (!c.centroid) continue;
       const topicId = topicOf(c) ?? 'economy';
       const key = { centroid: c.centroid, topicId, ageHours: c.ageHours };
       // 오늘 출근길이 같은 사건을 전했거나, 지난 사흘 전한 소식의 되풀이면 놓친 것이 아니다

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fillerSentence, haeyo, spaceAmount, tidySummary, unsourcedPeriod } from '../feed/tidy';
+import { aboutArticle, plainSource, fillerSentence, haeyo, spaceAmount, tidySummary, unsourcedPeriod } from '../feed/tidy';
 
 test('요약 다듬기: 제도 풀이·막연한 끝맺음 문장을 뺀다(2026-12-04 코스피 속보)', () => {
   const out = tidySummary({
@@ -75,4 +75,23 @@ test('금액 띄어쓰기(gpt-6-luna 요약이 붙여 썼다, 2026-12-04)', () =
   assert.equal(spaceAmount('103조6000억원을 투입해요.'), '103조 6,000억 원을 투입해요.');
   assert.equal(spaceAmount('1,300억 원에서 2,694억 원으로'), '1,300억 원에서 2,694억 원으로');
   assert.equal(spaceAmount('3조1,295억원'), '3조 1,295억 원');
+});
+
+test("읽은 기사를 가리키는 말은 떼고, '기사에 없다'는 말만 하는 문장은 뺀다(2026-12-28 두 주치 요약 471개 중 39개)", () => {
+  assert.equal(plainSource('기사에 따르면 코스닥지수는 635.45까지 하락했어요.'), '코스닥지수는 635.45까지 하락했어요.');
+  assert.equal(plainSource('다만 기사에 따르면 주소 앞부분이 같을 수 있어요.'), '다만 주소 앞부분이 같을 수 있어요.');
+  assert.equal(plainSource('기사에 인용된 시장 분석가들은 4만 달러를 지지선으로 제시했어요.'), '시장 분석가들은 4만 달러를 지지선으로 제시했어요.');
+  assert.equal(plainSource('규제가 급격히 바뀔 가능성은 크지 않다는 분석이 기사에 담겼어요.'), '규제가 급격히 바뀔 가능성은 크지 않다는 분석이 나왔어요.');
+  assert.equal(plainSource('기사에서는 투자 수요가 영향을 준다는 분석을 전했어요.'), '투자 수요가 영향을 준다는 분석이 나왔어요.');
+  assert.equal(plainSource('효과는 크지 않다는 연구가 많다고 기사에서 전했어요.'), '효과는 크지 않다는 연구가 많다고 전해졌어요.');
+  // 어느 매체인지, 아직 확인 안 된 일인지는 뜻이 있다
+  for (const t of ['더인포메이션 보도에 따르면 오픈AI 경영진은 상장을 논의하고 있어요.', '보도에 따르면 규제에 대한 견제가 강해질 수 있어요.', 'KT 측 보도에 따르면 이용자는 200만 명 이상이에요.', '블룸버그 기사에 따르면 합병이 논의되고 있어요.']) assert.equal(plainSource(t), t);
+  const s = tidySummary({ short: '개정안 행안위 통과.', body: ['개정안은 행안위를 통과했어요. 이 기사에는 시행 시점에 관한 내용은 나오지 않아요.', '계약이 바뀌었는지는 기사에서 확인되지 않았어요.'] });
+  assert.deepEqual(s.body, ['개정안은 행안위를 통과했어요.']);
+  // 앞마디에 뜻이 있으면 그것만 남긴다
+  assert.equal(plainSource('개정안은 행안위를 통과했으며, 이 기사에는 이후 국회 절차에 관한 내용은 나오지 않아요.'), '개정안은 행안위를 통과했어요.');
+  assert.equal(plainSource('비트코인 1만 6,000달러는 전해 들은 수치라고 밝혔으며, 공식 매도 기준이라는 근거는 기사에 제시되지 않았어요.'), '비트코인 1만 6,000달러는 전해 들은 수치라고 밝혔어요.');
+  assert.equal(plainSource('이는 투자전략 부장의 해석이며, 기사에는 구체적인 수치가 제시되지 않았어요.'), '이는 투자전략 부장의 해석이에요.');
+  assert.equal(aboutArticle('정부는 안전 기준에 문제가 없다고 밝혔어요.'), false);
+  assert.equal(aboutArticle('원문 공개는 1월로 미뤄졌어요.'), false);
 });

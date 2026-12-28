@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexPeriod } from '../index-period';
-import { headlineFlow, carryMarks, anchorFull, carryNoteText, unsaidCarry, type ScriptCarry, opensElsewhere, reopenNote, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, HOLLOW_CLOSE, fixScriptPeriods, heldSentences, keepSentences, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, scriptSentenceOk, spokenNumbers, spokenRanges, spokenZero, tidyJoins, withClose, withoutHollow, withUsDay } from '../briefing-script';
+import { headlineFlow, carryMarks, anchorFull, carryNoteText, unsaidCarry, type ScriptCarry, opensElsewhere, reopenNote, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, HOLLOW_CLOSE, fixScriptPeriods, heldSentences, keepSentences, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, scriptSentenceOk, specSentences, spokenNumbers, spokenRanges, spokenZero, tidyJoins, withClose, withoutHollow, withUsDay } from '../briefing-script';
 
 test('앵커 브리핑 끝까지: Premium은 늘, Free는 출근길만(2026-12-25)', () => {
   assert.equal(anchorFull(true, 'pm'), true);
@@ -358,4 +358,14 @@ test('꼭 전할 소식: 제목 말을 바꿔 말해도 그 소식의 숫자가 
   assert.deepEqual(unsaidCarry(['오늘 아침 나온 12월 소비자심리지수는 102.0으로, 석 달 연속 내려 8개월 만에 최저를 기록했습니다.'], carry), []);
   assert.equal(unsaidCarry(['코스피는 0.44% 올라 마감했습니다.', '수출이 하락했습니다.'], carry)[0]?.why, 'missing');
   assert.deepEqual(carryMarks('2026년 12월 28일 코스피 5,246.43'), ['5,246.43']);
+});
+
+test('제품 규격 숫자는 읽지 않는다: 자료에서 빼고, 원고에 나오면 그 문장만 고쳐 쓰게 짚는다(2026-12-28 출근길 첫마디 16Gbps)', () => {
+  const base = { dateLabel: '12월 28일 월요일', slotLabel: '출근길', headline: '', items: [] };
+  const at = (value: string) => briefingScriptPrompt({ ...base, issues: [{ title: '삼성전자 HBM4', figure: { label: '값', value } }] });
+  assert.doesNotMatch(at('16Gbps'), /숫자:/);
+  assert.match(at('5조 원'), /숫자: 값 5조 원/);
+  const raw = { paragraphs: ['12월 28일 월요일 출근길 경제 브리핑입니다. 삼성전자 HBM4의 핀당 처리 속도는 16Gbps로 가장 빠릅니다.', '삼성전자가 2나노 공정으로 12단 HBM을 만듭니다. GDP는 2% 늘었습니다.'] };
+  assert.deepEqual(specSentences(raw).map((x) => [x.paragraph, x.sentence]), [[1, '삼성전자 HBM4의 핀당 처리 속도는 16Gbps로 가장 빠릅니다.']]);
+  assert.deepEqual(specSentences(null), []);
 });

@@ -166,11 +166,12 @@ export function sizeProblems(insight: BriefingInsight, items: readonly ReviewIte
     // 해가 엉뚱한 말에 붙은 칸('2027년 경제전망 8월 공개', 소식은 2029년 전망을 2027년 8월에)은 사실이 틀린 것이다
     // 이미 정해진 일을 '기대'로 쓴 칸('무역휴전 연장 기대', 소식은 이미 연장됨. core/decided, 2026-12-28)
     const sure = withDecided(t.text, src);
-    if (sure !== t.text) return [{ key: t.key, kind: "fact" as const, problem: "이미 정해진 일을 기대로 씀", fix: withSubjectYear(sure, src) }];
-    const dated = withSubjectYear(t.text, src);
+    const dated = withSubjectYear(sure, src);
     const sized = withConditionSize(dated, src);
     const fix = withOutlookYear(withIntraday(sized, src), src);
     if (fix === t.text) return [];
+    // 한 칸에 둘이 겹쳐도('기대'와 빠진 조건 크기) 나머지 고침까지 함께 담는다
+    if (sure !== t.text) return [{ key: t.key, kind: "fact" as const, problem: "이미 정해진 일을 기대로 씀", fix, ...(fix !== sure ? { alt: [sure] } : {}) }];
     if (dated !== t.text) return [{ key: t.key, kind: "number" as const, problem: "해가 소식과 다른 것에 붙음", fix }];
     if (sized === t.text) return [{ key: t.key, kind: "wording" as const, problem: "장중 등락률인데 '장중'이 빠짐", fix }];
     // 넣어서 길이를 넘으면 그 조건이 든 마디만('대출 1,097조 원, 금리 0.25%p 오르면 이자 …' → '금리 0.25%p 오르면 이자 …')

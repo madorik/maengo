@@ -4,7 +4,7 @@ import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
 import { PREVIEW_PUBLIC } from '@maengo/core/market-call';
-import { anchorFull, carryMarks, carryNoteText, unsaidCarry, type ScriptCarry, opensElsewhere, reopenNote, sentencesOf, spokenOps, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, scriptGround, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, withClose, withUsDay, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { anchorFull, carryMarks, carryNoteText, unsaidCarry, type ScriptCarry, opensElsewhere, reopenNote, sentencesOf, spokenOps, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, scriptGround, specSentences, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, withClose, withUsDay, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { withoutHousing } from '@maengo/core/feed';
 import { periodLine, todayClose, type IndexPeriod } from '@maengo/core/index-period';
 import { addDays, isMarketClosedDate, isWeekendDate, kstDate } from '@maengo/core/kst';
@@ -142,7 +142,12 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
     run.paragraphs = cleanBriefingScript(draft, source);
     // 거르기에 걸려 빠질 문장이 있으면 그 문장만 고쳐 쓰게 한 번 더 부른다(2026-12-27: 이름을 말한 앞 문장이 빠지고 '두 회사의 시가총액은…'만 남았다).
     // 고친 원고가 덜 빠질 때만 쓴다. 걸린 문장이 없으면(보통) 부르지 않는다
-    const held = heldSentences(draft, source);
+    // 제품 규격 숫자를 읽는 문장도 함께 고친다(2026-12-28, core specSentences)
+    const flagged = (raw: unknown): BriefingIssue[] => {
+      const held = heldSentences(raw, source);
+      return [...held, ...specSentences(raw).filter((x) => !held.some((h) => h.paragraph === x.paragraph && h.sentence === x.sentence))];
+    };
+    const held = flagged(draft);
     if (!held.length) return run;
     console.info('[anchor] 빠질 문장 고쳐 쓰기', JSON.stringify(held.map((h) => h.sentence.slice(0, 60))));
     t = Date.now();
@@ -151,7 +156,7 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
     run.ms.edit = Date.now() - t;
     const again = fixed ? cleanBriefingScript(fixed, source) : null;
     // 고친 원고가 첫마디를 다른 이야기로 바꿔 놓았으면 쓰지 않는다
-    if (again && heldSentences(fixed, source).length < held.length && !(elsewhere(fixed) && !elsewhere(draft))) {
+    if (again && flagged(fixed).length < held.length && !(elsewhere(fixed) && !elsewhere(draft))) {
       run.edited = true;
       run.paragraphs = again;
     }
