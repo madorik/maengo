@@ -303,8 +303,8 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
             {/* 2026-12-10 '핵심 요약 브리핑 나오면…'에서 옛 이름(11-29~12-07 '오늘 경제 핵심 요약')을 뺐다. 기능 안내의 '브리핑이 오면 알려 드릴까요?'와 같은 말 */}
             <p className="text-[14px] font-bold leading-snug text-balance">{kind === "listen" ? listenTitle : pushOn ? "브리핑이 나오면 이 휴대폰으로 알려 드릴까요?" : "브리핑이 나오면 알려 드릴까요?"}</p>
             <p className="mt-0.5 break-keep text-[12px] font-medium text-sub">
-              {/* 2026-12-28: 시각만 적으면 '7시 10분은 이르다'로 끝난다. 얼마나 자주 오는지와 시각을 바꿀 수 있다는 것을(기능 안내의 알림 묻기와 같은 말) */}
-              <span className="whitespace-nowrap">평일 출퇴근길 두 번,</span> <span className="whitespace-nowrap">시각은 바꿀 수 있어요</span>
+              {/* 2026-12-28: 시각 대신 받으면 무엇이 좋은지(기능 안내의 알림 묻기와 같은 말, 사용자 '큰 이득이 된다는 점을 좀 부곽해봐'). 퇴근길에도 뜨는 띠라 '장이 열리기 전'은 쓰지 않는다 */}
+              <span className="whitespace-nowrap">앱을 열지 않아도</span> <span className="whitespace-nowrap">핵심을 먼저 알 수 있어요</span>
             </p>
           </div>
           {/* 누르는 곳은 높이·너비 44px 넘게(2026-12-19 점검: '네, 받을게요' 95×36·✕ 32×32). ✕는 보이는 자리는 그대로 두고 누르는 곳만 띠 안쪽 여백으로 넓힌다 */}

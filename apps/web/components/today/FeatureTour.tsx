@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { BRIEFING_TIMES, kstDate, nextPushDay, notifyTimeLabel } from "@maengo/core/kst";
+import { kstDate, nextPushDay } from "@maengo/core/kst";
 import { setPushEnabled } from "@/app/actions";
 import { useAnchor } from "@/components/providers/AnchorProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
@@ -63,14 +63,15 @@ const ASK_AT = 1;
  * 토·일·공휴일엔 알림이 없어(2026-12-13·12-25) 그 전날엔 '월요일 출근길에'처럼 다음 알림 날(nextPushDay).
  * 본문은 받으면 무엇이 오는지(2026-12-25 방향 '국장 열기 전 밤사이 미장·오늘 장을 3분에 귀로'): '새 브리핑이 오면'은 무엇을 받는지 말하지 않았다.
  * 2026-12-28(사용자 '남은 것도 개선해봐'): 물어본 새 회원 6명 중 5명이 '나중에'였다(4명은 12-24까지의 옛 안내, 새 안내로 물은 사람은 아직 1명). 말로만 '들려 드려요'라 하고, 마지막 줄이 '설정에서 언제든 끌 수 있어요'라 끄는 이야기로 끝났다.
- * 그래서 실제로 나간 아침 알림을 그대로 보여 주고(아래 ASK_SAMPLE, 1분 긴급 브리핑 카드와 같은 꼴), 얼마나 자주 오는지와 시각을 바꿀 수 있다는 말로 바꿨다
+ * 그래서 실제로 나간 아침 알림을 그대로 보여 준다(아래 ASK_SAMPLE, 1분 긴급 브리핑 카드와 같은 꼴).
+ * 같은 날 사용자가 글을 고름: 시각('7시 10분')과 '평일 두 번'은 빼고, 받으면 무엇이 좋은지를 단추 바로 위에 형광펜으로('알림 받는게 사용자에게 큰 이득이 된다는 점을 좀 부곽해봐')
  */
 function askCopy(): { title: string; body: string } {
   const next = nextPushDay(kstDate());
-  return { title: `${next.label} 출근길에 알려 드릴까요?`, body: `밤사이 미국 증시와 오늘 경제 핵심을 ${notifyTimeLabel(BRIEFING_TIMES.am).replaceAll(" ", "\u00a0")}에 이렇게 알려 드려요.` };
+  return { title: `${next.label} 출근길에 알려 드릴까요?`, body: "밤사이 미국 증시와 오늘 경제 핵심을 브리핑해\u00a0드려요." };
 }
-/** 실제로 나간 아침 알림(2026-12-24 07:10 출근길, 글자 그대로) */
-const ASK_SAMPLE = { when: "12월 24일 오전 7시 10분 · 출근길 브리핑", title: "다우 5만선 회복, 뉴욕증시 동반 상승", note: "엔비디아 3%·브로드컴 약 2% 반등" };
+/** 실제로 나간 아침 알림(2026-12-24 출근길, 글자 그대로) */
+const ASK_SAMPLE = { when: "12월 24일 오전", title: "다우 5만선 회복, 뉴욕증시 동반 상승", note: "엔비디아 3%·브로드컴 약 2% 반등" };
 
 /** ask: 알림 묻기 카드 자리('heard' '지금 들어 보기'로 들은 사람은 그 바로 다음, 'end' 안 들은 사람은 맨 끝, null 이 기기에서 물을 수 없음) */
 function steps(audio: boolean, ask: "heard" | "end" | null, anchorPreview: boolean): Step[] {
@@ -502,10 +503,13 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
                 <p className="mt-0.5 break-keep text-[16px] font-extrabold tracking-[-0.02em]">{ASK_SAMPLE.title}</p>
                 <p className="mt-0.5 break-keep text-[14.5px] font-medium leading-[1.6] text-ink/80">{ASK_SAMPLE.note}</p>
               </div>
-              <p className="mt-3.5 break-keep text-[13.5px] font-semibold leading-relaxed text-sub">
-                <span className="block">브리핑 알림은 평일 출근길·퇴근길 두 번,</span>
-                <span className="block">받는 시각은 설정에서 바꿀 수 있어요.</span>
-              </p>
+              <div className="mt-4 border-t border-line pt-3.5">
+                <p className="break-keep text-[17px] font-extrabold leading-[1.5] tracking-[-0.02em]">
+                  앱을 열지 않아도, <br />
+                  <span className="outcome-mark">장이 열리기 전에 먼저</span> 알 수 있어요
+                </p>
+                <p className="mt-1.5 break-keep text-[13.5px] font-semibold leading-relaxed text-sub">받는 시각은 설정에서 바꿀 수 있어요.</p>
+              </div>
               {error && (
                 <p role="alert" className="mt-3 text-[13.5px] font-bold text-cherry">
                   {error}
