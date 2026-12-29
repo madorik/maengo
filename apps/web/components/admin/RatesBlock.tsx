@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { type AdminRates, type RetentionPoint, dayKo, num, pct, ppDelta, ratio, retentionPoints } from "../../lib/admin-stats";
 import { Block, Delta, Foot } from "./view-parts";
 
-export function RatesBlock({ rates, prevLabel }: { rates: AdminRates | null; /** 앞 기간 이름('전날'·'앞 7일') */ prevLabel: string }) {
+export function RatesBlock({ rates }: { rates: AdminRates | null }) {
   if (!rates) {
     return (
       <Block id="rate-title" title="재방문율·리텐션·결제 전환율">
@@ -27,12 +27,12 @@ export function RatesBlock({ rates, prevLabel }: { rates: AdminRates | null; /**
   return (
     <Block id="rate-title" title="재방문율·리텐션·결제 전환율">
       <div className="flex flex-wrap gap-x-14 gap-y-9">
-        <Rate label="재방문율" value={pct(curRate)}>
-          {revisit.cur.base > 0 ? `${prevLabel}에 온 ${num(revisit.cur.base)}명 중 ${num(revisit.cur.back)}명이 다시 왔어요` : `${prevLabel}에 온 회원이 없어요`}
+        <Rate label="재방문율, 어제까지 7일" value={pct(curRate)}>
+          {revisit.cur.base > 0 ? `앞 7일에 온 ${num(revisit.cur.base)}명 중 ${num(revisit.cur.back)}명이 다시 왔어요` : "앞 7일에 온 회원이 없어요"}
           {delta && (
             <>
               <br />
-              <Delta d={delta} />, {prevLabel}에는 {pct(prevRate)}
+              <Delta d={delta} />, 한 주 전에는 {pct(prevRate)}
             </>
           )}
         </Rate>
@@ -60,8 +60,8 @@ export function RatesBlock({ rates, prevLabel }: { rates: AdminRates | null; /**
         </Rate>
       </div>
       <Foot>
-        재방문율 = 바로 앞 같은 길이 기간({prevLabel})에 온 회원 중 고른 기간에도 온 비율(오늘이 들면 하루가 끝나기 전이라 낮게 나와요). 리텐션은 회원 탭 &lsquo;재방문(가입한 주별)&rsquo;
-        표를 합친 값으로, 다음 날·7~13일 뒤·30~36일 뒤에 앱을 열었거나 읽었거나 들은 비율이에요(그날이 지난 사람만). 결제 전환율은 기간과 상관없이 지금까지, 실제 스토어 결제만(체험·환불 뺌).
+        재방문율은 위에서 고른 기간과 상관없이 어제까지 7일이에요. 그 앞 7일에 온 회원 중 이 7일에도 온 비율. 리텐션은 다음 날, 7~13일 사이, 30~36일 사이에 하루라도 앱을 열었거나
+        읽었거나 들은 비율로, 그 기간이 다 지난 사람만 세요(회원 탭 표를 합친 값). 결제 전환율은 기간과 상관없이 지금까지, 실제 스토어 결제만(체험·환불 뺌).
       </Foot>
     </Block>
   );
@@ -109,14 +109,15 @@ function RetentionCurve({ points }: { points: RetentionPoint[] }) {
         {drawn.map((p) => (
           <span key={p.label} aria-hidden="true" className="absolute" style={{ left: `${x(p.i)}%`, top: `${y(p.share)}%` }}>
             <span className="absolute left-0 top-0 block size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink ring-[3px] ring-paper" />
-            <span className="absolute bottom-2.5 left-0 -translate-x-1/2 whitespace-nowrap text-[15px] font-extrabold tabular-nums">{pct(p.share)}</span>
+            {/* 선이 왼쪽 위에서 내려오므로 둘째 점부터는 값을 오른쪽으로 비켜 둔다(가운데 두면 가파른 선이 글자를 지난다) */}
+            <span className={`absolute bottom-2.5 left-0 whitespace-nowrap text-[15px] font-extrabold tabular-nums ${p.i === 0 ? "-translate-x-1/2" : "-translate-x-[15%]"}`}>{pct(p.share)}</span>
           </span>
         ))}
       </div>
       <div aria-hidden="true" className="mt-2 grid grid-cols-4 text-center">
         {points.map((p, i) => (
           <div key={p.label} className="min-w-0">
-            <p className="text-[12.5px] font-extrabold">{p.label}</p>
+            <p className="whitespace-nowrap text-[11.5px] font-extrabold tracking-[-0.04em] sm:text-[12.5px] sm:tracking-normal">{p.label}</p>
             <p className="mt-0.5 text-[11.5px] font-semibold text-sub">{p.share === null ? "아직" : i === 0 ? `${num(p.base)}명` : `${num(p.base)}명 중 ${num(p.n)}`}</p>
           </div>
         ))}

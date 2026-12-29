@@ -145,11 +145,11 @@ export function SplitBar({ parts, aria }: { parts: { id: keyof typeof PLATFORM_C
   );
 }
 
-/** 남색 판의 비율 막대 */
-export function ShareMeter({ share, small = false, aria }: { share: number | null; small?: boolean; aria: string }) {
+/** 남색 판의 비율 막대. dim은 견주는 쪽(흰빛) */
+export function ShareMeter({ share, dim = false, aria }: { share: number | null; dim?: boolean; aria: string }) {
   return (
-    <span role="img" aria-label={aria} className={`block overflow-hidden rounded-full bg-white/15 ${small ? "h-2" : "h-2.5"}`}>
-      {share !== null && share > 0 && <span className="block h-full rounded-full bg-mango" style={{ width: `${Math.min(1, share) * 100}%` }} />}
+    <span role="img" aria-label={aria} className="block h-2.5 overflow-hidden rounded-full bg-white/15">
+      {share !== null && share > 0 && <span className={`block h-full rounded-full ${dim ? "bg-white/60" : "bg-mango"}`} style={{ width: `${Math.min(1, share) * 100}%` }} />}
     </span>
   );
 }

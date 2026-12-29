@@ -17,7 +17,9 @@ import {
   durationLabel,
   featureRows,
   flowSteps,
-  heardWeeks,
+  heardIn,
+  leaveParts,
+  stayWeeks,
   gapLabel,
   medianCancelMinutes,
   niceMax,
@@ -121,13 +123,26 @@ test('방문 → 듣기 단계: 막대는 앞 단계에서 남은 비율', () =>
   assert.deepEqual(flowSteps({ guests: 10, signups: 1 }, null)[2], { label: '들은 사람', note: '못 읽음', n: null, share: null });
 });
 
-test('가입한 주별 들은 사람: 기록이 지워진 12월 2일 전 주는 빼고 최근 일곱 주까지', () => {
+test('가입한 주별 들은 사람(회원 탭): 기록이 지워진 12월 2일 전 주는 모름', () => {
   // 11-23 주는 들은 기록이 14일 뒤 지워져 0명처럼 보인다. 0%로 그리면 안 된다
   const week = (w: string) => ({ week: w, n: 5, listened: 3 });
   const h = { n: 87, listened: 39, period: { n: 5, listened: 3 }, weeks: ['2026-12-28', '2026-12-21', '2026-12-14', '2026-12-07', '2026-11-30', '2026-11-23', '2026-11-16'].map(week) };
-  assert.deepEqual(heardWeeks(h).map((w) => w.week), ['2026-12-28', '2026-12-21', '2026-12-14', '2026-12-07', '2026-11-30']);
-  const later = { ...h, weeks: Array.from({ length: 8 }, (_, i) => week(new Date(Date.UTC(2027, 1, 22 - i * 7)).toISOString().slice(0, 10))) };
-  assert.equal(heardWeeks(later).length, 7);
+  // 지워진 주만 null('기록 지워짐'). 가입자가 없어 줄이 없는 주는 0(그 칸은 '아직')
+  assert.deepEqual([heardIn(h, '2026-12-21'), heardIn(h, '2026-11-30'), heardIn(h, '2026-11-23'), heardIn(h, '2027-01-04'), heardIn(null, '2026-12-21')], [3, 3, null, 0, null]);
+});
+
+test('매주 온 회원: 가장 많은 7일이 꼭대기, 둘을 더하면 전체', () => {
+  const w = stayWeeks([{ to: '2026-12-07', old: 10, new: 25, core: 6 }, { to: '2026-12-28', old: 11, new: 0, core: 4 }], 140);
+  assert.deepEqual(w.map((x) => [x.label, x.total, x.oldH, x.newH]), [['~12/7', 35, 40, 100], ['~12/28', 11, 44, 0]]);
+  // 아무도 안 온 기간도 나누기 0이 되지 않는다
+  assert.deepEqual(stayWeeks([{ to: '2026-12-28', old: 0, new: 0, core: 0 }], 140).map((x) => [x.oldH, x.newH]), [[0, 0]]);
+});
+
+test('언제 떠나나: 떠난 둘 중 많은 쪽에만 형광펜, 남은 사람이 많아도 거기엔 안 긋는다', () => {
+  const l = { from: '2026-11-09', to: '2026-12-15', n: 61, day0: 27, week: 14, stay: 20, twoWeeks: 16 };
+  assert.deepEqual(leaveParts(l).map((p) => [p.id, p.n, Math.round(p.share! * 100), p.most]), [['day0', 27, 44, true], ['week', 14, 23, false], ['stay', 20, 33, false]]);
+  assert.deepEqual(leaveParts({ ...l, day0: 5, week: 10, stay: 46 }).map((p) => p.most), [false, true, false]);
+  assert.ok(leaveParts({ ...l, day0: 0, week: 0, stay: 61 }).every((p) => !p.most));
 });
 
 test('체험 → 취소 예약까지 걸린 시간 문구', () => {
@@ -296,7 +311,7 @@ test('재방문율·리텐션: %p 차이, 곡선 점, 날마다 비율(2026-12-0
   assert.deepEqual(ppDelta(0.5, 0.5), { text: '그대로', dir: 'same' });
   assert.equal(ppDelta(null, 0.5), null);
   const pts = retentionPoints({ from: '2026-10-19', n: 40, d1Base: 38, d1: 15, d7Base: 30, d7: 8, d30Base: 0, d30: 0 });
-  assert.deepEqual(pts.map((p) => p.label), ['가입한 날', '다음 날', '7일 뒤', '30일 뒤']);
+  assert.deepEqual(pts.map((p) => p.label), ['가입한 날', '다음 날', '7~13일 사이', '30~36일 사이']);
   assert.deepEqual(pts.map((p) => (p.share === null ? null : Math.round(p.share * 100))), [100, 39, 27, null]);
   assert.equal(retentionPoints({ from: '2026-10-19', n: 0, d1Base: 0, d1: 0, d7Base: 0, d7: 0, d30Base: 0, d30: 0 })[0]!.share, null);
   assert.deepEqual(revisitSeries([{ date: '2026-12-07', base: 11, back: 6 }, { date: '2026-12-08', base: 0, back: 0 }]), [

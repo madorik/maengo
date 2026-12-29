@@ -1,6 +1,6 @@
 /** @jsxRuntime automatic */
 // 관리자 한눈에 탭 보기(2026-12-03 개편, 시안 '한눈에'). 숫자는 admin_overview(껍데기 OverviewTab.tsx가 부른다).
-// 맨 위 남색 판 하나에 전체 가입자 중 들은 사람(admin_heard, 2026-12-29 사용자 '가입 다음날 다시들은 사람 통계는 의미 없어보인다. 그냥 전체 가입자중에 들은 사람 수를'), 그 아래 기간 숫자 6개, 재방문율·리텐션·결제 전환율(RatesBlock, 2026-12-08), 방문 → 듣기 단계, 체험·취소 예약, 30일 흐름.
+// 맨 위 남색 판 하나에 전체 가입자 중 들은 사람(admin_heard, 2026-12-29 사용자 '가입 다음날 다시들은 사람 통계는 의미 없어보인다. 그냥 전체 가입자중에 들은 사람 수를'), 그 오른쪽에 첫날 들은 사람이 더 남나, 아래에 매주 온 회원·언제 떠나나(StayBlocks, 2026-12-29 '1안으로해.'). 이어서 기간 숫자 6개, 재방문율·리텐션·결제 전환율(RatesBlock, 2026-12-08), 방문 → 듣기 단계, 체험·취소 예약, 30일 흐름.
 // 남색 판은 리포트 VerdictFrame처럼 다크 모드에서도 같은 남색. 점으로 사람을 그리면 사람이 늘 때 못 쓰므로 비율 막대로(2026-12-03 사용자).
 
 import Link from "next/link";
@@ -9,6 +9,7 @@ import {
   type AdminHeard,
   type AdminOverview,
   type AdminRates,
+  type AdminStay,
   HEARD_FROM,
   avgLabel,
   bars,
@@ -17,7 +18,6 @@ import {
   dayKo,
   deltaLabel,
   flowSteps,
-  heardWeeks,
   niceMax,
   num,
   pct,
@@ -29,11 +29,13 @@ import {
   won,
 } from "../../lib/admin-stats";
 import { RatesBlock } from "./RatesBlock";
+import { FirstDay, LeaveBlock, WeeklyBlock } from "./StayBlocks";
 import { BarChart, Block, Delta, Figure, Figures, Foot, Mark, RowBar, ShareMeter } from "./view-parts";
 
 export function OverviewView({
   data,
   heard = null,
+  stay = null,
   rates = null,
   range,
   today,
@@ -44,6 +46,8 @@ export function OverviewView({
   data: AdminOverview;
   /** 전체 가입자 중 들은 사람(admin_heard). 못 읽었으면 null(그 자리만 안내) */
   heard?: AdminHeard | null;
+  /** 첫날 들은 사람이 더 남나·매주 온 회원·언제 떠나나(admin_stay). 못 읽었으면 null(그 자리만 안내) */
+  stay?: AdminStay | null;
   /** 재방문율·리텐션·결제 전환율(admin_rates). 못 읽었으면 null(그 구역만 안내) */
   rates?: AdminRates | null;
   range: AdminRange;
@@ -57,7 +61,8 @@ export function OverviewView({
   const { cur, prev, now, flow } = data;
   const label = periodLabels(range, today);
   const heardShare = heard ? ratio(heard.listened, heard.n) : null;
-  const weeks = heard ? heardWeeks(heard) : [];
+  const first = stay?.first ?? null;
+  const firstN = first ? first.heard.n + first.quiet.n : 0;
   const visitors = (cur.guests ?? 0) + cur.members;
   const cost = costKrw(cur.costUsd);
   const steps = flowSteps(flow, heard?.period ?? null);
@@ -96,33 +101,29 @@ export function OverviewView({
               <div className="mt-6">
                 <ShareMeter share={heardShare} aria={`전체 가입자 ${num(heard.n)}명 중 ${num(heard.listened)}명, ${pct(heardShare)}`} />
               </div>
-              <p className="mt-3 text-[13px] font-semibold leading-relaxed text-white/70">
+              <p className="mt-3 text-pretty text-[13px] font-semibold leading-relaxed text-white/70">
                 소식이나 앵커 브리핑을 한 번이라도 들은 회원. {dayKo(HEARD_FROM)} 전에만 듣고 떠난 회원은 기록이 지워져 빠져 있어요
               </p>
             </>
           )}
         </div>
-        <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-3 pt-1">
-          {weeks.length > 0 && <p className="text-[13px] font-bold text-white/80">가입한 주별</p>}
-          {weeks.map((w) => {
-            const share = ratio(w.listened, w.n);
-            return (
-              <div key={w.week} className="grid grid-cols-[84px_minmax(0,1fr)_76px] items-center gap-2.5 sm:grid-cols-[92px_minmax(0,1fr)_128px] sm:gap-3.5">
-                <span className="text-[12.5px] font-bold text-white/80 sm:text-[13px]">{dayKo(w.week)} 주</span>
-                <ShareMeter small share={share} aria={`${dayKo(w.week)} 주 가입 ${num(w.n)}명 중 ${num(w.listened)}명이 들음, ${pct(share)}`} />
-                <span className="text-right leading-tight sm:whitespace-nowrap">
-                  <span className="block text-[14px] font-extrabold sm:inline sm:text-[15px]">{pct(share)}</span>
-                  <span className="block text-[11.5px] font-semibold text-white/70 sm:ml-1.5 sm:inline sm:text-[12px]">
-                    {num(w.n)}명 중 {num(w.listened)}
-                  </span>
-                </span>
-              </div>
-            );
-          })}
-        </div>
+        <FirstDay first={first} />
+        {first && firstN > 0 && (
+          <p className="-mt-2 w-full text-pretty border-t border-white/15 pt-3.5 text-[12.5px] font-semibold leading-relaxed text-white/70">
+            첫날 비교는 {dayKo(first.from)}부터 {dayKo(first.to)}까지 가입한 {num(firstN)}명. 원래 관심이 커서 들은 것일 수도 있어요
+          </p>
+        )}
       </section>
 
-      <Block id="fig-title" title={label.days === 1 ? label.cur : `${label.cur} 동안`} first>
+      {/* 고른 기간과 상관없는 두 구역(2026-12-29). 좁으면 위아래로 놓고 사이에 선 */}
+      <div className="grid gap-x-14 gap-y-8 md:grid-cols-2">
+        <WeeklyBlock weeks={stay?.weeks ?? null} />
+        <div className="min-w-0 border-t border-line pt-8 md:border-t-0 md:pt-0">
+          <LeaveBlock leave={stay?.leave ?? null} />
+        </div>
+      </div>
+
+      <Block id="fig-title" title={label.days === 1 ? label.cur : `${label.cur} 동안`}>
         <Figures>
           <Figure label="방문자" value={`${num(visitors)}명`}>
             로그인 전 {cur.guests === null ? "세기 전" : `${num(cur.guests)}명`}
@@ -152,7 +153,7 @@ export function OverviewView({
       </Block>
 
       {/* 재방문율·리텐션·결제 전환율(2026-12-08). 예전 '앞 기간에도 온 회원' 칸은 재방문율의 '몇 명 중 몇 명'으로 옮겼다 */}
-      <RatesBlock rates={rates} prevLabel={label.prev} />
+      <RatesBlock rates={rates} />
 
       <div className="flex flex-wrap gap-x-14 gap-y-10 border-t border-line pt-8">
         <div className="min-w-0 flex-[1_1_420px]">
@@ -248,13 +249,13 @@ export function OverviewView({
           {rates && (
             <BarChart
               title="재방문율"
-              sum={`고른 기간 ${pct(revisitCur)}`}
+              sum={`어제까지 7일 ${pct(revisitCur)}`}
               top={`${revisitMax}%`}
               unit="%"
-              empty="전날 온 회원 없음"
-              bars={bars(revisit, revisitMax, trendSel)}
-              aria={`날마다 재방문율(전날 온 회원 중 그날도 온 비율), ${dayKo(trend.from)}부터 ${dayKo(trend.to)}까지`}
-              note="날마다 전날 온 회원 중 그날도 온 비율. 오늘 칸은 하루가 끝나기 전이라 낮게 나와요"
+              empty="아직"
+              bars={bars(revisit, revisitMax, { from: rates.revisit.to, to: rates.revisit.to })}
+              aria={`날마다 재방문율(그날까지 7일, 앞 7일에 온 회원 중 다시 온 비율), ${dayKo(trend.from)}부터 ${dayKo(trend.to)}까지`}
+              note="날마다 그날까지 7일. 앞 7일에 온 회원 중 다시 온 비율이고, 오늘은 하루가 끝나야 나와요"
             />
           )}
         </div>
@@ -262,7 +263,7 @@ export function OverviewView({
 
       <div className="border-t border-line pt-4">
         <Foot>
-          운영자·시험 계정은 모든 숫자에서 빼요. 방문자 = 로그인 전 순방문자(날마다 센 값의 합) + 앱을 연 회원. 활동 = 앱을 열었거나 읽었거나 들은 것. 매출은 환불을 뺀 실제 스토어 결제(수수료 전), 비용은 쓴 만큼 드는 API만(Google 음성 무료 한도 안은 빼고).
+          운영자·시험 계정은 모든 숫자에서 빼요. 방문자 = 로그인 전 순방문자(날마다 센 값의 합) + 앱을 연 회원. 활동 = 앱을 열었거나 읽었거나 들은 것. 첫날 들은 사람과 언제 떠나나는 가입하고 2주가 다 지난 사람만 세고, 떠난 때는 마지막으로 온 날로 봐요. 매출은 환불을 뺀 실제 스토어 결제(수수료 전), 비용은 쓴 만큼 드는 API만(Google 음성 무료 한도 안은 빼고).
         </Foot>
       </div>
     </>

@@ -8,7 +8,7 @@ import { FeaturesView } from '../../components/admin/FeaturesView';
 import { MembersView } from '../../components/admin/MembersView';
 import { OverviewView } from '../../components/admin/OverviewView';
 import { SalesView } from '../../components/admin/SalesView';
-import type { AdminFeatures, AdminHeard, AdminMembers, AdminOverview, AdminRates, AdminSales, Period, Trial } from '../admin-stats';
+import type { AdminFeatures, AdminHeard, AdminMembers, AdminOverview, AdminRates, AdminSales, AdminStay, Period, Trial } from '../admin-stats';
 
 const today = '2026-12-03';
 const range = { from: '2026-11-27', to: today };
@@ -49,8 +49,21 @@ const heard: AdminHeard = {
   ],
 };
 
+const stay: AdminStay = {
+  first: { from: '2026-12-02', to: '2026-12-15', heard: { n: 17, back: 7 }, quiet: { n: 17, back: 1 } },
+  weeks: [
+    { to: '2026-11-23', old: 4, new: 5, core: 1 },
+    { to: '2026-11-30', old: 4, new: 9, core: 3 },
+    { to: '2026-12-07', old: 10, new: 25, core: 6 },
+    { to: '2026-12-14', old: 16, new: 11, core: 9 },
+    { to: '2026-12-21', old: 14, new: 9, core: 7 },
+    { to: '2026-12-28', old: 11, new: 4, core: 4 },
+  ],
+  leave: { from: '2026-11-09', to: '2026-12-15', n: 61, day0: 27, week: 14, stay: 20, twoWeeks: 16 },
+};
+
 const rates: AdminRates = {
-  revisit: { cur: { base: 8, back: 5 }, prev: { base: 4, back: 2 }, daily: D30.map((date, i) => ({ date, base: active[i]!, back: Math.floor(active[i]! / 2) })) },
+  revisit: { to: '2026-12-02', cur: { base: 8, back: 5 }, prev: { base: 4, back: 2 }, daily: D30.map((date, i) => ({ date, base: active[i]!, back: Math.floor(active[i]! / 2) })) },
   retention: { from: '2026-10-13', n: 40, d1Base: 38, d1: 15, d7Base: 30, d7: 8, d30Base: 12, d30: 2 },
   conversion: { members: 45, payers: 2, trials: 4, trialsEnded: 1, trialPaid: 0, payersNoTrial: 2 },
 };
@@ -59,21 +72,29 @@ const render = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStati
 
 test('한눈에: 전체 가입자 중 들은 사람, 기간 숫자, 단계, 체험, 흐름', () => {
   const html = render(
-    createElement(OverviewView, { data: overview, heard, rates, range, today, trend, salesHref: '/admin?tab=sales', nowIso: NOW }),
+    createElement(OverviewView, { data: overview, heard, stay, rates, range, today, trend, salesHref: '/admin?tab=sales', nowIso: NOW }),
   );
-  for (const s of ['전체 가입자 중 들은 사람', '/ 87명', '45%', '가입한 주별', '11월 30일 주', '67%', '가입한 17명 중 65%', '최근 7일 동안', '259명', '+12명', '7.1명', '방문의 7%', '12분 만에', '23시간 만에', '7일 만에', '가격 인상에 동의 안 함, 결제 안 됨', '튄 날', '11월 8일부터 셉니다', '매출 탭에서 보기', '2,348원']) {
+  for (const s of ['전체 가입자 중 들은 사람', '/ 87명', '45%', '가입한 17명 중 65%', '최근 7일 동안', '259명', '+12명', '7.1명', '방문의 7%', '12분 만에', '23시간 만에', '7일 만에', '가격 인상에 동의 안 함, 결제 안 됨', '튄 날', '11월 8일부터 셉니다', '매출 탭에서 보기', '2,348원']) {
     assert.ok(html.includes(s), `없음: ${s}`);
   }
-  // 다음 날 다시 들은 비율은 뺐다(2026-12-29 '의미 없어보인다'). 기록이 지워진 주를 0%로 그리지 않는다
+  // 다음 날 다시 들은 비율은 뺐다(2026-12-29 '의미 없어보인다')
   assert.ok(!html.includes('다음 날 다시 들은'));
-  assert.ok(!html.includes('11월 23일 주'));
+  // 첫날 들은 사람이 더 남나·매주 온 회원·언제 떠나나(2026-12-29 '1안으로해.'). 가입한 주별은 회원 탭에만
+  for (const s of ['첫날 들은 사람이 더 남나', '17명 중 7명', '41%', '17명 중 1명', '>6%<', '첫날 비교는 12월 2일부터 12월 15일까지 가입한 34명. 원래 관심이 커서 들은 것일 수도 있어요', '매주 온 회원', '−8명', '한 주 전 23명', '~11/23', '~12/28', '온 단골', '가입하고 언제 떠나나', '11월 9일부터 12월 15일까지 가입한 61명', '44%', '23%', '33%', '그중 2주 넘게 16명']) {
+    assert.ok(html.includes(s), `없음: ${s}`);
+  }
+  assert.ok(!html.includes('가입한 주별'));
   // 튄 날 값은 막대 위에 적는다
   assert.ok(html.includes('>268<'));
   // 재방문율·리텐션·결제 전환율(2026-12-08): 앞 7일 8명 중 5명(63%, 앞 기간 50%에서 +13%p), 곡선 넷, 가입 45명 중 2명(4%)
-  for (const s of ['재방문율·리텐션·결제 전환율', '앞 7일에 온 8명 중 5명이 다시 왔어요', '63%', '+13%p', '10월 13일 주부터 가입한 40명', '39%', '27%', '17%', '30일 뒤', '4%', '체험이 끝난 1명 중 0명, 체험 중 3명', '>2명<', '날마다 전날 온 회원 중']) {
+  for (const s of ['재방문율·리텐션·결제 전환율', '앞 7일에 온 8명 중 5명이 다시 왔어요', '63%', '+13%p', '10월 13일 주부터 가입한 40명', '39%', '27%', '17%', '7~13일 사이', '30~36일 사이', '한 주 전에는 50%', '어제까지 7일 63%', '4%', '체험이 끝난 1명 중 0명, 체험 중 3명', '>2명<', '날마다 그날까지 7일']) {
     assert.ok(html.includes(s), `없음: ${s}`);
   }
   assert.ok(html.includes('<polyline'), '점이 셋 이상이면 꺾은선');
+  // 재방문율은 고른 기간을 따라가지 않는다(2026-12-29): '오늘'을 골라도 어제까지 7일이다. 하루로 세면 3명 중 1명처럼 한 명에 33%p씩 움직인다
+  const oneDay = render(createElement(OverviewView, { data: overview, heard, rates, range: { from: today, to: today }, today, trend, salesHref: '#', nowIso: NOW }));
+  for (const s of ['재방문율, 어제까지 7일', '앞 7일에 온 8명 중 5명이 다시 왔어요']) assert.ok(oneDay.includes(s), `없음: ${s}`);
+  assert.ok(!oneDay.includes('전날에 온'));
   // 겹치던 칸은 뺐다
   assert.ok(!html.includes('두 주 연속 온 회원'));
 });
@@ -82,8 +103,9 @@ test('한눈에: 비율을 못 읽었거나 셀 사람이 적으면', () => {
   const none = render(createElement(OverviewView, { data: overview, rates: null, range, today, trend, salesHref: '#', nowIso: NOW }));
   assert.ok(none.includes('admin_rates가 운영에 들어갔는지'));
   assert.ok(none.includes('admin_heard가 운영에 들어갔는지'), '들은 사람을 못 읽어도 나머지는 그린다');
+  assert.equal(none.split('admin_stay가 운영에 들어갔는지').length - 1, 3, '남는 사람 숫자를 못 읽으면 세 자리 모두 안내한다');
   const thin: AdminRates = {
-    revisit: { cur: { base: 0, back: 0 }, prev: { base: 0, back: 0 }, daily: [] },
+    revisit: { to: '2026-12-02', cur: { base: 0, back: 0 }, prev: { base: 0, back: 0 }, daily: [] },
     retention: { from: '2026-10-13', n: 3, d1Base: 2, d1: 1, d7Base: 0, d7: 0, d30Base: 0, d30: 0 },
     conversion: { members: 3, payers: 0, trials: 0, trialsEnded: 0, trialPaid: 0, payersNoTrial: 0 },
   };
@@ -103,8 +125,9 @@ test('한눈에: 빈 값(가입자·체험·방문 기록 없음)도 그린다',
     trials: [],
     daily: [],
   };
-  const html = render(createElement(OverviewView, { data: empty, range: { from: today, to: today }, today, trend, heard: { n: 0, listened: 0, period: { n: 0, listened: 0 }, weeks: [] }, salesHref: '#', nowIso: NOW }));
-  for (const s of ['아직 가입자가 없어요', '아직 실제 체험이 없어요', '로그인 전 세기 전', '오늘']) assert.ok(html.includes(s), `없음: ${s}`);
+  const html = render(createElement(OverviewView, { data: empty, range: { from: today, to: today }, today, trend, heard: { n: 0, listened: 0, period: { n: 0, listened: 0 }, weeks: [] }, stay: { first: { ...stay.first, heard: { n: 0, back: 0 }, quiet: { n: 0, back: 0 } }, weeks: stay.weeks.map((w) => ({ ...w, old: 0, new: 0, core: 0 })), leave: { ...stay.leave, n: 0, day0: 0, week: 0, stay: 0, twoWeeks: 0 } }, salesHref: '#', nowIso: NOW }));
+  assert.ok(!html.includes('NaN') && !html.includes('원래 관심이 커서'));
+  for (const s of ['가입하고 2주가 지난 회원이 아직 없어요', '아직 가입자가 없어요', '아직 실제 체험이 없어요', '로그인 전 세기 전', '오늘']) assert.ok(html.includes(s), `없음: ${s}`);
 });
 
 const members: AdminMembers = {

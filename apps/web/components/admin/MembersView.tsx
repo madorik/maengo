@@ -12,7 +12,7 @@ import {
   clipMax,
   dayKo,
   deltaLabel,
-  heardWeeks,
+  heardIn,
   niceMax,
   num,
   pct,
@@ -60,9 +60,6 @@ export function MembersView({
   trend: AdminRange;
 }) {
   const label = periodLabels(range, today);
-  // 들은 때를 남기기 시작한 주부터만 센다. 그 전 주는 null(기록 지워짐)
-  const heardByWeek = new Map((heard ? heardWeeks(heard) : []).map((w) => [w.week, w.listened]));
-  const heardIn = (week: string) => heardByWeek.get(week) ?? null;
   const sel = { from: range.from, to: range.to };
   const guestSeries = data.daily.map((d) => ({ date: d.date, v: d.guests }));
   const guestClip = clipMax(guestSeries.map((d) => d.v));
@@ -148,7 +145,7 @@ export function MembersView({
         title="듣기와 재방문(가입한 주별)"
         desc={
           <>
-            다시 옴은 그날이 다 지난 사람만 셉니다. <Mark>밑줄</Mark>은 30% 넘은 칸
+            다시 옴은 그 기간이 다 지난 사람만 셉니다. <Mark>밑줄</Mark>은 30% 넘은 칸
           </>
         }
       >
@@ -166,10 +163,10 @@ export function MembersView({
                 <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-[14px]">
                   {(
                     [
-                      ["들은 사람", heardIn(c.week), c.n],
+                      ["들은 사람", heardIn(heard, c.week), c.n],
                       ["다음 날 다시 옴", c.d1, c.d1Base],
-                      ["7일 뒤 다시 옴", c.d7, c.d7Base],
-                      ["30일 뒤 다시 옴", c.d30, c.d30Base],
+                      ["7~13일 사이 다시 옴", c.d7, c.d7Base],
+                      ["30~36일 사이 다시 옴", c.d30, c.d30Base],
                     ] as const
                   ).map(([name, n, base]) => (
                     <div key={name}>
@@ -200,10 +197,10 @@ export function MembersView({
                     다음 날 다시 옴
                   </th>
                   <th scope="col" className="whitespace-nowrap pb-2.5 pr-3 font-bold">
-                    7일 뒤 다시 옴
+                    7~13일 사이 다시 옴
                   </th>
                   <th scope="col" className="whitespace-nowrap pb-2.5 pr-3 font-bold">
-                    30일 뒤 다시 옴
+                    30~36일 사이 다시 옴
                   </th>
                 </tr>
               </thead>
@@ -212,7 +209,7 @@ export function MembersView({
                   <tr key={c.week}>
                     <td className="whitespace-nowrap border-t border-line py-2.5 pr-3 text-[14px] font-bold">{dayKo(c.week)} 주</td>
                     <td className="whitespace-nowrap border-t border-line py-2.5 pr-3 text-[14px] font-bold tabular-nums">{num(c.n)}명</td>
-                    <Cell n={heardIn(c.week)} base={c.n} />
+                    <Cell n={heardIn(heard, c.week)} base={c.n} />
                     <Cell n={c.d1} base={c.d1Base} />
                     <Cell n={c.d7} base={c.d7Base} />
                     <Cell n={c.d30} base={c.d30Base} />

@@ -50,6 +50,16 @@ export interface AdminHeard {
   weeks: { week: string; n: number; listened: number }[];
 }
 
+/** public.admin_stay() — 첫날 들은 사람이 더 남나, 매주 온 회원, 언제 떠나나(2026-12-29). 고른 기간과 상관없이 지금 기준. 한눈에 탭 */
+export interface AdminStay {
+  /** from~to에 가입한 사람. 가입한 날 들음(heard)·안 들음(quiet), back = 7~13일 사이에 다시 옴 */
+  first: { from: string; to: string; heard: { n: number; back: number }; quiet: { n: number; back: number } };
+  /** to까지 7일에 온 회원, 먼저 것부터 여섯. old = 그 전에 가입, new = 그 7일에 가입, core = 3일 이상 온 회원 */
+  weeks: { to: string; old: number; new: number; core: number }[];
+  /** from~to에 가입한 n명을 마지막으로 온 날로 나눔: 가입한 날만, 1~6일 뒤, 7일 뒤부터(twoWeeks = 그중 14일 뒤부터) */
+  leave: { from: string; to: string; n: number; day0: number; week: number; stay: number; twoWeeks: number };
+}
+
 export interface Period {
   /** 로그인 전 방문자: 날마다 센 순방문자의 합. 기간이 모두 세기 전이면 null */
   guests: number | null;
@@ -136,11 +146,11 @@ export interface AdminSales {
 
 /**
  * public.admin_rates(p_from, p_to, p_trend_from) — 한눈에 '재방문율·리텐션·결제 전환율'(2026-12-08 사용자 'admin 페이지에 재방문율, 리텐션, 결제 전환율도 보여주자').
- * 정의는 supabase/migrations/20261208150000_admin_rates.sql 머리말.
+ * 정의는 supabase/migrations/20261229160000_admin_rates_window.sql 머리말.
  */
 export interface AdminRates {
-  /** base = 앞 기간에 활동한 회원, back = 그중 이번 기간에도 활동한 회원. prev는 앞 기간의 같은 값 */
-  revisit: { cur: { base: number; back: number }; prev: { base: number; back: number }; daily: { date: string; base: number; back: number }[] };
+  /** 고른 기간과 상관없이 어제(to)까지 7일. base = 그 앞 7일에 활동한 회원, back = 그중 이 7일에도 활동한 회원. prev는 한 주 전의 같은 값, daily는 날마다 그날까지 7일(오늘은 0/0) */
+  revisit: { to: string; cur: { base: number; back: number }; prev: { base: number; back: number }; daily: { date: string; base: number; back: number }[] };
   /** 회원 탭 가입 주별 재방문을 합친 값(from = 묶음 첫 주 월요일) */
   retention: { from: string; n: number; d1Base: number; d1: number; d7Base: number; d7: number; d30Base: number; d30: number };
   /** 지금까지. trialsEnded = 체험이 끝난 사람, trialPaid = 그중 결제, payersNoTrial = 체험 없이 바로 결제한 사람 */
@@ -286,8 +296,52 @@ export function flowSteps(f: AdminOverview['flow'], heard: AdminHeard['period'] 
   ];
 }
 
-/** 가입한 주별 들은 사람. 들은 기록이 다 남은 주(HEARD_FROM이 든 주부터)만, 최근 먼저 최대 7주 */
-export const heardWeeks = (h: AdminHeard): AdminHeard['weeks'] => h.weeks.filter((w) => addDays(w.week, 6) >= HEARD_FROM).slice(0, 7);
+/** 그 주(월요일)에 가입한 사람의 들은 기록이 남아 있는지 */
+const heardKept = (week: string) => addDays(week, 6) >= HEARD_FROM;
+
+/** 그 주에 가입한 사람 중 들은 사람. 기록이 지워진 주나 못 읽었으면 null, 가입자가 없는 주는 admin_heard에 줄이 없으니 0 */
+export const heardIn = (h: AdminHeard | null, week: string): number | null => (h && heardKept(week) ? (h.weeks.find((w) => w.week === week)?.listened ?? 0) : null);
+
+// ── 누가 남고 언제 떠나나(admin_stay) ─────────────────────────────────────
+
+export interface StayWeek {
+  to: string;
+  /** '~12/28' */
+  label: string;
+  old: number;
+  new: number;
+  core: number;
+  total: number;
+  /** 막대 높이(px). 가장 많은 7일이 tall */
+  oldH: number;
+  newH: number;
+}
+
+export function stayWeeks(weeks: AdminStay['weeks'], tall: number): StayWeek[] {
+  const max = Math.max(1, ...weeks.map((w) => w.old + w.new));
+  const h = (v: number) => (v > 0 ? Math.max(3, Math.round((v / max) * tall)) : 0);
+  return weeks.map((w) => ({ ...w, label: `~${Number(w.to.slice(5, 7))}/${Number(w.to.slice(8, 10))}`, total: w.old + w.new, oldH: h(w.old), newH: h(w.new) }));
+}
+
+export interface LeavePart {
+  id: 'day0' | 'week' | 'stay';
+  label: string;
+  note: string;
+  n: number;
+  share: number | null;
+  /** 떠난 둘 중 많은 쪽(형광펜) */
+  most: boolean;
+}
+
+export function leaveParts(l: AdminStay['leave']): LeavePart[] {
+  const most = l.day0 + l.week === 0 ? null : l.day0 >= l.week ? 'day0' : 'week';
+  const part = (id: LeavePart['id'], label: string, note: string): LeavePart => ({ id, label, note, n: l[id], share: ratio(l[id], l.n), most: id === most });
+  return [
+    part('day0', '가입한 날만 쓰고 떠남', '그 뒤로 한 번도 안 옴'),
+    part('week', '일주일 안에 떠남', '마지막으로 온 날이 가입 1~6일 뒤'),
+    part('stay', '일주일 넘게 다님', `그중 2주 넘게 ${num(l.twoWeeks)}명`),
+  ];
+}
 
 // ── 재방문율·리텐션·결제 전환율 ──────────────────────────────────────────
 
@@ -305,17 +359,20 @@ export interface RetentionPoint {
   base: number;
 }
 
-/** 리텐션 곡선 점: 가입한 날(100%) → 다음 날 → 7일 뒤 → 30일 뒤(회원 탭 표와 같은 이름) */
+/**
+ * 리텐션 곡선 점: 가입한 날(100%) → 다음 날 → 7~13일 사이 → 30~36일 사이(회원 탭 표와 같은 이름). 이름을 '7일 뒤'로 줄이지 않는다:
+ * 이레 중 하루라도 오면 세는 값이라, 다른 앱이 말하는 7일째 당일 값보다 높다(2026-12-29에 22%와 13%)
+ */
 export function retentionPoints(r: AdminRates['retention']): RetentionPoint[] {
   return [
     { label: '가입한 날', share: r.n > 0 ? 1 : null, n: r.n, base: r.n },
     { label: '다음 날', share: ratio(r.d1, r.d1Base), n: r.d1, base: r.d1Base },
-    { label: '7일 뒤', share: ratio(r.d7, r.d7Base), n: r.d7, base: r.d7Base },
-    { label: '30일 뒤', share: ratio(r.d30, r.d30Base), n: r.d30, base: r.d30Base },
+    { label: '7~13일 사이', share: ratio(r.d7, r.d7Base), n: r.d7, base: r.d7Base },
+    { label: '30~36일 사이', share: ratio(r.d30, r.d30Base), n: r.d30, base: r.d30Base },
   ];
 }
 
-/** 날마다 재방문율(퍼센트, 반올림). 전날 온 회원이 없으면 null */
+/** 날마다 재방문율(그날까지 7일, 퍼센트, 반올림). 그 앞 7일에 온 회원이 없거나 아직 안 끝난 오늘은 null */
 export const revisitSeries = (daily: AdminRates['revisit']['daily']) => daily.map((d) => ({ date: d.date, v: d.base > 0 ? Math.round((d.back / d.base) * 100) : null }));
 
 // ── 체험·취소 예약 ─────────────────────────────────────────────────────
