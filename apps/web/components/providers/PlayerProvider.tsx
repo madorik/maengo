@@ -16,6 +16,7 @@ import { WAIT_DELAY_MS } from "@/lib/player/labels";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { checkBooster } from "@/lib/booster-check";
+import { dayWord } from "@/lib/briefing-when";
 import { whenVisible } from "@/lib/when-visible";
 import { hideMedia, newsArtwork, showMedia, type MediaAction } from "@/lib/native/media";
 import { PLAYLIST_MAX, playlistAudioUrl, playlistQuery } from "@/lib/playlist";
@@ -1570,8 +1571,8 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     }
   });
   const title = chapters[cur]?.title;
-  const mediaTitle = title ?? (playlist ? `플레이리스트 ${chapters.length || playlist.length}개` : `오늘 ${chapters.length}개 이어 듣기`);
-  const mediaAlbum = playlist ? "플레이리스트" : "오늘 소식";
+  const mediaTitle = title ?? (playlist ? `플레이리스트 ${chapters.length || playlist.length}개` : `${dayWord(data.date)} ${chapters.length}개 이어 듣기`);
+  const mediaAlbum = playlist ? "플레이리스트" : `${dayWord(data.date)} 소식`;
   /** 잠금 화면 진행 막대의 소식 하나 구간(에피소드 시각) */
   const mediaItemStartMs = chapters[cur]?.startMs;
   const mediaItemEndMs = chapters[cur]?.endMs;

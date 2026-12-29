@@ -696,6 +696,13 @@
 .outcome-mark[data-signal="red"] {
   --outcome-hl: #ffbdc1;
 }
+/* 오늘 움직일 포인트의 상승 요인·하락 요인(2026-12-29). 시장 색이라 오르면 빨강·내리면 파랑 */
+.outcome-mark[data-signal="up"] {
+  --outcome-hl: #ffbdc1;
+}
+.outcome-mark[data-signal="down"] {
+  --outcome-hl: #c3d6ff;
+}
 :root[data-theme="dark"] .outcome-mark {
   background-size: 100% 0.12em;
 }
@@ -705,8 +712,12 @@
 :root[data-theme="dark"] .outcome-mark[data-signal="neutral"] {
   --outcome-hl: #6b7089;
 }
-:root[data-theme="dark"] .outcome-mark[data-signal="red"] {
+:root[data-theme="dark"] .outcome-mark[data-signal="red"],
+:root[data-theme="dark"] .outcome-mark[data-signal="up"] {
   --outcome-hl: #ff6b76;
+}
+:root[data-theme="dark"] .outcome-mark[data-signal="down"] {
+  --outcome-hl: #5b9bff;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .outcome-mark {
@@ -718,8 +729,12 @@
   :root:not([data-theme="light"]) .outcome-mark[data-signal="neutral"] {
     --outcome-hl: #6b7089;
   }
-  :root:not([data-theme="light"]) .outcome-mark[data-signal="red"] {
+  :root:not([data-theme="light"]) .outcome-mark[data-signal="red"],
+  :root:not([data-theme="light"]) .outcome-mark[data-signal="up"] {
     --outcome-hl: #ff6b76;
+  }
+  :root:not([data-theme="light"]) .outcome-mark[data-signal="down"] {
+    --outcome-hl: #5b9bff;
   }
 }
 
@@ -1024,4 +1039,107 @@ html[data-unlock="1"] .pu-teaser::after {
   html[data-unlock] .pu-ring-2 {
     animation: none;
   }
+}
+
+/* 새 브리핑 도착(2026-12-29 1안, 사용자 '새로 받아온건지, 어제껀지 알수가없어' → '1안 괜찮네').
+   앱을 새로 켰을 때: 머리 스크립트가 단 data-fresh(lib/briefing-open.ts)와 머리의 data-arrive가 같은 브리핑이면 남색 머리가 위에서 한 번 내려오고 제목 밑줄이 그어진다.
+   켜 둔 채 바뀔 때: 앞 화면 사본(arrive-old) 위로 새 화면(arrive-page)이 내려온다(components/today/ArrivePage.tsx).
+   끝 모습은 늘 원래 모습이라 움직임이 없거나 멈춰도 머리는 보인다 */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-fresh="am"]:not([data-late]) [data-arrive="am"],
+  html[data-fresh="pm"]:not([data-late]) [data-arrive="pm"] {
+    animation: arrive-head 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 0.1s backwards;
+  }
+  html[data-fresh="am"] [data-arrive="am"] .photo-mark,
+  html[data-fresh="pm"] [data-arrive="pm"] .photo-mark,
+  .arrive-page .photo-mark {
+    /* 줄이 둘이면 첫 줄부터 이어서 그어지게 한 띠로 잇는다 */
+    -webkit-box-decoration-break: slice;
+    box-decoration-break: slice;
+    animation: arrive-mark 0.7s cubic-bezier(0.4, 0, 0.3, 1) 0.65s backwards;
+  }
+  /* 머리가 늦게 왔으면(data-late) 내려오지 않고 그 자리에서 밑줄만 긋는다 */
+  html[data-late] [data-arrive] .photo-mark {
+    animation-delay: 0.15s;
+  }
+  .arrive-page {
+    animation: arrive-page 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
+  }
+  /* 처음 여는 브리핑이면 대체 머리는 0.9초(lib/briefing-open.ts LATE_MS) 뒤에야 보인다: 잠깐 보였다 사라지고 다시 내려오지 않게 */
+  html:is([data-fresh="am"], [data-fresh="pm"]):not([data-late]) :is([data-head-wait], [data-sk-head]) {
+    visibility: hidden;
+  }
+  /* 로딩 화면이 덮고 있으면 걷힐 때까지 기다린다 */
+  html[data-cover] :is([data-arrive], [data-arrive] .photo-mark) {
+    animation-play-state: paused;
+  }
+  .when-in {
+    animation: when-in 0.25s ease-out backwards;
+  }
+  /* 금방 끝나는 확인은 '확인 중'이 번쩍이지 않게 조금 뒤에 보인다 */
+  .when-in[data-when="busy"] {
+    animation-delay: 0.15s;
+  }
+  .when-check {
+    animation: when-check 0.35s ease-out 0.1s backwards;
+  }
+  .when-bars i {
+    animation: when-bar 0.9s ease-in-out infinite;
+  }
+  .when-bars i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .when-bars i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+}
+.arrive-page {
+  position: relative;
+  z-index: 1;
+  background: var(--color-paper);
+}
+.arrive-old {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100vh;
+  overflow: hidden;
+  pointer-events: none;
+}
+.when-check {
+  stroke-dasharray: 1;
+}
+.when-bars i {
+  width: 4px;
+  border-radius: 1.5px;
+  background: var(--color-mango);
+  transform-origin: bottom;
+}
+/* 아침 브리핑 전이면 뼈대 머리도 흰색(어제 것이 올 자리) */
+html[data-fresh="wait"] [data-sk-head] {
+  background: var(--color-paper);
+}
+html[data-fresh="wait"] [data-sk-head] > * {
+  background: var(--color-snow);
+}
+@keyframes arrive-head {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0); }
+}
+@keyframes arrive-page {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0 0 calc(100% - 100vh) 0); }
+}
+@keyframes arrive-mark {
+  from { background-size: 0% 0.14em; }
+}
+@keyframes when-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes when-check {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes when-bar {
+  0%, 100% { transform: scaleY(0.45); }
+  50% { transform: scaleY(1); }
 }

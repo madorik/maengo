@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyScriptReview, echoes, periodFixes, rateProblems, scriptProblemsOf, scriptReviewPrompt, scriptSentences } from "../script-review";
+import { applyScriptReview, echoes, periodFixes, rateProblems, scriptProblemsOf, SCRIPT_REVIEW_SYSTEM, scriptReviewPrompt, scriptSentences } from "../script-review";
 
 const source = "날짜: 12월 24일 목요일, 출근길\n이슈 1: 뉴욕증시 상승\n나스닥 1.14% 상승. 미국에 상장된 한국 증시 ETF(+2.19%). 전 거래일(12월 23일) 코스피 기관 순매수 9,596억 원. 11월 물가 3.8% 상승, 예상 3.7%.";
 const script = [
@@ -106,4 +106,8 @@ test("해가 자료와 다른 것에 붙은 문장은 자료의 해로 고친다
   const out = periodFixes(given, [], src);
   assert.equal(out.paragraphs[3], "한국은행은 2029년 경제전망을 기존 계획보다 앞당겨 공개하기로 했습니다.");
   assert.match(out.notes[0]!.problem, /해가 자료와 다른/);
+});
+
+test("검수가 서버가 확인한 오늘 국내 증시 포인트를 예측이라고 지우지 않게 한다(2026-12-29)", () => {
+  assert.match(SCRIPT_REVIEW_SYSTEM, /'오늘 국내 증시'에 적힌 포인트·지켜볼 것은/);
 });

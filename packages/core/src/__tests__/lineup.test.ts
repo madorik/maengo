@@ -25,7 +25,7 @@ test('밤사이 뉴욕 마감: 지수+등락이면 마감, 장 시작·전망·�
   assert.ok(!isUsClose(c(8, '[뉴욕증시 마감] 다우 1.62%↓', { ageHours: 20 })));
 });
 
-test('오늘 우리 장 마감: 15시 20분 뒤 처음 보인 국내 지수 기사', () => {
+test('오늘 국내 증시 마감: 15시 20분 뒤 처음 보인 국내 지수 기사', () => {
   const now = new Date('2026-12-23T08:10:00Z'); // 17:10 KST
   assert.ok(isKrClose(c(1, '코스피, 외국인 매도에 2%대 하락…4000선 붕괴', { ageHours: 1 }), '2026-12-23', now));
   assert.ok(isKrClose(c(2, '[마감시황] 코스피 0.8% 상승 마감', { ageHours: 0.5 }), '2026-12-23', now));
@@ -49,7 +49,7 @@ test('홍보 글: 기부·평가·인증은 빼고, 지수 이름이 있으면 �
   assert.ok(!isPromo('기부 문화 확산에 코스피 상승'));
 });
 
-test('줄기: 출근길은 뉴욕 마감 → 지표 → 우리 장, 퇴근길은 장이 열린 날만 마감부터', () => {
+test('줄기: 출근길은 뉴욕 마감 → 지표 → 국내 증시, 퇴근길은 장이 열린 날만 마감부터', () => {
   assert.deepEqual(spineKinds('am', true), ['us-close', 'macro', 'kr-today']);
   assert.deepEqual(spineKinds('pm', true), ['kr-close', 'fx-rates']);
   assert.deepEqual(spineKinds('pm', false), ['fx-rates']);

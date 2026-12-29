@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WeekEvent } from '../issue-view';
-import { eventClock, nextEvent, todayEvent, watchClock } from '../today-event';
+import { eventClock, nextEvent, todayAgenda, todayEvents, watchClock } from '../today-event';
 
 const ev = (o: Partial<WeekEvent> & { index: number }): WeekEvent => ({ start: '2026-12-14', date: '2026-12-19', title: '일정', on: false, open: true, ...o });
+const todayEvent = (list: WeekEvent[], now: Date) => todayEvents(list, now)[0] ?? null;
 /** KST 날짜·시각 → Date */
 const kst = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00+09:00`);
 
@@ -65,4 +66,50 @@ test('다음 일정: 사흘 안 가장 가까운 것, 오늘 것과 결과 나�
   const list = [ev({ index: 0, date: '2026-12-31' }), ev({ index: 1, date: '2026-12-30' }), ev({ index: 2, date: '2026-12-29', open: false }), ev({ index: 3, date: '2027-01-01' })];
   assert.equal(nextEvent(list, now)?.index, 1);
   assert.equal(nextEvent([list[3]!], now), null);
+});
+
+test('오늘 일정: 배당락은 맨 위, 덧붙임은 따로, 달력은 오늘 날짜(2026-12-29 사용자 "오늘 있는 일정은 위에 표시해줘")', () => {
+  const now = kst('2026-12-29', '08:00');
+  const a = todayAgenda([ev({ index: 0, date: '2026-12-29', title: '미국 주택가격지수', clock: { text: '23:00', min: 1380 }, expect: '1.2%', expectPrev: '1.3%' })], now)!;
+  assert.equal(a.day, '2026-12-29');
+  assert.equal(a.isToday, true);
+  assert.deepEqual(a.rows.map((r) => [r.kind, r.title, r.note]), [
+    ['ops', '오늘 배당락', '오늘 산 주식부터 올해 결산배당 제외'],
+    ['event', '미국 주택가격지수', '시장 예상 1.2%'],
+  ]);
+});
+
+test('오늘 일정: 오늘 것이 있으면 퇴근길에도 오늘 날짜, 내일 이야기는 뒤로, 셋까지', () => {
+  const pm = todayAgenda([ev({ index: 0, date: '2026-12-29', title: '가' }), ev({ index: 1, date: '2026-12-29', title: '나' })], kst('2026-12-29', '17:20'))!;
+  assert.deepEqual(pm.rows.map((r) => r.title), ['오늘 배당락일', '가', '나']);
+  assert.equal(pm.day, '2026-12-29');
+  const only = todayAgenda([], kst('2026-12-29', '17:20'))!;
+  assert.deepEqual(only.rows.map((r) => [r.title, r.date]), [['오늘 배당락일', '2026-12-29'], ['내일 올해 마지막 거래일', '2026-12-30']]);
+});
+
+test('오늘 일정: 앞일만 있으면 그날 날짜 달력, 아침 7시 10분 전엔 어제 퇴근길 말("내일")이 아니라 오늘 말', () => {
+  const eve = todayAgenda([], kst('2026-12-28', '18:00'))!;
+  assert.deepEqual([eve.day, eve.isToday, eve.rows[0]!.title], ['2026-12-29', false, '내일 배당락']);
+  assert.equal(todayAgenda([], kst('2026-12-29', '06:30'))!.rows[0]!.title, '오늘 배당락');
+  // 금요일 퇴근길의 '월요일 휴장'은 월요일 날짜
+  assert.equal(todayAgenda([], kst('2027-02-26', '18:00'))!.day, '2027-03-01');
+});
+
+test('오늘 일정: 오늘 것이 없으면 다음 일정 하나, 막 나온 결과가 있으면 다음 일정은 빼고, 아무것도 없으면 null', () => {
+  const now = kst('2027-01-12', '08:00');
+  const next = ev({ index: 4, date: '2027-01-14', title: '한국은행 기준금리 결정', clock: { text: '오전', min: 600 } });
+  const a = todayAgenda([next], now)!;
+  assert.deepEqual([a.day, a.isToday, a.rows[0]!.note], ['2027-01-14', false, '목요일']);
+  // 리포트 제목의 앞마디가 이름, 뒷마디는 덧붙임(시장 예상이 있으면 그것)
+  const long = { ...next, title: '한국 12월 수출, 100.2% 웃돌면 반도체 기대' };
+  const row = todayAgenda([long], now)!.rows[0]!;
+  assert.deepEqual([row.title, row.note], ['한국 12월 수출', '목요일, 100.2% 웃돌면 반도체 기대']);
+  assert.equal(todayAgenda([{ ...long, expect: '95%' }], now)!.rows[0]!.note, '목요일, 시장 예상 95%');
+  assert.equal(todayAgenda([next], now, true), null);
+  assert.equal(todayAgenda([], now), null);
+});
+
+test('오늘 일정: 리포트 일정에 같은 배당락·휴장이 있어도 한 줄만', () => {
+  const a = todayAgenda([ev({ index: 0, date: '2026-12-29', title: '12월 결산법인 배당락일' })], kst('2026-12-29', '08:00'))!;
+  assert.deepEqual(a.rows.map((r) => r.title), ['오늘 배당락']);
 });

@@ -46,6 +46,7 @@ test('오늘의 증시 예상 칸: 뉴욕 지수는 받은 차례대로, 한국 
       { name: '나스닥', q: parseQuote(nasdaq) },
       { name: '필라델피아 반도체', q: parseQuote(sox) },
     ],
+    null,
     parseQuote(ewy),
     parseQuote(usdkrw),
     '2026-12-24',
@@ -62,7 +63,23 @@ test('오늘의 증시 예상 칸: 뉴욕 지수는 받은 차례대로, 한국 
   );
   assert.equal(p.basis, '뉴욕 12월 23일 마감 기준');
   // 뉴욕 값이 오래됐으면(연휴 지나 닷새째) 칸을 그리지 않는다
-  assert.equal(previewQuotes([{ name: '나스닥', q: parseQuote(nasdaq) }], parseQuote(ewy), parseQuote(usdkrw), '2026-12-29'), null);
+  assert.equal(previewQuotes([{ name: '나스닥', q: parseQuote(nasdaq) }], null, parseQuote(ewy), parseQuote(usdkrw), '2026-12-29'), null);
+});
+
+test('밤사이 숫자 칸: SK하이닉스(미국)를 받았으면 다우 자리에 넣고(등락만), 마감일이 다르면 다우 그대로(2026-12-29)', () => {
+  const us = [
+    { name: '다우', q: parseQuote(dowDown) },
+    { name: 'S&P 500', q: parseQuote(nasdaq) },
+    { name: '나스닥', q: parseQuote(nasdaq) },
+    { name: '필라델피아 반도체', q: parseQuote(sox) },
+  ];
+  const hynix = { ...ewy, closePrice: '88.10', fluctuationsRatio: '-2.37', compareToPreviousPrice: { code: '5', name: 'FALLING' } };
+  const p = previewQuotes(us, parseQuote(hynix), parseQuote(ewy), parseQuote(usdkrw), '2026-12-24')!;
+  assert.deepEqual(p.quotes.map((q) => q.name), ['S&P 500', '나스닥', '필라델피아 반도체', 'SK하이닉스(미국)', '한국 ETF', '원/달러']);
+  assert.deepEqual([p.quotes[3]!.value, p.quotes[3]!.pct], ['', -2.37]);
+  const old = previewQuotes(us, parseQuote({ ...hynix, localTradedAt: '2026-12-22T16:00:00-05:00' }), parseQuote(ewy), parseQuote(usdkrw), '2026-12-24')!;
+  assert.equal(old.quotes[0]!.name, '다우');
+  assert.equal(old.quotes.length, 6);
 });
 
 test('퇴근길: 오늘 끝난 국내 지수와 오늘 수급만', () => {
@@ -194,7 +211,7 @@ test('최근 쪽 기록이 없으면(마지막 기록이 일주일 넘게 앞서
   assert.equal(quoteStats(h, { day: '2026-12-24', value: 200 }), null);
 });
 
-test('원고에 넘기는 우리 장 앞 숫자: 미국 3대 지수는 빼고 한국 ETF·수급을 말로(2026-12-26)', () => {
+test('원고에 넘기는 국내 증시 앞 숫자: 미국 3대 지수는 빼고 한국 ETF·수급을 말로(2026-12-26)', () => {
   const board = { title: '밤사이 미국 증시', basis: '뉴욕 12월 23일 마감 기준', quotes: [{ name: '다우', value: '50,106.50', pct: 0.65 }, { name: '필라델피아 반도체', value: '9,831.27', pct: 1.75 }, { name: '한국 ETF', value: '', pct: 2.19 }] };
   const flow = { day: '2026-12-23', foreign: -30, institution: 9596, personal: -9839 };
   assert.deepEqual(scriptBoard(board, flow), [
@@ -202,6 +219,8 @@ test('원고에 넘기는 우리 장 앞 숫자: 미국 3대 지수는 빼고 �
     '미국에 상장된 한국 증시 ETF(+2.19%), 뉴욕 12월 23일 마감 기준',
     '전 거래일(12월 23일) 코스피 외국인 순매도 30억 원, 기관 순매수 9,596억 원',
   ]);
+  // 오늘 예상부터 말하는 원고는 전 거래일 코스피와 견줄 수 있게(2026-12-29)
+  assert.ok(scriptBoard(board, flow, { prev: { day: '2026-12-28', pct: -2.05 } }).includes('전 거래일(12월 28일) 코스피 −2.05%'));
   assert.deepEqual(scriptBoard(null, flow), []);
   assert.deepEqual(scriptBoard({ ...board, quotes: board.quotes.slice(0, 1) }, flow), []);
 });
@@ -219,4 +238,14 @@ test('공식 지수(공공데이터포털): 이름이 같은 줄만 오래된 �
   ]);
   assert.deepEqual(parseOfficialCloses({ OpenAPI_ServiceResponse: {} }, '코스피'), []);
   assert.deepEqual(parseOfficialCloses(null, '코스피'), []);
+});
+
+test('앵커에 넘기는 누가·업종은 부호를 말로 바꾼다(2026-12-29)', async () => {
+  const { spokenClose } = await import('../market-tape');
+  assert.deepEqual(spokenClose({ who: '외국인 +5,181억 원 · 기관 +1조 7,008억 원 · 개인 −2조 1,623억 원', where: '항공화물운송과물류 −4.94% · 자동차 −4.72%' }), {
+    who: '외국인 5,181억 원 순매수 / 기관 1조 7,008억 원 순매수(1조 원 넘게) / 개인 2조 1,623억 원 순매도(2조 원 넘게)',
+    where: '항공화물운송과물류 4.94% 하락 / 자동차 4.72% 하락',
+  });
+  assert.equal(spokenClose({ who: '외국인 −3,987억 원(3거래일 연속 순매도)', where: '' }).who, '외국인 3,987억 원 순매도, 3거래일 연속');
+  assert.deepEqual(spokenClose({ who: '', where: '' }), {});
 });

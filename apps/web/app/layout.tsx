@@ -9,6 +9,7 @@ import { NativeShell } from "@/components/NativeShell";
 import { NavProgress } from "@/components/NavProgress";
 import { ThemeSync } from "@/components/ThemeSync";
 import { APP_STORE_ID, SITE_DESCRIPTION, SITE_KEYWORDS, SITE_NAME, SITE_TITLE, appUrl } from "@/lib/site";
+import { FRESH_SCRIPT } from "@/lib/briefing-open";
 import { PAPER, THEME_SCRIPT } from "@/lib/theme";
 
 // 한글은 Pretendard(글자 범위별로 필요한 조각만 받는다), 숫자는 둥근 Nunito.
@@ -65,6 +66,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         {/* 설정 > 화면에서 고른 테마를 첫 그림부터(lib/theme.ts) */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        {/* 이 기기에서 처음 여는 브리핑이면 머리가 한 번 내려오게(lib/briefing-open.ts) */}
+        <script dangerouslySetInnerHTML={{ __html: FRESH_SCRIPT }} />
       </head>
       <body>
         <NavProgress />

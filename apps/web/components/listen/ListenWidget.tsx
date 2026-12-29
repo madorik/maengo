@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { track } from "@/lib/analytics";
+import { dayWord } from "@/lib/briefing-when";
 import { IconChevronDown, IconNext, IconPause, IconPlay, IconPrev } from "@/components/icons";
 import { BrandMango } from "@/components/BrandMango";
 import { PlayerMango } from "@/components/premium/PlayerMango";
@@ -20,7 +21,6 @@ import { setPlayerFolded, showFolded, usePlayerFolded } from "@/lib/player/fold"
 import { briefingKey, setProgram, useProgram, type Program } from "@/lib/player/program";
 import { playerMorphPending, subscribeTour } from "@/lib/premium-tour";
 import { slotName } from "@maengo/core/sections";
-import { kstDate } from "@maengo/core/kst";
 import { AnchorFace } from "./AnchorFace";
 import { AnchorPanel, BarsMark } from "./AnchorPanel";
 import { heardLinks, JustHeard } from "./JustHeard";
@@ -339,11 +339,11 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
     </footer>
   );
 
-  // 앵커 브리핑 쪽 막대 글자(2026-12-19 시안 A2): 큰 글씨는 '오늘 출근길 브리핑'(주말엔 오전·오후, 오늘 것이 아니면 '12월 5일 퇴근길 브리핑'),
+  // 앵커 브리핑 쪽 막대 글자(2026-12-19 시안 A2): 큰 글씨는 '오늘 출근길 브리핑'(주말엔 오전·오후, 어제 것이면 '어제 퇴근길 브리핑'),
   // 작은 글씨는 쉬는 중이면 '앵커 브리핑', 소리가 나거나 멈추면 그 상태
-  const [, mm, dd] = a.date.split("-").map(Number);
-  const dayLabel = mm && dd ? `${mm}월 ${dd}일 ${a.slotLabel}` : `${a.slotLabel} 브리핑`;
-  const anchorTitle = a.date === kstDate() ? `오늘 ${a.slotLabel} 브리핑` : `${dayLabel} 브리핑`;
+  // 어제 것은 '어제 퇴근길 브리핑'(2026-12-29 1안: 머리와 같은 말로)
+  const dayLabel = a.date ? `${dayWord(a.date)} ${a.slotLabel}` : a.slotLabel;
+  const anchorTitle = `${dayLabel} 브리핑`;
   const anchorSub =
     a.status === "loading"
       ? "준비하고 있어요"
@@ -370,7 +370,7 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
       {(
         [
           ["anchor", "앵커 브리핑"],
-          ["today", p.playlist ? "플레이리스트" : "오늘 소식"],
+          ["today", p.playlist ? "플레이리스트" : `${dayWord(data.date)} 소식`],
         ] as const
       ).map(([id, label]) => (
         <button

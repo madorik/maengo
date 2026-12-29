@@ -7,19 +7,19 @@ import { InsightFallback, InsightFlows, InsightHead } from "@/components/today/B
 import { EmptyToday } from "@/components/today/EmptyToday";
 import { FollowResultSheet } from "@/components/today/FollowResultSheet";
 import { MarketClose } from "@/components/today/MarketClose";
-import { MarketOps } from "@/components/today/MarketOps";
-import { MarketOvernight, MarketPreview } from "@/components/today/MarketPreview";
-import { JustOutRow, TodayEventRow } from "@/components/today/TodayEventRow";
+import { SameDay } from "@/components/today/SameDay";
+import { JustOutRow } from "@/components/today/JustOutRow";
+import { MarketOvernight, MarketPoints, MarketToday } from "@/components/today/MarketPreview";
+import { TodayAgenda } from "@/components/today/TodayAgenda";
 import { TodayList } from "@/components/today/TodayList";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
 import { anchorFull, firstDayOf, previewSpeech } from "@maengo/core/briefing-script";
-import { PREVIEW_PUBLIC } from "@maengo/core/market-call";
+import { PREVIEW_PUBLIC, isOdds } from "@maengo/core/market-call";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { justOutResult, prebuildFirstReport, weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
 import { pickHead } from "@/lib/head-match";
-import { kstDate } from "@maengo/core/kst";
-import { nextEvent, todayEvent } from "@/lib/today-event";
+import { todayAgenda, todayEvents } from "@/lib/today-event";
 import { todayEmptyData } from "@/lib/server/today-empty";
 import { getUserContext } from "@/lib/server/user-context";
 import { personalOn } from "@/lib/context";
@@ -56,7 +56,7 @@ export default function TodayPage() {
           <Suspense fallback={<InsightHead headline={null} />}>
             <TodayHead />
           </Suspense>
-          {/* 머리 바로 아래 '오늘 일정' 한 줄(2026-12-19 사용자 시안 C1). 인사이트를 기다리지 않고 따로 읽는다. 오늘 결과가 아직인 일정이 없으면 그리지 않는다 */}
+          {/* 머리 바로 아래 '오늘 일정'(2026-12-19 사용자 시안 C1, 2026-12-29 날짜 달력과 시장 운영 소식까지). 인사이트를 기다리지 않고 따로 읽는다. 보일 것이 없으면 그리지 않는다 */}
           <Suspense fallback={null}>
             <TodayEvent />
           </Suspense>
@@ -88,7 +88,7 @@ const loadInsight = cache(async () => {
     return null;
   });
   // 소식이 둘 이상인데 못 만들었으면 '만들지 못했어요'를 보인다(2026-11-13 사용자: 분석 중이 뜨다 말없이 사라지면 왜인지 알려 줘야 한다)
-  return { insight, items: data.items, failed: !insight && data.items.length >= 2, personalOff: !personalOn(ctx), date: data.date, slot: data.slot ?? ("am" as const) };
+  return { insight, items: data.items, failed: !insight && data.items.length >= 2, personalOff: !personalOn(ctx), date: data.date, slot: data.slot ?? ("am" as const), carried: !!data.carried };
 });
 
 /**
@@ -124,8 +124,8 @@ async function TodayHead() {
 }
 
 /**
- * 머리 아래 '오늘 일정' 한 줄(2026-12-19 사용자 시안 C1 '머리 아래 한 줄' 고름): 이번 주 리포트 일정 가운데 오늘(KST) 결과가 아직 안 나온 것, 여럿이면 앞으로 올 이른 것 하나.
- * 줄을 누르면 리포트의 그 일정으로(/report?d=&e=). 없으면(주말 등) 아무것도 그리지 않는다. 일정은 loadWeek를 이슈 분석과 같이 써서 더 읽지 않는다
+ * 머리 아래 '오늘 일정'(2026-12-19 사용자 시안 C1 → 2026-12-29 사용자 '오늘 있는 일정은 위에 표시해줘'): 시장 운영 소식(배당락·휴장)과 이번 주 리포트 일정 가운데 오늘(KST) 결과가 아직 안 나온 것.
+ * 발표·회의 줄을 누르면 리포트의 그 일정으로(/report?d=&e=). 보일 것이 없으면 아무것도 그리지 않는다. 일정은 loadWeek를 이슈 분석과 같이 써서 더 읽지 않는다
  */
 async function TodayEvent() {
   const [profile, week] = await Promise.all([requireProfile(), loadWeek()]);
@@ -135,12 +135,20 @@ async function TodayEvent() {
       prebuildFirstReport(profile).catch((e) => console.warn("[today] 첫 리포트 미리 만들기 실패", String((e as Error)?.message ?? e).slice(0, 160))),
     );
   }
-  // 오늘 일정 → 막 나온 결과 → 사흘 안 다음 일정 차례로 한 줄만(2026-12-26 점검: 앱에 온 회원도 절반 넘게 리포트를 보지 않았다)
-  const now = todayEvent(week);
-  const out = now ? null : await justOutResult(profile).catch(() => null);
-  if (out) return <JustOutRow out={out} />;
-  const event = now ?? nextEvent(week);
-  return event && <TodayEventRow event={event} premium={profile.plan === "plus"} today={kstDate()} />;
+  // 오늘 발표가 없거나 모두 나왔으면 막 나온 결과 한 줄, 그것도 없으면 사흘 안 다음 일정(2026-12-26 점검: 앱에 온 회원도 절반 넘게 리포트를 보지 않았다)
+  const now = new Date();
+  const out = todayEvents(week, now).length ? null : await justOutResult(profile).catch(() => null);
+  const agenda = todayAgenda(week, now, !!out);
+  return (
+    <>
+      {agenda && (
+        <SameDay>
+          <TodayAgenda agenda={agenda} premium={profile.plan === "plus"} />
+        </SameDay>
+      )}
+      {out && <JustOutRow out={out} />}
+    </>
+  );
 }
 
 /**
@@ -150,7 +158,7 @@ async function TodayEvent() {
 async function TodayFlows() {
   const profile = await requireProfile();
   // 장중 급변 알림 권유 줄(BreakingOffer)은 2026-12-12 설정과 함께 없앴다(1분 긴급 브리핑은 앱 알림을 켠 모두에게)
-  const [{ insight, items, personalOff, date, slot }, week] = await Promise.all([loadInsight(), loadWeek()]);
+  const [{ insight, items, personalOff, date, slot, carried }, week] = await Promise.all([loadInsight(), loadWeek()]);
   if (!insight) return null;
   // 앵커 브리핑은 플레이어의 '앵커 브리핑' 탭으로 듣는다(2026-12-06, 입구는 이슈 분석 제목 옆 버튼·브리핑 알림). 화면을 보낸 뒤 원고와 음성을 미리 만들어 둔다
   // (Free는 첫머리, Premium은 전부). 같은 날 사용자 'Free 계정에서 준비하고 있어요만 나오고 음성이 안 나와': 누를 때 만들면 원고·합성에 20~30초 걸려
@@ -169,19 +177,24 @@ async function TodayFlows() {
   // 머리가 짚은 이슈는 이슈 목록에서 뺀다(2026-12-19 점검 B2: 큰 제목·근거 줄·이슈 첫 줄이 같은 사실이라 첫 화면에 새 이슈가 둘뿐이었다).
   // 그 이슈는 머리(근거 줄)를 누르면 열린다. 근거 줄이 없는 머리면 열 곳이 없어 빼지 않는다. TodayHead와 같은 pickHead로 고른다(제목 글에 맞춰 다시 고른 흐름)
   const headFlow = insight.lead?.fact ? pickHead(insight.headline, insight.lead, insight.flows, items, (i) => !!(i.photo?.url ?? i.thumbnail)).flow : undefined;
-  // 오늘의 증시 예상(출근길·장 여는 날)은 큰 제목 아래·이슈 분석 위에 따로(2026-12-25 사용자 '메인 텍스트에 예상을 넣지 말고, 밑에 따로 넣어').
-  // 같은 날 '모두 다 해'(보고서 제안 1)로 약 20거래일 숨긴 채 기록·채점한 뒤 연다(core/market-call PREVIEW_PUBLIC): 그때까지 예상 칸과 퇴근길 아침 예상 점검은 화면에 보내지 않는다.
-  // 퇴근길은 오늘 장 마감 세 칸(누가·무엇이·어디가), 둘 다 해당하는 날엔 그 위에 시장 운영 소식 한 줄
-  const shown = PREVIEW_PUBLIC ? insight : { ...insight, preview: undefined, ...(insight.close ? { close: { ...insight.close, check: undefined } } : {}) };
-  // 예상을 숨긴 동안(또는 예상을 못 받은 아침)엔 밤사이 숫자 칸만(2026-12-26 사용자 '모두 다 해', 점검 제안 1). 12-26 전 형식은 예상 칸의 숫자로
-  const overnight = shown.preview ? null : (insight.overnight ?? (insight.preview ? { title: "밤사이 미국 증시", quotes: insight.preview.quotes, basis: insight.preview.basis } : null));
+  // 출근길: 국내 증시 예상(상승·하락 비율) → 밤사이 미국 증시 숫자 칸 → 오늘 움직일 포인트(2026-12-29 사용자 '다듬은 판으로 만들어줘'), 퇴근길: 오늘 장 마감.
+  // 큰 제목에는 예상을 넣지 않는다(2026-12-25 사용자 '메인 텍스트에 예상을 넣지 말고, 밑에 따로 넣어'). 시장 운영 소식은 머리 아래 오늘 일정으로 옮겼다(TodayEvent).
+  // 12-29 전에 저장한 예상은 아무에게도 보이지 않던 AI의 예상이라 비율이 없다(core/market-call isOdds). 그 칸도, 퇴근길 '아침 예상' 줄도 그리지 않는다
+  // 어제 출근길을 보여 주는 중이면(퇴근길을 못 받은 날 다음 아침) '오늘 예상'·'밤사이 미국 증시'·'오늘 움직일 포인트'는 지난 말이라 뺀다(2026-12-29). 켜 둔 채 날이 바뀐 때는 SameDay가 뺀다
+  const odds = PREVIEW_PUBLIC && !carried && isOdds(insight.preview?.odds) ? insight.preview.odds : undefined;
+  const preview = odds ? insight.preview : undefined;
+  const close = insight.close && (PREVIEW_PUBLIC && isOdds(insight.close.check?.odds) ? insight.close : { ...insight.close, check: undefined });
+  // 12-26 전 형식은 숫자 칸이 예상 안에만 있다
+  const overnight = carried ? null : (insight.overnight ?? (insight.preview ? { title: "밤사이 미국 증시", quotes: insight.preview.quotes, basis: insight.preview.basis } : null));
   return (
     <>
-      {shown.ops && <MarketOps ops={shown.ops} />}
-      {shown.preview && <MarketPreview preview={shown.preview} />}
-      {overnight && <MarketOvernight overnight={overnight} />}
-      {shown.close && <MarketClose close={shown.close} />}
-      <InsightFlows insight={insightForScreen(shown)} week={week} personalOff={personalOff} headFlow={headFlow} />
+      <SameDay>
+        {preview && odds && <MarketToday preview={preview} odds={odds} />}
+        {overnight && <MarketOvernight overnight={overnight} />}
+        {preview && <MarketPoints preview={preview} />}
+      </SameDay>
+      {close && <MarketClose close={close} date={date} />}
+      <InsightFlows insight={insightForScreen({ ...insight, preview: undefined })} week={week} personalOff={personalOff} headFlow={headFlow} />
     </>
   );
 }

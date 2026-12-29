@@ -8,7 +8,7 @@ import { baseScore, type RankCandidate } from './rankFeed';
 // 12-15~24 공통 전 브리핑 상위 10개를 보니 밤사이 뉴욕 마감이 2~7번째에 묻혔고, 퇴근길엔 12-21~24 나흘 모두 그날 코스피 마감이 빠졌다(마감 기사는 있었다).
 // 코인은 브리핑마다 2~4개(251개 중 45개, 거래소 지갑 이동·옵션 미결제약정 같은 잔소식), 건설사 기부·연탄·공정거래 평가 같은 홍보 글도 끼었다.
 // 그래서 브리핑 앞자리(줄기)를 정해 두고 나머지만 점수로 채운다:
-//   출근길: ① 밤사이 뉴욕 마감 ② 금리·물가·연준·환율 같은 큰 지표 ③ 오늘 우리 장에 닿는 소식
+//   출근길: ① 밤사이 뉴욕 마감 ② 금리·물가·연준·환율 같은 큰 지표 ③ 오늘 국내 증시에 닿는 소식
 //   퇴근길(장이 열린 날): ① 오늘 코스피·코스닥 마감 ② 환율·금리
 // 코인은 브리핑 하나에 하나까지(COIN_CAP), 홍보 글은 고르지 않는다. 판정은 제목·분류만 본다(순수 함수, 파이프라인 deliveries.ts commonFeed가 쓴다)
 
@@ -178,7 +178,7 @@ export function isUsClose(c: Pick<LineupCandidate, 'title' | 'ageHours'>, maxAge
 }
 
 /**
- * 오늘 우리 장 마감(퇴근길 첫 자리): 국내 지수 이름이 있고, 장이 끝난 15시 20분 뒤에 처음 보인 글.
+ * 오늘 국내 증시 마감(퇴근길 첫 자리): 국내 지수 이름이 있고, 장이 끝난 15시 20분 뒤에 처음 보인 글.
  * 15시 20분 뒤 지수 기사는 거의 마감 기사라 '마감' 말이 없어도 본다('코스피, 외국인 매도에 2%대 하락…4000선 붕괴')
  */
 export function isKrClose(c: Pick<LineupCandidate, 'title' | 'ageHours'>, date: string, now: Date): boolean {
@@ -233,7 +233,7 @@ export function isMacro(c: Pick<LineupCandidate, 'title' | 'topics'>): boolean {
   return c.topics.some((t) => t.topicId === 'macro' && t.relevance >= 0.7);
 }
 
-/** 오늘 우리 장에 닿는 소식(출근길 셋째 자리): 국내 지수·코스피·코스닥 소식, 어제 저녁 뒤(14시간 안), 어제 마감 기사 아님 */
+/** 오늘 국내 증시에 닿는 소식(출근길 셋째 자리): 국내 지수·코스피·코스닥 소식, 어제 저녁 뒤(14시간 안), 어제 마감 기사 아님 */
 export function isKrToday(c: Pick<LineupCandidate, 'title' | 'topics' | 'ageHours'>): boolean {
   if (c.ageHours > 14) return false;
   const t = c.title ?? '';
@@ -260,7 +260,7 @@ function fits(kind: SpineKind, c: LineupCandidate, date: string, now: Date, usCl
     case 'fx-rates':
       return c.ageHours <= 12 && !!c.title && FX_RATES.test(c.title) && !KR_INDEX.test(c.title) && !!marketDriver(c.title);
     case 'kr-today':
-      // 회사 하나의 상장·공시는 우리 장 전체 이야기가 아니다('제논, 코스닥 신규 상장'이 12-23 출근길 세 번째 자리였다, 2026-12-27)
+      // 회사 하나의 상장·공시는 국내 증시 전체 이야기가 아니다('제논, 코스닥 신규 상장'이 12-23 출근길 세 번째 자리였다, 2026-12-27)
       return isKrToday(c) && !isUsClose(c) && !['company', null].includes(marketDriver(c.title));
   }
 }
@@ -301,7 +301,7 @@ export const REOPEN_CAP = 2;
 const REOPEN_FADE_H = 240;
 
 /**
- * 쉬는 날(주말·휴장) 뒤 첫 출근길에 넣을, 우리 장이 멈춘 사이 나온 큰 증시 소식(2026-12-27 점검): 언론사 여러 곳이 다룬 소식을 큰 순서로.
+ * 쉬는 날(주말·휴장) 뒤 첫 출근길에 넣을, 국내 증시가 멈춘 사이 나온 큰 증시 소식(2026-12-27 점검): 언론사 여러 곳이 다룬 소식을 큰 순서로.
  * 쉬는 날 브리핑은 알림이 없고 읽는 사람도 적은데(12-19~27 하루 1~5명), 월요일 출근길은 그 브리핑에 나온 소식을 '이미 준 것'으로 빼고 새로움(18시간)으로 골라
  * 금요일 밤~일요일에 나온 큰 소식('트럼프 칩통제법 서명')을 말하지 않았다. 지수 마감은 따로 앞자리(us-close)가 있고 기업 하나의 소식은 뺀다.
  * 장이 멈춘 뒤의 일은 언제 나왔든 모두 월요일 9시에 처음 주가에 반영되니 오래됐다고 깎지 않는다(REOPEN_FADE_H). 전엔 사흘에 3분의 1로 깎아

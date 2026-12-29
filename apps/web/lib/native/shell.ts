@@ -5,6 +5,7 @@ import { SplashScreen } from "@capacitor/splash-screen";
 import { track } from "@/lib/analytics";
 import { appLinkPath } from "@/lib/app-client";
 import { stripBase } from "@/lib/base-path";
+import { uncoverArrival } from "@/lib/briefing-open";
 import { requestPlayerExpand } from "@/lib/float-dock";
 import { setProgram } from "@/lib/player/program";
 import { isPushFrom, sendPushOpen } from "@/lib/push-open";
@@ -32,8 +33,8 @@ export function startNativeShell(router: ShellRouter): () => void {
 
   // 웹이 화면에 붙었으니 로딩 화면을 걷는다. 1.4.1부터는 앱이 그리는 로딩 화면(LaunchCover, 웹을 못 불러오면 앱이 알아서 걷는다),
   // 그 전 앱은 시스템 스플래시(capacitor.config.ts 설정대로 3초 뒤 저절로 걷힌다)
-  void SplashScreen.hide();
-  void LaunchCover.hide().catch(() => {});
+  // 새 브리핑이 내려오는 움직임은 로딩 화면이 걷힌 뒤에 시작한다(lib/briefing-open.ts, 2026-12-29)
+  void Promise.allSettled([SplashScreen.hide(), LaunchCover.hide()]).then(uncoverArrival);
 
   // 바깥 링크(원문·유튜브)는 앱을 떠나지 않게 인앱 브라우저로 연다. 그냥 두면 Capacitor가 시스템 브라우저로 내보낸다
   const onClick = (e: MouseEvent) => {

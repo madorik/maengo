@@ -14,6 +14,7 @@ import { Signed } from "@/components/ui/Signed";
 import { useToast } from "@/components/ui/Toast";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
+import { dayWord } from "@/lib/briefing-when";
 import { arrowSign, figureText, keepNumbers } from "@/lib/insight-card";
 import { DIR_TEXT, dDay, figureParts, followableWatch, marketTile, railDate, railItems, railResults, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
 import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
@@ -203,10 +204,10 @@ export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: 
       {/* 제목 옆 '앵커 브리핑' 버튼은 없앴다(2026-12-19 사용자 시안 A2 '막대가 유일한 입구' 고름): 듣기는 아래 고정 막대(components/listen/ListenWidget.tsx)로만 */}
       <div className="pb-2">
         <h2 id="flows-title" className="text-[19px] font-black tracking-[-0.035em]">
-          오늘의 이슈 분석
+          {dayWord(data.date)}의 이슈 분석
         </h2>
       </div>
-      <ul aria-label="오늘의 이슈 분석" className="divide-y divide-line border-t border-line">
+      <ul aria-label={`${dayWord(data.date)}의 이슈 분석`} className="divide-y divide-line border-t border-line">
         {flows.map((f, k) =>
           k === hidden ? null : <IssueRow key={`${k}:${f.title}`} flow={f} today={today} onOpen={() => openFlow(k)} />,
         )}

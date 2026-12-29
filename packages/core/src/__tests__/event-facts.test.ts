@@ -109,7 +109,7 @@ test('국내 성장률 속보: 이름을 알아보고, 직전 값은 바로 앞 
   assert.deepEqual(krGdpLast('2027-04-22', [...points, { date: '2026Q4', value: -0.1 }]), { value: '0.1% 감소', basis: '전 분기 대비', period: '4분기' });
 });
 
-test('일본은행 지난 회의: 우리 장 가운데 나와 그날 장부터 본다, 앞으로의 날은 표가 지나면서 저절로', () => {
+test('일본은행 지난 회의: 국내 장중에 나와 그날 장부터 본다, 앞으로의 날은 표가 지나면서 저절로', () => {
   const p = pastReleases('boj', '2027-01-22');
   assert.equal(p.after, false);
   assert.equal(p.dates.at(-1), '2026-12-18');

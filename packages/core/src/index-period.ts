@@ -378,7 +378,7 @@ export function todayClose(periods: readonly IndexPeriod[], date: string): { lin
   const of = (name: string) => periods.find((p) => p.name === name && p.last.day === date && p.day != null);
   const [kospi, kosdaq] = [of('코스피'), of('코스닥')];
   if (!kospi) return null;
-  const cell = (p: IndexPeriod) => `${p.name} ${p.last.close.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}(${signed(p.day!, 2)}, 약 ${Math.abs(p.day!).toFixed(1)}%)`;
+  const cell = (p: IndexPeriod) => `${p.name} ${p.last.close.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}(${signed(p.day!, 2)}, 약 ${Math.abs(p.day!).toFixed(1).replace(/\.0$/, '')}%)`;
   const flat = (n: number) => Math.abs(n) < 0.05;
   const say = (p: IndexPeriod) => (flat(p.day!) ? '거의 제자리에서' : `약 ${Math.abs(p.day!).toFixed(1).replace(/\.0$/, '')}% ${p.day! > 0 ? '오른 채' : '내린 채'}`);
   const both = kosdaq && !flat(kosdaq.day!) ? `, 코스닥${flat(kospi.day!) || Math.sign(kosdaq.day!) !== Math.sign(kospi.day!) ? '은' : '도'} ${kosdaq.day! > 0 ? '올랐습니다' : '내렸습니다'}` : '';

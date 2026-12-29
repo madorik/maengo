@@ -505,8 +505,8 @@ export async function commonFeed(
     return (await recentFrom(rows, ctx, new Map()).catch(() => new Map<string, RecentOf>())).get(a.id) ?? { today: [], past: [], told: [] };
   };
   const mine = await receivedFrom(history);
-  // 쉬는 날(주말·휴장) 뒤 첫 출근길(2026-12-27): 쉬는 날 브리핑은 알림이 없어 거의 읽히지 않으므로, 우리 장이 멈춘 사이의 뉴욕 마감과 큰 소식은
-  // 쉬는 날 브리핑에 나왔어도 다시 고를 수 있게 한다(core/feed/lineup.ts reopenCandidates). 우리 장이 멈춘 때부터의 시간(시간 단위)
+  // 쉬는 날(주말·휴장) 뒤 첫 출근길(2026-12-27): 쉬는 날 브리핑은 알림이 없어 거의 읽히지 않으므로, 국내 증시가 멈춘 사이의 뉴욕 마감과 큰 소식은
+  // 쉬는 날 브리핑에 나왔어도 다시 고를 수 있게 한다(core/feed/lineup.ts reopenCandidates). 국내 증시가 멈춘 때부터의 시간(시간 단위)
   const lastOpen = lastTradingDay(ctx.date);
   const reopen = slot === 'am' && !isMarketClosedDate(ctx.date) && lastOpen < addDays(ctx.date, -1);
   const closedHours = (ctx.now.getTime() - Date.parse(`${lastOpen}T15:30:00+09:00`)) / HOUR;
@@ -607,7 +607,7 @@ export async function commonFeed(
   };
   await dropPast(usable());
   const keyOf = (r: RankedItem): SimilarityKey => ({ centroid: seen.get(r.clusterId)?.centroid ?? null, topicId: r.topicId, ageHours: seen.get(r.clusterId)?.ageHours ?? 0 });
-  // 앞자리(줄기, core/feed/lineup.ts): 출근길 ① 밤사이 뉴욕 마감 ② 큰 지표 ③ 오늘 우리 장, 퇴근길(장이 열린 날) ① 오늘 코스피·코스닥 마감 ② 환율·금리.
+  // 앞자리(줄기, core/feed/lineup.ts): 출근길 ① 밤사이 뉴욕 마감 ② 큰 지표 ③ 오늘 국내 증시, 퇴근길(장이 열린 날) ① 오늘 코스피·코스닥 마감 ② 환율·금리.
   // 자리마다 좋은 후보부터 요약해 되는 것 하나만. 없으면 그 자리는 비우고 점수로 채운다
   // 출근길엔 밤사이 나온 리포트 일정 결과를 먼저 챙긴다(뉴욕 마감 다음 자리)
   const night =
@@ -642,7 +642,7 @@ export async function commonFeed(
   const marketOpen = !isMarketClosedDate(ctx.date);
   const slots = spineCandidates(usable(), slot, { date: ctx.date, now: ctx.now, marketOpen, exclude });
   if (reopen) {
-    // 뉴욕 마감은 우리 장이 멈춘 뒤의 것이면 쉬는 날 브리핑에 나왔어도 맨 앞에 다시 쓴다(가장 최근 것부터)
+    // 뉴욕 마감은 국내 증시가 멈춘 뒤의 것이면 쉬는 날 브리핑에 나왔어도 맨 앞에 다시 쓴다(가장 최근 것부터)
     const us = spineCandidates(usable(), slot, { date: ctx.date, now: ctx.now, marketOpen, exclude: openExclude, usCloseHours: closedHours }).find((x) => x.kind === 'us-close');
     const at = slots.findIndex((x) => x.kind === 'us-close');
     if (us && at >= 0) slots[at] = us;

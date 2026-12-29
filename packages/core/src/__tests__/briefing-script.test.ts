@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexPeriod } from '../index-period';
-import { headlineFlow, carryMarks, anchorFull, carryNoteText, unsaidCarry, type ScriptCarry, opensElsewhere, reopenNote, briefingEditPrompt, firstDayOf, briefingScriptPrompt, briefingScriptSystem, cleanBriefingScript, HOLLOW_CLOSE, fixScriptPeriods, heldSentences, keepSentences, judgeIssues, PREVIEW_TAIL, previewOf, previewSpeech, sameAmounts, scriptSentenceOk, specSentences, spokenNumbers, spokenRanges, spokenZero, tidyJoins, withClose, withoutHollow, withUsDay } from '../briefing-script';
+import { withMoves, scriptGround, sentencesOf, anchorFull, briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, carryMarks, carryNoteText, cleanBriefingScript, firstDayOf, fixScriptPeriods, headlineFlow, heldSentences, HOLLOW_CLOSE, judgeIssues, keepSentences, opensElsewhere, PREVIEW_TAIL, previewOf, previewSpeech, reopenNote, sameAmounts, type ScriptCarry, scriptSentenceOk, specSentences, spokenNumbers, spokenRanges, spokenZero, tidyJoins, unsaidCarry, withClose, withoutCall, withoutHollow, withUsDay } from '../briefing-script';
 
 test('앵커 브리핑 끝까지: Premium은 늘, Free는 출근길만(2026-12-25)', () => {
   assert.equal(anchorFull(true, 'pm'), true);
@@ -135,13 +135,13 @@ test('첫 문단의 주제만 내거는 문장은 빼고 날짜 문장 다음에
   assert.match(briefingScriptSystem(), /주제만 내거는 말로 열지 않는다/);
 });
 
-test('우리 장 앞 숫자: 자료에 넣고, 규칙은 장이 열리는 날만 붙인다(2026-12-26)', () => {
+test('국내 증시 앞 숫자: 자료에 넣고, 규칙은 장이 열리는 날만 붙인다(2026-12-26)', () => {
   const input = { dateLabel: '12월 24일 목요일', slotLabel: '출근길', headline: '', issues: [], items: [], board: ['미국에 상장된 한국 증시 ETF(+2.19%), 뉴욕 12월 23일 마감 기준'] };
-  assert.match(briefingScriptPrompt(input), /\[우리 장 앞 숫자\]\n- 미국에 상장된 한국 증시 ETF\(\+2\.19%\)/);
-  assert.doesNotMatch(briefingScriptPrompt({ ...input, board: [] }), /우리 장 앞 숫자/);
-  assert.match(briefingScriptSystem({ board: true }), /\[우리 장 앞 숫자\]/);
-  assert.doesNotMatch(briefingScriptSystem({ board: true, marketClosed: true }), /\[우리 장 앞 숫자\]/);
-  assert.doesNotMatch(briefingScriptSystem(), /\[우리 장 앞 숫자\]/);
+  assert.match(briefingScriptPrompt(input), /\[국내 증시 앞 숫자\]\n- 미국에 상장된 한국 증시 ETF\(\+2\.19%\)/);
+  assert.doesNotMatch(briefingScriptPrompt({ ...input, board: [] }), /국내 증시 앞 숫자/);
+  assert.match(briefingScriptSystem({ board: true }), /\[국내 증시 앞 숫자\]/);
+  assert.doesNotMatch(briefingScriptSystem({ board: true, marketClosed: true }), /\[국내 증시 앞 숫자\]/);
+  assert.doesNotMatch(briefingScriptSystem(), /\[국내 증시 앞 숫자\]/);
 });
 
 // 2026-12-26 퇴근길 5번째 문단: 회사 이름을 말한 앞 문장이 숫자 검사에 걸려 빠지고 '두 회사의 시가총액은…'만 남았다
@@ -368,4 +368,114 @@ test('제품 규격 숫자는 읽지 않는다: 자료에서 빼고, 원고에 �
   const raw = { paragraphs: ['12월 28일 월요일 출근길 경제 브리핑입니다. 삼성전자 HBM4의 핀당 처리 속도는 16Gbps로 가장 빠릅니다.', '삼성전자가 2나노 공정으로 12단 HBM을 만듭니다. GDP는 2% 늘었습니다.'] };
   assert.deepEqual(specSentences(raw).map((x) => [x.paragraph, x.sentence]), [[1, '삼성전자 HBM4의 핀당 처리 속도는 16Gbps로 가장 빠릅니다.']]);
   assert.deepEqual(specSentences(null), []);
+});
+
+// ── 오늘 국내 증시를 앞두고 볼 것부터 말하기(2026-12-29) ──
+const TODAY = { points: ['메모리주 약세: 삼성전자·SK하이닉스에 부담(하락 요인)'], watch: '9시 개장 뒤, 외국인이 반도체를 사는지 보기' };
+
+test('오늘 볼 것이 있으면 앞 숫자 규칙 대신 간밤 뉴욕과 포인트부터 말하는 규칙을 붙이고 자료에 넣는다', () => {
+  const sys = briefingScriptSystem({ board: true, today: true });
+  assert.match(sys, /\[오늘 국내 증시\]/);
+  assert.match(sys, /오늘 국내 증시가 오를지 내릴지, 어떻게 출발하고 어떻게 끝날지, 몇 % 움직일지는 말하지 않는다/);
+  assert.doesNotMatch(sys, /글자 그대로 넣고/);
+  assert.doesNotMatch(briefingScriptSystem({ today: true, marketClosed: true }), /\[오늘 국내 증시\]/);
+  const text = briefingScriptPrompt({ dateLabel: '12월 29일 화요일', slotLabel: '출근길', headline: '', issues: [], items: [], today: TODAY });
+  assert.match(text, /- 포인트 1: 메모리주 약세/);
+  assert.match(text, /- 지켜볼 것: 9시 개장 뒤/);
+  assert.doesNotMatch(text, /비율|확률|예상/);
+});
+
+test('앵커는 오늘 국내 증시가 어떻게 될지 말하지 않는다(2026-12-29 사용자 "앵커는 그 얘기 안해도돼")', () => {
+  const head = '12월 29일 화요일 출근길 경제 브리핑입니다.';
+  for (const s of [
+    '오늘 국내 증시는 뚜렷한 방향 없이 보합권으로 출발할 것으로 예상합니다.',
+    '오늘 국내 증시는 하락 출발이 예상됩니다.',
+    '코스피는 오늘 오를 것으로 보입니다.',
+    '오늘 코스피는 하락 마감할 가능성이 큽니다.',
+    '코스피가 상승할 확률은 43%입니다.',
+  ])
+    assert.deepEqual(withoutCall([`${head} ${s} 간밤 뉴욕은 엇갈렸습니다.`], TODAY), [`${head} 간밤 뉴욕은 엇갈렸습니다.`], s);
+  // 지난 일, 먼 전망, 배당락, 업종에 닿는 부담·힘은 둔다
+  const ok = [
+    `${head} 어제 코스피는 약 2% 내린 채 마감했습니다.`,
+    '한 증권사는 내년 코스피가 더 오를 것으로 전망했습니다. 국내 증시는 배당락으로 낮은 값에서 시작할 것으로 보입니다.',
+    '메모리 반도체 하락은 국내 증시에 부담이 될 수 있습니다. 나스닥은 내린 채 마감했습니다.',
+  ];
+  assert.deepEqual(withoutCall(ok, TODAY), ok);
+  // 오늘 볼 것이 없는 브리핑(퇴근길·주말)은 손대지 않는다
+  const pm = ['오늘 국내 증시는 하락 출발이 예상됩니다.'];
+  assert.deepEqual(withoutCall(pm, undefined), pm);
+});
+
+test('간밤 뉴욕부터 말하는 원고는 네 문장 안에 큰 제목 이야기가 있으면 딴 이야기로 보지 않는다', () => {
+  const head = '12월 29일 화요일 출근길 경제 브리핑입니다.';
+  const ny = '간밤 뉴욕부터 보겠습니다. 나스닥은 약 0.4% 내렸습니다. 반면 필라델피아 반도체 지수는 올랐습니다. 한국 증시 ETF는 내렸습니다.';
+  assert.equal(opensElsewhere([`${head} ${ny}`], '필라델피아 반도체만 반등'), false);
+  // 큰 제목이 뉴욕 이야기가 아니면 그 일을 먼저 말해야 한다
+  const headline = '트럼프, 연준에 최저금리 요구';
+  assert.equal(opensElsewhere([`${head} 트럼프 대통령이 연준에 금리를 세계에서 가장 낮게 내리라고 요구했습니다. ${ny}`], headline), false);
+  assert.equal(opensElsewhere([`${head} ${ny}`, '트럼프 대통령이 연준을 압박했습니다.'], headline), true);
+  assert.match(reopenNote('뉴욕 반도체 엇갈려', '', '첫 문장'), /날짜 문장 바로 다음 문장/);
+});
+
+// ── 퇴근길 수급·업종(2026-12-29) ──
+const CLOSE_1228 = {
+  line: '코스피 5,139.09(−2.05%, 약 2.0%) · 코스닥 737.70(+0.06%, 약 0.1%)',
+  say: '코스피는 약 2% 내린 채 마감했고, 코스닥은 올랐습니다.',
+  who: '외국인 5,181억 원 순매수 / 기관 1조 7,008억 원 순매수(1조 원 넘게) / 개인 2조 1,623억 원 순매도(2조 원 넘게)',
+  where: '항공화물운송과물류 4.94% 하락 / 자동차 4.72% 하락',
+};
+
+test('수급·업종은 쓰는 쪽과 근거를 대조하는 쪽 모두에 넘긴다(12-28 퇴근길: 맞는 수급·자동차 문장이 근거 없음으로 지워졌다)', () => {
+  const input = { dateLabel: '12월 28일 월요일', slotLabel: '퇴근길', headline: '', issues: [], items: [], close: CLOSE_1228 };
+  for (const text of [briefingScriptPrompt(input), scriptGround(input)]) {
+    assert.match(text, /- 누가: .*개인 2조 1,623억 원 순매도/);
+    assert.match(text, /- 업종: .*자동차 4\.72% 하락/);
+    assert.doesNotMatch(text, /아침 예상/);
+  }
+  const script = [
+    '12월 28일 월요일 퇴근길 경제 브리핑입니다. 오늘 코스피는 약 2% 내린 채 마감했습니다.',
+    '외국인과 기관은 샀는데 개인이 2조 원 넘게 팔았습니다. 업종에서는 자동차가 크게 내렸습니다.',
+    '환율도 보겠습니다. 달러가 강했고 수입 기업들의 결제 수요도 있었습니다. 다만 수출 기업들이 달러를 팔면서 상승 폭은 줄었습니다.',
+    '채권에서는 만기가 긴 국고채 상장지수펀드가 크게 올랐습니다. 장기 금리가 넉 달 사이 눈에 띄게 내려온 덕분입니다. 단기 금리는 그보다 덜 내렸습니다.',
+    '내일은 배당락일입니다. 배당주는 배당 몫만큼 낮게 시작하는 날입니다. 지금까지 퇴근길 경제 브리핑이었습니다.',
+  ];
+  const kept = cleanBriefingScript({ paragraphs: script }, briefingScriptPrompt(input))!;
+  assert.deepEqual(kept.flatMap(sentencesOf), script.flatMap(sentencesOf));
+});
+
+test('퇴근길 원고 규칙에 아침 예상 이야기가 없다(2026-12-29 사용자 "앵커는 그 얘기 안해도돼")', () => {
+  assert.doesNotMatch(briefingScriptSystem({ slotLabel: '퇴근길', close: true }), /아침 예상|예상 점검/);
+});
+
+test('말투 예시는 그 브리핑이 여는 꼴에 맞추고, 베낄 사실·숫자가 없다', () => {
+  const sample = (o: Parameters<typeof briefingScriptSystem>[0]) => /○월 ○일[\s\S]*?브리핑이었습니다\./.exec(briefingScriptSystem(o))![0];
+  const am = sample({ slotLabel: '출근길', today: true });
+  const pm = sample({ slotLabel: '퇴근길', close: true });
+  const off = sample({ slotLabel: '오전', marketClosed: true, today: true, close: true });
+  assert.match(am, /오늘 움직일 포인트는/);
+  assert.doesNotMatch(am, /예상합니다|출발/);
+  assert.match(pm, /오늘 코스피는/);
+  assert.doesNotMatch(off, /국내 증시|코스피/);
+  for (const s of [am, pm, off]) assert.doesNotMatch(s, /\d|흐름입니다|셈입니다/);
+});
+
+test('간밤 마감과 반대로 말한 종목은 이름만 뺀다(2026-12-29 연습: 오른 AMD를 약세로)', () => {
+  const moves = [{ name: /마이크론/, pct: -1.81 }, { name: /AMD/, pct: 0.63 }];
+  const one = (s: string) => withMoves([s], moves);
+  assert.deepEqual(one('나스닥은 0.38% 내렸고, 규제 우려에 마이크론과 퀄컴, AMD가 약세를 보였습니다.'), ['나스닥은 0.38% 내렸고, 규제 우려에 마이크론과 퀄컴이 약세를 보였습니다.']);
+  assert.deepEqual(one('AMD와 마이크론이 내렸습니다.'), ['마이크론이 내렸습니다.']);
+  assert.deepEqual(one('마이크론과 퀄컴, AMD 등 반도체주가 하락했습니다.'), ['마이크론과 퀄컴 등 반도체주가 하락했습니다.']);
+  // 이름이 하나뿐이면 문장째, 맞는 말과 간밤 등락이 아닌 말은 그대로
+  assert.deepEqual(one('뉴욕부터 보겠습니다. AMD는 내렸습니다.'), ['뉴욕부터 보겠습니다.']);
+  for (const s of ['마이크론이 내려 삼성전자에는 부담이 될 수 있습니다.', '마이크론은 올해 크게 올랐습니다.', 'AMD 매출이 하락했습니다.']) assert.deepEqual(one(s), [s]);
+  const input = { dateLabel: '12월 29일 화요일', slotLabel: '출근길', headline: '', issues: [], items: [], stocks: [{ ref: 'AMD', name: 'AMD', pct: 0.63 }] };
+  for (const text of [briefingScriptPrompt(input), scriptGround(input)]) assert.match(text, /\[미국 주요 종목 마감\].*\n- AMD 0\.63% 상승/);
+  assert.match(briefingScriptSystem({ stocks: true }), /반대로 적은 종목은 이름을 말하지 않는다/);
+});
+
+test('개장 뒤 볼 것은 내용 없는 맺음말로 보고 빼지 않는다(2026-12-29 연습)', () => {
+  const s = '개장 뒤 외국인이 반도체를 사는지도 지켜봐야 합니다.';
+  assert.equal(withoutHollow(s), s);
+  assert.notEqual(withoutHollow('정책 결정이 시장에 미칠 영향을 지켜봐야 합니다.'), '정책 결정이 시장에 미칠 영향을 지켜봐야 합니다.');
 });

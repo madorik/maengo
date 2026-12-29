@@ -4,7 +4,8 @@ import { slotName } from '@maengo/core/sections';
 import type { IndexPeriod, WrongWeek } from '@maengo/core/index-period';
 import type { RateNow } from '@maengo/core/rate-way';
 import { trustScore, type Trust } from '@maengo/core/trust';
-import { REVIEW_SCHEMA, REVIEW_SYSTEM, applyReview, housingProblems, fixFlowPeriods, fixFlowRates, fixFlowSizes, periodProblems, problemsOf, rateProblems, reviewPrompt, reviewTargets, sizeProblems, trustActions, trustProblems, trustTargets, withRates, wrongWeeks, type BriefingReview, type ReviewItem, type ReviewNote, type ReviewProblem } from '../briefing-review';
+import { REVIEW_SCHEMA, REVIEW_SYSTEM, applyReview, housingProblems, nightProblems, fixFlowPeriods, fixFlowRates, fixFlowSizes, periodProblems, problemsOf, rateProblems, reviewPrompt, reviewTargets, sizeProblems, trustActions, trustProblems, trustTargets, withRates, wrongWeeks, type BriefingReview, type ReviewItem, type ReviewNote, type ReviewProblem } from '../briefing-review';
+import type { NightMoves } from '../night-moves';
 import type { TodayData } from '../types';
 import type { BriefingInsight } from './briefing-insight';
 import { openAiKey, openaiJson } from './openai';
@@ -34,6 +35,8 @@ export interface ReviewInput {
   advises: (text: string) => boolean;
   /** 지수의 한 주·한 달·올해 등락(market-tape indexPeriods). 소식이 틀려도 우리 종가로 고친다 */
   periods?: readonly IndexPeriod[];
+  /** 출근길: 간밤 뉴욕 마감(반도체 지수·종목). 제목·알림·이슈 줄이 반대로 말하면 고친다(lib/night-moves) */
+  night?: NightMoves | null;
   /** 연준·한국은행이 가장 최근에 바꾼 방향(core/rate-way). 금리 이야기의 방향을 이것과도 견준다 */
   rates?: RateNow;
   /** 쉬는 날 뒤 첫 출근길이면 쉬기 시작한 날(briefing-insight reopenSince) */
@@ -60,7 +63,10 @@ export function reviewItems(items: TodayData['items']): ReviewItem[] {
 function fixByRules(given: BriefingInsight, input: ReviewInput, items: ReviewItem[], before: readonly WrongWeek[] = []): { insight: BriefingInsight; notes: ReviewNote[] } {
   const periods = input.periods ?? [];
   const env = { items, known: input.known.join(' '), advises: input.advises, date: input.date, since: input.since };
-  const sized = applyReview(given, sizeProblems(given, items), env);
+  // 간밤 마감과 반대인 말 먼저(재검토 뒤에도 다시: 12-29 큰 제목 '반도체주 약세'는 재검토가 넣은 말이었다)
+  const told = applyReview(given, nightProblems(given, input.night), env);
+  const sizes = applyReview(told.insight, sizeProblems(told.insight, items), env);
+  const sized = { insight: sizes.insight, notes: [...told.notes, ...sizes.notes] };
   const insight = { ...sized.insight, flows: sized.insight.flows.map((f) => fixFlowSizes(f, items)) };
   if (!periods.length) return { insight, notes: sized.notes };
   // 처음 글에서 틀린 것으로 밝혀진 숫자는 검수 뒤에도 기억한다(제목만 고쳐지고 다른 칸에 같은 숫자가 남는다)

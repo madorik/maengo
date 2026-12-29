@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { contextFactItems } from '@maengo/core/context';
 import { basisLabel, factBases, findLinks, fixClaims, politicsToMarket, recentBases, sectionBases, trimVague, whenOf, cleanRowTitle, usShockRules, usSessionOvernight, staleHeadRules, DOMESTIC_CALL, marketLinkRules, overnightResultRules, sideStoryRules, cameOut, carryLines, carryRules, uncarried } from '../insight-rules';
+import { reachFor } from '../market-preview';
 
 // 2026-11-13 맞춤 인사이트 품질 검토에서 운영에 실제로 나간 문장들로 시험한다
 
@@ -380,13 +381,21 @@ test('오늘의 증시 예상(2026-12-25): 출근길 큰 제목에 남은 오늘
   assert.ok(!DOMESTIC_CALL.test('코스피 반등에도 외국인 13일 연속 매도'));
   assert.ok(!DOMESTIC_CALL.test('국민연금 주식 허용폭 조정, 국내 증시 수급 완충 축소'));
   assert.ok(!DOMESTIC_CALL.test('코스피 5000선 붕괴'));
-  const am = marketLinkRules('2026-12-23', false, { tape: true, morning: false });
+  const am = marketLinkRules('2026-12-23', false, { tape: true, odds: true });
   assert.match(am, /preview/);
+  // 비율은 서버가 계산하고 AI는 방향을 말하지 않는다(2026-12-29 사용자 '예상해주지말자, 퍼센트로하자'): 계산이 없는 아침엔 그 칸을 쓰라는 말도 없다
+  assert.match(am, /어느 쪽으로 갈지는 말하지 않는다/);
+  // 비율과 이유 두 줄은 서버가 쓴다: 까닭·한마디를 AI에게 받지 않는다(2026-12-29 '보합빼고 상승, 하락 비율로')
+  assert.doesNotMatch(am, /· (?:focus|claim): 오늘|비율이 그렇게 나온|보합/);
+  assert.doesNotMatch(marketLinkRules('2026-12-23', true, { tape: true }), /아침 예상/);
+  assert.doesNotMatch(marketLinkRules('2026-12-23', false, { tape: true }), /preview/);
+  // 12-29 출근길: 오른 AMD를 '반도체주 약세'에 넣었다
+  assert.match(marketLinkRules('2026-12-23', false, { tape: true }), /오른 회사를 '약세'에/);
   assert.match(am, /flows에 오늘 장 예상 흐름을 따로 만들지 않는다/);
   assert.doesNotMatch(am, /첫 흐름\(flows\[0\]\)은 kind market/);
   // 장이 쉬는 날·숫자판이 없으면 붙이지 않는다
-  assert.equal(marketLinkRules('2026-12-25', false, { tape: true, morning: false }), '');
-  assert.equal(marketLinkRules('2026-12-23', false, { tape: false, morning: false }), '');
+  assert.equal(marketLinkRules('2026-12-25', false, { tape: true }), '');
+  assert.equal(marketLinkRules('2026-12-23', false, { tape: false }), '');
 });
 
 test('밤사이 나온 일정 결과: 있을 때만 규칙을 붙이고 이름을 모두 적는다(2026-12-26)', () => {
@@ -491,4 +500,11 @@ test('바뀐 소식·놓친 소식(2026-12-28): 지금 상태로 쓰게 하고, 
   assert.match(staleHeadRules(items, '2026-12-28', true), /소식 id 1, 2는 퇴근길/);
   assert.deepEqual(['2026-12-27T10:00:00Z', '2026-12-27T18:00:00Z', '2026-12-27T21:35:00Z', '2026-12-28T01:00:00Z', null].map((t) => cameOut(t, '2026-12-28')), ['간밤', '간밤', '오늘 아침', '오늘 오전', '오늘 오전']);
   assert.deepEqual(uncarried([1, 2], [{ ids: [1, 3] }]), [2]);
+});
+
+test('포인트 지시문의 예시도 거르기를 지난다: 한 예시에 힘과 부담을 같이 두지 않는다(2026-12-29: 예시 "수출주엔 힘, 외국인 수급엔 부담"을 AI가 따라 했다)', () => {
+  const line = marketLinkRules('2026-12-29', false, { tape: true, odds: true }).split('\n').find((l) => l.includes('- reach:'))!;
+  const examples = [...line.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+  assert.ok(examples.length >= 2);
+  for (const e of examples) assert.ok(reachFor(e, 'up') === e || reachFor(e, 'down') === e, e);
 });

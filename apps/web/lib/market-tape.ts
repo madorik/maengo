@@ -97,12 +97,16 @@ export interface TapeQuote {
   note?: string;
 }
 
+/** SK하이닉스 미국 주식예탁증서(2026-07 상장, SKHY) 칸 이름 */
+export const HYNIX_US = 'SK하이닉스(미국)';
+
 /**
- * 오늘의 증시 예상 칸(2026-12-25 사용자 '메인 텍스트에 예상을 넣지 말고, 밑에 따로 넣어. 오늘의 증시 예상이라는 항목으로')에 보일 밤사이 숫자와 기준 줄.
- * AI가 쓰지 않고 숫자판 값을 그대로 옮긴다: 뉴욕 지수들(가장 늦은 마감일 것만, 받은 차례대로), 한국 ETF·원/달러(날짜가 너무 지나지 않았으면). 뉴욕 값이 없으면 null
+ * 출근길 밤사이 숫자 칸과 기준 줄. AI가 쓰지 않고 숫자판 값을 그대로 옮긴다: 뉴욕 지수들(가장 늦은 마감일 것만, 받은 차례대로), SK하이닉스(미국)·한국 ETF·원/달러(날짜가 너무 지나지 않았으면).
+ * 뉴욕 값이 없으면 null. 다우는 SK하이닉스(미국)를 못 받은 날에만 넣어 여섯 칸을 채운다(2026-12-29 '1안 다듬은 판': 국내 출발을 더 잘 말해 주는 값으로. 최근 110일 시작 방향이 다우와 같은 날 56%, SK하이닉스 65%)
  */
 export function previewQuotes(
   us: readonly { name: string; q: Quote | null }[],
+  hynix: Quote | null,
   ewy: Quote | null,
   fx: Quote | null,
   date: string,
@@ -110,14 +114,16 @@ export function previewQuotes(
   const latest = usLatest(us, date);
   if (!latest) return null;
   const fresh = (q: Quote | null): q is Quote => !!q && daysBetween(q.day, date) >= 0 && daysBetween(q.day, date) <= US_STALE_DAYS;
-  const quotes: TapeQuote[] = latest.same.map((x) => ({ name: x.name, value: comma(x.q.value, 2), pct: x.q.pct }));
-  // 한국 ETF는 달러 값 대신 등락을 크게(2026-12-26 점검: '126.69달러'는 읽는 사람에게 뜻이 없고, 우리 장 출발을 가늠하는 건 등락이다)
+  const adr = hynix?.closed && hynix.day === latest.day ? hynix : null;
+  const quotes: TapeQuote[] = latest.same.filter((x) => !adr || x.name !== '다우').map((x) => ({ name: x.name, value: comma(x.q.value, 2), pct: x.q.pct }));
+  // 뉴욕에 상장된 둘은 달러 값 대신 등락을 크게(2026-12-26 점검: '126.69달러'는 읽는 사람에게 뜻이 없고, 국내 증시 출발을 가늠하는 건 등락이다)
+  if (adr) quotes.push({ name: HYNIX_US, value: '', pct: adr.pct });
   if (fresh(ewy) && ewy.closed) quotes.push({ name: '한국 ETF', value: '', pct: ewy.pct });
   if (fresh(fx)) quotes.push({ name: '원/달러', value: `${comma(fx.value, 2)}원`, pct: fx.pct });
   return { quotes, basis: `뉴욕 ${dayText(latest.day)} 마감 기준`, day: latest.day };
 }
 
-/** 밤사이 숫자 칸만(오늘의 증시 예상을 숨긴 동안, BriefingInsight.overnight) */
+/** 출근길 밤사이 숫자 칸(BriefingInsight.overnight) */
 export interface OvernightBoard {
   title: string;
   quotes: TapeQuote[];
@@ -340,6 +346,23 @@ export function closeBoard(
   return { quotes, basis: `${dayText(date)} 15:30 마감 기준`, who, where: sectorWhere(sectors, kospi.pct) };
 }
 
+/**
+ * 앵커 원고에 넘기는 '누가'·'업종'(2026-12-29, core/briefing-script close.who·where). 화면 칸과 같은 값인데 귀로 읽기 쉽게 부호를 말로 바꾼다:
+ * '개인 −2조 1,623억 원' → '개인 2조 1,623억 원 순매도(2조 원 넘게)', '자동차 −4.72%' → '자동차 4.72% 하락'
+ */
+export function spokenClose(board: Pick<CloseBoard, 'who' | 'where'>): { who?: string; where?: string } {
+  const parts = (t: string) => t.split(' · ').filter(Boolean);
+  const who = parts(board.who).flatMap((p) => {
+    const m = /^(\S+) ([+−])((?:(\d+)조\s?)?[\d,]*억? ?원)(?:\((\d+거래일 연속) 순매[수도]\))?$/.exec(p);
+    return m ? [`${m[1]} ${m[3]} ${m[2] === '+' ? '순매수' : '순매도'}${m[4] ? `(${m[4]}조 원 넘게)` : ''}${m[5] ? `, ${m[5]}` : ''}`] : [];
+  });
+  const where = parts(board.where).flatMap((p) => {
+    const m = /^(.+) ([+−])([\d.]+%)$/.exec(p);
+    return m ? [`${m[1]} ${m[3]} ${m[2] === '+' ? '상승' : '하락'}`] : [];
+  });
+  return { ...(who.length ? { who: who.join(' / ') } : {}), ...(where.length ? { where: where.join(' / ') } : {}) };
+}
+
 /** 어디가: 지수 방향과 같은 쪽으로 움직인 업종 둘(업종 안 절반 넘는 종목이 같은 쪽). 보합(±0.3% 안)이면 오른 것·내린 것 하나씩 */
 function sectorWhere(groups: readonly NaverIndustry[] | null | undefined, indexPct: number): string {
   const list = (groups ?? [])
@@ -477,18 +500,23 @@ export function withNotes(quotes: readonly TapeQuote[], notes: ReadonlyMap<strin
   });
 }
 
-/** 앵커 원고에 넘기는 '우리 장 앞 숫자'에 쓰는 칸(미국 3대 지수는 뉴욕 마감 이슈가 이미 말한다) */
+/** 앵커 원고에 넘기는 '국내 증시 앞 숫자'에 쓰는 칸(미국 3대 지수는 뉴욕 마감 이슈가 이미 말한다) */
 const BOARD_NAMES = new Set(['필라델피아 반도체', '한국 ETF', '원/달러']);
+/** 오늘 국내 증시를 앞두고 볼 것부터 말하는 원고는 뉴욕과 견주는 문단이 따로 있어, 큰 제목이 뉴욕 이야기가 아닌 날에도 나스닥을 말할 수 있어야 한다(2026-12-29) */
+const TODAY_BOARD_NAMES = new Set(['나스닥', ...BOARD_NAMES]);
 
 /**
- * 출근길 앵커 원고의 우리 장 앞 숫자(core/briefing-script BriefingScriptInput.board, 2026-12-26): 화면에 보이는 밤사이 숫자 칸과 전 거래일 코스피 외국인·기관 수급.
- * 둘 다 이슈 분석에 저장된 값이라 화면과 원고가 같은 숫자를 말한다. 이름 붙은 칸이 없으면 빈 배열
+ * 출근길 앵커 원고의 국내 증시 앞 숫자(core/briefing-script BriefingScriptInput.board, 2026-12-26): 화면에 보이는 밤사이 숫자 칸과 전 거래일 코스피 외국인·기관 수급.
+ * 둘 다 이슈 분석에 저장된 값이라 화면과 원고가 같은 숫자를 말한다. 이름 붙은 칸이 없으면 빈 배열.
+ * today면 나스닥도, prev(전 거래일 코스피 등락)가 있으면 '한국 ETF가 어제 코스피보다 덜 내렸다'처럼 견줄 수 있게 그 줄도 넣는다
  */
-export function scriptBoard(board: OvernightBoard | null | undefined, flow: FlowDay | null | undefined): string[] {
-  const quotes = (board?.quotes ?? []).filter((q) => BOARD_NAMES.has(q.name));
+export function scriptBoard(board: OvernightBoard | null | undefined, flow: FlowDay | null | undefined, opts: { today?: boolean; prev?: { day: string; pct: number } | null } = {}): string[] {
+  const names = opts.today ? TODAY_BOARD_NAMES : BOARD_NAMES;
+  const quotes = (board?.quotes ?? []).filter((q) => names.has(q.name));
   if (!board || !quotes.length) return [];
   const lines = quotes.map((q) => `${q.name === '한국 ETF' ? '미국에 상장된 한국 증시 ETF' : q.name}${q.value ? ` ${q.value}` : ''}(${pctText(q.pct)})${q.note ? `, ${q.note}` : ''}, ${board.basis}`);
   const side = (name: string, n: number) => `${name} ${n < 0 ? '순매도' : '순매수'} ${wonText(Math.abs(n)).replace(/^\+/, '')}`;
+  if (opts.prev) lines.push(`전 거래일(${dayText(opts.prev.day)}) 코스피 ${pctText(opts.prev.pct)}`);
   if (flow) lines.push(`전 거래일(${dayText(flow.day)}) 코스피 ${side('외국인', flow.foreign)}, ${side('기관', flow.institution)}`);
   return lines;
 }

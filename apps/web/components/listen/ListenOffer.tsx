@@ -9,6 +9,7 @@ import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
+import { briefingName } from "@/lib/briefing-when";
 import { useTourPhase } from "@/lib/feature-tour-state";
 import { requestPlayerOpen } from "@/lib/float-dock";
 import { LISTEN_OFFER_DELAY_MS, LISTEN_OFFER_IDLE_MS, LISTEN_OFFER_KEY, LISTEN_OFFER_SEEN_MS, listenOfferKind, type ListenOfferKind } from "@/lib/listen-offer";
@@ -230,11 +231,13 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
 
 /** 막대 자리에서 커지는 권유. 고른 목소리의 앵커 얼굴(망고 테두리), 두 줄 질문, 괜찮아요 / 네, 들을게요 */
 export function ListenOfferCard({ offer }: { offer: ListenOffer }) {
-  const { data } = useToday();
+  const { data, old } = useToday();
   const p = usePlayer();
   const a = useAnchor();
   if (!offer.kind) return null;
-  const name = `${slotName(data.slot ?? "am", data.date)} 브리핑`;
+  // 아침 브리핑 전이면 '어제 퇴근길 브리핑'(2026-12-29: 어제 것인데 '퇴근길 브리핑'이라고만 물었다)
+  const slot = data.slot ?? "am";
+  const name = `${old ? briefingName(data.date, slot) : slotName(slot, data.date)} 브리핑`;
   const resume = offer.kind === "resume";
   const pct = resume && a.durMs ? Math.min(100, Math.round((a.posMs / a.durMs) * 100)) : 0;
   return (

@@ -3,6 +3,7 @@ import { freeBriefingKey, type BriefingGroup } from '../listen-free';
 import 'server-only';
 import { tidyAmount } from '@maengo/core/amount';
 import { briefText } from '@maengo/core/josa';
+import { briefingKey } from '../briefing-when';
 import { isNotPhoto } from '../photo';
 import { articleToken } from './share-token';
 import { cache } from 'react';
@@ -44,7 +45,7 @@ function readSeconds(text: string): number {
 /**
  * 지금 보여 줄 브리핑(2026-11-10 하루 두 번). 오전이면 출근길, 오후면 퇴근길. 퇴근길 소식이 아직 없으면(오후 배송 전) 출근길을 계속 보여 준다
  */
-function displaySlot(rows: readonly FeedRow[], now = new Date()): BriefingSlot {
+function displaySlot(rows: readonly Pick<FeedRow, 'slot'>[], now = new Date()): BriefingSlot {
   // 로컬 확인용: 개발 서버에서만 DEV_BRIEFING_SLOT=am|pm으로 시각과 관계없이 볼 브리핑을 고른다
   const forced = process.env.NODE_ENV !== 'production' ? process.env.DEV_BRIEFING_SLOT : undefined;
   const wanted = forced === 'am' || forced === 'pm' ? forced : briefingSlot(now);
@@ -617,6 +618,18 @@ export async function briefingDate(profile: Profile): Promise<string> {
   return (await carriedBriefing(profile))?.day.date ?? kstDate();
 }
 
+/**
+ * 오늘 받은 가장 새 브리핑의 키('2026-12-29|am', lib/briefing-when.ts briefingKey와 같은 글자). 아직 없으면 null.
+ * 앱을 다시 열 때 지금 보는 것이 최신인지 묻는 데만 쓴다(api/feed/latest, 2026-12-29): 줄 하나만 읽고 아무것도 만들지 않는다
+ */
+export async function latestBriefingKey(profile: Profile): Promise<string | null> {
+  const date = kstDate();
+  const { data, error } = await db.from('feeds').select('slot').eq('user_id', profile.id).eq('date', date).order('slot', { ascending: false, nullsFirst: false }).limit(1);
+  if (error) throw new Error(`feeds latest: ${error.message}`);
+  const rows = (data ?? []) as Pick<FeedRow, 'slot'>[];
+  return rows.length ? briefingKey({ date, slot: displaySlot(rows) }) : null;
+}
+
 /** 오늘 날짜로 배치가 성공한 적이 있는지(없으면 아직 오늘 소식을 고르기 전) */
 async function batchRanToday(date: string): Promise<boolean> {
   const { count } = await db.from('pipeline_runs').select('id', { count: 'exact', head: true }).eq('date', date).eq('ok', true);
@@ -665,7 +678,7 @@ export async function getTodayData(profile: Profile): Promise<TodayData> {
   ]);
   // 지금 브리핑(출근길·퇴근길)의 소식만 보여 준다. 다른 브리핑 소식은 보관함에 있다
   const slot = carried?.slot ?? displaySlot(day.rows);
-  // 공통 브리핑은 배송이 차례를 정한다(줄기: 출근길 뉴욕 마감 → 큰 지표 → 오늘 우리 장, 퇴근길 오늘 마감 → 환율·금리, core/feed/lineup.ts).
+  // 공통 브리핑은 배송이 차례를 정한다(줄기: 출근길 뉴욕 마감 → 큰 지표 → 오늘 국내 증시, 퇴근길 오늘 마감 → 환율·금리, core/feed/lineup.ts).
   // 여기서 가장 많이 다룬 소식을 맨 위로 올리면 그 차례가 깨진다(2026-12-25 미장·국장 엮기를 메인에 합치며)
   const slotItems = allItems.filter((i) => (i.slot ?? 'am') === slot);
   const items = COMMON_BRIEFING ? slotItems : headlineFirst(slotItems);

@@ -1,7 +1,8 @@
 import 'server-only';
 import { indexPeriod, PERIOD_KEYS, periodsFromNotes, type IndexPeriod } from '@maengo/core/index-period';
 import { addDays, isMarketClosedDate, lastTradingDay } from '@maengo/core/kst';
-import type { DailyBar } from '@maengo/core/market-call';
+import { closeOdds, type DailyBar, type OddsForecast } from '@maengo/core/market-call';
+import { stockLine, US_STOCKS, type StockMove } from '../market-preview';
 import {
   closeBoard,
   ewyLine,
@@ -47,11 +48,17 @@ import { fxCloseOf } from './fx-close';
 export interface Tape {
   lines: string[];
   flow: FlowDay | null;
-  /** 출근길만: 오늘의 증시 예상 칸에 보일 밤사이 숫자와 기준 줄(2026-12-25) */
+  /** 출근길만: 밤사이 숫자 칸과 기준 줄(2026-12-25) */
   preview?: { quotes: TapeQuote[]; basis: string; day: string } | null;
+  /** 출근길만: 오늘 코스피 종가가 오를·내릴 비율과 그 재료(2026-12-29, core/market-call closeOdds). 기록이 모자라거나 시세가 늦으면 null */
+  odds?: OddsForecast | null;
+  /** 출근길만: 밤사이 마감한 뉴욕 종목(오늘 움직일 포인트의 근거) */
+  stocks?: StockMove[];
+  /** 마지막 거래일 외국인 순매수가 며칠째인지 */
+  streak?: { sign: number; run: number } | null;
   /** 퇴근길만: 오늘 장 마감 칸(숫자·누가·어디가, 2026-12-25) */
   close?: CloseBoard | null;
-  /** 퇴근길만: 코스피 일별 시세(아침 예상 채점, 최근 것 25거래일쯤) */
+  /** 코스피 일별 시세(출근길은 직전 거래일 예상, 퇴근길은 아침 예상 채점) */
   bars?: DailyBar[];
 }
 
@@ -83,6 +90,13 @@ const krIndex = (code: 'KOSPI' | 'KOSDAQ') => getJson<NaverQuote>(`https://m.sto
 const krTrend = (code: 'KOSPI' | 'KOSDAQ') => getJson<NaverTrend>(`https://m.stock.naver.com/api/index/${code}/trend`);
 /** 지수 일별 시세(시초가·종가). 아침 예상 채점과 급변 알림 기준(pipeline/src/breaking.ts도 같은 주소)이 쓴다 */
 export const krDaily = async (code: 'KOSPI' | 'KOSDAQ', n = 25) => parseDaily(await getJson<NaverDaily[]>(`https://m.stock.naver.com/api/index/${code}/price?pageSize=${n}&page=1`));
+/** 비율 계산에 쓰는 코스피 일별 시초가·종가 180거래일(한 쪽 60개가 상한). 종가 1년치(krCloses)와 같은 주소라 한 번만 받는다 */
+const kospiBars = async (pages = 3): Promise<DailyBar[]> =>
+  (await Promise.all(Array.from({ length: pages }, (_, i) => getJson<NaverDaily[]>(`https://m.stock.naver.com/api/index/KOSPI/price?pageSize=60&page=${i + 1}`)))).flatMap((p) => parseDaily(p));
+/** 밤사이 뉴욕 종목 마감 값(못 받은 종목은 뺀다) */
+const usStocks = () => Promise.all(US_STOCKS.map(async (s) => ({ ref: s.ref, name: s.name, q: parseQuote(await getJson<NaverQuote>(`https://api.stock.naver.com/stock/${s.code}/basic`)) })));
+/** 일별 종가 끝에 지금 받은 마감 값을 잇는다(일별 목록에 어젯밤 줄이 늦게 올라와도 계산이 하루 밀리지 않게) */
+const withLatest = (h: readonly DailyClose[], q: Quote | null): DailyClose[] => (q?.closed ? [...h.filter((d) => d.day < q.day), { day: q.day, close: q.value }] : [...h]);
 const industries = async () => (await getJson<{ groups?: NaverIndustry[] }>('https://m.stock.naver.com/api/stocks/industry?page=1&pageSize=100'))?.groups ?? null;
 /**
  * 일별 종가 1년치 남짓(한 쪽 60개가 상한이라 다섯 쪽, 약 14개월). 칸 아래 작은 줄과 AI 기록 줄(lib/market-tape quoteStats, 2026-12-26)에 쓴다.
@@ -173,7 +187,7 @@ export async function officialCloses(key: MarketKey): Promise<DailyClose[]> {
  * 증권사 장 전 시황이 보는 차례 그대로다(야간선물만 없다)
  */
 export async function overnightTape(date: string): Promise<Tape> {
-  const [nasdaq, sp500, dow, sox, ewy, us10y, fx, trend, hist] = await Promise.all([
+  const [nasdaq, sp500, dow, sox, ewy, us10y, fx, trend, stockQuotes, bars, hist] = await Promise.all([
     usIndex('.IXIC'),
     usIndex('.INX'),
     usIndex('.DJI'),
@@ -182,6 +196,8 @@ export async function overnightTape(date: string): Promise<Tape> {
     marketIndex('bond', 'US10YT=RR'),
     marketIndex('exchange', 'FX_USDKRW'),
     krTrend('KOSPI'),
+    usStocks(),
+    kospiBars(),
     Promise.all([usCloses('.DJI'), usCloses('.INX'), usCloses('.IXIC'), usCloses('.SOX'), ewyCloses(), fxCloses()]),
   ]);
   const us = usCloseLine(
@@ -193,14 +209,15 @@ export async function overnightTape(date: string): Promise<Tape> {
     ],
     date,
   );
-  // 화면 칸은 우리 뉴스가 읽는 차례(다우·S&P500·나스닥 → 반도체 → 한국 ETF → 원/달러)
+  // 화면 칸은 뉴욕 지수(S&P 500·나스닥·반도체) → 국내 증시와 가까운 것(SK하이닉스(미국)·한국 ETF·원/달러)
   const preview = previewQuotes(
     [
       { name: '다우', q: parseQuote(dow) },
-      { name: 'S&P500', q: parseQuote(sp500) },
+      { name: 'S&P 500', q: parseQuote(sp500) },
       { name: '나스닥', q: parseQuote(nasdaq) },
       { name: '필라델피아 반도체', q: parseQuote(sox) },
     ],
+    stockQuotes.find((x) => x.ref === 'SKHY')?.q ?? null,
     parseQuote(ewy),
     parseQuote(fx),
     date,
@@ -209,7 +226,7 @@ export async function overnightTape(date: string): Promise<Tape> {
   const [hDow, hSp, hNas, hSox, hEwy, hFx] = hist;
   const rec = records([
     { name: '다우', q: parseQuote(dow), h: hDow },
-    { name: 'S&P500', q: parseQuote(sp500), h: hSp },
+    { name: 'S&P 500', q: parseQuote(sp500), h: hSp },
     { name: '나스닥', q: parseQuote(nasdaq), h: hNas },
     { name: '필라델피아 반도체', q: parseQuote(sox), h: hSox },
     { name: '한국 ETF', q: parseQuote(ewy), h: hEwy },
@@ -219,13 +236,32 @@ export async function overnightTape(date: string): Promise<Tape> {
   const lastDay = lastTradingDay(date);
   const flow = parseTrend(trend);
   const today = flow?.day === lastDay ? flow : null;
-  const streak = today ? flowStreakLine('코스피', [...(await flowHistory(lastDay)), today], tradingDays(lastDay, 6)) : null;
+  const history = today ? [...(await flowHistory(lastDay)), today] : [];
+  const days = tradingDays(lastDay, 6);
+  const streakLine = today ? flowStreakLine('코스피', history, days) : null;
+  // 화면 숫자 칸과 같은 뉴욕 마감일 것만
+  const stocks = preview ? stockQuotes.flatMap((x) => (x.q?.closed && x.q.day === preview.day ? [{ ref: x.ref, name: x.name, pct: x.q.pct }] : [])) : [];
+  // 오늘 비율 계산. 화면 칸의 뉴욕 마감일까지 다 들어 있을 때만 쓴다(하루 밀린 값으로 예상하지 않게)
+  const made = isMarketClosedDate(date) ? null : closeOdds({ kospi: bars, ewy: withLatest(hEwy, parseQuote(ewy)), sox: withLatest(hSox, parseQuote(sox)), nasdaq: withLatest(hNas, parseQuote(nasdaq)) }, date, lastDay);
+  const odds = made && made.usDay === preview?.day ? made : null;
+  if (!isMarketClosedDate(date)) console.info('[market-tape] 비율 계산', JSON.stringify(odds ?? { none: made ? `뉴욕 ${made.usDay} ≠ ${preview?.day}` : `시세 ${bars.length}일, 마지막 ${bars.map((b) => b.day).sort().at(-1) ?? '없음'}` }));
   return {
-    lines: [us, ewyLine(parseQuote(ewy), date), us10yLine(parseQuote(us10y), date), fxLine(parseQuote(fx), date), rec.line, flowLine('전 거래일 코스피', trend, lastDay), streak].filter(
-      (x): x is string => !!x,
-    ),
+    lines: [
+      us,
+      preview ? stockLine(stocks, preview.day) : null,
+      ewyLine(parseQuote(ewy), date),
+      us10yLine(parseQuote(us10y), date),
+      fxLine(parseQuote(fx), date),
+      rec.line,
+      flowLine('전 거래일 코스피', trend, lastDay),
+      streakLine,
+    ].filter((x): x is string => !!x),
     flow: today,
     preview: preview && { ...preview, quotes: withNotes(preview.quotes, rec.notes) },
+    odds,
+    stocks,
+    streak: today ? foreignStreak(history, days) : null,
+    bars,
   };
 }
 

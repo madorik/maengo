@@ -6,6 +6,7 @@ import type { Trust, TrustItem } from "@maengo/core/trust";
 import { neutralRate, rateClash, rateNowLine, rateProblem, type RateNow } from "@maengo/core/rate-way";
 import { withDecided } from "@maengo/core/decided";
 import { withSubjectYear } from "@maengo/core/subject-year";
+import { fixNight, type NightMoves } from "./night-moves";
 import type { BriefingInsight } from "./server/briefing-insight";
 import { PUSH_MAX, PUSH_NOTE_MAX, cleanPushLine, cleanPushNote, plainHeadline, rowTitleOk, stalePush, unknownNumber } from "./insight-rules";
 
@@ -119,6 +120,27 @@ export function periodProblems(insight: BriefingInsight, periods: readonly Index
     const fix = f.bad ? "" : t.key === "push" ? shortPeriodPush(f.text, PUSH_MAX) : f.text;
     return [{ key: t.key, kind: "number" as const, problem: f.notes.join(", ").slice(0, 80), fix }];
   });
+}
+
+/**
+ * 출근길 글이 간밤 뉴욕 마감(반도체 지수·종목)과 반대로 말한 칸(2026-12-29 '큰 제목도 지수랑 견줘서 고쳐줘', lib/night-moves.ts). AI를 부르지 않는다.
+ * 이슈 줄을 먼저 고친다: 큰 제목을 못 고치면 applyReview가 첫 이슈 줄 제목으로 바꾸는데, 그 제목도 고친 것이어야 한다
+ */
+export function nightProblems(insight: BriefingInsight, night: NightMoves | null | undefined): ReviewProblem[] {
+  if (!night) return [];
+  const about = (key: string): string => {
+    const m = FLOW_KEY.exec(key);
+    const flow = insight.flows[m ? Number(m[1]) - 1 : 0];
+    if (!flow) return "";
+    return m?.[2] === "title" ? `${flow.fact ?? ""} , ${flow.claim ?? ""}` : flow.title;
+  };
+  return reviewTargets(insight)
+    .filter((t) => !t.key.endsWith(".figure"))
+    .flatMap((t) => {
+      const f = fixNight(t.text, night, about(t.key));
+      return f ? [{ key: t.key, kind: "number" as const, problem: f.problem, fix: f.text || f.alt, ...(f.text && f.alt ? { alt: [f.alt] } : {}) }] : [];
+    })
+    .sort((a, b) => Number(FLOW_KEY.test(b.key)) - Number(FLOW_KEY.test(a.key)));
 }
 
 type FlowCell = BriefingInsight["flows"][number];
@@ -257,6 +279,38 @@ export function withRates(insight: BriefingInsight, ai: readonly ReviewProblem[]
   return [...out, ...found.values()];
 }
 
+/** 시트 안 글(반론·숫자 풀이·근거·할 일·요약 줄·분석)을 하나씩 고친다. 고칠 수 없어 빈 글이 된 줄은 뺀다('결과에 따라'는 부르는 쪽이 따로) */
+function eachLine(flow: FlowCell, one: (t: string) => string): FlowCell {
+  const next: FlowCell = { ...flow };
+  for (const k of ["counter", "numberNote", "figureNote"] as const) if (next[k]) next[k] = one(next[k]!);
+  if (next.reasons) next.reasons = next.reasons.map(one).filter(Boolean);
+  if (next.checklist) next.checklist = next.checklist.map((c) => ({ ...c, text: one(c.text) })).filter((c) => c.text);
+  if (next.points) {
+    // 요약 줄과 분석은 같은 차례의 짝이라 같이 뺀다
+    const pairs = next.points.map((p, i) => ({ p: one(p), a: one(next.analysis?.[i] ?? "") })).filter((x) => x.p);
+    next.points = pairs.map((x) => x.p);
+    if (next.analysis) next.analysis = pairs.map((x) => x.a);
+  }
+  return next;
+}
+
+/**
+ * 시트 안 글이 간밤 뉴욕 마감과 반대로 말한 줄(2026-12-29 사용자 '응 근거 줄이랑 앵커 원고에도 넣어줘', lib/night-moves). 12-29 출근길 근거 줄
+ * '대중 반도체 수출 규제 우려에 마이크론·퀄컴·AMD 약세'에서 AMD는 올랐다. '결과에 따라'는 앞일이라 보지 않는다. 고친 것이 없으면 받은 흐름 그대로
+ */
+export function fixFlowNight(flow: FlowCell, night: NightMoves | null | undefined): { flow: FlowCell; notes: string[] } {
+  const notes: string[] = [];
+  if (!night) return { flow, notes };
+  const next = eachLine(flow, (t) => {
+    const f = fixNight(t, night, `${flow.fact ?? ""} , ${flow.title}`);
+    if (!f) return t;
+    const text = f.text || f.alt;
+    notes.push(`${f.problem}: '${t.slice(0, 40)}'${text ? ` → '${text.slice(0, 40)}'` : " 뺌"}`);
+    return text;
+  });
+  return notes.length ? { flow: next, notes } : { flow, notes };
+}
+
 /** 검수 칸이 아닌 흐름 안 글(근거·반론·결과에 따라·할 일·요약 줄·분석)의 금리 방향. 방향 없는 말로 바꾸고, 못 바꾸면 그 줄을 뺀다 */
 export function fixFlowRates(flow: FlowCell, env: RateEnv): { flow: FlowCell; notes: string[] } {
   const notes: string[] = [];
@@ -269,16 +323,7 @@ export function fixFlowRates(flow: FlowCell, env: RateEnv): { flow: FlowCell; no
     notes.push(`${rateProblem(way)}: '${t.slice(0, 40)}'${ok ? ` → '${ok.slice(0, 40)}'` : " 뺌"}`);
     return ok;
   };
-  const next: FlowCell = { ...flow };
-  for (const k of ["counter", "numberNote", "figureNote"] as const) if (next[k]) next[k] = one(next[k]!);
-  if (next.reasons) next.reasons = next.reasons.map(one).filter(Boolean);
-  if (next.checklist) next.checklist = next.checklist.map((c) => ({ ...c, text: one(c.text) })).filter((c) => c.text);
-  if (next.points) {
-    // 요약 줄과 분석은 같은 차례의 짝이라 같이 뺀다
-    const pairs = next.points.map((p, i) => ({ p: one(p), a: one(next.analysis?.[i] ?? "") })).filter((x) => x.p);
-    next.points = pairs.map((x) => x.p);
-    if (next.analysis) next.analysis = pairs.map((x) => x.a);
-  }
+  const next = eachLine(flow, one);
   if (next.branches) {
     const branches = next.branches.map((b) => ({ ...b, when: one(b.when), then: one(b.then) }));
     if (branches.every((b) => b.when && b.then) && new Set(branches.map((b) => b.when)).size === branches.length) next.branches = branches;

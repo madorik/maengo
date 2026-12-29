@@ -4,6 +4,7 @@ import Link from "next/link";
 import { IconNext, IconPause, IconPlay, IconPrev } from "@/components/icons";
 import { useAnchor } from "@/components/providers/AnchorProvider";
 import { Spinner } from "@/components/ui/Spinner";
+import { dayWord } from "@/lib/briefing-when";
 import { Switch } from "./controls";
 import { JustHeard, ParaLink } from "./JustHeard";
 import { SeekBar, SKIP_MS, SkipButton } from "./SeekBar";
@@ -20,6 +21,8 @@ export function AnchorPanel({ big }: { big: boolean }) {
   const a = useAnchor();
   const on = a.status === "playing" || a.status === "loading";
   const paras = a.script?.paragraphs ?? [];
+  // 아침 브리핑 전이면 '어제 소식'(2026-12-29)
+  const news = `${a.date ? dayWord(a.date) : "오늘"} 소식`;
   const [t0, t1] = a.script?.topics ?? [];
   const title = t0 && t1 ? `${t0}부터 ${t1}까지` : t0 ? `${t0} 소식` : `${a.slotLabel} 앵커 브리핑`;
   const state =
@@ -81,7 +84,7 @@ export function AnchorPanel({ big }: { big: boolean }) {
         <h3 className="text-[14px] font-extrabold">원고</h3>
         {!a.preview && (
           <div className="min-w-0">
-            <Switch label="다 들으면 오늘 소식 이어 듣기" checked={a.autoContinue} onChange={a.setAutoContinue} />
+            <Switch label={`다 들으면 ${news} 이어 듣기`} checked={a.autoContinue} onChange={a.setAutoContinue} />
           </div>
         )}
       </div>
@@ -128,9 +131,9 @@ export function AnchorPanel({ big }: { big: boolean }) {
             {/* 그날 무료 브리핑을 이미 다른 때 들었으면 오늘 소식도 Premium이라 권하지 않는다 */}
             {a.todayFree && (
               <>
-                <p className="mt-4 text-[13.5px] font-semibold text-sub">오늘 소식은 무료로 끝까지 들을 수 있어요</p>
+                <p className="mt-4 text-[13.5px] font-semibold text-sub">{news}은 무료로 끝까지 들을 수 있어요</p>
                 <button type="button" onClick={a.continueToday} className="btn btn-ghost mt-2 min-h-12 w-full border border-line-dark text-[15px]">
-                  오늘 소식 듣기
+                  {news} 듣기
                 </button>
               </>
             )}

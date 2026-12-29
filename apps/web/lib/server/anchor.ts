@@ -3,17 +3,18 @@ import { createHash } from 'node:crypto';
 import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
-import { PREVIEW_PUBLIC } from '@maengo/core/market-call';
-import { anchorFull, carryMarks, carryNoteText, unsaidCarry, type ScriptCarry, opensElsewhere, reopenNote, sentencesOf, spokenOps, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, scriptGround, specSentences, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, withClose, withUsDay, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { domesticMarket, isOdds } from '@maengo/core/market-call';
+import { anchorFull, carryMarks, carryNoteText, unsaidCarry, type ScriptCarry, opensElsewhere, reopenNote, withoutCall, sentencesOf, spokenOps, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, scriptGround, specSentences, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, withClose, withUsDay, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { withoutHousing } from '@maengo/core/feed';
 import { periodLine, todayClose, type IndexPeriod } from '@maengo/core/index-period';
-import { addDays, isMarketClosedDate, isWeekendDate, kstDate } from '@maengo/core/kst';
+import { addDays, isMarketClosedDate, isWeekendDate, kstDate, lastTradingDay } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
 import { COMMON_BRIEFING, slotName } from '@maengo/core/sections';
 import { isLinkTopicId } from '@maengo/core/topics';
 import type { Voice } from '@maengo/core/types';
 import type { FeedItem } from '../types';
-import { scriptBoard } from '../market-tape';
+import { pctText, scriptBoard, spokenClose } from '../market-tape';
+import { nightOf, withNight } from '../night-moves';
 import { nextWeekNumbers, officialWeek, soonNumbers, spokenAhead, spokenSoon } from '../report-view';
 import { lastUsSession } from '@maengo/core/market-days';
 import type { ScriptReview } from '../script-review';
@@ -32,7 +33,7 @@ import { recordUse } from './limits';
 import { encodeMp3 } from './mp3';
 import { openAiKey, openaiJson } from './openai';
 import { loadProfile, type Profile } from './profile';
-import { indexPeriods } from './market-tape';
+import { indexPeriods, overnightTape } from './market-tape';
 import { ratesNow } from './markets';
 import { groundScript, reviewScript } from './script-review';
 
@@ -104,9 +105,12 @@ export interface ScriptRun {
 export async function writeScriptWith(input: BriefingScriptInput, mode: AnchorEditMode, kinds = { draft: 'anchor', edit: 'anchor_edit' }): Promise<ScriptRun> {
   const run = await writeScriptRun(input, mode, kinds);
   // 토·일 원고는 '오전·오후' 경제 브리핑(2026-12-19 사용자 '주말인데 무슨 출근길이야')
-  if (run.paragraphs) run.paragraphs = withUsDay(withClose(slotWords(run.paragraphs, input.slotLabel, /[토일]요일/.test(input.dateLabel)), input.close), input.usDay);
+  if (run.paragraphs) run.paragraphs = withoutCall(withNight(withUsDay(withClose(slotWords(run.paragraphs, input.slotLabel, /[토일]요일/.test(input.dateLabel)), input.close), input.usDay), nightFor(input)), input.today).map(domesticMarket);
   return run;
 }
+
+/** 원고와 견줄 간밤 반도체 지수·종목 마감(제목과 같은 규칙, lib/night-moves) */
+const nightFor = (input: BriefingScriptInput) => (input.night ? nightOf(input.night) : null);
 
 async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, kinds: { draft: string; edit: string }): Promise<ScriptRun> {
   const run: ScriptRun = { paragraphs: null, draft: [], issues: [], edited: false, ms: { draft: 0, judge: 0, edit: 0 } };
@@ -114,7 +118,7 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
   if (!apiKey) return run;
   const source = briefingScriptPrompt(input);
   let t = Date.now();
-  const system = briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, close: !!input.close, week: !!input.week, ops: !!input.ops?.length, ahead: !!input.ahead?.length, soon: !!input.soon?.length, usDay: !!input.usDay, carry: !!input.carry?.length });
+  const system = briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, today: !!input.today, close: !!input.close, week: !!input.week, ops: !!input.ops?.length, ahead: !!input.ahead?.length, soon: !!input.soon?.length, usDay: !!input.usDay, carry: !!input.carry?.length, stocks: !!input.stocks?.length });
   // OpenAI가 막히면(크레딧 소진·혼잡·시간 초과) 이슈 분석처럼 Gemini가 대신 쓴다(2026-12-28: 크레딧이 바닥나자 글은 Gemini로 나왔는데 원고만 없어 브리핑에서 들을 것이 사라졌다).
   // 한 번 막히면 이 원고는 끝까지 Gemini로. Gemini 키도 없으면 예전처럼 못 쓴 것으로
   const gemini = process.env.GEMINI_API_KEY?.trim();
@@ -238,20 +242,35 @@ const FUND_REPEAT_DAYS = 14;
 
 /** 그 회원이 최근(FUND_REPEAT_DAYS) 다른 브리핑 원고에서 이미 받은 자금 한 줄 */
 /**
- * 오늘의 증시 예상(출근길, 2026-12-25)을 원고 이슈 둘째 자리에 넣는다: 화면은 큰 제목 아래 따로 보이지만 원고는 첫 소식 → 오늘 장 예상 → 나머지 차례로 듣는다.
- * 예상이 없으면 그대로
+ * 출근길 원고가 먼저 말할 오늘 국내 증시 재료(2026-12-29 시안). 화면의 포인트와 개장 뒤 볼 것. 상승·하락 비율과 그 이유는 넘기지 않는다(앵커는 방향을 말하지 않는다).
+ * 12-29 전에 저장한 예상(비율이 없는 것)이나 비율을 못 만든 아침엔 넣지 않는다
  */
-function withPreview(issues: BriefingScriptInput['issues'], preview: BriefingInsight['preview'] | undefined): BriefingScriptInput['issues'] {
-  // 숨긴 채 기록·채점하는 동안(core/market-call PREVIEW_PUBLIC, 2026-12-25 '모두 다 해')은 앵커도 읽지 않는다
-  if (!PREVIEW_PUBLIC || !preview?.call) return issues;
-  const one = { title: `오늘의 증시 예상: ${preview.call}`, claim: preview.claim, reasons: preview.reasons };
-  return [...issues.slice(0, 1), one, ...issues.slice(1)];
+function todayOf(slot: 'am' | 'pm', row: Pick<BriefingInsight, 'preview' | 'ops'>): Pick<BriefingScriptInput, 'today'> {
+  const { preview, ops } = row;
+  if (slot !== 'am' || !preview || !isOdds(preview.odds)) return {};
+  return {
+    today: {
+      points: (preview.points ?? []).map((p) => `${p.name}: ${p.reach}(${p.side === 'up' ? '상승 요인' : '하락 요인'}${p.quote ? `, ${p.quote.name} ${pctText(p.quote.pct)}` : ''})`),
+      ...(preview.watch ? { watch: [preview.watch.text.replace(/\s?보기$/, ''), preview.watch.note].filter(Boolean).join(', ') } : {}),
+      ...(ops?.some((o) => o.startsWith('오늘 배당락')) ? { note: '배당락: 배당 몫만큼 낮은 값에서 시작하기 쉬운 날이라, 그만큼 내려서 시작해도 나쁜 소식은 아님' } : {}),
+    },
+  };
 }
 
-/** 출근길 원고에 넘기는 우리 장 앞 숫자(2026-12-26, lib/market-tape scriptBoard). 숫자 칸을 못 받은 날은 넣지 않는다 */
-function boardOf(slot: 'am' | 'pm', row: Pick<BriefingInsight, 'overnight' | 'tapeFlow'>): { board?: string[] } {
-  const board = slot === 'am' ? scriptBoard(row.overnight, row.tapeFlow) : [];
+/** 출근길 원고에 넘기는 국내 증시 앞 숫자(2026-12-26, lib/market-tape scriptBoard). 숫자 칸을 못 받은 날은 넣지 않는다. 전 거래일 코스피 등락은 우리 종가로(2026-12-29) */
+function boardOf(date: string, slot: 'am' | 'pm', row: Pick<BriefingInsight, 'overnight' | 'tapeFlow' | 'preview' | 'ops'>, periods: readonly IndexPeriod[]): { board?: string[] } {
+  const kospi = periods.find((p) => p.name === '코스피' && p.last.day === lastTradingDay(date));
+  const board = slot === 'am' ? scriptBoard(row.overnight, row.tapeFlow, { today: !!todayOf(slot, row).today, prev: kospi?.day != null ? { day: kospi.last.day, pct: kospi.day } : null }) : [];
   return board.length ? { board } : {};
+}
+
+/** 출근길 원고에 넘기는 간밤 미국 주요 종목 마감(lib/server/market-tape overnightTape, 화면 숫자 칸과 같은 뉴욕 마감일 것만, 2026-12-29). 못 받으면 넣지 않는다. night는 다 쓴 원고와 견줄 값(AI에 주지 않는다, 장이 쉬는 날도) */
+async function stocksOf(date: string, slot: 'am' | 'pm'): Promise<Pick<BriefingScriptInput, 'stocks' | 'night'>> {
+  // 어제 출근길 원고를 오늘 늦게 만들면 지금 시세는 그 다음 밤 것이라 견주지 않는다(2026-12-29 검토)
+  if (slot !== 'am' || date !== kstDate()) return {};
+  const { stocks = [], preview } = await overnightTape(date).catch(() => ({ stocks: undefined, preview: undefined }));
+  const sox = preview?.quotes.find((q) => q.name === '필라델피아 반도체')?.pct;
+  return { ...(stocks.length && !isMarketClosedDate(date) ? { stocks } : {}), ...(sox === undefined ? {} : { night: { sox, stocks } }) };
 }
 
 /** 화면 글 검수에서 소식에 근거가 없다고 나온 말(lib/briefing-review avoidLines, 2026-12-27) */
@@ -278,10 +297,14 @@ export function usDayOf(date: string, slot: 'am' | 'pm'): { usDay?: string } {
   return usDay ? { usDay } : {};
 }
 
-/** 퇴근길, 장이 열린 날 원고에 넘기는 오늘 우리 증시 마감(core/index-period todayClose, 2026-12-27). 종가를 못 받았으면 넣지 않는다 */
-export function closeOf(date: string, slot: 'am' | 'pm', periods: readonly IndexPeriod[]): { close?: { line: string; say: string } } {
+/**
+ * 퇴근길, 장이 열린 날 원고에 넘기는 오늘 우리 증시 마감(core/index-period todayClose, 2026-12-27). 종가를 못 받았으면 넣지 않는다.
+ * 화면 '오늘 장 마감' 칸(row.close)의 누가·업종도 같이 넘긴다(2026-12-29). 아침 비율과 실제를 견주는 줄은 화면에만 있고 앵커는 말하지 않는다(2026-12-29 사용자 '앵커는 그 얘기 안해도돼')
+ */
+export function closeOf(date: string, slot: 'am' | 'pm', periods: readonly IndexPeriod[], row?: Pick<BriefingInsight, 'close'>): Pick<BriefingScriptInput, 'close'> {
   const close = slot === 'pm' && !isMarketClosedDate(date) ? todayClose(periods, date) : null;
-  return close ? { close } : {};
+  if (!close) return {};
+  return { close: { ...close, ...(row?.close ? spokenClose(row.close) : {}) } };
 }
 
 /**
@@ -331,27 +354,27 @@ export async function anchorInput(profile: Profile, date: string, slot: 'am' | '
     funds++;
     return line;
   };
+  const periods = await indexPeriods(date, slot === 'pm').catch(() => [] as IndexPeriod[]);
   return {
     dateLabel: dateLabel(date),
     slotLabel: slotName(slot, date),
-    ...(isMarketClosedDate(date) ? { marketClosed: true } : boardOf(slot, data)),
+    ...(isMarketClosedDate(date) ? { marketClosed: true } : boardOf(date, slot, data, periods)),
     ...usDayOf(date, slot),
     ...avoidOf(data),
-    ...closeOf(date, slot, slot === 'pm' ? await indexPeriods(date, true).catch(() => []) : []),
+    ...closeOf(date, slot, periods, data),
+    ...(await stocksOf(date, slot)),
     ...(await calendarOf(date, slot, data.ops)),
     headline: data.headline ?? '',
-    issues: withPreview(
-      data.flows.map((f) => ({
-        title: f.title,
-        claim: f.claim,
-        fact: f.fact,
-        effect: f.effect,
-        figure: f.figure,
-        watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
-        fund: fundOf(f),
-      })),
-      data.preview,
-    ),
+    ...todayOf(slot, data),
+    issues: data.flows.map((f) => ({
+      title: f.title,
+      claim: f.claim,
+      fact: f.fact,
+      effect: f.effect,
+      figure: f.figure,
+      watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
+      fund: fundOf(f),
+    })),
     items: list.map((i) => withoutHousing(plainItem(i, date))).map((i) => ({ title: i.title, short: i.short, body: i.body })),
   };
 }
@@ -460,28 +483,28 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
       input: {
         dateLabel: dateLabel(date),
         slotLabel: slotName(slot, date),
-        ...(isMarketClosedDate(date) ? { marketClosed: true } : boardOf(slot, row)),
+        ...(isMarketClosedDate(date) ? { marketClosed: true } : boardOf(date, slot, row, periods)),
         ...usDayOf(date, slot),
         ...avoidOf(row),
         ...(await carryOf(date, slot, items)),
-        ...closeOf(date, slot, periods),
+        ...closeOf(date, slot, periods, row),
+        ...(await stocksOf(date, slot)),
         ...(week ? { week } : {}),
         ...(await calendarOf(date, slot, row.ops)),
         headline,
-        issues: withPreview(
-          chosen.map((f) => ({
-            title: f.title,
-            claim: f.claim,
-            fact: f.fact,
-            reasons: f.reasons,
-            figure: f.figure,
-            watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
-          })),
-          row.preview,
-        ),
+        ...todayOf(slot, row),
+        issues: chosen.map((f) => ({
+          title: f.title,
+          claim: f.claim,
+          fact: f.fact,
+          reasons: f.reasons,
+          figure: f.figure,
+          watch: (f.watch ?? []).map((text, k) => ({ text, date: f.watchDates?.[k] || undefined })),
+        })),
         items: items.map((i) => withoutHousing(plainItem(i, date))).map((i) => ({ title: i.title, short: i.short, body: i.body })),
       },
-      topics: topicsOf(chosen),
+      // 원고가 오늘 국내 증시를 앞두고 볼 것부터 말하는 출근길은 탭 제목도 그것부터('오늘 국내 증시부터 …까지')
+      topics: todayOf(slot, row).today ? ['오늘 국내 증시', ...topicsOf(chosen)].slice(0, 2) : topicsOf(chosen),
       ids: chosen.map((f) => f.ids[0]!),
       rows: rows.length,
     };
@@ -518,7 +541,8 @@ export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<Sha
     const polish = (list: string[]) => weekNotStreakAll(list.map((p) => alignOfficialDates(p, date, releases)).map((p) => (slot === 'am' ? tonightUs(p) : p)));
     // 신뢰 점수(2026-12-27): 문장마다 소식에 근거가 있는지 재고, 없는 문장은 고치거나 뺀다. 점수는 관리자 종에만
     const ground = await groundScript(polish(reviewed), [scriptGround(built.input), '[이레 안에 나올 공식 숫자]', ...officialWeek(date, releases)].join('\n'), source, day, { periods: built.periods, rates });
-    const paragraphs = ground.notes.length ? polish(ground.paragraphs) : ground.paragraphs;
+    // 검수가 고쳐 쓴 문장에 간밤 마감과 반대로 말한 반도체주·종목이나 오늘 증시 예상이 다시 들어왔으면 뺀다
+    const paragraphs = withoutCall(withNight(ground.notes.length ? polish(ground.paragraphs) : ground.paragraphs, nightFor(built.input)), built.input.today);
     review.notes.push(...ground.notes);
     review.trust = ground.trust;
     if (built.cells) review.cells = built.cells;

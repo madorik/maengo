@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { announceUnread } from "@/components/app/NotificationBell";
 import { track } from "@/lib/analytics";
@@ -11,7 +10,9 @@ import { usePlayer, type PlayerApi } from "@/components/providers/PlayerProvider
 import { useToday } from "@/components/providers/TodayProvider";
 import { CATEGORY_LABEL } from "@maengo/core/categories";
 import { SECTION_LABEL, isSection } from "@maengo/core/sections";
+import { briefingKey, dayWord } from "@/lib/briefing-when";
 import { useMoreArrival } from "./arrival";
+import { ArrivePage } from "./ArrivePage";
 import { InsightHead } from "./BriefingInsight";
 import { EmptyToday } from "./EmptyToday";
 import { FillToday } from "./FillToday";
@@ -49,7 +50,7 @@ export function TodayList({
   /** 오늘 소식이 아직 없을 때 남색 카드와 '기다리는 동안' 칸들(서버가 끼운다). 없으면 카드만 */
   empty?: ReactNode;
 }) {
-  const { data, game, consumed, listenAccess } = useToday();
+  const { data, old, game, consumed, listenAccess } = useToday();
   const player = usePlayer();
   const anchor = useAnchor();
   const { expect, settle } = useMoreArrival(data.items.map((i) => i.clusterId));
@@ -61,9 +62,6 @@ export function TodayList({
     if (newMember && game.total > 0 && !tourSeen) startTour();
   }, [newMember, game.total, tourSeen]);
   const items = data.items;
-  // 오늘 브리핑 전이라 지난 브리핑을 보여 주는 중이면 더 받기·더 보기를 숨긴다
-  const carried = !!data.carried;
-  useBriefingArrival(data.carried?.nextAt ?? null);
   useBriefingSeen(data.date, data.slot ?? "am", items.length > 0);
   // 브리핑을 듣는 동안(멈춤 포함) 듣는 소식 줄을 회색으로 표시하고 화면 위로 올린다(2026-11-11 사용자)
   const ride = rideOf(player, items);
@@ -80,7 +78,7 @@ export function TodayList({
     : undefined;
 
   return (
-    <div className="mx-auto max-w-[640px] px-4 pb-4 pt-5 lg:pt-8">
+    <ArrivePage id={briefingKey(data)} old={old} className="mx-auto max-w-[640px] px-4 pb-4 pt-5 lg:pt-8">
       {notice}
 
       {/* 머리: 인사이트 한 줄이 제목(서버가 만들어 끼운다). 2026-11-26 사용자: 오른쪽 재생 원을 뺐다 — 전체 듣기는 아래 플레이어 막대로.
@@ -106,7 +104,8 @@ export function TodayList({
       {/* '더 보기'(10개씩, 2026-11-12 사용자). 2026-12-02부터 상한 없이 그날 나온 소식을 다 볼 때까지(lib/more.ts).
           머리 아래 '남은 소식 n개 받기'(브리핑이 하루 소식보다 적을 때)는 없앴다(2026-12-12 사용자 '남은소식 1개 받기 이런 버튼은 제거해':
           남색 머리 바로 아래 남색 버튼이 붙었다). 그런 날에도 아래 '더 보기'로 더 받는다(서버는 받은 개수에서 10개 더, api/feed/today/fill) */}
-      {!carried && game.total > 0 && (
+      {/* 지난 브리핑을 보고 있으면 더 받기·더 보기를 숨긴다 */}
+      {!old && game.total > 0 && (
         <FillToday
           mode="more"
           remaining={0}
@@ -117,33 +116,8 @@ export function TodayList({
       )}
       {/* AI 사용 고지(2026-12-25 사용자 '모두 다 해', 보고서 제안 5: 인공지능기본법 계도기간이 끝나기 전에 브리핑 화면 한 곳에) */}
       {game.total > 0 && <p className="mt-8 px-1.5 text-[12.5px] font-medium leading-[1.55] text-sub break-keep">맹고 AI가 기사와 시세를 요약·분석한 브리핑이에요. 오류가 있을 수 있고 투자 권유가 아니에요.</p>}
-    </div>
+    </ArrivePage>
   );
-}
-
-/** 알림 시각 이만큼 전부터 오늘 브리핑이 왔는지 본다(배송이 알림 6분 전부터 만든다, lib/server/feed.ts DELIVERY_LEAD_MS) */
-const ARRIVAL_LEAD_MS = 6 * 60_000;
-/** 그동안 화면을 새로 그리는 간격(보통 1~2분 안에 온다) */
-const ARRIVAL_POLL_MS = 20_000;
-
-/**
- * 지난 브리핑을 보여 주는 동안(nextAt = 오늘 브리핑 알림 시각): 알림 6분 전부터 20초마다 화면을 새로 그려 오늘 브리핑이 오면 바꾼다.
- * 오늘 것이 오면 서버가 carried를 빼서 멈춘다. 앱이 뒤에 있다 돌아오면 TodayProvider가 새로 그린다(보여 주는 날이 오늘이 아니면)
- */
-function useBriefingArrival(nextAt: number | null) {
-  const router = useRouter();
-  useEffect(() => {
-    if (nextAt === null) return;
-    let poll: ReturnType<typeof setInterval> | undefined;
-    const wait = setTimeout(() => {
-      router.refresh();
-      poll = setInterval(() => router.refresh(), ARRIVAL_POLL_MS);
-    }, Math.max(0, nextAt - ARRIVAL_LEAD_MS - Date.now()));
-    return () => {
-      clearTimeout(wait);
-      clearInterval(poll);
-    };
-  }, [nextAt, router]);
 }
 
 /** 브리핑 듣는 자리: 오늘 소식 중 몇 번째를 듣는지, 그 소식을 얼마나 들었는지(0~1), 지금 소리가 나는지 */
@@ -251,7 +225,7 @@ function NewsSection({
     <section aria-labelledby="news-title" className="mt-6">
       <div className="flex min-h-11 items-center justify-between gap-2 px-1.5">
         <h2 id="news-title" className="text-[19px] font-black tracking-[-0.035em]">
-          오늘 소식
+          {dayWord(data.date)} 소식
         </h2>
         {!all && (
           <button
