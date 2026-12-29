@@ -15,17 +15,28 @@ const noSubscribe = () => () => {};
  * 앱은 구글이 웹뷰 로그인을 막아서 시스템 브라우저로 로그인한 뒤 돌아온다(lib/native/auth.ts).
  * 로컬 개발용 데모 계정 버튼은 2026-12-06 사용자 '데모 로그인은 빼'로 없앴다.
  * anchor는 로그인 화면에 나온 앵커 사진(여자·남자, 2026-12-06 둘 중 무작위)으로, 로그인 시작 기록에 kind로 같이 남겨(GA4에 이미 넘어가는 값) 어느 쪽이 더 누르게 하는지 본다
+ * 가입 페이지(app/join, 2026-12-29)도 이 버튼을 쓴다: where로 자리를 남기고, 다른 앱 안 브라우저의 iPhone은 Apple을 위에(appleFirst),
+ * 안드로이드는 구글을 Chrome으로 열어 로그인한다(intercept가 true면 이 버튼은 폼을 보내지 않는다)
  */
 export function LoginButtons({
   youtube = false,
   tone = "light",
   anchor,
+  where,
+  appleFirst = false,
+  intercept,
   onStart,
 }: {
   /** 구글 로그인 때 유튜브 구독으로 관심사 찾기(YOUTUBE_INTERESTS=1) */
   youtube?: boolean;
   tone?: LoginTone;
   anchor?: "female" | "male";
+  /** 로그인 화면이 아닌 자리의 이름(GA4 where) */
+  where?: string;
+  /** Apple 버튼을 위에(세로로 놓는 flex 안에서) */
+  appleFirst?: boolean;
+  /** 다른 길로 로그인을 시작했으면 true(폼을 보내지 않는다) */
+  intercept?: (provider: Provider) => boolean;
   /** 로그인을 누른 순간(로그인 화면의 앵커 샘플 소리를 멈춘다) */
   onStart?: () => void;
 }) {
@@ -51,8 +62,15 @@ export function LoginButtons({
   // 앱이면 폼을 보내지 않고 앱 로그인을 연다
   const appProps = (provider: Provider) =>
     inApp
-      ? { type: "button" as const, onClick: () => (onStart?.(), track("login_start", { provider, kind: anchor }), void appLogin(provider)) }
-      : { type: "submit" as const, onClick: () => (onStart?.(), track("login_start", { provider, kind: anchor })) };
+      ? { type: "button" as const, onClick: () => (onStart?.(), track("login_start", { provider, kind: anchor, where }), void appLogin(provider)) }
+      : {
+          type: "submit" as const,
+          onClick: (e: React.MouseEvent) => {
+            onStart?.();
+            track("login_start", { provider, kind: anchor, where });
+            if (intercept?.(provider)) e.preventDefault();
+          },
+        };
 
   return (
     <>
@@ -84,7 +102,7 @@ export function LoginButtons({
         name="provider"
         value="apple"
         disabled={pending || appBusy !== null}
-        className={btnClass}
+        className={appleFirst ? `${btnClass} order-first` : btnClass}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 fill-current">
           <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />

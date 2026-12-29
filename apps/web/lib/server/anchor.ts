@@ -573,6 +573,23 @@ export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<Sha
   return job;
 }
 
+/**
+ * 이미 써 둔 공통 원고와 만들어 둔 전체 음성을 읽기만 한다(가입 페이지, lib/server/join-alert.ts). 원고도 음성도 새로 만들지 않는다.
+ * 음성은 여자 앵커부터, Premium 목소리부터 찾는다
+ */
+export async function savedAnchor(date: string, slot: 'am' | 'pm'): Promise<{ paragraphs: string[]; audio: { key: string; voice: Voice } | null } | null> {
+  const saved = await readShared(date, slot);
+  if (!saved) return null;
+  const engines = premiumTts === basicTts ? [basicTts] : [premiumTts, basicTts];
+  for (const engine of engines) {
+    for (const voice of ['f', 'm'] as const) {
+      const key = audioKey(saved.paragraphs, voice, engine);
+      if (await audioStore.exists(key).catch(() => false)) return { paragraphs: saved.paragraphs, audio: { key, voice } };
+    }
+  }
+  return { paragraphs: saved.paragraphs, audio: null };
+}
+
 /** 그 회원 줄에 예전 방식으로 이미 써 둔 원고(공통 원고 전에 만든 것, 다시 쓰지 않고 그대로 쓴다) */
 function ownSaved(row: Row['data'], date: string, slot: 'am' | 'pm'): string[] | null {
   // 주말 원고인데 '출근길·퇴근길'로 쓴 것(2026-12-06 오전·오후로 바꾸기 전, 12-19 예시 탓에 다시 나옴)은 그 말만 '오전·오후'로 바꿔 쓴다

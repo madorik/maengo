@@ -10,6 +10,7 @@ const PLACES = [
   'components/app-install/WebAppNudges.tsx',
   'components/report/ReportAppHint.tsx',
   'components/premium/PremiumTour.tsx',
+  'app/join/JoinView.tsx',
 ];
 const COMMUTE = /출근길|퇴근길|출퇴근/;
 

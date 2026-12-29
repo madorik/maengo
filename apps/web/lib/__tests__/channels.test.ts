@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { channelSourceOf, cleanName, installOrigin } from '../channels';
+import { channelSourceOf, cleanName, installOrigin, joinPathOf } from '../channels';
 
 test('출처 값 다듬기: 영문·숫자·_·-만, 소문자, 40자', () => {
   assert.equal(cleanName('GeekNews'), 'geeknews');
@@ -28,4 +28,10 @@ test('앱 받기를 누른 출처와 자리', () => {
   assert.deepEqual(installOrigin('banner_landing', 'geeknews'), { source: 'geeknews', spot: 'banner_landing' });
   assert.deepEqual(installOrigin('landing_ios', null), { source: 'none', spot: 'landing_ios' });
   assert.deepEqual(installOrigin(null, undefined), { source: 'none', spot: 'direct' });
+});
+
+test('블로그 글의 앱 받기는 가입 페이지로, 다른 자리는 그대로', () => {
+  assert.equal(joinPathOf('blog_weekly'), '/join?utm_source=naver_blog&utm_medium=blog&utm_campaign=blog_weekly');
+  assert.equal(joinPathOf('blog'), '/join?utm_source=naver_blog&utm_medium=blog&utm_campaign=blog');
+  for (const from of ['landing_ios', 'get_android', 'disquiet', 'qr_get', 'join', 'blogger', '', null, undefined]) assert.equal(joinPathOf(from), null);
 });

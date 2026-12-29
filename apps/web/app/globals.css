@@ -1143,3 +1143,11 @@ html[data-fresh="wait"] [data-sk-head] > * {
   0%, 100% { transform: scaleY(0.45); }
   50% { transform: scaleY(1); }
 }
+
+/* 가입 페이지(app/join, 2026-12-29)의 알림이 처음 한 번 도착하는 움직임. 움직임 줄이기면 전역 규칙으로 바로 보인다 */
+.join-alert {
+  animation: join-alert 620ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both;
+}
+@keyframes join-alert {
+  from { opacity: 0; transform: translateY(-14px) scale(0.97); }
+}

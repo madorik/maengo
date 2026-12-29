@@ -21,6 +21,16 @@ export const CHANNELS: Record<string, { source: string; medium: string; campaign
   disquiet: { source: "disquiet", medium: "community", campaign: "dev_briefing" },
 };
 
+/**
+ * 블로그 글에 건 앱 받기(/go/app?from=blog·blog_weekly…)가 갈 가입 페이지(/join, 2026-12-29 사용자 '이거 가입자 수를 늘리기 위한 페이지로 개편할 수 있나?' → '3안이 괜찮다').
+ * 이미 발행한 글의 링크와 QR이 모두 그 주소라, 여기서 돌리면 옛 글도 함께 바뀐다. 블로그 자리가 아니면 null(그대로 스토어·앱 받기)
+ */
+export function joinPathOf(from: string | null | undefined): string | null {
+  const spot = cleanName(from);
+  if (!spot || !/^blog(_|$)/.test(spot)) return null;
+  return `/join?utm_source=${CHANNELS.blog!.source}&utm_medium=${CHANNELS.blog!.medium}&utm_campaign=${spot}`;
+}
+
 /** 브라우저가 남기는 출처 쿠키(마지막으로 들어온 채널, 30일) */
 export const SOURCE_COOKIE = "maengo_src";
 export const SOURCE_DAYS = 30;

@@ -35,10 +35,13 @@ export async function finishSignIn(userId: string, provider: string): Promise<st
  * (2026-11-23 사용자 '가입 완료하면 앱 다운로드 페이지로, 모바일이 아닌 경우'). 그 밖의 PC 회원은 /today로 보내면 proxy.ts가 앱 받기로 돌린다(관리자는 그대로)
  */
 export async function landingPath(first: boolean): Promise<string> {
-  const trial = await takeTrialIntent();
+  const intent = await takeAfterLogin();
+  const trial = intent === 'trial';
   const ua = (await headers()).get('user-agent');
-  if ((first || trial) && isPcBrowser(ua)) return `/get-app?from=${trial ? 'trial' : 'signup'}`;
+  if ((first || trial) && isPcBrowser(ua)) return `/get-app?from=${trial ? 'trial' : intent === 'alert' ? 'alert' : 'signup'}`;
   if (trial) return TRIAL_PATH;
+  // 가입 페이지에서 '네, 알려주세요'로 처음 가입했으면 알림을 받을 앱부터(2026-12-29, app/join). 앱 받기 화면에 '오늘 브리핑 먼저 보기'가 있다
+  if (first && intent === 'alert' && isMobileWebUa(ua)) return '/get-app?from=alert';
   // 휴대폰 웹에서 로그인했으면 오늘 화면에서 '앱으로 보기'를 한 번 묻는다(2026-12-01 사용자, components/app-install/WebAppNudges.tsx)
   return isMobileWebUa(ua) ? `/today?${LOGIN_APP_PROMPT}=1` : '/today';
 }
@@ -46,12 +49,13 @@ export async function landingPath(first: boolean): Promise<string> {
 /** 요금제에서 체험 안내 팝업을 바로 띄우는 주소(PremiumBuy autoTrial) */
 export const TRIAL_PATH = '/premium?trial=1';
 
-/** 둘러보기 끝에서 'Premium 무료 체험하기'를 누르고 왔는지. 왔으면 표시를 지우고 true(한 번만 쓴다) */
-export async function takeTrialIntent(): Promise<boolean> {
+/** 로그인 앞에 무엇을 누르고 왔는지('Premium 무료 체험하기' trial, 가입 페이지의 '네, 알려주세요' alert). 읽으면 표시를 지운다(한 번만 쓴다) */
+async function takeAfterLogin(): Promise<'trial' | 'alert' | null> {
   const jar = await cookies();
-  if (jar.get(AFTER_LOGIN_COOKIE)?.value !== 'trial') return false;
+  const v = jar.get(AFTER_LOGIN_COOKIE)?.value;
+  if (v !== 'trial' && v !== 'alert') return null;
   jar.delete(AFTER_LOGIN_COOKIE);
-  return true;
+  return v;
 }
 
 /** 구글 ID 토큰으로 Supabase 세션을 만든다(lib/server/google-login.ts). 처음이면 Supabase 트리거가 프로필을 만든다 */

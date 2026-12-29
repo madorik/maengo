@@ -14,6 +14,7 @@ import { pageMetadata, PLAY_STORE_URL } from "@/lib/site";
 // 2026-11-23: PC에서도 웹으로 가입하고, 가입을 마치면 여기로 온다(?from=signup, 둘러보기에서 체험을 누르고 왔으면 ?from=trial, app/actions.ts).
 // 그때는 '가입했어요'로 맞이하고, 앱에서 같은 계정으로 로그인하면 그대로 이어진다고 알린다.
 // 2026-12-10 가입 흐름 점검: 휴대폰으로 열어도(소개·글의 링크, 스토어로 가는 길) '휴대폰 카메라로 찍어 주세요' QR이 떴다 → 휴대폰이면 QR 대신 그 휴대폰 스토어 버튼 하나.
+// 2026-12-29: 가입 페이지(/join)에서 '네, 알려주세요'로 가입하고 오면 ?from=alert. 받기로 한 알림이 앱에서 온다고 이어 말하고, 휴대폰이면 '오늘 브리핑 먼저 보기'도 둔다
 // 관심 분야를 고르지 않게 된(11-29) 뒤에도 남아 있던 '관심 분야 소식과 맞춤 인사이트'·'고른 관심 분야가 이어져요'도 뺐다
 
 // 내용이 짧고 사이트맵에도 없는 안내 페이지라 색인하지 않는다(robots.txt로 막지 않고 noindex, 링크는 따라가게, 2026-12-01 SEO 점검)
@@ -24,13 +25,15 @@ export const metadata: Metadata = pageMetadata({
   noindex: true,
 });
 
+const ALERT_POINTS = ["지난밤 미국 증시와 주요 이슈를 알려 드려요", "알림을 누르면 AI 앵커가 바로 브리핑해요", "화면을 꺼도 이어서 들어요"];
 const POINTS = ["AI 앵커가 오늘 경제 핵심을 브리핑해요", "출근길·퇴근길에 알림으로 브리핑이 와요", "화면을 꺼도 이어서 들어요"];
 
 type Props = { searchParams: Promise<{ from?: string }> };
 
 export default async function GetAppPage({ searchParams }: Props) {
   const { from } = await searchParams;
-  const joined = from === "signup" || from === "trial";
+  const alert = from === "alert";
+  const joined = alert || from === "signup" || from === "trial";
   // 휴대폰이면 그 휴대폰 스토어 버튼 하나(안드로이드인데 Play 주소가 없으면 PC처럼)
   const os = mobileOsOf((await headers()).get("user-agent"));
   const phone = os === "ios" || (os === "android" && !!PLAY_STORE_URL) ? os : null;
@@ -44,10 +47,10 @@ export default async function GetAppPage({ searchParams }: Props) {
             <h1 className="mt-4 text-[30px] font-bold leading-[1.25] tracking-[-0.04em] md:text-[38px]">
               {joined ? "가입했어요!" : "맹고는"}
               <br />
-              {joined ? "이제 앱에서 받아요" : "앱에서 받아요"}
+              {alert ? "알림은 앱으로 보내 드려요" : joined ? "이제 앱에서 받아요" : "앱에서 받아요"}
             </h1>
             <ul className="mt-5 flex flex-col gap-2 text-[16px] font-semibold text-ink">
-              {POINTS.map((p) => (
+              {(alert ? ALERT_POINTS : POINTS).map((p) => (
                 <li key={p} className="flex items-start justify-center gap-2 md:justify-start">
                   <span aria-hidden="true" className="mt-[9px] size-1.5 shrink-0 rounded-full bg-mango-deep" />
                   {p}
@@ -64,11 +67,17 @@ export default async function GetAppPage({ searchParams }: Props) {
 
           {phone ? (
             <div className="flex w-full max-w-[360px] shrink-0 flex-col items-center">
-              <a href={storeHref("get", phone)} target="_blank" rel="noopener" className="btn btn-ink min-h-14 w-full gap-1.5 px-6 text-[17px] no-underline">
+              <a href={storeHref(alert ? "join" : "get", phone)} target="_blank" rel="noopener" className="btn btn-ink min-h-14 w-full gap-1.5 px-6 text-[17px] no-underline">
                 {phone === "ios" ? "App Store에서 받기" : "Google Play에서 받기"}
                 <IconExternal className="size-4" />
               </a>
-              <p className="mt-3 text-[13px] font-medium text-sub">무료로 시작해요</p>
+              {alert ? (
+                <Link href="/today" className="mt-2 flex min-h-11 items-center px-2 text-[15px] font-bold text-sub underline underline-offset-[5px]">
+                  오늘 브리핑 먼저 보기
+                </Link>
+              ) : (
+                <p className="mt-3 text-[13px] font-medium text-sub">무료로 시작해요</p>
+              )}
             </div>
           ) : (
             <div className="flex shrink-0 flex-col items-center">
@@ -78,12 +87,12 @@ export default async function GetAppPage({ searchParams }: Props) {
               </div>
               <p className="mt-3 text-[14px] font-bold">휴대폰 카메라로 찍어 주세요</p>
               <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-                <a href={storeHref("get", "ios")} target="_blank" rel="noopener" className="btn btn-ink min-h-12 gap-1.5 px-5 text-[15px] no-underline">
+                <a href={storeHref(alert ? "join" : "get", "ios")} target="_blank" rel="noopener" className="btn btn-ink min-h-12 gap-1.5 px-5 text-[15px] no-underline">
                   App Store
                   <IconExternal className="size-3.5" />
                 </a>
                 {PLAY_STORE_URL && (
-                  <a href={storeHref("get", "android")} target="_blank" rel="noopener" className="btn btn-ghost min-h-12 gap-1.5 px-5 text-[15px] no-underline">
+                  <a href={storeHref(alert ? "join" : "get", "android")} target="_blank" rel="noopener" className="btn btn-ghost min-h-12 gap-1.5 px-5 text-[15px] no-underline">
                     Google Play
                     <IconExternal className="size-3.5" />
                   </a>

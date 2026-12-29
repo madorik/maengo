@@ -2,9 +2,10 @@ import { kstDate } from "@maengo/core/kst";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { mobileOsOf } from "@/lib/app-install";
 import { withBase } from "@/lib/base-path";
-import { installOrigin, SOURCE_COOKIE } from "@/lib/channels";
+import { installOrigin, joinPathOf, SOURCE_COOKIE } from "@/lib/channels";
 import { db } from "@/lib/server/db";
 import { BOT_UA, clientIp, dailyVisitor } from "@/lib/server/guest";
+import { SIGNED_IN_HINT } from "@/lib/session-cookie";
 import { APP_STORE_URL, PLAY_STORE_URL } from "@/lib/site";
 
 // 앱 받기(2026-11-11): watalabs.com/maengo/go/app?from=<자리> → 기기를 보고 App Store·Google Play로 보낸다(lib/app-install.ts).
@@ -15,9 +16,13 @@ import { APP_STORE_URL, PLAY_STORE_URL } from "@/lib/site";
 // 2026-12-09 사용자 '세는 방법부터 고쳐줘': 누를 때마다 운영 DB(app_link_clicks)에 출처·자리·기기를 남긴다(lib/channels.ts).
 // GA4를 거치지 않는 링크라 전엔 커뮤니티 글에 바로 건 앱 받기(from=disquiet)가 안 보였고, iPhone은 어디서 왔는지 아무 데도 남지 않았다.
 // 한 사람이 같은 날 같은 출처로 여러 번 눌러도 한 번. 운영 배포에서만, 로봇·링크 미리보기는 세지 않는다. 스토어로 보낸 뒤에 쓴다(after).
+// 2026-12-29: 블로그 글의 앱 받기(from=blog_weekly 등)는 스토어 대신 가입 페이지(/join)로 간다. 스토어를 정해 온 것(to)과 이미 로그인한 사람은 전처럼.
+// 이때는 앱 받기로 세지 않는다: 가입 페이지 방문이 출처(naver_blog)와 함께 guest_visits에 남고, 거기서 앱 받기를 누르면 그때 센다.
 // 이 고정 경로가 /go/[src](채널 링크)보다 먼저 잡힌다.
 export function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
+  const join = params.has("to") || request.cookies.has(SIGNED_IN_HINT) ? null : joinPathOf(params.get("from"));
+  if (join) return new NextResponse(null, { status: 307, headers: { location: withBase(join), "cache-control": "no-store" } });
   const { source, spot } = installOrigin(params.get("from"), request.cookies.get(SOURCE_COOKIE)?.value);
   const ua = request.headers.get("user-agent") ?? "";
   const device = mobileOsOf(ua);
