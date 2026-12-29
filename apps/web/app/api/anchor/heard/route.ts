@@ -6,7 +6,7 @@ import { markNotificationsSeen } from "@/lib/server/notifications";
 import { currentProfile } from "@/lib/server/session";
 
 // 앵커 브리핑을 들었다(2026-12-06 사용자 '이상한 점 2도 수정해'). '들음'은 플레이어로 소식을 하나씩 들을 때만 reads.listened_at에 남아,
-// 앵커 브리핑만 들은 사람은 관리자 '가입 다음 날 다시 들은 사람'·날마다 들은 사람에 빠졌다(알림을 누르면 앵커 쪽이 먼저 열린다, 12-06).
+// 앵커 브리핑만 들은 사람은 관리자 들은 사람 숫자·날마다 들은 사람에 빠졌다(알림을 누르면 앵커 쪽이 먼저 열린다, 12-06).
 // 앵커 소리가 실제로 10초 넘게 나면(AnchorProvider) 그날 그때 한 번 anchor_listens에 남기고, 관리자 함수가 reads와 함께 센다.
 // 소식 데이터처럼 14일만 둔다(maengo-retention-14d): 남길 때 14일 지난 줄을 같이 지운다
 

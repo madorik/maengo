@@ -4,13 +4,15 @@
 
 import type { AdminRange } from "../../lib/admin-range";
 import {
+  type AdminHeard,
   type AdminMembers,
+  GOOD_SHARE,
   MEMBER_STATES,
-  WATCH_HIGH,
   bars,
   clipMax,
   dayKo,
   deltaLabel,
+  heardWeeks,
   niceMax,
   num,
   pct,
@@ -29,7 +31,7 @@ function CellValue({ n, base }: { n: number | null; base: number }) {
   const text = `${num(n)} / ${num(base)}`;
   return (
     <span className="font-bold tabular-nums">
-      {r !== null && r >= WATCH_HIGH ? <Mark>{text}</Mark> : text}
+      {r !== null && r >= GOOD_SHARE ? <Mark>{text}</Mark> : text}
       <small className="ml-1.5 text-[12px] font-semibold text-sub">{pct(r)}</small>
     </span>
   );
@@ -45,16 +47,22 @@ function Cell({ n, base }: { n: number | null; base: number }) {
 
 export function MembersView({
   data,
+  heard = null,
   range,
   today,
   trend,
 }: {
   data: AdminMembers;
+  /** 가입한 주별 들은 사람(admin_heard). 못 읽었으면 null */
+  heard?: AdminHeard | null;
   range: AdminRange;
   today: string;
   trend: AdminRange;
 }) {
   const label = periodLabels(range, today);
+  // 들은 때를 남기기 시작한 주부터만 센다. 그 전 주는 null(기록 지워짐)
+  const heardByWeek = new Map((heard ? heardWeeks(heard) : []).map((w) => [w.week, w.listened]));
+  const heardIn = (week: string) => heardByWeek.get(week) ?? null;
   const sel = { from: range.from, to: range.to };
   const guestSeries = data.daily.map((d) => ({ date: d.date, v: d.guests }));
   const guestClip = clipMax(guestSeries.map((d) => d.v));
@@ -137,10 +145,10 @@ export function MembersView({
 
       <Block
         id="ret-title"
-        title="재방문(가입한 주별)"
+        title="듣기와 재방문(가입한 주별)"
         desc={
           <>
-            그날이 다 지난 사람만 셉니다. <Mark>밑줄</Mark>은 30% 넘은 칸
+            다시 옴은 그날이 다 지난 사람만 셉니다. <Mark>밑줄</Mark>은 30% 넘은 칸
           </>
         }
       >
@@ -158,8 +166,8 @@ export function MembersView({
                 <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-[14px]">
                   {(
                     [
+                      ["들은 사람", heardIn(c.week), c.n],
                       ["다음 날 다시 옴", c.d1, c.d1Base],
-                      ["다음 날 들음", c.d1Listen, c.d1Base],
                       ["7일 뒤 다시 옴", c.d7, c.d7Base],
                       ["30일 뒤 다시 옴", c.d30, c.d30Base],
                     ] as const
@@ -186,10 +194,10 @@ export function MembersView({
                     가입
                   </th>
                   <th scope="col" className="whitespace-nowrap pb-2.5 pr-3 font-bold">
-                    다음 날 다시 옴
+                    들은 사람
                   </th>
                   <th scope="col" className="whitespace-nowrap pb-2.5 pr-3 font-bold">
-                    다음 날 들음
+                    다음 날 다시 옴
                   </th>
                   <th scope="col" className="whitespace-nowrap pb-2.5 pr-3 font-bold">
                     7일 뒤 다시 옴
@@ -204,8 +212,8 @@ export function MembersView({
                   <tr key={c.week}>
                     <td className="whitespace-nowrap border-t border-line py-2.5 pr-3 text-[14px] font-bold">{dayKo(c.week)} 주</td>
                     <td className="whitespace-nowrap border-t border-line py-2.5 pr-3 text-[14px] font-bold tabular-nums">{num(c.n)}명</td>
+                    <Cell n={heardIn(c.week)} base={c.n} />
                     <Cell n={c.d1} base={c.d1Base} />
-                    <Cell n={c.d1Listen} base={c.d1Base} />
                     <Cell n={c.d7} base={c.d7Base} />
                     <Cell n={c.d30} base={c.d30Base} />
                   </tr>

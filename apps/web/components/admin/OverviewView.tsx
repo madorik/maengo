@@ -1,15 +1,15 @@
 /** @jsxRuntime automatic */
 // 관리자 한눈에 탭 보기(2026-12-03 개편, 시안 '한눈에'). 숫자는 admin_overview(껍데기 OverviewTab.tsx가 부른다).
-// 맨 위 남색 판 하나에 가장 먼저 보는 숫자(가입 다음 날 다시 들은 사람), 그 아래 기간 숫자 6개, 재방문율·리텐션·결제 전환율(RatesBlock, 2026-12-08), 방문 → 다시 듣기 단계, 체험·취소 예약, 30일 흐름.
+// 맨 위 남색 판 하나에 전체 가입자 중 들은 사람(admin_heard, 2026-12-29 사용자 '가입 다음날 다시들은 사람 통계는 의미 없어보인다. 그냥 전체 가입자중에 들은 사람 수를'), 그 아래 기간 숫자 6개, 재방문율·리텐션·결제 전환율(RatesBlock, 2026-12-08), 방문 → 듣기 단계, 체험·취소 예약, 30일 흐름.
 // 남색 판은 리포트 VerdictFrame처럼 다크 모드에서도 같은 남색. 점으로 사람을 그리면 사람이 늘 때 못 쓰므로 비율 막대로(2026-12-03 사용자).
 
 import Link from "next/link";
 import type { AdminRange } from "../../lib/admin-range";
 import {
+  type AdminHeard,
   type AdminOverview,
   type AdminRates,
-  WATCH_HIGH,
-  WATCH_LOW,
+  HEARD_FROM,
   avgLabel,
   bars,
   clipMax,
@@ -17,6 +17,7 @@ import {
   dayKo,
   deltaLabel,
   flowSteps,
+  heardWeeks,
   niceMax,
   num,
   pct,
@@ -28,38 +29,38 @@ import {
   won,
 } from "../../lib/admin-stats";
 import { RatesBlock } from "./RatesBlock";
-import { BarChart, Block, Delta, Figure, Figures, Foot, Mark, RowBar, WatchMeter } from "./view-parts";
+import { BarChart, Block, Delta, Figure, Figures, Foot, Mark, RowBar, ShareMeter } from "./view-parts";
 
 export function OverviewView({
   data,
+  heard = null,
   rates = null,
   range,
   today,
   trend,
-  watchLabel,
   salesHref,
-  membersHref,
   nowIso,
 }: {
   data: AdminOverview;
+  /** 전체 가입자 중 들은 사람(admin_heard). 못 읽었으면 null(그 자리만 안내) */
+  heard?: AdminHeard | null;
   /** 재방문율·리텐션·결제 전환율(admin_rates). 못 읽었으면 null(그 구역만 안내) */
   rates?: AdminRates | null;
   range: AdminRange;
   today: string;
   /** 추이 그래프 기간(trendRange) */
   trend: AdminRange;
-  watchLabel: string;
   salesHref: string;
-  membersHref: string;
   /** 체험 상태를 가를 지금 시각(테스트에서 고정) */
   nowIso: string;
 }) {
-  const { watch, cur, prev, now, flow } = data;
+  const { cur, prev, now, flow } = data;
   const label = periodLabels(range, today);
-  const watchShare = ratio(watch.listened, watch.n);
+  const heardShare = heard ? ratio(heard.listened, heard.n) : null;
+  const weeks = heard ? heardWeeks(heard) : [];
   const visitors = (cur.guests ?? 0) + cur.members;
   const cost = costKrw(cur.costUsd);
-  const steps = flowSteps(flow);
+  const steps = flowSteps(flow, heard?.period ?? null);
   const trials = data.trials.map((t) => trialRow(t, nowIso));
   const trendSel = { from: range.from, to: range.to };
   const guestSeries = data.daily.map((d) => ({ date: d.date, v: d.guests }));
@@ -74,67 +75,50 @@ export function OverviewView({
 
   return (
     <>
-      <section aria-labelledby="watch-title" className="flex flex-wrap gap-x-12 gap-y-7 rounded-3xl bg-[#1F2340] px-5 py-6 text-white sm:px-8 sm:py-7 [--color-focus:#FFC23D]">
+      <section aria-labelledby="heard-title" className="flex flex-wrap gap-x-12 gap-y-7 rounded-3xl bg-[#1F2340] px-5 py-6 text-white sm:px-8 sm:py-7 [--color-focus:#FFC23D]">
         <div className="min-w-0 flex-[1_1_420px]">
-          <p className="text-[13px] font-extrabold text-mango">{watchLabel}</p>
-          <h2 id="watch-title" className="mt-2 text-[20px] font-extrabold leading-[1.4] tracking-[-0.045em] sm:text-[23px]">
-            가입 다음 날 다시 들은 사람
+          <h2 id="heard-title" className="text-[20px] font-extrabold leading-[1.4] tracking-[-0.045em] sm:text-[23px]">
+            전체 가입자 중 들은 사람
           </h2>
-          {watch.n > 0 ? (
+          {!heard ? (
+            <p className="mt-3.5 text-[16px] font-bold text-white/80">숫자를 읽지 못했어요. admin_heard가 운영에 들어갔는지 봐 주세요</p>
+          ) : heard.n === 0 ? (
+            <p className="mt-3.5 text-[16px] font-bold text-white/80">아직 가입자가 없어요</p>
+          ) : (
             <>
               <p className="mt-3.5 flex items-baseline gap-3.5">
                 <span className="text-[46px] font-extrabold leading-none tracking-[-0.04em] sm:text-[56px]">
-                  {num(watch.listened)}
-                  <span className="text-[22px] font-bold text-white/70 sm:text-[28px]"> / {num(watch.n)}명</span>
+                  {num(heard.listened)}
+                  <span className="text-[22px] font-bold text-white/70 sm:text-[28px]"> / {num(heard.n)}명</span>
                 </span>
-                <span className="text-[24px] font-extrabold text-mango sm:text-[28px]">{pct(watchShare)}</span>
+                <span className="text-[24px] font-extrabold text-mango sm:text-[28px]">{pct(heardShare)}</span>
               </p>
-              <p className="mt-1.5 text-[13px] font-semibold text-white/70">다음 날 다시 온 사람은 {num(watch.returned)}명(들은 사람 포함)</p>
+              <div className="mt-6">
+                <ShareMeter share={heardShare} aria={`전체 가입자 ${num(heard.n)}명 중 ${num(heard.listened)}명, ${pct(heardShare)}`} />
+              </div>
+              <p className="mt-3 text-[13px] font-semibold leading-relaxed text-white/70">
+                소식이나 앵커 브리핑을 한 번이라도 들은 회원. {dayKo(HEARD_FROM)} 전에만 듣고 떠난 회원은 기록이 지워져 빠져 있어요
+              </p>
             </>
-          ) : (
-            <p className="mt-3.5 text-[16px] font-bold text-white/80">다음 날이 지난 가입자가 아직 없어요</p>
           )}
-          <div className="relative mt-6 h-10">
-            <WatchMeter share={watchShare} low={WATCH_LOW} high={WATCH_HIGH} aria={`${pct(watchShare)}, 기준선 20%와 30%`} />
-            <span aria-hidden="true" className="absolute top-6 -translate-x-1/2 text-[12px] font-bold text-white/80" style={{ left: `${WATCH_LOW * 100}%` }}>
-              20%
-            </span>
-            <span aria-hidden="true" className="absolute top-6 -translate-x-[40%] text-[12px] font-bold text-white/80" style={{ left: `${WATCH_HIGH * 100}%` }}>
-              30%
-            </span>
-            <span aria-hidden="true" className="absolute right-0 top-6 text-[12px] font-bold text-white/50">
-              100%
-            </span>
-          </div>
-          <p className="mt-1.5 text-[12.5px] font-semibold text-white/80">30% 넘으면 유료 검증, 20% 밑이면 다시 보기</p>
         </div>
         <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-3 pt-1">
-          {watch.days.length === 0 && <p className="text-[13px] font-semibold text-white/70">가입한 날별 줄은 다음 날이 지난 가입자가 생기면 보여요</p>}
-          {watch.days.map((d) => {
-            const share = ratio(d.listened, d.n);
+          {weeks.length > 0 && <p className="text-[13px] font-bold text-white/80">가입한 주별</p>}
+          {weeks.map((w) => {
+            const share = ratio(w.listened, w.n);
             return (
-              <div key={d.date} className="grid grid-cols-[64px_minmax(0,1fr)_76px] items-center gap-2.5 sm:grid-cols-[92px_minmax(0,1fr)_128px] sm:gap-3.5">
-                <span className="text-[12.5px] font-bold text-white/80 sm:text-[13px]">
-                  {dayKo(d.date)}
-                  <span className="hidden sm:inline"> 가입</span>
-                </span>
-                <WatchMeter small share={share} low={WATCH_LOW} high={WATCH_HIGH} aria={`${dayKo(d.date)} 가입 ${d.n}명 중 ${d.listened}명(${pct(share)})이 다음 날 들음`} />
+              <div key={w.week} className="grid grid-cols-[84px_minmax(0,1fr)_76px] items-center gap-2.5 sm:grid-cols-[92px_minmax(0,1fr)_128px] sm:gap-3.5">
+                <span className="text-[12.5px] font-bold text-white/80 sm:text-[13px]">{dayKo(w.week)} 주</span>
+                <ShareMeter small share={share} aria={`${dayKo(w.week)} 주 가입 ${num(w.n)}명 중 ${num(w.listened)}명이 들음, ${pct(share)}`} />
                 <span className="text-right leading-tight sm:whitespace-nowrap">
                   <span className="block text-[14px] font-extrabold sm:inline sm:text-[15px]">{pct(share)}</span>
                   <span className="block text-[11.5px] font-semibold text-white/70 sm:ml-1.5 sm:inline sm:text-[12px]">
-                    {num(d.n)}명 중 {num(d.listened)}
+                    {num(w.n)}명 중 {num(w.listened)}
                   </span>
                 </span>
               </div>
             );
           })}
-          <p className="mt-1.5 text-[12.5px] font-semibold leading-relaxed text-white/70">
-            가입한 날별로 최근 7일까지 보여 줘요(전체는{" "}
-            <Link href={membersHref} className="underline underline-offset-2">
-              회원 탭
-            </Link>
-            ).{watch.pending > 0 ? ` 어제·오늘 가입한 ${num(watch.pending)}명은 다음 날이 지나면 들어가요.` : ""}
-          </p>
         </div>
       </section>
 
@@ -172,7 +156,7 @@ export function OverviewView({
 
       <div className="flex flex-wrap gap-x-14 gap-y-10 border-t border-line pt-8">
         <div className="min-w-0 flex-[1_1_420px]">
-          <Block id="flow-title" title="방문에서 다시 듣기까지" desc="막대는 앞 단계에서 남은 비율. 어디서 가장 많이 빠지는지 봐요" first>
+          <Block id="flow-title" title="방문에서 듣기까지" desc="막대는 앞 단계에서 남은 비율. 어디서 가장 많이 빠지는지 봐요" first>
             <div>
               {steps.map((s) => (
                 <RowBar key={s.label} label={s.label} note={s.note} share={s.share} value={s.n === null ? "—" : num(s.n)} labelWidth="8.5rem" />

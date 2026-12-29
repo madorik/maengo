@@ -14,13 +14,10 @@ export const STORE_FEE = 0.15;
 export const TTS_FREE_CHARS = 1_000_000;
 export const TTS_USD_PER_MILLION = 30;
 
-/** 가장 먼저 보는 숫자(가입 다음 날 다시 들은 사람)의 관찰(맹고-문서/타겟.md, ~ 12-24).
- *  12-05 가입부터 센다: 그 전엔 들은 기록이 제대로 안 남은 버그가 있었다(사용자 2026-12-07 '12/5일부터 보여주도록해. 버그있었잖아'). */
-export const WATCH_FROM = '2026-12-05';
-export const WATCH_UNTIL = '2026-12-24';
-/** 기준선: 30% 넘으면 유료 검증, 20% 밑이면 다시 보기 */
-export const WATCH_LOW = 0.2;
-export const WATCH_HIGH = 0.3;
+/** 들은 기록이 남기 시작한 날. 그 전에만 듣고 떠난 회원은 '들은 사람'에서 빠진다(supabase/migrations/20261229150000_first_listened.sql) */
+export const HEARD_FROM = '2026-12-02';
+/** 회원 탭 표에서 이만큼(비율) 넘으면 형광펜 */
+export const GOOD_SHARE = 0.3;
 
 export type Platform = 'web' | 'ios' | 'android';
 
@@ -31,26 +28,26 @@ export interface AdminOverview {
   today: string;
   /** prev = cur 바로 앞 같은 길이 기간 */
   range: { from: string; to: string; prevFrom: string; prevTo: string };
-  /** 가입 다음 날 다시 들은 사람. 가입일이 p_watch_from ~ p_to인 회원 */
-  watch: {
-    /** 다음 날(KST)이 다 지난 가입자 */
-    n: number;
-    listened: number;
-    returned: number;
-    /** 다음 날이 아직 안 지난 가입자 */
-    pending: number;
-    /** 가입한 날별(가입자가 있고 다음 날이 지난 날만), 최근 날 먼저 최대 7개 */
-    days: { date: string; n: number; listened: number }[];
-  };
   cur: Period;
   prev: Period;
   now: { paying: number; trialing: number; cancelPending: number };
   /** 기간(cur) 가입자 기준 단계 */
-  flow: { guests: number | null; signups: number; judged: number; returned: number; listened: number };
+  flow: { guests: number | null; signups: number };
   /** 최근 시작한 체험 5개, 최근 먼저 */
   trials: Trial[];
   /** p_trend_from ~ p_to 날마다. guests는 세기 전이면 null */
   daily: { date: string; guests: number | null; signups: number; active: number }[];
+}
+
+/** public.admin_heard(p_from, p_to) — 전체 가입자 중 한 번이라도 들은 사람(소식이나 앵커 브리핑, 2026-12-29). 한눈에·회원 탭 */
+export interface AdminHeard {
+  /** 지금까지 가입한 회원 */
+  n: number;
+  listened: number;
+  /** 고른 기간에 가입한 회원 */
+  period: { n: number; listened: number };
+  /** 가입한 주(월요일)별 최근 8주, 최근 먼저(가입자가 있는 주만) */
+  weeks: { week: string; n: number; listened: number }[];
 }
 
 export interface Period {
@@ -270,12 +267,6 @@ export function bars(data: { date: string; v: number | null }[], max: number, ra
 
 // ── 한눈에 ───────────────────────────────────────────────────────────
 
-/** 남색 판 이름표와 셀 가입일 시작: 관찰 동안은 그 기간(이름표에 시작 가입일도), 지나면 최근 28일 */
-export function watchConfig(today: string): { label: string; from: string } {
-  if (today <= WATCH_UNTIL) return { label: `${dayKo(WATCH_FROM)} 가입부터, ${dayKo(WATCH_UNTIL)}까지 보는 숫자`, from: WATCH_FROM };
-  return { label: '가장 먼저 보는 숫자', from: addDays(today, -27) };
-}
-
 export interface FlowStep {
   label: string;
   note: string;
@@ -284,18 +275,19 @@ export interface FlowStep {
   share: number | null;
 }
 
-/** 방문 → 가입 → 다음 날 다시 옴 → 다음 날 들음. 막대는 앞 단계에서 남은 비율(어디서 가장 많이 빠지는지) */
-export function flowSteps(f: AdminOverview['flow']): FlowStep[] {
+/** 방문 → 가입 → 들음. 막대는 앞 단계에서 남은 비율(어디서 가장 많이 빠지는지). 다시 오는지는 재방문율·리텐션 구역이 본다(2026-12-29 '다음 날 다시 옴·들음'을 뺌) */
+export function flowSteps(f: AdminOverview['flow'], heard: AdminHeard['period'] | null): FlowStep[] {
   const join = ratio(f.signups, f.guests ?? 0);
-  const back = ratio(f.returned, f.judged);
-  const listen = ratio(f.listened, f.returned);
+  const listen = heard ? ratio(heard.listened, heard.n) : null;
   return [
     { label: '로그인 전 방문', note: f.guests === null ? '이 기간은 세기 전' : '날마다 센 순방문자의 합', n: f.guests, share: f.guests === null ? null : 1 },
     { label: '가입', note: join === null ? '방문 대비 모름' : `방문의 ${pct(join)}`, n: f.signups, share: join === null ? null : Math.min(1, join) },
-    { label: '다음 날 다시 옴', note: f.judged ? `다음 날이 지난 ${num(f.judged)}명 중 ${pct(back)}` : '다음 날이 지난 가입자 없음', n: f.returned, share: back },
-    { label: '다음 날 들음', note: f.returned ? `다시 온 ${num(f.returned)}명 중 ${pct(listen)}` : '다시 온 사람 없음', n: f.listened, share: listen },
+    { label: '들은 사람', note: !heard ? '못 읽음' : heard.n ? `가입한 ${num(heard.n)}명 중 ${pct(listen)}` : '가입자 없음', n: heard?.listened ?? null, share: listen },
   ];
 }
+
+/** 가입한 주별 들은 사람. 들은 기록이 다 남은 주(HEARD_FROM이 든 주부터)만, 최근 먼저 최대 7주 */
+export const heardWeeks = (h: AdminHeard): AdminHeard['weeks'] => h.weeks.filter((w) => addDays(w.week, 6) >= HEARD_FROM).slice(0, 7);
 
 // ── 재방문율·리텐션·결제 전환율 ──────────────────────────────────────────
 

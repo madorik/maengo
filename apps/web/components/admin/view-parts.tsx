@@ -145,15 +145,11 @@ export function SplitBar({ parts, aria }: { parts: { id: keyof typeof PLATFORM_C
   );
 }
 
-/** 남색 판 위 0~100% 막대 + 20%·30% 기준선(가장 먼저 보는 숫자). small은 가입한 날별 줄 */
-export function WatchMeter({ share, low, high, small = false, aria }: { share: number | null; low: number; high: number; small?: boolean; aria: string }) {
-  const h = small ? "h-2" : "h-2.5";
+/** 남색 판의 비율 막대 */
+export function ShareMeter({ share, small = false, aria }: { share: number | null; small?: boolean; aria: string }) {
   return (
-    <span role="img" aria-label={aria} className={`relative block ${small ? "h-4" : "h-[18px]"}`}>
-      <span className={`absolute inset-x-0 top-1 block rounded-full bg-white/15 ${h}`} />
-      {share !== null && share > 0 && <span className={`absolute left-0 top-1 block rounded-full bg-mango ${h}`} style={{ width: `${Math.min(1, share) * 100}%` }} />}
-      <span className={`absolute top-0 block w-0.5 bg-white/90 ${small ? "h-4" : "h-[18px]"}`} style={{ left: `${low * 100}%` }} />
-      <span className={`absolute top-0 block w-0.5 bg-white/90 ${small ? "h-4" : "h-[18px]"}`} style={{ left: `${high * 100}%` }} />
+    <span role="img" aria-label={aria} className={`block overflow-hidden rounded-full bg-white/15 ${small ? "h-2" : "h-2.5"}`}>
+      {share !== null && share > 0 && <span className="block h-full rounded-full bg-mango" style={{ width: `${Math.min(1, share) * 100}%` }} />}
     </span>
   );
 }

@@ -17,6 +17,7 @@ import {
   durationLabel,
   featureRows,
   flowSteps,
+  heardWeeks,
   gapLabel,
   medianCancelMinutes,
   niceMax,
@@ -28,7 +29,6 @@ import {
   trialRow,
   trialTimeline,
   ttsOverUsd,
-  watchConfig,
 } from '../admin-stats';
 
 test('모수가 0이면 비율은 null', () => {
@@ -102,29 +102,32 @@ test('막대: 꼭대기를 넘으면 자르고, 고른 기간만 진하게, 세�
   assert.deepEqual(b[2], { date: '2026-12-02', value: 30, h: 0.5, over: false, on: true });
 });
 
-test('가장 먼저 보는 숫자: 4주 관찰 동안은 11-26부터, 지나면 최근 28일', () => {
-  assert.deepEqual(watchConfig('2026-12-07'), { label: '12월 5일 가입부터, 12월 24일까지 보는 숫자', from: '2026-12-05' });
-  assert.deepEqual(watchConfig('2026-12-24'), { label: '12월 5일 가입부터, 12월 24일까지 보는 숫자', from: '2026-12-05' });
-  assert.deepEqual(watchConfig('2026-12-25'), { label: '가장 먼저 보는 숫자', from: '2026-11-28' });
-});
-
-test('방문 → 다시 듣기 단계: 막대는 앞 단계에서 남은 비율', () => {
-  const s = flowSteps({ guests: 236, signups: 17, judged: 12, returned: 6, listened: 3 });
+test('방문 → 듣기 단계: 막대는 앞 단계에서 남은 비율', () => {
+  const s = flowSteps({ guests: 236, signups: 17 }, { n: 17, listened: 11 });
   assert.deepEqual(
     s.map((x) => [x.label, x.n, x.share === null ? null : Math.round(x.share * 100)]),
     [
       ['로그인 전 방문', 236, 100],
       ['가입', 17, 7],
-      ['다음 날 다시 옴', 6, 50],
-      ['다음 날 들음', 3, 50],
+      ['들은 사람', 11, 65],
     ],
   );
   assert.equal(s[1]!.note, '방문의 7%');
-  assert.equal(s[2]!.note, '다음 날이 지난 12명 중 50%');
-  const none = flowSteps({ guests: null, signups: 2, judged: 0, returned: 0, listened: 0 });
-  assert.equal(none[0]!.n, null);
-  assert.equal(none[1]!.share, null);
-  assert.equal(none[2]!.share, null);
+  assert.equal(s[2]!.note, '가입한 17명 중 65%');
+  // 세기 전·가입자 없음·못 읽음
+  const none = flowSteps({ guests: null, signups: 0 }, { n: 0, listened: 0 });
+  assert.deepEqual(none.map((x) => x.share), [null, null, null]);
+  assert.equal(none[2]!.note, '가입자 없음');
+  assert.deepEqual(flowSteps({ guests: 10, signups: 1 }, null)[2], { label: '들은 사람', note: '못 읽음', n: null, share: null });
+});
+
+test('가입한 주별 들은 사람: 기록이 지워진 12월 2일 전 주는 빼고 최근 일곱 주까지', () => {
+  // 11-23 주는 들은 기록이 14일 뒤 지워져 0명처럼 보인다. 0%로 그리면 안 된다
+  const week = (w: string) => ({ week: w, n: 5, listened: 3 });
+  const h = { n: 87, listened: 39, period: { n: 5, listened: 3 }, weeks: ['2026-12-28', '2026-12-21', '2026-12-14', '2026-12-07', '2026-11-30', '2026-11-23', '2026-11-16'].map(week) };
+  assert.deepEqual(heardWeeks(h).map((w) => w.week), ['2026-12-28', '2026-12-21', '2026-12-14', '2026-12-07', '2026-11-30']);
+  const later = { ...h, weeks: Array.from({ length: 8 }, (_, i) => week(new Date(Date.UTC(2027, 1, 22 - i * 7)).toISOString().slice(0, 10))) };
+  assert.equal(heardWeeks(later).length, 7);
 });
 
 test('체험 → 취소 예약까지 걸린 시간 문구', () => {

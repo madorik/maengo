@@ -8,7 +8,7 @@ import { FeaturesView } from '../../components/admin/FeaturesView';
 import { MembersView } from '../../components/admin/MembersView';
 import { OverviewView } from '../../components/admin/OverviewView';
 import { SalesView } from '../../components/admin/SalesView';
-import type { AdminFeatures, AdminMembers, AdminOverview, AdminRates, AdminSales, Period, Trial } from '../admin-stats';
+import type { AdminFeatures, AdminHeard, AdminMembers, AdminOverview, AdminRates, AdminSales, Period, Trial } from '../admin-stats';
 
 const today = '2026-12-03';
 const range = { from: '2026-11-27', to: today };
@@ -31,24 +31,22 @@ const trials: Trial[] = [
 const overview: AdminOverview = {
   today,
   range: { from: range.from, to: range.to, prevFrom: '2026-11-20', prevTo: '2026-11-26' },
-  watch: {
-    n: 15,
-    listened: 4,
-    returned: 7,
-    pending: 5,
-    days: [
-      { date: '2026-12-01', n: 5, listened: 0 },
-      { date: '2026-11-30', n: 2, listened: 0 },
-      { date: '2026-11-29', n: 5, listened: 3 },
-      { date: '2026-11-26', n: 3, listened: 1 },
-    ],
-  },
   cur: period({ guests: 236, members: 23, signups: 17, active: 23, dauAvg: 7.1, returning: 5, trials: 2, cancels: 2, costUsd: 1.677 }),
   prev: period({ guests: 573, members: 8, signups: 5, active: 8, dauAvg: 1.6, returning: 4, costUsd: 1.69 }),
   now: { paying: 0, trialing: 2, cancelPending: 2 },
-  flow: { guests: 236, signups: 17, judged: 12, returned: 6, listened: 3 },
+  flow: { guests: 236, signups: 17 },
   trials,
   daily: D30.map((date, i) => ({ date, guests: guests[i]!, signups: signups[i]!, active: active[i]! })),
+};
+
+const heard: AdminHeard = {
+  n: 87,
+  listened: 39,
+  period: { n: 17, listened: 11 },
+  weeks: [
+    { week: '2026-11-30', n: 12, listened: 8 },
+    { week: '2026-11-23', n: 9, listened: 0 },
+  ],
 };
 
 const rates: AdminRates = {
@@ -59,13 +57,16 @@ const rates: AdminRates = {
 
 const render = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
 
-test('한눈에: 가장 먼저 보는 숫자, 기간 숫자, 단계, 체험, 흐름', () => {
+test('한눈에: 전체 가입자 중 들은 사람, 기간 숫자, 단계, 체험, 흐름', () => {
   const html = render(
-    createElement(OverviewView, { data: overview, rates, range, today, trend, watchLabel: '12월 24일까지 보는 숫자', salesHref: '/admin?tab=sales', membersHref: '/admin?tab=members', nowIso: NOW }),
+    createElement(OverviewView, { data: overview, heard, rates, range, today, trend, salesHref: '/admin?tab=sales', nowIso: NOW }),
   );
-  for (const s of ['12월 24일까지 보는 숫자', '가입 다음 날 다시 들은 사람', '27%', '최근 7일 동안', '259명', '+12명', '7.1명', '방문의 7%', '12분 만에', '23시간 만에', '7일 만에', '가격 인상에 동의 안 함, 결제 안 됨', '튄 날', '11월 8일부터 셉니다', '매출 탭에서 보기', '2,348원']) {
+  for (const s of ['전체 가입자 중 들은 사람', '/ 87명', '45%', '가입한 주별', '11월 30일 주', '67%', '가입한 17명 중 65%', '최근 7일 동안', '259명', '+12명', '7.1명', '방문의 7%', '12분 만에', '23시간 만에', '7일 만에', '가격 인상에 동의 안 함, 결제 안 됨', '튄 날', '11월 8일부터 셉니다', '매출 탭에서 보기', '2,348원']) {
     assert.ok(html.includes(s), `없음: ${s}`);
   }
+  // 다음 날 다시 들은 비율은 뺐다(2026-12-29 '의미 없어보인다'). 기록이 지워진 주를 0%로 그리지 않는다
+  assert.ok(!html.includes('다음 날 다시 들은'));
+  assert.ok(!html.includes('11월 23일 주'));
   // 튄 날 값은 막대 위에 적는다
   assert.ok(html.includes('>268<'));
   // 재방문율·리텐션·결제 전환율(2026-12-08): 앞 7일 8명 중 5명(63%, 앞 기간 50%에서 +13%p), 곡선 넷, 가입 45명 중 2명(4%)
@@ -78,14 +79,15 @@ test('한눈에: 가장 먼저 보는 숫자, 기간 숫자, 단계, 체험, 흐
 });
 
 test('한눈에: 비율을 못 읽었거나 셀 사람이 적으면', () => {
-  const none = render(createElement(OverviewView, { data: overview, rates: null, range, today, trend, watchLabel: 'x', salesHref: '#', membersHref: '#', nowIso: NOW }));
+  const none = render(createElement(OverviewView, { data: overview, rates: null, range, today, trend, salesHref: '#', nowIso: NOW }));
   assert.ok(none.includes('admin_rates가 운영에 들어갔는지'));
+  assert.ok(none.includes('admin_heard가 운영에 들어갔는지'), '들은 사람을 못 읽어도 나머지는 그린다');
   const thin: AdminRates = {
     revisit: { cur: { base: 0, back: 0 }, prev: { base: 0, back: 0 }, daily: [] },
     retention: { from: '2026-10-13', n: 3, d1Base: 2, d1: 1, d7Base: 0, d7: 0, d30Base: 0, d30: 0 },
     conversion: { members: 3, payers: 0, trials: 0, trialsEnded: 0, trialPaid: 0, payersNoTrial: 0 },
   };
-  const html = render(createElement(OverviewView, { data: overview, rates: thin, range, today, trend, watchLabel: 'x', salesHref: '#', membersHref: '#', nowIso: NOW }));
+  const html = render(createElement(OverviewView, { data: overview, rates: thin, range, today, trend, salesHref: '#', nowIso: NOW }));
   for (const s of ['앞 7일에 온 회원이 없어요', '아직 체험한 회원이 없어요', '아직']) assert.ok(html.includes(s), `없음: ${s}`);
   // 점이 둘(가입한 날·다음 날)이면 선을 긋지 않는다
   assert.ok(!html.includes('<polyline'));
@@ -94,16 +96,15 @@ test('한눈에: 비율을 못 읽었거나 셀 사람이 적으면', () => {
 test('한눈에: 빈 값(가입자·체험·방문 기록 없음)도 그린다', () => {
   const empty: AdminOverview = {
     ...overview,
-    watch: { n: 0, listened: 0, returned: 0, pending: 0, days: [] },
     cur: period({ guests: null }),
     prev: period({ guests: null }),
     now: { paying: 0, trialing: 0, cancelPending: 0 },
-    flow: { guests: null, signups: 0, judged: 0, returned: 0, listened: 0 },
+    flow: { guests: null, signups: 0 },
     trials: [],
     daily: [],
   };
-  const html = render(createElement(OverviewView, { data: empty, range: { from: today, to: today }, today, trend, watchLabel: '가장 먼저 보는 숫자', salesHref: '#', membersHref: '#', nowIso: NOW }));
-  for (const s of ['다음 날이 지난 가입자가 아직 없어요', '아직 실제 체험이 없어요', '로그인 전 세기 전', '오늘']) assert.ok(html.includes(s), `없음: ${s}`);
+  const html = render(createElement(OverviewView, { data: empty, range: { from: today, to: today }, today, trend, heard: { n: 0, listened: 0, period: { n: 0, listened: 0 }, weeks: [] }, salesHref: '#', nowIso: NOW }));
+  for (const s of ['아직 가입자가 없어요', '아직 실제 체험이 없어요', '로그인 전 세기 전', '오늘']) assert.ok(html.includes(s), `없음: ${s}`);
 });
 
 const members: AdminMembers = {
@@ -130,8 +131,8 @@ const members: AdminMembers = {
 };
 
 test('회원: 방문자·가입·재방문(기록 지워짐·아직)·상태·온 날 수', () => {
-  const html = render(createElement(MembersView, { data: members, range, today, trend }));
-  for (const s of ['로그인 전 방문자', '회원 방문자', '82%', '구글 37', '42%', '6 / 9', '기록 지워짐', '아직', '회원 45명은 지금', '신규 회원', '계속 오는 회원', '돌아온 회원', '쉬는 회원', '이탈 회원', '19명은 14일 동안 한 번도 안 왔고', '5일 이상 온 사람은 4명']) {
+  const html = render(createElement(MembersView, { data: members, heard, range, today, trend }));
+  for (const s of ['로그인 전 방문자', '회원 방문자', '82%', '구글 37', '42%', '6 / 9', '8 / 12', '기록 지워짐', '아직', '회원 45명은 지금', '신규 회원', '계속 오는 회원', '돌아온 회원', '쉬는 회원', '이탈 회원', '19명은 14일 동안 한 번도 안 왔고', '5일 이상 온 사람은 4명']) {
     assert.ok(html.includes(s), `없음: ${s}`);
   }
   assert.ok(html.includes('class="outcome-mark"'), '30% 넘은 칸은 형광펜');

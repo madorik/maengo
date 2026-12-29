@@ -351,7 +351,7 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       on("timeupdate", () => {
         if (bridgingRef.current) return;
         setPosMs(a.currentTime * 1000);
-        // 소리가 실제로 HEARD_SEC 넘게 나면 '앵커 들음'을 남긴다(관리자 '가입 다음 날 다시 들은 사람'에 같이 센다, app/api/anchor/heard).
+        // 소리가 실제로 HEARD_SEC 넘게 나면 '앵커 들음'을 남긴다(관리자 '전체 가입자 중 들은 사람'에 같이 센다, app/api/anchor/heard).
         // 그 뒤로는 25·50·75%를 넘을 때마다 어디까지 들었는지 다시 남긴다(끝까지는 ended, 2026-12-12 듣기·읽기 점검 '모두 진행해' 2번)
         const w = whereRef.current;
         const step = listenStep(a.currentTime, a.duration);
