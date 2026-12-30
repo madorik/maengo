@@ -15,10 +15,11 @@ import { useToast } from "@/components/ui/Toast";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { dayWord } from "@/lib/briefing-when";
-import { arrowSign, figureText, keepNumbers } from "@/lib/insight-card";
-import { DIR_TEXT, dDay, figureParts, followableWatch, marketTile, railDate, railItems, railResults, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
+import { arrowSign, keepNumbers } from "@/lib/insight-card";
+import { DIR_TEXT, dDay, followableWatch, railDate, railItems, railResults, withoutDate, type RailItem, type WeekEvent } from "@/lib/issue-view";
 import { setTourState, subscribeTour, tourState, TOUR_CLOSE_INSIGHT_EVENT, TOUR_FOLLOW_EVENT } from "@/lib/premium-tour";
 import type { BriefingInsight } from "@/lib/server/briefing-insight";
+import { ISSUE_ROW, IssueRowBody } from "./IssueRowBody";
 import { CheckMark, SectionBand, WatchBell } from "./parts";
 import { IssueSheet, type IssueTab } from "./IssueSheet";
 
@@ -295,67 +296,19 @@ export function IssueBoard({ insight, week, personalOff, headFlow }: { insight: 
  * 숫자가 없으면 판단 낱말(stance), 그것도 없으면(예전 형식) 오른쪽 없이. 끝에 누르면 열린다는 꺾쇠(누름 표시 1)
  */
 function IssueRow({ flow, today, onOpen }: { flow: BriefingInsight["flows"][number]; today: string; onOpen: () => void }) {
-  const due = flow.kind === "schedule" ? flow.watchDates?.find(Boolean) : undefined;
-  const fig = flow.figure ? figureParts(figureText(flow.figure.value)) : null;
-  const mt = !fig && flow.markets?.[0] ? marketTile(flow.markets[0]) : null;
-  let big: React.ReactNode = null;
-  let small: React.ReactNode = null;
-  if (due && daysAhead(due, today)) {
-    big = <span className="text-mango-deep">{dDay(due, today)}</span>;
-    small = railDate(due, today);
-  } else if (fig) {
-    big = (
-      <span className={DIR_TEXT[fig.dir]}>
-        <Signed text={fig.num} tone="inherit" />
-        {fig.unit && <small className="ml-px text-[14px]">{fig.unit}</small>}
-      </span>
-    );
-    small = flow.figure!.label;
-  } else if (mt) {
-    big = (
-      <>
-        {mt.num}
-        {mt.unit && <small className="ml-px text-[14px]">{mt.unit}</small>}
-      </>
-    );
-    small = (
-      <span className={DIR_TEXT[mt.dir]}>
-        <Signed text={mt.move} tone="inherit" />
-      </span>
-    );
-  } else if (flow.stance) {
-    big = <span className="text-[15px] tracking-[-0.03em]">{flow.stance}</span>;
-  }
-  // 핵심 한 줄: 형식 21은 claim, 예전 형식은 핵심 사실·의미
-  const read = flow.claim || flow.fact || flow.effect || flow.figureNote || "";
   return (
     <li>
       <button
         type="button"
         aria-haspopup="dialog"
         onClick={onOpen}
-        className="grid w-full grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-3 py-[18px] text-left active:bg-snow motion-reduce:active:bg-transparent"
+        className={`${ISSUE_ROW} text-left active:bg-snow motion-reduce:active:bg-transparent`}
       >
-        <span className="min-w-0">
-          <span className="block break-keep text-[17px] font-extrabold leading-[1.35] tracking-[-0.03em] text-balance text-ink tabular-nums">{keepNumbers(flow.title)}</span>
-          {read && <span className="mt-[5px] block break-keep text-[15px] font-medium leading-[1.5] text-ink/80 tabular-nums">{keepNumbers(read)}</span>}
-        </span>
-        {big ? (
-          <span className="max-w-[9.5rem] text-right tabular-nums">
-            <span className="block whitespace-nowrap text-[21px] font-extrabold leading-[1.2] tracking-[-0.03em] text-ink">{big}</span>
-            {small && <span className="mt-[3px] block truncate text-[13px] font-semibold text-sub">{small}</span>}
-          </span>
-        ) : (
-          <span />
-        )}
-        <IconChevronRight className="size-4 shrink-0 text-faint [stroke-width:2.4]" />
+        <IssueRowBody flow={flow} today={today} />
       </button>
     </li>
   );
 }
-
-/** 오늘이거나 앞으로의 날짜 */
-const daysAhead = (date: string, today: string) => date >= today;
 
 /**
  * 이번 주 일정 D-day 줄기(2026-12-04 시안): 왼쪽 D-day와 날짜, 가운데 점과 선(오늘 일정은 망고 점), 오른쪽 일정 이름·볼 숫자, 끝에 결과 알림 종.

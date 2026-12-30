@@ -48,8 +48,8 @@ function RowText({ row, wrap = false }: { row: AgendaRow; wrap?: boolean }) {
   );
 }
 
-/** 날짜 숫자가 적힌 망고 달력 */
-function DayMark({ date }: { date: string }) {
+/** 날짜 숫자가 적힌 망고 달력(앱 받기 화면의 휴대폰도 쓴다, components/app-install/BriefingPeek.tsx) */
+export function DayMark({ date }: { date: string }) {
   const [, m, d] = date.split("-").map(Number);
   return (
     <svg role="img" aria-label={`${m}월 ${d}일`} viewBox="0 0 42 42" className="size-[42px] shrink-0">

@@ -1151,3 +1151,13 @@ html[data-fresh="wait"] [data-sk-head] > * {
 @keyframes join-alert {
   from { opacity: 0; transform: translateY(-14px) scale(0.97); }
 }
+
+/* 앱 받기 화면의 휴대폰(components/app-install/BriefingPeek.tsx, 2026-12-30). 안은 앱과 같은 390px로 그리고 통째로 줄인다.
+   넓은 화면은 창 폭·높이에 맞춰 두 대가 한 화면에 다 보이는 크기로, 휴대폰은 폭에 맞춘다(내려 보며 읽는다) */
+.peek { zoom: 0.8; }
+@media (max-width: 359px) { .peek { zoom: 0.7; } }
+@media (min-width: 1024px) { .peek { zoom: 0.6; } }
+@media (min-width: 1200px) and (min-height: 700px) { .peek { zoom: 0.66; } }
+@media (min-width: 1280px) and (min-height: 780px) { .peek { zoom: 0.72; } }
+@media (min-width: 1400px) and (min-height: 860px) { .peek { zoom: 0.8; } }
+@media (min-width: 1500px) and (min-height: 930px) { .peek { zoom: 0.88; } }
