@@ -3,7 +3,7 @@ import { FOCUS_SECTIONS, SECTIONS } from "@maengo/core/sections";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import { BRIEFING_TIMES, notifyTimeLabel } from "@maengo/core/kst";
-import { Crown, IconArchive, IconChat, IconCheck, IconExternal, IconHeadphones, IconLayers } from "@/components/icons";
+import { Crown, IconArchive, IconBars, IconChat, IconCheck, IconExternal, IconHeadphones, IconLayers } from "@/components/icons";
 import { MangoIcon } from "@/components/MangoIcon";
 import { JsonLd } from "@/components/public/PublicPage";
 import { SiteFooter } from "@/components/public/SiteFooter";
@@ -38,6 +38,7 @@ import alertsShot from "./app-alerts.webp";
 import anchorShot from "./app-anchor.webp";
 import articleShot from "./app-article.webp";
 import askShot from "./app-ask.webp";
+import marketShot from "./app-market.webp";
 import reportShot from "./app-report.webp";
 import todayShot from "./app-today.webp";
 import momentDrive from "./moment-drive.webp";
@@ -140,6 +141,7 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
         `네. 앵커 브리핑은 Free도 출근길·퇴근길 모두 끝까지 들어요. 오늘 소식은 하루 한 번, 출근길이나 퇴근길 브리핑 하나를 기본 목소리로 이어서 들어요.${free.dailyListens > 0 ? ` 다른 소식은 '이 글 듣기'로 하루 ${free.dailyListens}개까지예요.` : ""} Premium은 오늘 소식도 출퇴근 두 번 모두, 지난 소식까지 제한 없이 문장이 자연스럽게 이어지는 AI 목소리로 들어요. 앱에서는 화면을 꺼도 계속 들려요.`,
   ],
   ["운전 중이나 손을 쓰기 어려울 때도 들을 수 있나요?", "네. 브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 주고, 앱에서는 화면을 꺼도 계속 들려요. 운전할 때는 출발 전에 재생을 눌러 두면 화면을 보지 않고 들을 수 있어요."],
+  ["증시가 왜 움직였는지도 볼 수 있나요?", "네. 증시 메뉴에서 코스피가 오르내린 이유를 한 줄과 한 달 그래프로 보고, 코스닥·미국 증시·환율·금리·유가도 한곳에서 봐요. 크게 움직인 날은 기사로 쓴 분석과 관련 기사까지 Free로 볼 수 있어요."],
   // 2027-01-02: Free도 일정·시나리오·결과 전부와 딥리서치 요약, Premium은 딥리서치 전체와 음성·결과 알림
   [
     "이번 주 경제 일정은 뭐예요?",
@@ -201,34 +203,36 @@ const SCHEDULE = [
 const FLOW: { title: string; body: string; shot: StaticImageData; alt: string; premium: boolean }[] = [
   {
     title: "오늘 경제는 핵심만,",
-    body: "같은 사건 기사는 하나로 묶고, 그 소식이 내 주식\u2060·\u2060코인에 주는 영향까지 앵커가 짚어요.",
+    // 2027-01-02 사용자 '앱 소개 글이랑 이미지도 최신 내용으로 넣자': 사진을 모두 12-30 실제 화면으로, 첫 칸 글은 지금 브리핑 차례대로
+    body: "아침엔 밤사이 미국 증시와 오늘 움직일 포인트를, 저녁엔 장 마감과 그 이유를 앵커가 짚어요.",
     shot: todayShot,
-    alt: "맹고 출근길 브리핑 화면: 오늘의 핵심 제목과 주택담보대출 금리 그래프, 오늘의 이슈 분석",
+    alt: "맹고 출근길 브리핑 화면: 국내 증시 상승·하락 비율, 밤사이 미국 증시, 오늘 움직일 포인트",
     premium: false,
   },
   {
     title: "이번 주 일정은 깊이,",
     body: "주요 경제 일정이 무엇을 다루는지, 결과에 따라 시장이 어떻게 움직일지 미리 분석해요.",
     shot: reportShot,
-    alt: "12월 첫째 주 경제 일정: 미국 FOMC·CPI 등",
+    alt: "12월 마지막 주 경제 일정: 한국 11월 산업활동 결과와 직전 값, FOMC 의사록, 12월 수출",
     premium: false,
   },
   {
     title: "결과는 알림으로",
     body: "미리 본 시나리오 가운데 무엇이 됐는지 짚고, 평일 장중에 증시가 크게 흔들려도 바로 알려 드려요.",
     shot: alertsShot,
-    alt: "받은 알림 화면: 이번 주 경제 일정, 출근길 브리핑, 11월 수출 결과 알림, 코스피 장중 급변 알림",
+    alt: "받은 알림 화면: 퇴근길 브리핑, 한국 산업활동 결과 알림, 이번 주 경제 일정",
     premium: true,
   },
 ];
 
 /**
- * 듣고, 읽고, 물어보는 것 세 가지(2026-12-07 사용자 '맹고 AI에게 묻기, 한 사건 소식 묶음, 플레이어 듣기 이런것도 내용 추가하자', 시안 A2).
+ * 듣고, 읽고, 물어보는 것(2027-01-02 증시를 더해 네 칸. 처음엔 세 가지, 2026-12-07 사용자 '맹고 AI에게 묻기, 한 사건 소식 묶음, 플레이어 듣기 이런것도 내용 추가하자', 시안 A2).
  * 이슈 분석(영향)·딥리서치는 위 흐름 칸에 있어 뺐고, 보관함은 제목 옆 한 줄로. 화면 윗부분만 보인다(물어보기는 아래쪽 질문 창이라 아랫부분).
  * 사거나 팔라는 말은 하지 않는다(맹고-문서/오늘의-흐름.md)
  */
 const STRENGTHS: { title: string; body: string; shot: StaticImageData; alt: string; Icon: typeof IconHeadphones; bottom?: boolean }[] = [
-  { title: "원고를 보며 플레이어로 듣기", body: "앵커가 읽는 문단을 짚어 주고, 다 들으면 오늘 소식으로 이어져요.", shot: anchorShot, alt: "앵커 브리핑 플레이어: 원고를 보며 듣는 출근길 경제 브리핑", Icon: IconHeadphones },
+  { title: "원고를 보며 플레이어로 듣기", body: "앵커가 읽는 문단을 짚어 주고, 다 들으면 오늘 소식으로 이어져요.", shot: anchorShot, alt: "앵커 브리핑 플레이어: 원고를 보며 듣는 퇴근길 경제 브리핑", Icon: IconHeadphones },
+  { title: "증시가 왜 움직였는지 한 줄로", body: "코스피와 미국 증시가 움직인 이유를 한 달 그래프와 함께 봐요. 크게 오르내린 날은 관련 기사까지 남겨 둬요.", shot: marketShot, alt: "증시 화면: 코스피 한 달 그래프와 크게 움직인 날의 이유", Icon: IconBars },
   { title: "같은 사건은 소식 하나로", body: "같은 사건을 다룬 기사 여러 개를 요약 하나로 묶고, 언론사와 원문 링크는 그대로 남겨요.", shot: articleShot, alt: "같은 사건을 다룬 기사를 묶어 두 줄로 요약한 11월 수출 소식", Icon: IconLayers },
   { title: "궁금하면 맹고 AI에게 묻기", body: "소식에 맞춘 예상 질문을 누르거나, 글·말로 직접 물어봐요.", shot: askShot, alt: "소식 화면에서 연 물어보기 창과 예상 질문 세 개", Icon: IconChat, bottom: true },
 ];
@@ -261,6 +265,7 @@ export async function Landing() {
         ? `소식 Free ${free.dailyItems}개, Premium ${plus.dailyItems}개`
         : `소식 ${free.dailyItems}개, 다 들어도 약 ${Math.round(free.dailyItems * LISTEN_MIN_PER_ITEM)}분`,
     ],
+    ["증시", "코스피·미국 증시·환율·금리·유가가 왜 움직였는지 한 줄과 한 달 그래프"],
     ["이번 주 경제 일정", "매주 월요일 아침, 주요 발표와 결과에 따라 달라지는 것"],
     ["요금", `Free 0원, Premium ${monthlyPrice(plus)}(처음 구독하면 ${TRIAL_DAYS}일 무료)`],
     ["쓰는 곳", `웹과 ${PLAY_STORE_URL ? "iPhone·Android" : "iPhone"} 앱`],
@@ -379,7 +384,7 @@ export async function Landing() {
           </ol>
         </section>
 
-        {/* 듣고, 읽고, 물어보는 것(2026-12-07 시안 A2, 사용자 '너무 허전해. 잘 맞춰봐'): 제목은 한 줄, 같은 줄 끝에 보관함. 세 화면을 같은 높이로 나란히(휴대폰은 [글 | 화면]) */}
+        {/* 듣고, 읽고, 물어보는 것(2026-12-07 시안 A2, 사용자 '너무 허전해. 잘 맞춰봐'): 제목은 한 줄, 같은 줄 끝에 보관함. 화면을 같은 높이로 나란히(좁은 태블릿은 두 칸씩)(휴대폰은 [글 | 화면]) */}
         <section aria-labelledby="inside-title" className="border-t border-line">
           <div className="mx-auto max-w-[1100px] px-5 py-12 md:py-20">
             <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2">
@@ -391,7 +396,7 @@ export async function Landing() {
                 지난 브리핑과 소식은 보관함에 2주 동안 남아요
               </p>
             </div>
-            <ul className="mt-7 grid gap-8 md:mt-9 md:grid-cols-3 md:gap-8">
+            <ul className="mt-7 grid gap-8 md:mt-9 md:grid-cols-2 md:gap-8 lg:grid-cols-4 lg:gap-6">
               {STRENGTHS.map(({ title, body, shot, alt, Icon, bottom }) => (
                 <li key={title} className="grid grid-cols-[minmax(0,1fr)_40%] items-start gap-4 md:flex md:flex-col md:gap-0">
                   <div className="md:contents">

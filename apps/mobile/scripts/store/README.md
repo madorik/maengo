@@ -71,3 +71,10 @@
 - 원본은 블로그 비교 글(12-07)에서 찍은 로컬 개발 서버 화면(393×852 ×3)을 iOS·안드로이드에 같이 썼다(`~/Desktop/maengo-store/2026-12-07/store/raw/`). 로그인 화면은 스토어 사진으로 쓰지 않는다(App Store 2.3.3: 로그인 화면만 보여 주는 스크린샷 금지)
 - iOS 1.4.2가 판매 중이라 스크린샷·설명·이름을 바꾸려면 1.4.3 새 빌드가 필요하다(홍보 문구만은 버전 없이 바뀐다)
 - 올리기: Play는 `upload.mjs <결과폴더> apps/mobile/STORE.md <icon-512> play`(빌드 없이). iOS는 pbxproj·`apps/mobile/package.json` 1.4.3/20 → `npx cap sync ios` → archive·exportArchive(ExportOptions: app-store-connect, upload, teamID QYS79FM739, 샌드박스 밖) → `asc-version.mjs 1.4.3 "<새 기능>"` → `upload.mjs … asc` → 심사 메모 1.4.3판(STORE.md, `appStoreReviewDetails` PATCH) → `asc-build-state.mjs 20`이 VALID면 `asc-submit.mjs 1.4.3 20`
+
+### 2027-01-02 이미지 8장 새로(앱 버전 그대로)
+- 사용자 '앱 소개 글이랑 이미지도 최신 내용으로 넣자'. 차례: 앵커(hero) → 출근길(비율·밤사이 미국 증시·움직일 포인트) → 퇴근길(마감과 그 이유) → 앵커 원고 → 증시 → 일정 → 이슈 근거 → 받은 알림. 결과는 `~/Desktop/maengo-store/2027-01-02/store/`(원본은 그 안 `raw/`)
+- 원본은 `raw7.mjs <원본폴더> <ios|android> <시각> <이름,…>`(개발 서버 `~/.maengo/shots/dev.sh`, AI·음성 열쇠 꺼짐, `FAKE_NOW`·`DEV_BRIEFING_SLOT`을 찍는 시각과 같게). 출근길 2026-12-30T07:40 today·player·issue, 퇴근길 18:00 market·alerts·report·top·player. player는 출근길 것을 `anchor`, 퇴근길 것을 `script`로, top은 `evening`으로 이름을 바꿔 둔다
+- 자료: 운영의 12-30 공통 브리핑(briefing_insights·briefing_anchors·clusters·items·summaries·sources)·market_notes·report_outlooks를 읽기만 해 로컬 DB 데모(Free, 이름 '지민')에 넣고, 일정은 그날까지 나온 결과만 남긴다. 알림은 실제로 나간 제목. 찍기 전 pg_dump로 받아 두고 끝나면 되돌린다
+- 언론사 사진은 쓰지 않는다(출근길은 사진 칸을 지나 '국내 증시 예상'부터, 이슈 화면은 작은 기사 사진을 감춤)
+- 소개 페이지 사진(`components/landing/app-today·report·alerts·anchor·market.webp`)과 회사 사이트(`apps/company/img/maengo-today·report·market.webp`)도 같은 iOS 원본을 600×1301로 줄인 것

@@ -148,7 +148,7 @@ page(
 
     <h2>맹고로 챙기기</h2>
     <figure>
-      <img loading="lazy" decoding="async" src="/img/maengo-today.webp" alt="맹고 앱의 오늘 화면: 관심 분야 소식 요약" width="600" height="1301" style="max-width:320px">
+      <img loading="lazy" decoding="async" src="/img/maengo-today.webp" alt="맹고 앱의 출근길 브리핑 화면: 밤사이 미국 증시와 오늘 움직일 포인트" width="600" height="1301" style="max-width:320px">
       <figcaption>맹고의 브리핑 화면.</figcaption>
     </figure>
     <p>와타랩스가 만든 <a href="/maengo">맹고</a>는 이 글의 습관을 앱으로 옮긴 거예요.</p>
