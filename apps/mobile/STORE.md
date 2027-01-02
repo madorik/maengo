@@ -115,7 +115,7 @@
 이용약관(EULA): https://watalabs.com/maengo/terms
 개인정보 처리방침: https://watalabs.com/maengo/privacy
 
-### 출시 노트(1.4.6, 초안)
+### 출시 노트(1.4.6, 2027-01-02)
 • 퇴근길 앵커 브리핑도 끝까지 들을 수 있어요.
 • 증시가 움직인 이유와 일정의 결과를 누구나 볼 수 있어요.
 • 소개 이미지와 설명을 새로 바꿨어요.
@@ -243,8 +243,8 @@
 
 2026-10-31 1.3 제출 때 위 표로 답함(검색 기록·진단·제품 개인화를 더함).
 
-### 앱 심사 메모(App Store 심사 정보 > 메모, 1.4.5판 2026-12-26)
-App Review 팀이 영어로 읽는다. 연락처(이름·전화·이메일)는 따로 넣는다. 1.4.0에서 온보딩·알림 시각 설정·맹고 묶음 문장을 빼고(없어진 기능), 핫부스터 구독을 찾는 법을 넣었다. 1.4.3에서 '이번 버전 새 기능'을 앵커 브리핑(듣는 법, 앵커 사진은 AI로 만들어 'AI 가상 앵커'로 표시)으로 바꾸고, 핫부스터 줄은 그대로 두고, 알림 줄에 장중 급변 알림(켠 Premium만)을 더했다(API로 1.4.3 버전 심사 정보에 넣음).
+### 앱 심사 메모(App Store 심사 정보 > 메모, 1.4.6판 2027-01-02)
+App Review 팀이 영어로 읽는다. 연락처(이름·전화·이메일)는 따로 넣는다. 1.4.0에서 온보딩·알림 시각 설정·맹고 묶음 문장을 빼고(없어진 기능), 핫부스터 구독을 찾는 법을 넣었다. 1.4.3에서 '이번 버전 새 기능'을 앵커 브리핑(듣는 법, 앵커 사진은 AI로 만들어 'AI 가상 앵커'로 표시)으로 바꾸고, 핫부스터 줄은 그대로 두고, 알림 줄에 장중 급변 알림(켠 Premium만)을 더했다(API로 1.4.3 버전 심사 정보에 넣음). 1.4.6에서 핫부스터 줄을 지금 동작에 맞췄다: 할인 시간 3시간, 일정 탭은 두 번째 방문(오전·오후마다 한 번만 셈)부터라 심사 중엔 안 뜨므로 결제 페이지를 두 번 여는 길로 적음(10초 안에 다시 열면 받아 둔 화면이라 세지 않는다).
 
 ```
 Maengo summarizes Korean economic news and reads it aloud for the commute. Sign in with Apple or Google creates an account instantly (no demo account needed); today's briefing opens right after sign-in.
@@ -253,9 +253,9 @@ Native features beyond the web content:
 - Push notifications: morning (7:10) and evening (17:10) briefing alerts, result alerts for this week's economic schedule, and an intraday market alert when KOSPI/KOSDAQ moves sharply (sidecar, circuit breaker). Notifications can be turned on or off in Settings > 알림.
 - Background audio: briefings are read aloud by text-to-speech; playback continues with the screen locked or while using other apps, with lock-screen / Control Center controls (Now Playing).
 - In-App Purchase: Premium monthly auto-renewable subscription (7-day free trial), with Restore Purchases and Manage Subscription in Settings > 플랜.
-- New in this version: (1) Sign in with Apple now uses the native in-app sheet (ASAuthorizationController). (2) A 증시 (Markets) tab explains why KOSPI and US indices moved, with charts and source articles. (3) The 리포트 (Report) tab is renamed 일정 (Schedule).
+- New in this version: updated screenshots and app description. Free users can now listen to the evening anchor briefing to the end, and read every explanation in the 증시 (Markets) tab and every result in the 일정 (Schedule) tab.
 - Anchor briefing: a ~3-minute text-to-speech summary of the day's key economic issues, read in a news-anchor style with the script shown on screen. To hear it: tap the round play button in the player bar above the bottom tabs. The anchor photos are AI-generated and labeled 'AI 가상 앵커' (AI virtual anchor) on the sign-in screen; the briefing itself is audio, not video.
-- Discounted Premium monthly subscription (maengo_premium_monthly_boost, first month KRW 1,900, then KRW 3,800/month, no free trial, in its own subscription group). It is offered as a one-time, 2-hour offer for free users who have never subscribed. To see it: sign in with a new account and tap the 일정 (Schedule) tab at the bottom. A popup slides up with a 2-hour countdown; tap the start button, then the purchase button on the Premium page.
+- Discounted Premium monthly subscription (maengo_premium_monthly_boost, first month KRW 1,900, then KRW 3,800/month, no free trial, in its own subscription group). It is a 3-hour offer for free users who have never subscribed. To see it: sign in with a new account, open Settings > 플랜 > 'Premium 알아보기', stay there for about 15 seconds and go back, then open the same page once more, wait a few seconds and go back. A popup slides up with a 3-hour countdown; tap the start button, then the purchase button on the Premium page.
 - Sign in with Apple, and account deletion inside the app (Settings > 계정 삭제).
 - Native share sheet on each article (top-right share button).
 
@@ -319,6 +319,7 @@ Content: summaries of public news articles, each linking to the original source.
 - 2027-01-02 **Free·Premium 칸: 일정의 시나리오·결과와 증시 분석을 Free로**(사용자 '증시랑 일정에 프리미엄으로 히든 시켜둔걸 해제할까?' → '응 이대로 진행하고'): Premium은 결과 알림·긴급 브리핑의 왜를 맨 앞에, 그다음 딥리서치. 웹 배포 뒤에 올린다(Play는 시킬 때, iOS는 다음 버전)
 - 2027-01-02 **Free 칸 앵커 줄: 퇴근길도 끝까지**(사용자 'Free는 퇴근길 앵커 왜 못들어?' → '응 풀자, free 음성으로 만들자.'): Premium 칸에서는 퇴근길 앵커를 빼고 오늘 뉴스 두 번 모두·지난 뉴스 무제한·자연스러운 목소리만. 위 줄과 함께 웹 배포 뒤에 올린다
 - 2027-01-02 **설명에 증시·출퇴근길 내용 더함, 이미지 8장 새로**(사용자 '앱 소개 글이랑 이미지도 최신 내용으로 넣자'): 주요 기능에 증시 칸, 출근길(밤사이 미국 증시·움직일 포인트)과 퇴근길(장 마감과 그 이유) 줄, 일정의 시각·예상·직전 값과 결과. 홍보 문구(App Store)도 같은 내용으로. 12-07 이미지에는 없앤 '능력치' 탭·'리포트'·'8시 10분'이 남아 있어 모두 12-30 실제 브리핑 화면으로 바꿈(README 2027-01-02). 이 묶음(위 두 줄 포함)을 Play에 올림. iOS는 설명·스크린샷이 버전에 묶여 1.4.6을 낼 때, 홍보 문구만 먼저
+- 2027-01-02 **iOS 1.4.6(빌드 23) 심사 제출**(사용자 '아이폰 1.4.6 심사 내. 견본은 냅둬.'): 위 세 줄의 글·이미지 8장·출시 노트·심사 메모 1.4.6판. 앱 자체 코드는 1.4.5와 같고 버전만 올림. 승인되면 바로 출시. 2027년 4월부터는 iOS 27 SDK(Xcode 27)로 만든 빌드만 올릴 수 있다(올릴 때 나온 애플 경고)
 
 ## Play 맞춤 등록정보: 해외 30개국(2026-11-06)
 

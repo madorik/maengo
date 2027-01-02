@@ -78,3 +78,4 @@
 - 자료: 운영의 12-30 공통 브리핑(briefing_insights·briefing_anchors·clusters·items·summaries·sources)·market_notes·report_outlooks를 읽기만 해 로컬 DB 데모(Free, 이름 '지민')에 넣고, 일정은 그날까지 나온 결과만 남긴다. 알림은 실제로 나간 제목. 찍기 전 pg_dump로 받아 두고 끝나면 되돌린다
 - 언론사 사진은 쓰지 않는다(출근길은 사진 칸을 지나 '국내 증시 예상'부터, 이슈 화면은 작은 기사 사진을 감춤)
 - 소개 페이지 사진(`components/landing/app-today·report·alerts·anchor·market.webp`)과 회사 사이트(`apps/company/img/maengo-today·report·market.webp`)도 같은 iOS 원본을 600×1301로 줄인 것
+- iOS 1.4.6 빌드 23: pbxproj·`apps/mobile/package.json` → `npx cap sync ios` → archive(약 4분)·exportArchive(upload) → 빌드 목록에 뜨기까지 3분쯤 `[]`로 나온다 → 심사 메모(STORE.md) PATCH → `asc-submit.mjs 1.4.6 23`
