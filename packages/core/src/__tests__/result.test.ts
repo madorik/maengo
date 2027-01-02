@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  cleanResult, cleanWatchResult, eventPushName, followable, keywordOr, nextResultLine, resultPrompt, resultPushBody, resultPushMessage, resultPushTitle, resultScore, resultTargets, resultTimeLabel, titleHits,
+  cleanResult, cleanWatchResult, eventPushName, followable, keywordOr, nextResultLine, resultPrompt, resultPushBody, resultPushMessage, resultPushTitle, resultScore, resultTitle, resultTargets, resultTimeLabel, titleHits,
   watchResultPrompt, watchWindow, WATCH_DAYS, type ResultArticle,
 } from '../result';
 
@@ -174,8 +174,9 @@ test('결과 알림 줄(2026-12-25 점검): 숫자와 예상 대비가 든 줄�
   const base = { source: SOURCE, articles, scenarios: 2, model: 'm', at };
   const raw = { decided: true, headline: '국회, 818조 2천억 원 규모 2027년도 예산안 본회의 통과', scenario: 'S1', meaning: '집행 불확실성 감소 쪽에 무게. 기금은 150조 원으로 축소.', refs: ['N1'] };
   assert.equal(cleanResult({ ...raw, push: '예산안 818조 원 국회 통과' }, base)!.push, '예산안 818조 원 국회 통과');
-  // 결과 한 줄에 숫자가 있는데 알림 줄에 없으면 버린다
-  assert.equal(cleanResult({ ...raw, push: '예산안 국회 본회의 통과' }, base)!.push, undefined);
+  // 결과 한 줄에 숫자가 있는데 알림 줄에 없으면 버린다. 통과·무산·의사록처럼 결정이 결과면 숫자 없이도 받는다(2027-01-02)
+  assert.equal(cleanResult({ ...raw, push: '예산안 규모 예상대로 감소' }, base)!.push, undefined);
+  assert.equal(cleanResult({ ...raw, push: '예산안 국회 본회의 통과' }, base)!.push, '예산안 국회 본회의 통과');
   assert.equal(cleanResult({ ...raw, push: '예산안 818조 원 통과됐어요' }, base)!.push, undefined);
   assert.equal(cleanResult({ ...raw, push: '예산안 900조 원 국회 통과' }, base)!.push, undefined);
   assert.equal(cleanResult({ ...raw, push: '예산안 818조 원 통과…' }, base)!.push, undefined);
@@ -184,10 +185,75 @@ test('결과 알림 줄(2026-12-25 점검): 숫자와 예상 대비가 든 줄�
 
   const msg = resultPushMessage('예산안 처리 시한', { headline: '국회, 818조 2천억 원 규모 2027년도 예산안 본회의 통과', push: '예산안 818조 원 국회 통과', meaning: '집행 불확실성 감소 쪽에 무게. 기금은 150조 원으로 축소.', mark: '집행 불확실성 감소' });
   assert.deepEqual(msg, { title: '예산안 818조 원 국회 통과', body: '집행 불확실성 감소 쪽에 무게' });
-  // 알림 줄이 없으면 제목은 예전 꼴, 본문은 숫자가 든 결과 한 줄(한마디가 있어도)
+  // 알림 줄이 없으면 결과 한 줄에서(2027-01-02, 전엔 '미국 생산자물가, 예상대로 하락했다'·'미국 GDP·PCE, 결과 나왔다')
   assert.deepEqual(resultPushMessage('미국 생산자물가', { headline: '미국 11월 생산자물가 전월 대비 0.1% 하락, 예상대로', call: '예상대로 하락했어요', meaning: '물가 경계 완화 쪽에 무게.' }), {
-    title: '미국 생산자물가, 예상대로 하락했다',
-    body: '미국 11월 생산자물가 전월 대비 0.1% 하락, 예상대로',
+    title: '미국 11월 생산자물가 0.1% 하락, 예상대로',
+    body: '물가 경계 완화 쪽에 무게',
   });
-  assert.deepEqual(resultPushMessage('미국 GDP·PCE', { headline: '미국 3분기 GDP 확정치 4.3%로 시장 전망 부합', meaning: '' }), { title: '미국 GDP·PCE, 결과 나왔다', body: '미국 3분기 GDP 확정치 4.3%로 시장 전망 부합' });
+  assert.deepEqual(resultPushMessage('미국 GDP·PCE', { headline: '미국 3분기 GDP 확정치 4.3%로 시장 전망 부합', meaning: '' }), { title: '미국 3분기 GDP 확정치 4.3%로 시장 전망 부합', body: '' });
+});
+
+test('결과가 든 알림 제목(2027-01-02): 이름 + 화면 결과 제목, 없으면 결과 한 줄의 앞마디, 그것도 안 되면 예전 꼴', () => {
+  // 12-31 운영: 둘 다 '…, 결과 나왔다'로 갔다
+  assert.deepEqual(
+    resultPushMessage('미국 FOMC 의사록', { headline: 'FOMC 의사록, 거의 전원이 추가 인상 지지…0.5%p 인상 언급', meaning: '추가 인상에 거의 뜻을 모은 만큼, 연준이 다음 회의에서도 금리를 올릴 가능성이 커졌습니다. 다만 실제 결정은 아닙니다.', mark: '금리를 올릴 가능성이 커졌습니다' }),
+    { title: 'FOMC 의사록, 거의 전원이 추가 인상 지지', body: '추가 인상에 거의 뜻을 모은 만큼, 연준이 다음 회의에서도 금리를 올릴 가능성이 커졌다' },
+  );
+  assert.deepEqual(
+    resultPushMessage('한국 12월 소비자물가', { headline: '한국 12월 소비자물가 2.9% 상승', short: '2.9% 상승, 11월보다 소폭 반등', meaning: '물가 오름세가 다시 커지면서 금리를 더 올릴 걱정도 커질 수 있습니다.' }),
+    { title: '한국 12월 소비자물가 2.9% 상승', body: '물가 오름세가 다시 커지면서 금리를 더 올릴 걱정도 커질 수 있다' },
+  );
+  // 길면 견준 때를 빼고 예상 대비를 남긴다
+  assert.equal(resultTitle('미국 생산자물가', { headline: '미국 11월 생산자물가 전월 대비 0.1% 하락, 예상대로', short: '전월 대비 0.1% 하락, 예상대로' }), '미국 생산자물가 0.1% 하락, 예상대로');
+  // 지표가 아닌 이름은 쉼표로 잇는다
+  assert.equal(resultTitle('일본은행 금융정책회의', { headline: '일본은행, 예상대로 기준금리 1.5%로 인상', short: '1.5%로 인상, 예상대로' }), '일본은행 금융정책회의, 1.5%로 인상');
+  // 이름과 겹치는 말이 든 결과 제목은 두 번 말하게 되니 결과 한 줄에서
+  assert.equal(resultTitle('미국 GDP·PCE', { headline: '미국 11월 근원 PCE 전월 대비 0.2% 상승, 예상대로', short: '근원 PCE 0.2% 상승, 예상대로' }), '미국 11월 근원 PCE 0.2% 상승, 예상대로');
+  // 무엇의 결과인지 모르는 마디, 결과가 없는 마디, 존댓말 결과(12-19 이전)는 쓰지 않는다
+  assert.equal(resultTitle('코스닥 4곳 상장', { headline: '제논, 코스닥 상장 첫날 공모가 대비 장 초반 158.75% 상승' }), null);
+  assert.equal(resultTitle('예산안 처리 시한', { headline: '국회, 2027년도 예산안 본회의 처리' }), null);
+  assert.equal(resultTitle('미국 CPI', { headline: '미국 11월 CPI가 2.7% 올랐어요' }), null);
+  // 줄여도 숫자는 남긴다(2027-01-02 검토: '미국 소비자물가 예상보다 낮게'만으로는 얼마인지 모른다)
+  assert.match(resultTitle('미국 12월 소비자물가', { headline: '미국 12월 소비자물가 2.7% 상승, 예상보다 낮게', short: '예상보다 낮게, 전년 대비 2.7% 상승' })!, /2\.7%/);
+  // 이름과 다른 낱말로 온 같은 결과(FOMC와 연준)
+  assert.equal(resultTitle('미국 FOMC', { headline: '연준, 예상대로 기준금리 4.00~4.25%로 인상' }), '연준, 예상대로 기준금리 4.00~4.25%로 인상');
+  // 결과를 말하지 않는 낱말: 확정치·연기금·지지부진
+  for (const headline of ['한국 3분기 GDP 확정치 발표', '연기금, 국내 주식 비중 논의', '한미 협상 지지부진한 흐름']) assert.equal(resultTitle(headline.split(/[,\s]/)[0]!, { headline }), null, headline);
+  assert.equal(resultPushMessage('코스닥 4곳 상장', { headline: '제논, 코스닥 상장 첫날 공모가 대비 장 초반 158.75% 상승' }).title, '코스닥 4곳 상장, 결과 나왔다');
+});
+
+test('같은 결과를 두 번 보내지 않기: 결과가 든 제목도 그 일정인지 안다(2027-01-02)', async () => {
+  const { toldResult } = await import('../same-story');
+  for (const [title, name] of [
+    ['한국 수출 전년 대비 103.5% 증가', '한국 12월 수출'],
+    ['한국 산업활동 0.6% 증가', '한국 11월 산업활동'],
+    ['미국 3분기 GDP 확정치 4.3%로 시장 전망 부합', '미국 GDP·PCE'],
+    ['연준, 예상대로 기준금리 4.00~4.25%로 인상', '미국 FOMC'],
+    ['FOMC 의사록, 거의 전원이 추가 인상 지지', '미국 FOMC 의사록'],
+    ['미국 소매판매, 예상대로 보합을 기록했다', '미국 소매판매'],
+    ['미국 FOMC, 결과 나왔다', '다음 주 미 연준 금리 결정'],
+  ] as const) assert.equal(toldResult(title, name), true, `${title} / ${name}`);
+  for (const [title, name] of [
+    ['한국 12월 소비자물가 2.9% 상승', '미국 소비자물가'],
+    ['한국 12월 소비자물가 2.9% 상승', '한국 12월 수출'],
+    ['미국 생산자물가 0.1% 하락, 예상대로', '미국 소비자물가'],
+    ['연준, 예상대로 기준금리 4.00~4.25%로 인상', '한국은행 금통위'],
+    ['예산안 국회 본회의 통과', '미국 고용보고서'],
+    // 2027-01-02 검토: 비슷해 보여도 따로 나오는 발표. 같다고 보면 그 결과 알림이 빠진다
+    ['연준, 기준금리 4.00% 동결', '미국 국채 금리'],
+    ['한국 12월 1~10일 수출 16.9% 증가', '한국 12월 수출'],
+    ['미국 12월 ADP 민간고용 4만 명 증가', '미국 12월 고용보고서'],
+  ] as const) assert.equal(toldResult(title, name), false, `${title} / ${name}`);
+});
+
+test('여러 결과 가운데 앞세울 것(2027-01-02): 예상과 다른 큰 일정, 예상과 다른 일정, 큰 일정 차례', async () => {
+  const { resultRank } = await import('../result');
+  const rank = (title: string, headline: string) => resultRank({ title }, { headline });
+  assert.equal(rank('미국 고용보고서, 일자리', '미국 12월 비농업 일자리 6천 명 감소, 예상과 달리'), 3);
+  assert.equal(rank('미국 소매판매, 소비', '미국 11월 소매판매 0.9% 감소, 예상 밖'), 2);
+  assert.equal(rank('미국 FOMC, 금리 결정', '연준, 예상대로 기준금리 인상'), 1);
+  assert.equal(rank('미국 생산자물가, 물가', '미국 11월 생산자물가 0.1% 하락, 예상대로'), 0);
+  // 기사 제목 꼴로 온 '예상과 다르다'
+  for (const h of ['소매판매 예상밖 감소', '소매판매 0.5% 증가, 예상치 0.3% 상회', '소매판매, 시장 전망 크게 웃돌아', '소매판매 깜짝 증가']) assert.equal(rank('미국 소매판매', h), 2, h);
+  for (const h of ['소매판매 예상대로 보합', '소매판매, 시장 전망 부합']) assert.equal(rank('미국 소매판매', h), 0, h);
 });

@@ -63,9 +63,66 @@ export function sameStory(a: string, b: string): boolean {
 }
 
 /**
- * 결과 알림 제목('{무엇}, 결과 나왔다'·'{무엇}, 예상보다 높게 나왔다', 2026-12-19 전은 '…나왔어요', core/result resultPushTitle)에서 무엇 부분.
+ * 결과 알림 제목('{무엇}, 결과 나왔다'·'{무엇}, 예상보다 높게 나왔다', 2026-12-19 전은 '…나왔어요', core/result resultPushTitle)에서 무엇 부분. 2026-12-25부터는 '미국 생산자물가 0.1% 하락, 예상대로'처럼 결과가 든 제목도 온다.
  * 한마디('예상보다 높게 나왔어요')는 일정마다 같은 말이라 같은 결과인지 볼 때 뺀다. 길어 줄인 이름 끝의 '…'도 뗀다
  */
 export function resultTitleName(title: string): string {
   return title.replace(/,\s*[^,]*$/, '').replace(/…$/, '').trim();
+}
+
+const COUNTRIES: readonly [string, RegExp][] = [
+  ['us', /미국|美|뉴욕|FOMC|연준|연방준비|\bFed\b/i],
+  ['kr', /한국|국내|한은|금통위|금융통화위원회/],
+  ['jp', /일본|BOJ|日/i],
+  ['cn', /중국|中/],
+  ['eu', /유럽|유로존|ECB/i],
+];
+const countriesOf = (text: string) => new Set(COUNTRIES.filter(([, re]) => re.test(text)).map(([k]) => k));
+
+/** 같은 나라면 이름이 달라도 같은 발표인 지표. 고용은 따로 나오는 발표(ADP·구인)가 있어 OTHER_JOBS가 없을 때만 */
+const INDICATORS = ['cpi', 'ppi', 'pce', 'gdp', 'jobs'];
+const OTHER_JOBS = /ADP|민간|실업수당|구인|JOLTS/i;
+/** 결과 알림 제목에 늘 붙는 말(겹쳐도 같은 결과라는 근거가 못 된다) */
+const CALL_WORDS = /예상(?:대로|보다|과 달리|과 다르게)|(?:높게|낮게)|결과|나왔다/g;
+/** 무엇의 결과인지만: 날짜와 견준 때를 빼고 첫 쉼표나 숫자 앞까지('한국 수출 전년 대비 103.5% 증가' → '한국 수출'). 1~10일 수출은 빈 글이 된다 */
+const subjectOf = (s: string) =>
+  s
+    .replace(/(?:전월|전년|전기|전분기|전주)(?:\s?동(?:월|기))?\s?대비/g, ' ')
+    .replace(/(?<![~∼\d-])\d+\s*(?:년|월|분기|일)\s*/g, ' ')
+    .split(/[,，…\d]/)[0]!;
+const keysOf = (s: string) => new Set([...conceptsOf(s), ...wordsOf(s)]);
+/** 기업 실적: 나라 이름이 없고, 제목엔 '실적' 대신 영업이익·매출이 온다('삼성전자 4분기 잠정실적' → '삼성전자, 4분기 영업이익 20조 원…') */
+const EARNINGS = /실적|영업이익|순이익|매출|어닝/;
+const quarterOf = (s: string) => /(\d)\s?분기/.exec(s)?.[1];
+/** 누구의 실적인지: 실적 말이 아닌 첫 낱말 */
+const whoseOf = (s: string) => [...wordsOf(s)].find((w) => !EARNINGS.test(w));
+/** 두 글이 같은 회사의 같은 분기 실적인지(2027-01-02 재검토: 결과가 든 제목은 일정 이름과 겹치는 낱말이 회사 이름뿐이라 같은 결과를 두 번 보낼 수 있었다) */
+function sameEarnings(a: string, b: string): boolean {
+  if (!EARNINGS.test(a) || !EARNINGS.test(b)) return false;
+  const [qa, qb] = [quarterOf(a), quarterOf(b)];
+  if (qa && qb && qa !== qb) return false;
+  const who = whoseOf(a);
+  return !!who && who === whoseOf(b);
+}
+
+/** 두 글에 같은 개념(FOMC와 연준, 금통위와 한은)이 하나라도 있는지 */
+export const sharesConcept = (a: string, b: string): boolean => shared(conceptsOf(a), conceptsOf(b)) > 0;
+
+/**
+ * 이미 보낸 결과 알림 제목이 이 일정(확인거리)의 결과인지. **결과 알림 제목에만** 쓴다(뉴스 제목과 견줄 땐 sameStory).
+ * 제목에 결과가 들면(2026-12-25, 2027-01-02 core/result resultTitle) 이름이 짧게 남아 sameStory만으로는 못 가린다: '한국 수출 전년 대비 103.5% 증가'와 '한국 12월 수출'은
+ * 겹치는 낱말이 하나뿐이다. 그래서 나라와 지표가 같거나, 무엇의 결과인지가 꼭 같으면 같은 결과로 본다.
+ * 느슨하면 다른 결과를 빠뜨린다(2027-01-02 검토: 'FOMC 금리 동결' 뒤 '미국 국채 금리'를, '1~10일 수출' 뒤 '12월 수출'을 같다고 봤다). 나라가 서로 다르면 다른 결과다
+ */
+export function toldResult(title: string, name: string): boolean {
+  const [ct, cn] = [countriesOf(title), countriesOf(name)];
+  if (ct.size && cn.size && !shared(ct, cn)) return false;
+  if (sameStory(resultTitleName(title), name) || sameStory(title.replace(CALL_WORDS, ' '), name)) return true;
+  if (sameEarnings(title, name)) return true;
+  if (!shared(ct, cn)) return false;
+  const [pt, pn] = [conceptsOf(title), conceptsOf(name)];
+  const jobs = !OTHER_JOBS.test(title) && !OTHER_JOBS.test(name);
+  if (wordsOf(name).size <= 1 && INDICATORS.some((k) => pt.has(k) && pn.has(k) && (k !== 'jobs' || jobs))) return true;
+  const [a, b] = [keysOf(subjectOf(title)), keysOf(subjectOf(name))];
+  return a.size > 0 && a.size === b.size && shared(a, b) === a.size;
 }

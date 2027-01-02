@@ -7,7 +7,7 @@ import { marketDays, type DayMove, type MarketDay, type MarketDayKind } from "@m
 import type { OutlookEvent } from "@maengo/core/outlook";
 import { dayName } from "@maengo/core/report";
 import { monthEdge } from "@maengo/core/issue";
-import { briefText, josa } from "@maengo/core/josa";
+import { briefText } from "@maengo/core/josa";
 import { moveText, SHORT_NAME, type Dir } from "./issue-view";
 
 // 이번 주 리포트 탭(2026-12-04 시안 report2: 이번 주 / 일정 분석 / 수치로 보면 / 결과 기록)의 계산. 그리기 없이 글과 숫자만(테스트한다).
@@ -361,30 +361,12 @@ export function repeats(text: string, before: string): boolean {
   return stems.filter((w) => before.includes(w)).length / stems.length >= 0.5;
 }
 
-/** Free 권유 물음에 쓰는 말: 일정이 닿는 쪽 */
-const TAG_ASK: Record<OutlookEvent["tags"][number], string> = {
-  "국내 주식": "국내 증시",
-  "미국 주식": "뉴욕 증시",
-  반도체: "반도체",
-  "AI·빅테크": "빅테크",
-  "금리·대출": "금리",
-  환율: "환율",
-  부동산: "부동산",
-  코인: "코인",
-  "물가·생활비": "물가",
-  "고용·경기": "경기",
-  "정책·규제": "정책",
-};
-
 /**
- * Free 그날 끝의 물음(2026-12-26 시안): '일본은행 결정 뒤, 환율과 국내 증시는 어느 쪽일까요?'. 일정 이름과 같은 말(물가 발표에 '물가', 금리 결정에 '금리')은 묻지 않는다
+ * Free 그날 끝의 물음: '미국 고용보고서 결과,' / '나오면 바로 알려 드릴까요?'. 내용은 다 열려 있으니 먼저 아는 것만 묻는다
+ * (2027-01-02. 그 전엔 가린 갈래를 두고 '환율과 국내 증시는 어느 쪽일까요?'라고 물었다)
  */
-export function askAbout(event: Pick<OutlookEvent, "title" | "tags">): [string, string] {
-  const name = eventPlainName(event.title);
-  const rate = isRateDecision(event.title);
-  const known = rate || /물가|고용|소매판매|GDP|산업활동|수출/.test(name);
-  const topics = event.tags.map((t) => TAG_ASK[t]).filter((t) => !name.includes(t) && !(rate && t === "금리") && t !== "부동산");
-  const two = [...new Set([...(rate ? ["환율", "물가"] : topics), "국내 증시", "환율"])].slice(0, 2) as [string, string];
-  const after = known ? `${name} ${rate ? "결정" : "발표"} 뒤,` : `${name.replace(/\s*(?:발표|결과)$/, "")} 결과 뒤,`;
-  return [after, `${josa(two[0], "과", "와")} ${josa(two[1], "은", "는")} 어느 쪽일까요?`];
+export function alertAsk(event: Pick<OutlookEvent, "title">): [string, string] {
+  const name = eventPlainName(event.title).replace(/\s*(?:발표|결과|결정)$/, "");
+  const what = isRateDecision(event.title) ? (/금리/.test(name) ? "결정" : "금리 결정") : "결과";
+  return [`${name} ${what},`, "나오면 바로 알려 드릴까요?"];
 }

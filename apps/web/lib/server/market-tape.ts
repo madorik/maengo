@@ -14,6 +14,7 @@ import {
   parseCloses,
   parseDaily,
   parseOfficialCloses,
+  oilSettle,
   parseQuote,
   parseTrend,
   previewQuotes,
@@ -153,6 +154,9 @@ export async function marketCloses(key: MarketKey): Promise<DailyClose[]> {
   };
   return closes(page, 1);
 }
+
+/** 지금 읽히는 유가 정산가(그날 것일 때만) */
+export const oilSettleOf = async (day: string): Promise<number | null> => oilSettle(await marketIndex('energy', 'CLcv1'), day);
 
 const OFFICIAL_MS = 60 * 60 * 1000;
 const official = new Map<string, { at: number; value: DailyClose[] }>();
@@ -333,13 +337,14 @@ async function flowHistory(day: string): Promise<FlowDay[]> {
   const days = tradingDays(day, 6).slice(0, -1);
   const rows = await Promise.all(
     days.map(async (d) => {
-      // 그날 퇴근길(그날 수급) 또는 다음 거래일 출근길(전 거래일 수급)에 남아 있다
-      const { data, error } = await db.from('briefing_insights').select('flow:data->tapeFlow').like('ids', '%|common').in('date', [d, plusDay(d)]).not('data->>tapeFlow', 'is', null).limit(4);
+      // 그날 퇴근길(그날 수급) 또는 다음 거래일 출근길(전 거래일 수급)에 남아 있다. 어느 날 수급인지까지 골라 읽는다:
+      // 회원마다 복사된 줄이 백 줄 넘게 있어 아무 네 줄만 읽으면 전날 수급만 걸려 '외국인 나흘째 순매수'가 빠질 수 있었다(2027-01-02 점검)
+      const { data, error } = await db.from('briefing_insights').select('flow:data->tapeFlow').like('ids', '%|common').in('date', [d, plusDay(d)]).eq('data->tapeFlow->>day', d).limit(1);
       if (error) {
         console.warn('[market-tape] 지난 수급 읽기 실패', error.message);
         return null;
       }
-      return ((data ?? []) as { flow: FlowDay | null }[]).map((r) => r.flow).find((f) => f?.day === d) ?? null;
+      return (data as { flow: FlowDay | null }[] | null)?.[0]?.flow ?? null;
     }),
   );
   return rows.filter((r): r is FlowDay => !!r);

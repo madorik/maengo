@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEEP_SYSTEM, deepWithSplit, asOfLabel, cleanDeep, cleanDeepScript, cleanScenarios, DEEP_PATHS_SYSTEM, deepPathsPrompt, scriptMinutes, spaceAmounts, cleanKeywords, deepDue, deepPreview, deepPrompt, deepTargets, DEEP_MARKET_NOW, eventWithDeep, numbersIn, numbersOk, sourceNumbers, type DeepArticle } from '../deep';
-import { aheadPreview, type Outlook } from '../outlook';
 
 const SOURCE = [
   '2027년도 예산안. 내년 총지출이 올해 추가경정예산보다 67조9000억원, 9.0% 늘어난 820조9000억원이다.',
@@ -172,20 +171,6 @@ test('딥리서치를 만들면 일정 갈래를 딥리서치 시나리오로 �
   assert.equal(next.title, '고용');
   // 시나리오가 하나뿐이면 그대로
   assert.equal(eventWithDeep(e, { scenarios: scenarios.slice(0, 1) }), e);
-});
-
-test('Free 미리 보기: 딥리서치가 있는 일정엔 차례 번호를 붙인다', () => {
-  const o = {
-    v: 1, start: '2026-11-30', headline: '이번 주 한 줄이에요 길게', recap: [], items: {}, model: 'm',
-    events: [
-      { date: '2026-12-04', title: '고용', teaser: '맛보기 글', detail: '', tags: [], ids: [], source: 'calendar' },
-      { date: '2026-12-02', title: '예산안', teaser: '맛보기 글', detail: '', tags: [], ids: [], source: 'news' },
-    ],
-    deep: { 1: cleanDeep(good, { source: SOURCE, articles, model: 'm', asOf: 'x' })! },
-  } as unknown as Outlook;
-  const p = aheadPreview(o);
-  assert.equal(p.start, '2026-11-30');
-  assert.deepEqual(p.events.map((e) => [e.title, e.deep]), [['예산안', 1], ['고용', undefined]]);
 });
 
 test('음성 대본 다듬기: 기호·자료에 없는 숫자가 든 문단은 버리고, 네 문단 넘게 남아야 쓴다', () => {

@@ -61,6 +61,17 @@ export const APP_AUTH_CALLBACK = "kr.maengo.app://auth/callback";
 /** 앱 딥링크 스킴(로그인 콜백 kr.maengo.app://auth/…, 위젯 kr.maengo.app://open/…). capacitor.config.ts의 appId와 같다 */
 export const APP_SCHEME = "kr.maengo.app";
 
+/**
+ * 시스템 브라우저 로그인이 앱으로 돌아온 주소 → 웹뷰가 열 주소('/auth/callback?code=…' 또는 구글 직접 로그인의 '?gcode=…'). 로그인 주소가 아니면 null.
+ * 로그인 화면(lib/native/auth.ts)이 기다리다 받고, 그사이 안드로이드가 앱을 껐으면 앱이 켜질 때 실행 주소로 받는다(lib/native/shell.ts)
+ */
+export function authReturnPath(url: string): string | null {
+  if (!url.startsWith(APP_AUTH_CALLBACK)) return null;
+  const q = new URL(url).searchParams;
+  const param = q.get("gcode") ? "gcode" : q.get("code") ? "code" : null;
+  return param && `/auth/callback?${param}=${encodeURIComponent(q.get(param)!)}`;
+}
+
 /** 위젯 등에서 앱 안 화면을 여는 딥링크로 열어도 되는 화면(아무 주소나 열지 않게) */
 // 글은 위젯(앱 1.3, 소식 번호로 연다)의 숫자 주소와 토큰 주소(2026-11-08) 둘 다. 숫자 주소는 글 화면이 ?from=widget일 때만 받아 토큰 주소로 넘긴다
 // 2026-12-01 휴대폰 웹의 '앱에서 열기'(lib/app-install.ts openAppOrInstall)가 보던 화면을 앱에서 열도록 리포트도

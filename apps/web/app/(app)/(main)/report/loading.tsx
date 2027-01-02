@@ -1,17 +1,13 @@
-import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { Spinner } from "@/components/ui/Spinner";
 
 // 리포트로 옮길 때 바로 보이는 자리(2026-12-04 사용자 '리포트 뜨는 속도가 너무 느려' → '어쩔 수 없이 느린 거면 로딩 중이라는 거라도 보여 줘').
 // 예전엔 모든 탭이 같은 뼈대(사진 칸 + 카드 셋)라 리포트 화면과 모양이 달라 멈춘 듯 보였다. 다 불러온 화면과 같은 자리에 같은 모양:
-// 제목(왕관 + 이번 주 리포트) → 남색 '이번 주 한 줄' 자리에 도는 고리와 '리포트를 불러오고 있어요' → 탭 줄 → 본문 줄
+// 제목(이번 주 경제 일정) → 남색 '이번 주 한 줄' 자리에 도는 고리와 '리포트를 불러오고 있어요' → 탭 줄 → 본문 줄
 export default function Loading() {
   return (
     <div className="mx-auto max-w-[640px] px-5 pb-6 pt-3.5 lg:pb-10 lg:pt-10" aria-busy="true">
       <header className="flex min-h-11 items-center gap-2">
-        <h1 className="flex shrink-0 items-center gap-1.5 text-[24px] font-extrabold tracking-[-0.05em]">
-          <PremiumBadge className="[&_svg]:size-[22px]" />
-          이번 주 경제 일정
-        </h1>
+        <h1 className="shrink-0 text-[24px] font-extrabold tracking-[-0.05em]">이번 주 경제 일정</h1>
       </header>
       <section className="mt-3 rounded-3xl bg-[#1F2340] px-5 pb-5 pt-[18px] text-white">
         <p className="text-[13px] font-extrabold text-[#FFC23D]">이번 주 한 줄</p>

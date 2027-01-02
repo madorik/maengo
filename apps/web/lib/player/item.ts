@@ -1,12 +1,6 @@
 import type { Persona, Voice } from "@maengo/core/types";
 import { withBase } from "@/lib/base-path";
 
-/**
- * 소리를 내기 시작한 쪽이 알리는 이벤트. 글 하나 듣기(useItemAudio)는 그 소식 번호를, 오늘 브리핑 플레이어는 -1을 보낸다.
- * 받은 글 하나 듣기는 자기 소식이 아니면 멈춘다(두 소리가 겹치지 않게)
- */
-export const ITEM_PLAY_EVENT = "maengo:item-play";
-
 export function itemQuery(clusterId: number, persona: Persona, voice: Voice): string {
   return `id=${clusterId}&persona=${persona}&voice=${voice}`;
 }

@@ -49,7 +49,7 @@ export const ANALYTICS_EVENTS = [
   "report_open",
   "report_make",
   // 이번 주 리포트 안(components/report/ahead/AheadDays.tsx, 2026-12-26 리포트 점검: 어디까지 읽는지 몰랐다).
-  // report_day 날짜를 바꿈(kind tap·swipe, step 몇째 날), report_paths '결과에 따라'가 1초 넘게 보임(일정마다 한 번, kind full·locked, step 몇째 일정), report_news 관련 기사를 누름(kind result·news)
+  // report_day 날짜를 바꿈(kind tap·swipe, step 몇째 날), report_paths '결과에 따라'가 1초 넘게 보임(일정마다 한 번, kind premium·free(2027-01-02부터 Free도 전부 보인다), step 몇째 일정), report_news 관련 기사를 누름(kind result·news)
   "report_day",
   "report_paths",
   "report_news",

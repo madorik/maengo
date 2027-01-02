@@ -1,6 +1,7 @@
 import { track } from "@/lib/analytics";
 import type { Chapter } from "@maengo/core/types";
-import { ITEM_PLAY_EVENT, itemAudioUrl, itemInfoUrl } from "./item";
+import { itemAudioUrl, itemInfoUrl } from "./item";
+import { ITEM_PLAY_EVENT } from "./sounds";
 import { ttsErrorMessage } from "./tts-error";
 
 /**

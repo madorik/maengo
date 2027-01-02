@@ -3,8 +3,8 @@ import { Browser } from "@capacitor/browser";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { track } from "@/lib/analytics";
-import { appLinkPath } from "@/lib/app-client";
-import { stripBase } from "@/lib/base-path";
+import { appLinkPath, authReturnPath } from "@/lib/app-client";
+import { stripBase, withBase } from "@/lib/base-path";
 import { uncoverArrival } from "@/lib/briefing-open";
 import { requestPlayerExpand } from "@/lib/float-dock";
 import { setProgram } from "@/lib/player/program";
@@ -23,6 +23,9 @@ const ROOT_PATHS = new Set(["/today", "/login", "/onboarding"]);
 
 /** 실행 주소(위젯 딥링크)를 이미 따랐는지 */
 const LAUNCH_KEY = "maengo:launch-url";
+
+/** 앱이 꺼졌다 켜지며 받은 로그인 주소를 이미 썼는지(한 번만 쓸 수 있는 주소라 앱을 다시 켜도 되풀이하지 않게 기기에 남긴다) */
+const AUTH_KEY = "maengo:auth-return";
 
 /** 알림·위젯으로 화면을 옮길 때 쓰는 Next 라우터(경로는 /maengo 없이) */
 type ShellRouter = { push: (href: string) => void; refresh: () => void };
@@ -91,8 +94,11 @@ export function startNativeShell(router: ShellRouter): () => void {
     }
     if (from === "widget") track("widget_open");
     url.searchParams.delete("from");
-    const to = url.pathname + url.search;
-    if (to !== stripBase(location.pathname) + location.search) router.push(to);
+    // '#plan'처럼 화면 안 자리까지 간다(체험 끝 알림 /settings#plan이 설정 맨 위로 열렸다, 2027-01-02)
+    const to = url.pathname + url.search + url.hash;
+    const spot = url.hash ? document.getElementById(url.hash.slice(1)) : null;
+    if (to !== stripBase(location.pathname) + location.search + location.hash) router.push(to);
+    else if (spot) spot.scrollIntoView();
     else window.scrollTo({ top: 0 });
     // 옮기기(push)가 끝난 뒤에 돈다(Next 라우터는 새로 받기를 앞선 이동 뒤에 줄 세운다)
     router.refresh();
@@ -110,6 +116,14 @@ export function startNativeShell(router: ShellRouter): () => void {
   const link = App.addListener("appUrlOpen", ({ url }) => openLink(url));
   void App.getLaunchUrl()
     .then((r) => {
+      // 안드로이드: 브라우저에서 로그인하는 사이 시스템이 앱을 껐으면 돌아온 주소를 기다리던 화면이 없다. 로그인 화면이 다시 떴을 때 이어서 마친다(2027-01-02)
+      const back = r?.url ? authReturnPath(r.url) : null;
+      if (back) {
+        if (stripBase(location.pathname) !== "/login" || localStorage.getItem(AUTH_KEY) === back.slice(-24)) return;
+        localStorage.setItem(AUTH_KEY, back.slice(-24));
+        location.assign(withBase(back));
+        return;
+      }
       if (!r?.url || sessionStorage.getItem(LAUNCH_KEY) === r.url) return;
       sessionStorage.setItem(LAUNCH_KEY, r.url);
       openLink(r.url);

@@ -4,7 +4,7 @@ import { eventPlainName } from '@maengo/core/calendar';
 import { briefMarked, briefText } from '@maengo/core/josa';
 import { isPolite, politeMarked, politeText, politeThen, tiePercent, type Tense } from '@maengo/core/polite';
 import { isOutlookDeep, type OutlookDeep } from '@maengo/core/deep';
-import { followable, isOutlookResult, type OutlookResult } from '@maengo/core/result';
+import { followable, isOutlookResult, resultRank, type OutlookResult } from '@maengo/core/result';
 import { aheadStart, isAheadData, type AheadData, type Outlook, type OutlookEvent, type OutlookPath } from '@maengo/core/outlook';
 import type { ReportData, ReportPeriod } from '@maengo/core/report';
 import { reportPath } from '@maengo/core/sections';
@@ -12,7 +12,7 @@ import { db } from './db';
 import { markNotificationsSeen } from './notifications';
 import type { ScheduleInput } from '../today-empty';
 import type { JustOut, WeekEvent } from '../issue-view';
-import { eventClock } from '../today-event';
+import { eventClock, justOutLine, justOutSince } from '../today-event';
 import { eventFollowState } from './result-follows';
 import { entitlements, type Profile } from './profile';
 
@@ -181,20 +181,24 @@ export function makeableStart(_period: ReportPeriod, today = kstDate()): string 
 
 /**
  * 가입 첫날 Free 회원의 이번 주 리포트를 미리 만든다(2026-12-25 사용자 '모두 다 해' — 온보딩 점검 4번). 오늘 화면이 응답을 보낸 뒤(after) 부른다.
+ * 오랜만에 온 Free가 일정 화면을 열 때도 부른다(app/(app)/(main)/report/page.tsx, 2027-01-02).
  * 기능 안내 마지막 카드가 리포트를 짚는데, 아침 작업(월~목 05:00) 뒤에 가입한 회원은 '이번 주 리포트를 지금 만들 수 있어요' 빈 칸만 봤다.
  * 그 주 일정·정리(report_outlooks, 모두에게 같다)가 이미 있을 때만 만든다: Free 리포트는 AI 없이 그 정리를 가리키는 한 줄이라 DB 쓰기 한 번이다.
- * 정리가 없으면(AI로 만들어야 하면) 예전처럼 화면의 '만들기'에 맡긴다. 이미 있으면 아무것도 안 한다. 푸시는 보내지 않는다
+ * 정리가 없으면(AI로 만들어야 하면) 예전처럼 화면의 '만들기'에 맡긴다. 이미 있으면 아무것도 안 한다. 푸시는 보내지 않는다.
+ * 그 주 줄이 있으면(만들었거나 이미 있었거나) true
  */
-export async function prebuildFirstReport(profile: Profile): Promise<void> {
-  if (entitlements(profile).reports) return;
-  const start = makeableStart('week');
+export async function prebuildFirstReport(profile: Profile, start = makeableStart('week')): Promise<boolean> {
+  // Premium의 이번 주 것은 '관심사별로 보면'까지 만들어야 해 여기서 만들지 않는다. 지난주 것은 누구나(오늘 화면 결과 줄이 지난주 일정을 가리킬 때)
+  if (entitlements(profile).reports && start === makeableStart('week')) return false;
   const [have, outlook] = await Promise.all([
     db.from('reports').select('user_id').eq('user_id', profile.id).eq('period', 'week').eq('start_date', start).maybeSingle(),
     outlookOf(start),
   ]);
-  if (have.error || have.data || !outlook) return;
+  if (have.error || !outlook) return false;
+  if (have.data) return true;
   const { buildReport } = await import('@maengo/pipeline/reports');
   await buildReport(profile.id, 'week', start, { premium: false });
+  return true;
 }
 
 /** 오늘 화면 안내: 아직 열어 보지 않은 리포트 중 이레 안에 만든 것(2026-11-19부터 Free도, Free는 요약까지 보인다) */
@@ -208,6 +212,8 @@ export async function freshReport(profile: Profile): Promise<{ period: ReportPer
       .eq('status', 'ready')
       .is('seen_at', null)
       .gte('created_at', since)
+      // 지난주 줄은 화살표용으로 나중에 채우기도 한다(app report/page.tsx). 새로 온 것처럼 알리지 않는다
+      .gte('start_date', makeableStart('week'))
       .order('start_date', { ascending: false })
       .limit(1),
     'reports fresh',
@@ -261,24 +267,23 @@ export async function markReportSeen(profile: Profile, period: ReportPeriod, sta
   return markNotificationsSeen(profile.id, reportPath(start));
 }
 
-/** 결과가 나온 지 이만큼 안이면 오늘 화면에 '결과' 줄을 보인다(밤 10:30 미국 지표를 다음 날 저녁까지) */
-const JUST_OUT_MS = 20 * 3600_000;
-
 /**
- * 막 나온 일정 결과(가장 늦은 것 하나). 2026-12-26 점검: 그 주에 앱에 온 회원 중 리포트를 본 사람이 5/18·7/14였고, 오늘 일정 줄은 결과가 나오는 순간 사라졌다.
- * 결과 글은 Premium에게만 넣는다(Free는 나왔다는 것만). 일요일 밤 나온 지난주 일정도 보게 지난주까지. 읽지 못하면 null
+ * 막 나온 일정 결과 하나(예상과 다른 것·큰 일정 먼저, 같으면 늦게 나온 것: 아침 알림 제목과 같은 차례 core/result resultRank).
+ * 나온 지 20시간 안, 알림이 가는 날엔 마지막 알림 저녁 뒤부터(월요일이면 금요일 밤 미국 고용, 2027-01-02). 2026-12-26 점검: 그 주에 앱에 온 회원 중 리포트를 본 사람이 5/18·7/14였고, 오늘 일정 줄은 결과가 나오는 순간 사라졌다.
+ * 결과 한 줄은 Free도 본다(2027-01-02, 전엔 나왔다는 것만). 일요일 밤 나온 지난주 일정도 보게 지난주까지. 읽지 못하면 null
  */
-export async function justOutResult(profile: Pick<Profile, 'plan'>, now = new Date()): Promise<JustOut | null> {
-  const start = aheadStart(kstDate(now));
-  for (const week of [start, addDays(start, -7)]) {
-    const o = await outlookOf(week).catch(() => null);
-    const hit = Object.entries(o?.results ?? {})
-      .map(([k, r]) => ({ index: Number(k), at: Date.parse(r.at), r, e: o!.events[Number(k)] }))
-      .filter((x) => x.e && now.getTime() - x.at >= 0 && now.getTime() - x.at < JUST_OUT_MS)
-      .sort((a, b) => b.at - a.at)[0];
-    if (hit) return { start: week, index: hit.index, title: eventPlainName(hit.e!.title), ...(profile.plan === 'plus' ? { short: hit.r.short ?? hit.r.headline } : {}) };
-  }
-  return null;
+export async function justOutResult(now = new Date()): Promise<JustOut | null> {
+  const today = kstDate(now);
+  const start = aheadStart(today);
+  const since = justOutSince(now);
+  const weeks = await Promise.all([start, addDays(start, -7)].map(async (week) => ({ week, o: await outlookOf(week).catch(() => null) })));
+  const hit = weeks
+    .flatMap(({ week, o }) => Object.entries(o?.results ?? {}).map(([k, r]) => ({ week, index: Number(k), at: Date.parse(r.at), r, e: o!.events[Number(k)] })))
+    .filter((x) => x.e && x.at <= now.getTime() && x.at > since)
+    .sort((a, b) => resultRank(b.e!, b.r) - resultRank(a.e!, a.r) || b.at - a.at)[0];
+  if (!hit) return null;
+  const title = eventPlainName(hit.e!.title);
+  return { start: hit.week, index: hit.index, title, short: justOutLine(title, hit.r.short ?? hit.r.headline), at: hit.at };
 }
 
 /**

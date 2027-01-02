@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BODY_MAX, TITLE_MAX, bodyLine, fallbackTitle, gatherInsights, insightKey, lineWidth, pushCopy, pushTitle, repeatsTitle, sameDayShock, tidyPush, type PushInsight } from '../push-copy';
+import { BODY_MAX, TITLE_MAX, bodyLine, fallbackTitle, gatherInsights, insightKey, lineWidth, morningCheck, pushCopy, pushTitle, repeatsTitle, sameDayShock, tidyPush, type PushInsight } from '../push-copy';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const insight = (over: Partial<PushInsight> = {}): PushInsight => ({ headline: '신경 쓰는 대출 이자, 내려갈 때가 늦어져요', about: '대출 이자', ...over });
@@ -282,4 +282,19 @@ test('같은 사건은 하루 한 번: 긴급 브리핑이 나간 날 퇴근길 
   assert.equal(sameDayShock(copy, { ...insight, next: { title: '코스닥도 5% 급락' } }, true), null);
   // 사실 줄이 해요체(12-19 이전 흐름)면 개조식으로 바꿔 본문에
   assert.deepEqual(sameDayShock(copy, { ...insight, next: { title: '12월 초 수출 역대 최대', fact: '수출이 83.4% 늘었어요' } }, true), { title: '12월 초 수출 역대 최대', body: '수출 83.4% 증가' });
+});
+
+// 2027-01-02 '응 이대로 진행하고': 퇴근길 알림 둘째 줄에 아침 예상이 맞았는지. 제목은 실제 12-28~12-31 알림
+test('퇴근길 아침 예상 채점: 코스피 제목 아래에만, 반반인 날과 예상 없는 날은 원래 본문', () => {
+  const copy = { title: '코스피 1.16% 하락 마감', body: '코스피 연간 22.9% 상승 마감' };
+  const at = (up: number, close: number): PushInsight => ({ headline: 'h', about: '', check: { odds: { up, down: 100 - up }, close } });
+  assert.deepEqual(morningCheck(copy, at(37, -1.16)), { title: copy.title, body: '아침 예상 하락 63%, 맞음' });
+  assert.deepEqual(morningCheck({ title: '코스피 1.93% 반등, 5,200선 회복', body: '개인 5,171억 원 순매수' }, at(42, 1.93)), { title: '코스피 1.93% 반등, 5,200선 회복', body: '아침 예상 하락 58%, 빗나감' });
+  assert.equal(morningCheck(copy, at(48, -1.16)), null); // 거의 반반
+  assert.equal(morningCheck(copy, at(37, 0)), null); // 종가 그대로
+  assert.equal(morningCheck(copy, { headline: 'h', about: '' }), null); // 아침 예상 없음
+  assert.equal(morningCheck({ title: '트럼프, 중국차 2042년까지 금지', body: '중국 지분 25% 넘는 제조업체 적용' }, at(37, -1.16)), null);
+  // 코스피라는 낱말만 있고 지수 이야기가 아닌 제목(2027-01-02 검토)
+  for (const title of ['케이뱅크, 코스피 상장 첫날 12% 상승', '코스피200 편입 종목 상승', '코스피 이전 상장 추진']) assert.equal(morningCheck({ title, body: 'b' }, at(37, -1.16)), null, title);
+  assert.ok(lineWidth('아침 예상 하락 63%, 빗나감') <= BODY_MAX);
 });

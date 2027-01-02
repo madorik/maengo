@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judgePack, judgeSubscription, packLots, refundDeadline, refundRoute, type PurchaseFacts } from '../refund-policy';
+import { beyondFree, judgePack, judgeSubscription, packLots, refundDeadline, refundRoute, type PurchaseFacts } from '../refund-policy';
 
 const sub = (o: Partial<PurchaseFacts> = {}): PurchaseFacts => ({
   id: 1,
@@ -92,4 +92,14 @@ test('남은 맹고: 가입 선물 → 구매한 맹고 먼저(먼저 산 것부
   ]);
   assert.equal(charged.get('rc:a'), 0);
   assert.equal(charged.get('rc:b'), 7);
+});
+
+test('퇴근길 소식은 11번부터라도 Free 몫이면 Premium 이용이 아니다(2027-01-02)', () => {
+  const row = (slot: string | null, rank: number) => ({ date: '2026-12-30', slot, rank });
+  const am = Array.from({ length: 10 }, (_, i) => row('am', i + 1));
+  const pm = Array.from({ length: 10 }, (_, i) => row('pm', i + 11));
+  assert.deepEqual(beyondFree([...pm, ...am], 10), []);
+  assert.deepEqual(beyondFree([...am, ...pm, row('pm', 21)], 10), [row('pm', 21)]);
+  // 때를 안 적던 옛 줄은 한 브리핑으로 센다
+  assert.deepEqual(beyondFree(am.map((r) => ({ ...r, slot: null })), 9), [row(null, 10)]);
 });

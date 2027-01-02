@@ -34,6 +34,19 @@ export interface PremiumUse {
   count: number;
 }
 
+/** 브리핑(날짜·출퇴근)마다 차례로 세어 Free 몫보다 뒤에 있는 소식. 순번(rank)은 하루에 이어져 퇴근길이 11번부터라 그대로 견주면 안 된다 */
+export function beyondFree<T extends { date: string; slot: string | null; rank: number }>(rows: readonly T[], freeItems: number): T[] {
+  const seen = new Map<string, number>();
+  return [...rows]
+    .sort((a, b) => a.rank - b.rank)
+    .filter((r) => {
+      const key = `${r.date}|${r.slot ?? 'am'}`;
+      const n = (seen.get(key) ?? 0) + 1;
+      seen.set(key, n);
+      return n > freeItems;
+    });
+}
+
 export type RefundVerdict =
   | { ok: true; scope: 'full'; amount: number | null }
   /** 맹고 묶음 일부만(쓴 맹고 빼고). amount는 남은 비율만큼(원 밑은 버림) */

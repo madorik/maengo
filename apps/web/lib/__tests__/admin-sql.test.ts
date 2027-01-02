@@ -9,11 +9,11 @@ import { HEARD_FROM } from '../admin-stats';
 const DIR = join(import.meta.dirname, '../../../../supabase/migrations');
 /** 그 함수를 마지막으로 만든 마이그레이션의 정의 */
 function latest(name: string): string {
-  const head = `create or replace function public.${name}(`;
-  const file = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort().findLast((f) => readFileSync(join(DIR, f), 'utf8').includes(head))!;
+  const head = new RegExp(`create or replace function public\\.${name}\\(`, 'gi');
+  const file = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort().findLast((f) => readFileSync(join(DIR, f), 'utf8').search(head) >= 0)!;
   const sql = readFileSync(join(DIR, file), 'utf8');
-  const at = sql.lastIndexOf(head);
-  return sql.slice(at, sql.indexOf('\n$$;', at));
+  const at = [...sql.matchAll(head)].at(-1)!.index;
+  return sql.slice(at, at + sql.slice(at).search(/\n\$(?:function)?\$;/));
 }
 
 for (const name of ['admin_rates', 'admin_members'])
@@ -45,4 +45,13 @@ test('admin_stay: 가입하고 14일이 다 지난 사람만 세고, 기간은 �
   assert.match(sql, /not exists \(select 1 from public\.internal_users/);
   // 들은 기록이 남기 시작한 날은 화면(HEARD_FROM)과 같아야 한다. 그 전 가입자는 들었어도 안 들은 사람으로 잡힌다
   assert.equal(sql.split(`date '${HEARD_FROM}'`).length - 1, 2);
+});
+
+test('library_page: 북마크한 소식은 14일이 지나도 보관함에 보인다(2027-01-02, 함수를 다시 만들며 빠진 적이 있다)', () => {
+  assert.match(latest('library_page'), /f\.date >= p_from\s+or exists \(select 1 from public\.reads rs where rs\.user_id = p_user and rs\.cluster_id = f\.cluster_id and rs\.starred\)/);
+});
+
+test('admin_features: 브리핑 듣기는 앵커 브리핑도 센다(2027-01-02)', () => {
+  const sql = latest('admin_features');
+  assert.match(sql.slice(sql.indexOf('  ls as ('), sql.indexOf('  stp as (')), /from public\.anchor_listens/);
 });

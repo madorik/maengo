@@ -1,4 +1,5 @@
 import { withConditionSize } from "@maengo/core/condition-size";
+import { fixExpectClaim } from "@maengo/core/expect-claim";
 import { withIntraday, withOutlookYear } from "@maengo/core/intraday";
 import { fixPeriodPair, fixPeriods, type IndexPeriod, type WrongWeek } from "@maengo/core/index-period";
 import { weekNotStreak } from "@maengo/core/plain-terms";
@@ -21,7 +22,7 @@ import { PUSH_MAX, PUSH_NOTE_MAX, cleanPushLine, cleanPushNote, plainHeadline, r
 /** 짚는 종류: 사실·숫자·뜻·때·규칙. 이 밖의 말맛·취향은 짚지 않는다 */
 export const REVIEW_KINDS = ["fact", "number", "wording", "time", "rule"] as const;
 /** logic(분석 논리)·consistency(칸끼리 어긋남)는 증시 분석과 일정이 쓴다(lib/market-review.ts, 2026-12-27) */
-/** ground는 신뢰 점수가 남긴다: 소식에 근거가 일부만 있는 글(@maengo/core/trust). 고침을 못 넣으면 빼지 않고 그대로 둔다 */
+/** ground는 신뢰 점수가 남긴다: 소식에 근거가 일부만 있는 글(@maengo/core/trust). 고침을 못 넣으면 빼지 않고 그대로 둔다(알림 본문만 뺀다) */
 export type ReviewKind = (typeof REVIEW_KINDS)[number] | "logic" | "consistency" | "ground";
 
 /** AI가 짚은 곳 하나 */
@@ -202,6 +203,31 @@ export function sizeProblems(insight: BriefingInsight, items: readonly ReviewIte
   });
 }
 
+/**
+ * 예상이 아닌 숫자를 '시장 예상'이라고 한 칸(2027-01-02, @maengo/core/expect-claim). 1월 1일 퇴근길 '시장 예상 100.2% 웃돈 103.5% 증가'의 100.2%는 11월 값이었다.
+ * 재검토는 근거 없음으로 짚고도 그대로 뒀다. 자료에 직전 값으로 있으면 '직전'으로 바꾸고, 없으면 그 칸을 뺀다. AI를 부르지 않는다
+ */
+export function expectProblems(insight: BriefingInsight, source: string): ReviewProblem[] {
+  return reviewTargets(insight).flatMap((t) => {
+    const f = fixExpectClaim(t.text, source);
+    return f ? [{ key: t.key, kind: "number" as const, problem: f.problem.slice(0, 80), fix: f.text }] : [];
+  });
+}
+
+/** 검수 칸이 아닌 흐름 안 글(큰 숫자 아래 한 줄·근거·반론·숫자 줄)의 가짜 시장 예상. 고칠 수 없는 줄은 뺀다 */
+export function fixFlowExpect(flow: FlowCell, source: string): { flow: FlowCell; notes: string[] } {
+  const notes: string[] = [];
+  const one = (t: string): string => {
+    const f = fixExpectClaim(t, source);
+    if (!f) return t;
+    notes.push(`${f.problem}: '${t.slice(0, 40)}'${f.text ? ` → '${f.text.slice(0, 40)}'` : " 뺌"}`);
+    return f.text;
+  };
+  const next = eachLine(flow, one);
+  if (next.numbers) next.numbers = next.numbers.filter((n) => !fixExpectClaim(`${n.label} ${n.value}`, source)).map((n) => ({ ...n, note: one(n.note) }));
+  return notes.length || (next.numbers?.length ?? 0) !== (flow.numbers?.length ?? 0) ? { flow: next, notes } : { flow, notes };
+}
+
 /** 집값 이야기로 시작하는 줄('집값 전망지수도 12포인트 내려 106'·'주택가격전망지수도 …'·'서울 아파트값 …') */
 export const HOUSING_LINE = /^(?:서울\s?|수도권\s?|전국\s?)?(?:집값|주택\s?(?:가격|매매)|아파트\s?(?:값|가격)|전셋?값|전월세|매매가격)/;
 /**
@@ -336,6 +362,8 @@ export function fixFlowRates(flow: FlowCell, env: RateEnv): { flow: FlowCell; no
 const POLITE_END = /(?:요|니다)[.!]?$/;
 /** 못 고친 잘못 가운데 칸을 빼는 종류(뜻이 어색한 정도로는 빼지 않는다) */
 const DROP_KINDS = new Set<ReviewKind>(["fact", "number", "time", "rule"]);
+/** 그 칸을 빼야 하는 잘못인지. 알림 본문은 근거가 일부만 없어도(ground) 뺀다: 잠금 화면에서 따져 볼 글이 없고, 빼면 제목만 간다(2027-01-02) */
+const drops = (p: Pick<ReviewProblem, "key" | "kind">): boolean => DROP_KINDS.has(p.kind) || (p.key === "pushNote" && p.kind === "ground");
 
 /** 화면·알림에 나가는 글 가운데 검수할 칸(큰 제목·아래 한 줄·알림 두 줄·이슈 줄마다 제목·핵심 한 줄·사실·의미·큰 숫자 이름표) */
 export function reviewTargets(insight: BriefingInsight): ReviewTarget[] {
@@ -530,7 +558,7 @@ export function applyReview(insight: BriefingInsight, problems: readonly ReviewP
     // 첫 이슈의 핵심 한 줄이 틀렸는데 고침이 없으면 그 줄만 뺀다(화면·원고는 사실 한 줄로 간다). 2026-12-23 출근길 연습:
     // 소식에 없는 '신용등급 하향에 관련주 하락'이 그대로 화면에 남고 앵커도 읽었다. 사실 줄이 없거나 그것도 짚였으면 그대로 두고 종에 띄운다
     const factOk = !!flow?.fact && !problems.some((q) => q.key === `f${at + 1}.fact` && DROP_KINDS.has(q.kind));
-    if ((rule.optional || (field === "claim" && factOk)) && DROP_KINDS.has(p.kind)) {
+    if ((rule.optional || (field === "claim" && factOk)) && drops(p)) {
       put(next, p.key, "");
       notes.push(note("dropped"));
       continue;

@@ -519,7 +519,7 @@ export function deepPreview(d: OutlookDeep): DeepPreview {
   const locked: DeepPreview['locked'] = [];
   if (d.issues.length) locked.push({ label: '쟁점과 양쪽 입장', count: d.issues.length });
   if (d.history) locked.push({ label: '지난 기록', count: 1 });
-  if (d.scenarios.length) locked.push({ label: '결과에 따른 시나리오', count: d.scenarios.length });
+  if (d.scenarios.length) locked.push({ label: '시나리오별 자세한 까닭', count: d.scenarios.length });
   if (d.checks.length) locked.push({ label: '결과 때 확인할 숫자', count: d.checks.length });
   return { asOf: d.asOf, newsUntil: d.newsUntil, summary: d.summary, figures: d.figures, sources: d.sources, locked, ...(d.script?.length ? { listenMinutes: scriptMinutes(d.script) } : {}) };
 }

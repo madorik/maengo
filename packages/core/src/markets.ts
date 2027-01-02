@@ -177,6 +177,9 @@ const MARKET_WORDS: [MarketKey, RegExp][] = [
 /** 미국·유럽·일본 중앙은행 이야기(그 기준금리는 한국은행 기준금리가 아니다) */
 const FOREIGN_RATE = /연준|미국|FOMC|Fed|ECB|유럽중앙은행|일본은행|BOJ|영란은행/;
 const KOREAN_RATE = /한국은행|한은|금통위|통화정책방향/;
+/** 미국 국채 이야기('미 10년물', '미국 국채 금리', '뉴욕 채권시장'). 우리 국고채 금리와 다른 숫자다 */
+const US_BOND = /(?:미국?|美)\s?(?:재무부\s?)?(?:장기\s?|장단기\s?)?(?:국채|채권|\d+년\s?물)|뉴욕\s?채권/;
+const KOREAN_BOND = /국고채|한국\s?국채|국내\s?(?:채권|국채|시장금리)/;
 
 /**
  * 흐름 글(제목·핵심 사실·요약·영향·근거 소식 제목)에 나온 지표, 앞에 나온 차례로 두 개까지.
@@ -185,8 +188,11 @@ const KOREAN_RATE = /한국은행|한은|금통위|통화정책방향/;
  */
 export function marketKeysFor(text: string): MarketKey[] {
   const hits: { key: MarketKey; at: number }[] = [];
+  // 미국 국채 금리를 말하면서 우리 채권을 따로 말하지 않으면 국고채 그래프를 달지 않는다
+  // (2027-01-01 '미 10년물 금리 상승' 이슈에 내려가는 국고채 10년 그래프가 붙었다)
+  const usBond = US_BOND.test(text);
   for (const [key, re] of MARKET_WORDS) {
-    const m = re.exec(text);
+    const m = (usBond && key === 'ktb10y' ? /국고채\s?10년/ : usBond && key === 'ktb3y' ? KOREAN_BOND : re).exec(text);
     if (m) hits.push({ key, at: m.index });
   }
   let keys = hits.sort((a, b) => a.at - b.at).map((h) => h.key);

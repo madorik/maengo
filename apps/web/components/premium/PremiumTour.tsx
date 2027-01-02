@@ -25,7 +25,7 @@ import { registerThisBrowser } from "@/lib/web-push";
 
 // Premium 혜택 보기의 안내 카드(남색, 'Premium 혜택 n/4 · 다음'). (app) 레이아웃에 두어 화면을 옮겨도 이어진다(lib/premium-tour.ts).
 // 그 단계의 화면에 들어서면 풀리는 움직임을 한 번 보여 주고(data-unlock), 움직임이 끝날 때 카드를 올린다.
-//   1 /report: 가려져 있던 이번 주 일정이 열렸다 → 다음
+//   1 /report: 결과 알림과 딥리서치가 열렸다 → 다음
 //   2 /today: (이슈 분석 상세가 열린 채) 결과 나오면 바로 알려 드릴까요? → 네, 알려주세요(휴대폰 알림 허용 + 확인거리 결과 알림 켜기) → 다음
 //   3 /settings: (알림 줄로 내려 준 채) 브리핑 알림, 몇 시에 받을까요? → 줄을 눌러 시각을 저장하면 '고른 시각에…' → 다음 / 이대로 받을게요
 //   4 /today: 새 목소리로 브리핑을 들어 볼까요? → 들어 보기(재생 + 플레이어 맹고가 금빛으로) → 다음 결과 알림 한 줄 → 다 봤어요
@@ -80,7 +80,7 @@ export function PremiumTour() {
     if ((step === 1 || step === 2) && !cur.played.includes(step)) {
       markUnlock(step);
       setTourState({ ...cur, played: [...cur.played, step] });
-      // 1: 혜택 보기로 오면 가려졌던 일정(아직 지나지 않은 첫 일정)으로 내려 준다. 이번 주 리포트가 아직 없으면 풀 곳이 없으니 바로 카드만
+      // 1: 혜택 보기로 오면 종이나 딥리서치가 있는 일정(아직 지나지 않은 첫 일정)으로 내려 준다. 이번 주 리포트가 아직 없으면 풀 곳이 없으니 바로 카드만
       if (step === 1)
         timers.push(
           window.setTimeout(() => {
@@ -196,7 +196,7 @@ export function PremiumTour() {
   const card = !here
     ? { text: "아직 혜택 보기가 남았어요", label: "이어 보기", act: () => router.push(PAGE[step]) }
     : step === 1
-      ? { text: noReport ? "이번 주 경제 일정을 전부 볼 수 있어요" : "가려져 있던 이번 주 일정이 모두 열렸어요", label: "다음", act: next }
+      ? { text: noReport ? "일정 결과가 나오면 바로 알려 드려요" : "결과 알림과 딥리서치가 모두 열렸어요", label: "다음", act: next }
       : step === 2
         ? cur.followed
           ? { text: "결과 기사가 나오는 그때 알려 드려요", label: "다음", act: next }

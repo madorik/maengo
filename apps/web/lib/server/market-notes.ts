@@ -1,13 +1,13 @@
 import 'server-only';
 import { OPENAI_MODELS } from '@maengo/core/ai';
 import { addDays, kstDate } from '@maengo/core/kst';
-import { cleanTag, cleanWhy, isIndex, MARKET_NAME, moveText, NOTE_KEYS, signOf, streakText, TAG_MAX, titleKey, valueText, WHY_MAX, type MarketKey, type MarketNote, type NoteSource } from '../market-board';
+import { cleanTag, cleanWhy, isIndex, MARKET_NAME, moveText, NOTE_KEYS, noteSlot, settleNotes, signOf, streakText, TAG_MAX, titleKey, valueText, WHY_MAX, type MarketKey, type MarketNote, type NoteSource } from '../market-board';
 import { pctText, type DailyClose, type Quote } from '../market-tape';
 import type { IndexPeriod } from '@maengo/core/index-period';
 import { pressName } from '@maengo/core/title';
 import { applyMarketReview, cleanDetail, DETAIL_SCHEMA, DETAIL_SYSTEM, dropMarketProblems, MARKET_REVIEW_SCHEMA, MARKET_REVIEW_SYSTEM, marketProblems, marketReviewPrompt, marketTargets, type MarketFacts, type MarketReview } from '../market-review';
 import { db } from './db';
-import { closeTape, fxAtClose, indexPeriods, marketCloses, marketQuote } from './market-tape';
+import { closeTape, fxAtClose, indexPeriods, marketCloses, marketQuote, oilSettleOf } from './market-tape';
 import { ratesNow } from './markets';
 import { openAiKey, openaiJson } from './openai';
 
@@ -333,12 +333,13 @@ const NEED_MS = 200_000;
 const REWRITE_BY_MS = 60_000;
 
 /**
- * 배송 크론이 틱마다 부른다(app/api/cron/deliveries): 아침 7시~정오엔 어젯밤 뉴욕 장, 오후 5시 5분 뒤엔 오늘 국내 장.
+ * 배송 크론이 틱마다 부른다(app/api/cron/deliveries): 아침 7시~정오엔 어젯밤 뉴욕 장, 오후 5시부터는 오늘 국내 장.
+ * 오후 기사는 16:40에 모으니 17:00 정각 틱에 써 두면 17:10 퇴근길 알림보다 먼저 준비된다(noteSlot).
  * 이미 적었거나 장이 쉬었거나 시간이 모자라면 아무것도 하지 않는다. 실패해도 화면은 숫자만으로 나온다
  */
 export async function writeMarketNotes(deadline: number, now = new Date()): Promise<void> {
-  const [h, m] = [(now.getUTCHours() + 9) % 24, now.getUTCMinutes()];
-  const slot: Slot | null = h >= 7 && h < 12 ? 'am' : h >= 18 || (h === 17 && m >= 5) ? 'pm' : null;
+  await settleNight(now);
+  const slot = noteSlot(now);
   if (!slot || deadline - Date.now() < NEED_MS) return;
   try {
     const keys = NOTE_KEYS[slot];
@@ -376,6 +377,37 @@ export async function writeMarketNotes(deadline: number, now = new Date()): Prom
     await db.from('market_notes').delete().lt('day', addDays(today, -KEEP_DAYS));
   } catch (e) {
     console.warn('[market-notes] 못 적음', String((e as Error)?.message ?? e).slice(0, 160));
+  }
+}
+
+/**
+ * 아침에 적은 미국 10년물·유가를 오후 5시대에 최종 마감 값으로 맞춘다(2027-01-02, 까닭은 lib/market-board settleNotes). AI는 부르지 않는다.
+ * 금리는 네이버 일별 종가로 남아 있는 날 모두, 유가는 지금 읽히는 정산가의 날만. 국내 장이 쉬는 날에도 돈다
+ */
+async function settleNight(now: Date): Promise<void> {
+  if ((now.getUTCHours() + 9) % 24 !== 17) return;
+  try {
+    const today = kstDate(now);
+    const { data, error } = await db.from('market_notes').select('day,key,value,pct,change,why,tag,sources,detail').in('key', [...NOTE_KEYS.am]).lt('day', today).order('day', { ascending: false });
+    if (error) throw new Error(error.message);
+    const rows = ((data ?? []) as MarketNote[]).map((r) => ({ ...r, value: Number(r.value), pct: Number(r.pct), change: r.change == null ? null : Number(r.change) }));
+    const days = [...new Set(rows.map((r) => r.day))];
+    if (!days.length) return;
+    const [bond, oil] = await Promise.all([marketCloses('us10y').catch(() => [] as DailyClose[]), oilSettleOf(days[0]!).catch(() => null)]);
+    const fixed = days.flatMap((day, n) => {
+      const i = bond.findIndex((c) => c.day === day);
+      const before = rows.filter((r) => r.key === 'wti' && r.day < day && r.day >= addDays(day, -5))[0]?.value ?? null;
+      return settleNotes(rows.filter((r) => r.day === day), [
+        ...(i > 0 ? [{ key: 'us10y' as const, value: bond[i]!.close, prev: bond[i - 1]!.close }] : []),
+        ...(n === 0 && oil ? [{ key: 'wti' as const, value: oil, prev: before }] : []),
+      ]);
+    });
+    if (!fixed.length) return;
+    const { error: writeError } = await db.from('market_notes').upsert(fixed, { onConflict: 'day,key' });
+    if (writeError) throw new Error(writeError.message);
+    console.info('[market-notes] 최종 마감 값으로 맞춤', fixed.map((n) => `${n.day} ${n.key} ${valueText(n.key, n.value)} ${moveText(n.key, n)}`).join(' | '));
+  } catch (e) {
+    console.warn('[market-notes] 최종 마감 값 못 맞춤', String((e as Error)?.message ?? e).slice(0, 160));
   }
 }
 

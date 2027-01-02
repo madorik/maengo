@@ -4,16 +4,14 @@ import { BigDays, MarketChart, MarketRows, More, Move } from "@/components/marke
 import { Phrases } from "@/components/ui/Phrases";
 import { MARKET_NAME, OTHERS, US_INDEXES } from "@/lib/market-board";
 import { marketBoard, type MarketRow } from "@/lib/server/market-board";
-import { entitlements } from "@/lib/server/profile";
 import { requireProfile } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "증시" };
 
 // 증시(2026-12-26 사용자 '1안으로 하자'): 코스피가 왜 움직였나(남색 머리·한 달 그래프) → 크게 움직인 날 → 미국 증시 → 환율·금리·유가.
-// 앞날 예상은 싣지 않는다. 오늘 까닭은 모두에게, 지난 날 까닭은 Premium(lib/server/market-board.ts)
+// 앞날 예상은 싣지 않는다. 까닭과 분석은 지난 날까지 모두에게(2027-01-02)
 export default async function MarketPage() {
-  const profile = await requireProfile();
-  const { focus, rows } = await marketBoard(entitlements(profile).reports);
+  const [, { focus, rows }] = await Promise.all([requireProfile(), marketBoard()]);
   const pick = (keys: readonly (keyof typeof rows)[]) => keys.map((k) => rows[k]).filter((r): r is MarketRow => !!r);
   const us = pick(US_INDEXES);
   const others = pick(OTHERS);

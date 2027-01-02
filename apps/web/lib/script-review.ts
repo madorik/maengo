@@ -1,5 +1,6 @@
 import { ADVICE_TO } from "@maengo/core/context";
 import { withConditionSize } from "@maengo/core/condition-size";
+import { fixExpectClaim } from "@maengo/core/expect-claim";
 import { withIntraday, withOutlookYear } from "@maengo/core/intraday";
 import { withDecided } from "@maengo/core/decided";
 import { withSubjectYear } from "@maengo/core/subject-year";
@@ -160,12 +161,20 @@ function sizeFixes(paragraphs: readonly string[], source: string): { paragraphs:
         const dated = withSubjectYear(sure, source);
         const sized = withConditionSize(dated, source, { spoken: true });
         const day = withIntraday(sized, source);
-        const after = withOutlookYear(day, source);
+        const said = withOutlookYear(day, source);
+        // 예상이 아닌 숫자를 시장 예상이라고 한 문장(2027-01-02, core/expect-claim). 바로잡을 수 없으면 그 문장을 뺀다
+        const claim = fixExpectClaim(said, source);
+        const after = claim ? claim.text : said;
+        if (claim) {
+          notes.push({ key: `원고 ${i + 1}-${j + 1}`, kind: "number", problem: claim.problem, before: s, ...(after ? { after } : {}), action: after ? "fixed" : "dropped" });
+          return after;
+        }
         if (after !== s) notes.push({ key: `원고 ${i + 1}-${j + 1}`, kind: sure !== s ? "fact" : "number", problem: sure !== s ? "이미 정해진 일을 기대로 말함" : dated !== s ? "해가 자료와 다른 것에 붙음" : day !== sized ? "장중 등락률인데 '장중'이 빠짐" : sized !== s ? "숫자의 조건에 크기가 빠짐" : "그해 말 전망을 장기 금리라고 함", before: s, after, action: "fixed" });
         return after;
       })
+      .filter(Boolean)
       .join(" "),
-  );
+  ).filter(Boolean);
   return notes.length && cleanBriefingScript({ paragraphs: out }, source) ? { paragraphs: out, notes } : { paragraphs: [...paragraphs], notes: [] };
 }
 

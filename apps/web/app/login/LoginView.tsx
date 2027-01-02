@@ -7,8 +7,10 @@ import { signIn } from "../actions";
 import { MangoIcon } from "@/components/MangoIcon";
 import { IconPause, IconPlay } from "@/components/icons";
 import { track } from "@/lib/analytics";
+import type { MobileOs } from "@/lib/app-install";
 import { withBase } from "@/lib/base-path";
 import { LoginButtons, type LoginTone } from "./LoginButtons";
+import { useGoogleInChrome } from "./useGoogleInChrome";
 import anchorFemale from "./anchor-female.webp";
 import anchorMale from "./anchor-male.webp";
 
@@ -32,8 +34,25 @@ const ORDER: LoginLook[] = ["female", "male"];
  * 소개 첫 화면과 같은 샘플 음성(public/anchor-samples)을 틀고, 누른 앵커로 사진과 화면(밝은·어두운)이 바뀐다.
  * 같은 버튼을 다시 누르면 멈춤·이어 듣기. 로그인을 누르면 멈춘다(앱은 로그인 창이 따로 떠서 소리가 뒤에서 이어졌다)
  */
-export function LoginView({ initial, error, deleted, youtube }: { initial: LoginLook; error: boolean; deleted: boolean; youtube: boolean }) {
+export function LoginView({
+  initial,
+  error,
+  deleted,
+  youtube,
+  os,
+  inApp,
+}: {
+  initial: LoginLook;
+  error: boolean;
+  deleted: boolean;
+  youtube: boolean;
+  os: MobileOs | null;
+  /** 네이버·카카오톡처럼 다른 앱 안에서 열린 브라우저인지 */
+  inApp: boolean;
+}) {
   const audio = useRef<HTMLAudioElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const googleInChrome = useGoogleInChrome({ form, os, inApp });
   const [look, setLook] = useState<LoginLook>(initial);
   const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -130,7 +149,7 @@ export function LoginView({ initial, error, deleted, youtube }: { initial: Login
           </div>
           <audio ref={audio} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} />
 
-          <form action={signIn} className="mt-6 flex flex-col gap-3">
+          <form ref={form} action={signIn} className="mt-6 flex flex-col gap-3">
             {deleted && (
               <p role="status" className={`text-center text-[14px] font-bold ${dark ? "text-[#7EE2A8]" : "text-leaf"}`}>
                 계정을 삭제했어요. 그동안 맹고를 써 주셔서 고마워요.
@@ -141,7 +160,10 @@ export function LoginView({ initial, error, deleted, youtube }: { initial: Login
                 로그인을 마치지 못했어요. 다시 눌러 주세요.
               </p>
             )}
-            <LoginButtons youtube={youtube} tone={current.tone} anchor={look} onStart={() => audio.current?.pause()} />
+            {/* 다른 앱 안 브라우저의 iPhone은 구글이 막힐 수 있어 Apple을 위에 둔다(가입 페이지와 같다) */}
+            <div className="flex flex-col gap-3">
+              <LoginButtons youtube={youtube} tone={current.tone} anchor={look} appleFirst={os === "ios" && inApp} intercept={googleInChrome} onStart={() => audio.current?.pause()} />
+            </div>
           </form>
           {/* 로그인 없이 둘러보기(app/try, 2026-11-07)는 2026-11-29 사용자 '로그인 없이 둘러보기 제거해'로 없앴다.
               약관 동의 문구는 맨 아래(2026-12-03 사용자 '계속하면 이용약관에 동의해요 문구는 하단으로') */}

@@ -494,7 +494,7 @@ export function durationLabel(min: number | null): string {
 // ── 기능 ─────────────────────────────────────────────────────────────
 
 const FEATURE: Record<FeatureKey, { name: string; note: string }> = {
-  listen: { name: '브리핑 듣기', note: '들은 소식' },
+  listen: { name: '브리핑 듣기', note: '앵커 브리핑과 오늘 소식을 들은 것' },
   read: { name: '글 읽기', note: '글 화면을 연 것' },
   report: { name: '이번 주 경제 일정 열기', note: '받은 일정을 연 사람' },
   stamp_pm: { name: '퇴근 도장', note: '퇴근길 첫 브리핑을 들음' },

@@ -46,7 +46,7 @@ type FreeCell = "part" | "none";
 
 /**
  * Free와 다른 점: 다른 줄만(같은 줄은 넣지 않는다, 사용자 2026-12-01). Free는 '일부' 아니면 X, Premium은 체크(글자가 있으면 그 글자).
- * 위 네 줄은 이번 주 리포트(core/outlook·deep·result: Free는 첫 일정 '결과에 따라' 두 줄·딥리서치 요약까지, 결과 알림·딥리서치 듣기는 Premium만).
+ * 위 두 줄은 이번 주 일정의 딥리서치(core/deep: Free는 요약까지, 듣기는 Premium만).
  * 아래 줄은 plans 표 숫자가 다를 때만(하루 듣기·목소리·브리핑마다 소식·보관 기간).
  */
 /**
@@ -59,11 +59,9 @@ type Group = "일정" | "알림" | "듣기" | "그 밖에";
 function rows(free: PlanLimits, plus: PlanLimits): { group: Group; label: string; free: FreeCell; plus?: string }[] {
   const listen = plus.audio && !free.audio;
   const all: { group: Group; label: string; free: FreeCell; plus?: string }[] = [
-    // 리포트: Free는 첫 일정 '결과에 따라' 두 줄·딥리서치 요약까지, 수치·결과 기록은 흐리게(2026-12-05)
-    { group: "일정", label: "일정마다 시나리오", free: "part" },
+    // 일정: 시나리오와 결과는 Free도 다 본다(2027-01-02, 같은 줄은 넣지 않는다). Free의 딥리서치는 요약까지
     { group: "일정", label: "딥리서치 전체", free: "part" },
     { group: "일정", label: "딥리서치 듣기", free: "none" },
-    { group: "일정", label: "수치·결과 기록", free: "part" },
     // 알림: 딥리서치가 있는 주요 일정 결과는 Premium 모두에게 자동(pipeline/src/report-result.ts, 끈 사람만 뺀다).
     // 1분 긴급 브리핑은 알림이 모두에게 가고 왜 그런지는 Premium만(2026-12-12, 그 전 줄 '장중 급변 알림' Free X)
     { group: "알림", label: "주요 일정 결과 알림", free: "none", plus: "자동" },

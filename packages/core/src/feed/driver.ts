@@ -54,6 +54,12 @@ const RATE_WORD = /(기준\s?금리|금통위|통화정책|FOMC|금리\s?(인상
 const BANK = /(연준|연은|파월|한국은행|(?<![가-힣])한은(?=[^가-힣]|이|은|도|서|의|$)|일본은행|BOJ|ECB|유럽중앙은행|영란은행|인민은행)/i;
 const BANK_TOPIC = /(금리|물가|인플레|통화|인상|인하|동결|완화|의사록|성장률|환율|금융\s?안정|국채|경기|고용|매파|비둘기)/;
 const MACRO = /(소비자\s?물가|생산자\s?물가|물가\s?(상승|둔화|지표|안정)|근원\s?물가|\b(CPI|PPI|PCE|(?<!1인당\s?)GDP|PMI|ISM)\b|고용\s?(보고서|지표|쇼크|한파|둔화|시장)|비농업|실업\s?(수당|률)|성장률|소매\s?판매|소비(?:자)?\s?심리|(?<![가-힣])소비\s?(?:지표|위축|냉각|최대\s?감소|감소|반등)|연체율|(?:가계|기업|자영업자|나랏|국가)\s?(?:부채|빚|대출)|나랏빚|산업\s?(활동|생산)|경상\s?수지|무역\s?수지|(?:^|[^가-힣])수출\s?[^가-힣]*(증가|감소|급증|급감|역대|억)|경기\s?(침체|둔화|회복))/i;
+/**
+ * 미국 고용 발표 제목('美 12월 고용 5만명 증가 그쳐'·'미국 12월 신규 고용 예상 웃돌아'). '비농업'·'실업률'이 없으면 갈래를 못 찾아 큰 지표로 보지 않았다(2027-01-02, 1/8 발표 앞).
+ * 회사가 미국에서 사람을 뽑는 소식('현대차, 미국 일자리 1만개 창출')은 달이나 예상과 견준 말이 없어 걸리지 않는다
+ */
+export const US_JOBS =
+  /(?:美|미국)\s?(?:(?:지난달|\d{1,2}월)\s?(?:비농업\s?)?(?:신규\s?|민간\s?)?(?:고용|일자리)|(?:신규\s?|민간\s?)?고용(?:자\s?수|\s?건수)?[^…]{0,14}(?:예상|쇼크|호조|부진|둔화|서프라이즈|깜짝))/;
 const CHIPS = /(반도체|칩\s?(?:통제|규제|수출)|HBM|D램|낸드|메모리\s?(가격|공급|업황)|파운드리|엔비디아|마이크론|TSMC|브로드컴|AMD|인텔(?!리)|SK\s?하이닉스|SK하닉|삼성전자|삼전닉스|AI\s?(칩|투자|거품|버블|인프라|데이터센터)|빅테크)/i;
 /** 제품·행사·협약·사건은 대형주 이름이 있어도 증시 소식이 아니다('삼성전자, CES서 새 가전 공개'·'반도체 계약학과 신설') */
 const CHIPS_SIDE = /(CES|갤럭시|가전|신제품|체험관|구독|광고|스마트폰\s?출시|방류수|농작물|MOU|업무협약|특허|학과|청년|탄소|개최|구금|펀드\s?결성|재산\s?공개|의원들)/i;
@@ -107,7 +113,7 @@ export function marketDriver(title: string | null | undefined): DriverKind | nul
   if ((KR_INDEX.test(t) || US_INDEX.test(t)) && INDEX_MOVE.test(t) && !/(편입|상장|코인|비트코인|전망|목표)/.test(t) && !isForecast(t)) return 'index';
   if (BROKER_NOTE.test(t)) return 'company';
   if (RATE_WORD.test(t) || (BANK.test(t) && BANK_TOPIC.test(t))) return farBank(t) ? null : 'policy-rate';
-  if (MACRO.test(t) && !LOCAL.test(t)) return 'macro';
+  if ((MACRO.test(t) || US_JOBS.test(t)) && !LOCAL.test(t)) return 'macro';
   if (FLOWS.test(t)) return 'flows';
   if (CHIPS.test(t) && !CHIPS_SIDE.test(t)) return 'chips';
   if (FX_RATES.test(t)) return 'fx-rates';

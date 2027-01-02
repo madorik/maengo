@@ -16,7 +16,7 @@ const noSubscribe = () => () => {};
  * 앱은 구글이 웹뷰 로그인을 막아서 시스템 브라우저로 로그인한 뒤 돌아온다(lib/native/auth.ts).
  * 로컬 개발용 데모 계정 버튼은 2026-12-06 사용자 '데모 로그인은 빼'로 없앴다.
  * anchor는 로그인 화면에 나온 앵커 사진(여자·남자, 2026-12-06 둘 중 무작위)으로, 로그인 시작 기록에 kind로 같이 남겨(GA4에 이미 넘어가는 값) 어느 쪽이 더 누르게 하는지 본다
- * 가입 페이지(app/join, 2026-12-29)도 이 버튼을 쓴다: where로 자리를 남기고, 다른 앱 안 브라우저의 iPhone은 Apple을 위에(appleFirst),
+ * 가입 페이지(app/join, 2026-12-29)도 이 버튼을 쓴다: where로 자리를 남긴다. 두 화면 모두 다른 앱 안 브라우저의 iPhone은 Apple을 위에(appleFirst),
  * 안드로이드는 구글을 Chrome으로 열어 로그인한다(intercept가 true면 이 버튼은 폼을 보내지 않는다)
  */
 export function LoginButtons({

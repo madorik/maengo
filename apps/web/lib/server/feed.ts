@@ -341,16 +341,17 @@ export async function rebuildFeed(profile: Profile) {
 /**
  * 지금까지 받은 소식(설정 > 플랜, 2026-12-03 사용자 '오늘 받은 소식 개수는 빼고 제한 없이 누적으로, 여태까지 몇 개 받았는지 혜택으로 인지하게').
  * 지난날 피드 줄 수 + 오늘 보여 준 수(오늘 피드는 채우는 중에 더 들어 있을 수 있어 보여 준 수만). 하루 한도(10+10)는 보이지 않는다.
- * 피드는 받은 날부터 180일 보관이라(맹고-문서/데이터-보존-정책.md) 첫 피드가 지워지기 시작하는 2027-04 전에 회원별 누적 칸으로 옮겨야 줄지 않는다
+ * 피드는 14일이 지나면 지우므로 지운 줄 수(profiles.received_past, prune_archive가 더한다, 마이그레이션 20270102120000)를 더한다. 그 칸이 아직 없으면 남은 것만 센다
  */
 export async function receivedTotal(profile: Profile): Promise<number> {
   const today = kstDate();
-  const [past, day] = await Promise.all([
+  const [past, day, gone] = await Promise.all([
     db.from('feeds').select('cluster_id', { count: 'exact', head: true }).eq('user_id', profile.id).lt('date', today),
     todayFeed(profile),
+    db.from('profiles').select('received_past').eq('id', profile.id).maybeSingle(),
   ]);
   if (past.error) throw new Error(`feeds count: ${past.error.message}`);
-  return (past.count ?? 0) + day.visible;
+  return ((gone.data as { received_past: number } | null)?.received_past ?? 0) + (past.count ?? 0) + day.visible;
 }
 
 /**
@@ -382,8 +383,8 @@ async function pastDays(profile: Profile, today: string): Promise<FeedDay[]> {
   }
   const [days, feeds] = await Promise.all([dayQuery.order('date', { ascending: false }), feedQuery.order('rank')]);
   const rowsByDate = new Map<string, FeedRow[]>();
-  for (const r of must(feeds, 'feeds') as { date: string; rank: number; cluster_id: number; topic_id: string }[]) {
-    (rowsByDate.get(r.date) ?? rowsByDate.set(r.date, []).get(r.date)!).push({ rank: r.rank, clusterId: r.cluster_id, topicId: r.topic_id });
+  for (const r of must(feeds, 'feeds') as { date: string; rank: number; cluster_id: number; topic_id: string; slot: BriefingSlot }[]) {
+    (rowsByDate.get(r.date) ?? rowsByDate.set(r.date, []).get(r.date)!).push({ rank: r.rank, clusterId: r.cluster_id, topicId: r.topic_id, slot: r.slot });
   }
   return (must(days, 'feed_days') as { date: string; visible: number; extra: number }[]).map((d) => ({ date: d.date, visible: d.visible, extra: d.extra, rows: rowsByDate.get(d.date) ?? [] }));
 }
@@ -404,9 +405,10 @@ async function findRow(profile: Profile, clusterId: number): Promise<{ row: Feed
   const starred = from
     ? Boolean(((await db.from('reads').select('starred').eq('user_id', profile.id).eq('cluster_id', clusterId).maybeSingle()).data as { starred: boolean | null } | null)?.starred)
     : false;
-  let query = db.from('feeds').select('date,rank,topic_id').eq('user_id', profile.id).eq('cluster_id', clusterId).neq('date', today.date);
+  // 어느 브리핑 것인지도 읽는다: 빠뜨리면 모두 출근길로 봐서, 지난 날 퇴근길 글에 이슈 분석 조각이 붙지 않았다(2027-01-02)
+  let query = db.from('feeds').select('date,rank,topic_id,slot').eq('user_id', profile.id).eq('cluster_id', clusterId).neq('date', today.date);
   if (from && !starred) query = query.gte('date', from);
-  const rows = must(await query.order('date', { ascending: false }), 'feeds') as { date: string; rank: number; topic_id: string }[];
+  const rows = must(await query.order('date', { ascending: false }), 'feeds') as { date: string; rank: number; topic_id: string; slot: BriefingSlot }[];
   if (!rows.length) return null;
   // 보관함처럼 '그날 앞에서부터 visible개'로 본다(순번은 중복 합치기·채우기로 비는 칸이 있어 순번 숫자로 비교하면 안 된다).
   // 들어 있는 날들의 visible과 줄을 한 번에 읽는다(전엔 날마다 두 번씩 오갔다)
@@ -421,7 +423,7 @@ async function findRow(profile: Profile, clusterId: number): Promise<{ row: Feed
   for (const r of rows) {
     const visible = visibleOf.get(r.date);
     if (visible === undefined) continue;
-    if ((shownByDate.get(r.date) ?? []).slice(0, visible).includes(clusterId)) return { row: { rank: r.rank, clusterId, topicId: r.topic_id }, date: r.date };
+    if ((shownByDate.get(r.date) ?? []).slice(0, visible).includes(clusterId)) return { row: { rank: r.rank, clusterId, topicId: r.topic_id, slot: r.slot }, date: r.date };
   }
   return null;
 }

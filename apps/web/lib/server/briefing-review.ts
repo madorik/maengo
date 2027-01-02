@@ -4,7 +4,7 @@ import { slotName } from '@maengo/core/sections';
 import type { IndexPeriod, WrongWeek } from '@maengo/core/index-period';
 import type { RateNow } from '@maengo/core/rate-way';
 import { trustScore, type Trust } from '@maengo/core/trust';
-import { REVIEW_SCHEMA, REVIEW_SYSTEM, applyReview, housingProblems, nightProblems, fixFlowPeriods, fixFlowRates, fixFlowSizes, periodProblems, problemsOf, rateProblems, reviewPrompt, reviewTargets, sizeProblems, trustActions, trustProblems, trustTargets, withRates, wrongWeeks, type BriefingReview, type ReviewItem, type ReviewNote, type ReviewProblem } from '../briefing-review';
+import { REVIEW_SCHEMA, REVIEW_SYSTEM, applyReview, expectProblems, housingProblems, nightProblems, fixFlowExpect, fixFlowPeriods, fixFlowRates, fixFlowSizes, periodProblems, problemsOf, rateProblems, reviewPrompt, reviewTargets, sizeProblems, trustActions, trustProblems, trustTargets, withRates, wrongWeeks, type BriefingReview, type ReviewItem, type ReviewNote, type ReviewProblem } from '../briefing-review';
 import type { NightMoves } from '../night-moves';
 import type { TodayData } from '../types';
 import type { BriefingInsight } from './briefing-insight';
@@ -66,8 +66,15 @@ function fixByRules(given: BriefingInsight, input: ReviewInput, items: ReviewIte
   // 간밤 마감과 반대인 말 먼저(재검토 뒤에도 다시: 12-29 큰 제목 '반도체주 약세'는 재검토가 넣은 말이었다)
   const told = applyReview(given, nightProblems(given, input.night), env);
   const sizes = applyReview(told.insight, sizeProblems(told.insight, items), env);
-  const sized = { insight: sizes.insight, notes: [...told.notes, ...sizes.notes] };
-  const insight = { ...sized.insight, flows: sized.insight.flows.map((f) => fixFlowSizes(f, items)) };
+  // 예상이 아닌 숫자를 시장 예상이라고 한 칸(2027-01-02)
+  const source = `${items.map((i) => `${i.title}. ${i.text}`).join('\n')}\n${input.known.join('\n')}`;
+  const expects = applyReview(sizes.insight, expectProblems(sizes.insight, source), env);
+  const cells = expects.insight.flows.map((f) => fixFlowExpect(fixFlowSizes(f, items), source));
+  const sized = {
+    insight: expects.insight,
+    notes: [...told.notes, ...sizes.notes, ...expects.notes, ...cells.flatMap((c, i): ReviewNote[] => (c.notes.length ? [{ key: `f${i + 1}.칸`, kind: 'number', problem: c.notes.join(', ').slice(0, 160), before: c.flow.title, action: 'fixed' }] : []))],
+  };
+  const insight = { ...sized.insight, flows: cells.map((c) => c.flow) };
   if (!periods.length) return { insight, notes: sized.notes };
   // 처음 글에서 틀린 것으로 밝혀진 숫자는 검수 뒤에도 기억한다(제목만 고쳐지고 다른 칸에 같은 숫자가 남는다)
   const known = [...wrongWeeks(insight, periods), ...before];

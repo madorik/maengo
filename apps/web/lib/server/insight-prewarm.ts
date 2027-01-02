@@ -1,5 +1,6 @@
 import 'server-only';
 import { addDays, kstDate } from '@maengo/core/kst';
+import { shownCheck } from '@maengo/core/market-call';
 import { briefingInsight, type BriefingInsight } from './briefing-insight';
 import { db } from './db';
 import { getTodayData } from './feed';
@@ -62,6 +63,10 @@ export async function pushInsightFor(userId: string, slot: 'am' | 'pm'): Promise
     ...(fact ? { fact } : {}),
     // 오늘 1분 긴급 브리핑이 같은 국내 장 급변을 알렸으면 퇴근길 알림이 대신 쓴다(pipeline lib/push-copy sameDayShock)
     ...(second?.title ? { next: { title: second.title, ...(second.fact ? { fact: second.fact } : {}) } } : {}),
+    // 아침 알림 제목이 밤사이 결과면 그 결과를 다룬 이슈를 연다(pipeline lib/result-news leadNight)
+    flows: made.flows.map((f) => ({ title: f.title ?? '', ...(f.fact ? { fact: f.fact } : {}) })),
+    // 퇴근길 알림 둘째 줄 '아침 예상 하락 63%, 맞음'(pipeline lib/push-copy morningCheck)
+    ...(shownCheck(made.close?.check) ? { check: made.close!.check! } : {}),
   };
 }
 

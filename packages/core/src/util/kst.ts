@@ -154,6 +154,16 @@ export function lastTradingDay(date: string): string {
  */
 export const isPushDay = (date: string) => !isWeekendDate(date) && !isPublicHoliday(date);
 
+/** 이 날 앞에서 마지막으로 알림이 간 날(월요일이면 금요일, 1-4면 12-31) */
+export function prevPushDay(date: string): string {
+  let d = addDays(date, -1);
+  while (!isPushDay(d)) d = addDays(d, -1);
+  return d;
+}
+
+/** 마지막으로 알림이 간 날 저녁(17:10, ms). 그 뒤에 나온 결과는 아직 아침 알림으로 전하지 않았다(쉬는 날을 건너뛴다) */
+export const lastPushEvening = (date: string): number => Date.parse(`${prevPushDay(date)}T17:10:00+09:00`);
+
 /**
  * today 다음으로 알림이 가는 날과 그 이름('내일' 또는 그 요일 '월요일'·'목요일'). 금·토나 공휴일 전날에 '내일 알려 드릴까요?'라고 묻지 않게
  * (12-31 목요일이면 1-1 신정·주말을 건너 '월요일')

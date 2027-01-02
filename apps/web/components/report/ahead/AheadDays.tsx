@@ -329,7 +329,8 @@ export function AheadDays({
 export interface EventPart {
   key: string;
   label: string;
-  kind?: "full" | "locked";
+  /** 측정용(report_paths): 누가 읽었는지 */
+  kind?: "premium" | "free";
   content: ReactNode;
 }
 

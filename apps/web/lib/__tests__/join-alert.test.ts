@@ -55,6 +55,8 @@ test('다른 앱 안에서 열린 브라우저를 가른다', () => {
   const chrome = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
   assert.equal(isInAppBrowser(`${ios} NAVER(inapp; search; 2000; 12.14.40; 15PRO)`), true);
   assert.equal(isInAppBrowser(`${chrome} NAVER(inapp; blog; 100; 8.10.0)`), true);
+  // 스레드 앱 안 브라우저(2027-01-02: 맹고 소식 계정의 링크가 여기서 열리는데 빠져 있었다)
+  assert.equal(isInAppBrowser(`${ios} Barcelona 361.0.0.30.109 (iPhone15,2; iOS 18_1)`), true);
   assert.equal(isInAppBrowser(ios), false);
   assert.equal(isInAppBrowser(chrome), false);
   assert.equal(isInAppBrowser(null), false);

@@ -111,3 +111,14 @@ test("해가 자료와 다른 것에 붙은 문장은 자료의 해로 고친다
 test("검수가 서버가 확인한 오늘 국내 증시 포인트를 예측이라고 지우지 않게 한다(2026-12-29)", () => {
   assert.match(SCRIPT_REVIEW_SYSTEM, /'오늘 국내 증시'에 적힌 포인트·지켜볼 것은/);
 });
+
+test("앵커 원고도 예상이 아닌 숫자를 시장 예상이라고 한 문장을 고치거나 뺀다(2027-01-02)", () => {
+  const say = "한국의 12월 수출은 103.5% 늘어 시장 예상치인 100.2%를 웃돌았습니다.";
+  const given = [...script.slice(0, 3), `${say} 반도체 수출이 크게 늘어난 영향이라는 분석입니다.`, ...script.slice(3)];
+  const src = `${source} 한국 12월 수출 103.5% 증가.`;
+  const fixed = periodFixes(given, [], `${src} (시장 예상 없음, 직전 11월 100.2% 증가)`);
+  assert.match(fixed.paragraphs[3]!, /^한국의 12월 수출은 103\.5% 늘어 직전 100\.2%를 웃돌았습니다\./);
+  const cut = periodFixes(given, [], `${src} 한국 12월 수출, 100.2% 웃돌면 반도체 기대`);
+  assert.equal(cut.paragraphs[3], "반도체 수출이 크게 늘어난 영향이라는 분석입니다.");
+  assert.deepEqual(cut.notes.map((n) => n.action), ["dropped"]);
+});

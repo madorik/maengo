@@ -59,7 +59,8 @@
     "./subject-year": "./src/subject-year.ts",
     "./decided": "./src/decided.ts",
     "./overlap": "./src/util/overlap.ts",
-    "./trust": "./src/trust.ts"
+    "./trust": "./src/trust.ts",
+    "./expect-claim": "./src/expect-claim.ts"
   },
   "dependencies": {
     "@google/genai": "^2.28.0"

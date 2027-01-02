@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import { normalizePromoCode, randomPromoCode } from '../coupon';
 import { COUPON_BENEFITS, type CouponBenefit, isCouponBenefit } from '@maengo/core/plans';
 import { applyCoupon, grantCoupon, type GrantStatus } from './coupon';
-import { db, must } from './db';
+import { db, must, readAll } from './db';
 import type { Profile } from './profile';
 
 // 관리자 > 쿠폰 탭(2026-12-03, components/admin/CouponsTab.tsx). 프로모션 만들기·켜고 끄기, 할인 코드 만들기(같이 쓰는 코드·한 장짜리 묶음),
@@ -25,13 +25,14 @@ export interface PromoStat {
 }
 
 export async function adminPromos(): Promise<PromoStat[]> {
-  const [promos, coupons, codes] = await Promise.all([
+  const [promos, cs, ks] = await Promise.all([
     db.from('promos').select('id,title,benefit,coupon_days,starts_at,ends_at,max_coupons,active').order('created_at', { ascending: false }),
-    db.from('coupons').select('promo_id,used_at').limit(20000),
-    db.from('promo_codes').select('code,promo_id,max_uses,uses').order('created_at', { ascending: false }).limit(2000),
+    readAll<{ promo_id: string; used_at: string | null }>((f, t) => db.from('coupons').select('promo_id,used_at').order('id').range(f, t), 'coupons'),
+    readAll<{ code: string; promo_id: string; max_uses: number | null; uses: number }>(
+      (f, t) => db.from('promo_codes').select('code,promo_id,max_uses,uses').order('created_at', { ascending: false }).order('code').range(f, t),
+      'promo_codes',
+    ),
   ]);
-  const cs = must(coupons, 'coupons') as { promo_id: string; used_at: string | null }[];
-  const ks = must(codes, 'promo_codes') as { code: string; promo_id: string; max_uses: number | null; uses: number }[];
   return (must(promos, 'promos') as Record<string, unknown>[]).map((p) => {
     const id = p.id as string;
     const mine = cs.filter((c) => c.promo_id === id);
@@ -166,8 +167,10 @@ export async function grantToMember(memberId: string, promoId: string): Promise<
 
 /** App Store 오퍼 코드 남은 수와 가장 이른 만료일(혜택마다) */
 export async function appleCodeStock(): Promise<{ benefit: string; free: number; assigned: number; firstExpiry: string | null }[]> {
-  const { data } = await db.from('apple_offer_codes').select('benefit,expires_on,coupon_id').limit(20000);
-  const rows = (data ?? []) as { benefit: string; expires_on: string; coupon_id: string | null }[];
+  const rows = await readAll<{ benefit: string; expires_on: string; coupon_id: string | null }>(
+    (f, t) => db.from('apple_offer_codes').select('benefit,expires_on,coupon_id').order('code').range(f, t),
+    'apple_offer_codes',
+  ).catch(() => []);
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
   const by = new Map<string, { benefit: string; free: number; assigned: number; firstExpiry: string | null }>();
   for (const r of rows) {

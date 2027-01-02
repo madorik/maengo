@@ -1,7 +1,7 @@
 import 'server-only';
 import { kstDate } from '@maengo/core/kst';
 import {
-  judgePack, judgeSubscription, packLots, refundDeadline, refundRoute, STORE_REFUND_LOOKBACK_DAYS,
+  beyondFree, judgePack, judgeSubscription, packLots, refundDeadline, refundRoute, STORE_REFUND_LOOKBACK_DAYS,
   type LedgerRow, type PremiumUse, type PurchaseFacts, type RefundRoute, type RefundVerdict,
 } from '../support/refund-policy';
 import { db, must } from './db';
@@ -52,7 +52,7 @@ const factsOf = (r: PurchaseRow): PurchaseFacts => ({
 
 /**
  * since 뒤에 Premium에서만 되는 것을 쓴 기록:
- * - 하루 소식 중 Free 몫(plans free.daily_items)보다 뒤 순위인 소식을 읽음. 그날 맹고로 더 받은 소식(feed_days.extra)은 빼고 본다
+ * - 브리핑마다 Free 몫(plans free.daily_items)보다 뒤 자리인 소식을 읽음(beyondFree. 2027-01-02까지 하루 순번으로 봐서, 퇴근길 소식은 11번째부터라 Free도 받는 소식을 Premium 이용으로 셌다). 그날 맹고로 더 받은 소식(feed_days.extra)은 빼고 본다
  * - 하루(한국 시간)에 Free 몫(plans free.daily_listens)보다 많이 들음(전체 듣기·플레이리스트로 들은 것 포함).
  *   받은 날 들은 브리핑 소식은 Free도 제한 없이 들어서(2026-11-26) 세지 않는다
  * - 플레이리스트에 담음
@@ -70,11 +70,12 @@ export async function premiumUsesSince(userId: string, since: string): Promise<P
   const uses: PremiumUse[] = [];
 
   if (reads.length) {
-    const feeds = must(
-      await db.from('feeds').select('cluster_id,date,rank').eq('user_id', userId).in('cluster_id', reads.map((r) => r.cluster_id)).gt('rank', free.dailyItems),
-      'feeds premium part',
-    ) as { cluster_id: number; date: string; rank: number }[];
-    const dates = [...new Set(feeds.map((f) => f.date))];
+    const got = must(await db.from('feeds').select('date').eq('user_id', userId).in('cluster_id', reads.map((r) => r.cluster_id)), 'feeds read dates') as { date: string }[];
+    const dates = [...new Set(got.map((f) => f.date))];
+    const all = dates.length
+      ? (must(await db.from('feeds').select('cluster_id,date,slot,rank').eq('user_id', userId).in('date', dates), 'feeds premium part') as { cluster_id: number; date: string; slot: string | null; rank: number }[])
+      : [];
+    const feeds = beyondFree(all, free.dailyItems);
     const days = dates.length
       ? (must(await db.from('feed_days').select('date,visible,extra').eq('user_id', userId).in('date', dates), 'feed_days premium part') as { date: string; visible: number; extra: number }[])
       : [];

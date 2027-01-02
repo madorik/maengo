@@ -45,9 +45,11 @@ export async function POST(request: NextRequest) {
   const slot = body?.slot === "am" || body?.slot === "pm" ? body.slot : null;
   if (!date || !slot) return NextResponse.json({ error: "bad_request" }, { status: 400 });
   const pct = PCT_STEPS.find((n) => n === body?.pct);
-  const { error } = await db
+  // 이미 있는 줄은 건너뛰고(ignoreDuplicates) 새로 생긴 줄만 돌려받는다: 이 브리핑을 처음 들은 것인지
+  const { data: added, error } = await db
     .from("anchor_listens")
-    .upsert({ user_id: profile.id, date, slot }, { onConflict: "user_id,date,slot", ignoreDuplicates: true });
+    .upsert({ user_id: profile.id, date, slot }, { onConflict: "user_id,date,slot", ignoreDuplicates: true })
+    .select("user_id");
   if (error) {
     console.error("[anchor] 들음 남기기 실패", error.message);
     return NextResponse.json({ error: "failed" }, { status: 500 });
@@ -67,8 +69,9 @@ export async function POST(request: NextRequest) {
   }
   // Free 미리 듣기가 끊기는 자리까지 왔다: 핫부스터 까닭 'anchor'(2026-12-26, lib/server/booster.ts). 화면이 이 답을 받고 팝업에게 다시 묻게 하니 기다린다
   if (pct === 100 && body?.preview === true) await noteBoosterSignal(profile, "anchor");
-  // 처음 남길 때만 아래(지난 줄 지우기·핫부스터)
-  if (pct !== undefined && pct > 0) return NextResponse.json({ ok: true });
+  // 처음 남길 때만 아래(지난 줄 지우기·핫부스터·종 읽음). 처음인지는 자리(pct)가 아니라 줄이 새로 생겼는지로 본다
+  // (2027-01-02: 20~30초짜리 Free 미리 듣기는 첫 기록이 이미 25·50이라 들어도 종에 안 읽음으로 남았다)
+  if (!added?.length) return NextResponse.json({ ok: true });
   const { error: pruneError } = await db.from("anchor_listens").delete().lt("heard_at", new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString());
   if (pruneError) console.warn("[anchor] 지난 들음 지우기 실패", pruneError.message);
   // 핫부스터 '브리핑 여러 번 들음'에 앵커 브리핑도 센다(lib/server/booster.ts, 2026-12-12). 팝업은 이어 듣는 오늘 소식을 끝까지 들었을 때·화면을 옮길 때 묻는다

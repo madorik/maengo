@@ -14,12 +14,12 @@ import { TodayAgenda } from "@/components/today/TodayAgenda";
 import { TodayList } from "@/components/today/TodayList";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
 import { anchorFull, firstDayOf, previewSpeech } from "@maengo/core/briefing-script";
-import { PREVIEW_PUBLIC, isOdds } from "@maengo/core/market-call";
+import { PREVIEW_PUBLIC, isOdds, shownCheck } from "@maengo/core/market-call";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { justOutResult, prebuildFirstReport, weekRailEvents } from "@/lib/server/report";
 import { getTodayData } from "@/lib/server/feed";
 import { pickHead } from "@/lib/head-match";
-import { todayAgenda, todayEvents } from "@/lib/today-event";
+import { showJustOut, todayAgenda } from "@/lib/today-event";
 import { todayEmptyData } from "@/lib/server/today-empty";
 import { getUserContext } from "@/lib/server/user-context";
 import { personalOn } from "@/lib/context";
@@ -135,9 +135,11 @@ async function TodayEvent() {
       prebuildFirstReport(profile).catch((e) => console.warn("[today] 첫 리포트 미리 만들기 실패", String((e as Error)?.message ?? e).slice(0, 160))),
     );
   }
-  // 오늘 발표가 없거나 모두 나왔으면 막 나온 결과 한 줄, 그것도 없으면 사흘 안 다음 일정(2026-12-26 점검: 앱에 온 회원도 절반 넘게 리포트를 보지 않았다)
+  // 오늘 발표가 없거나 모두 나왔으면 막 나온 결과 한 줄, 그것도 없으면 사흘 안 다음 일정(2026-12-26 점검: 앱에 온 회원도 절반 넘게 리포트를 보지 않았다).
+  // 오늘 발표가 남았어도 밤사이 나온 결과는 같이 보인다(2027-01-02, 아침 알림 제목이 그 결과일 수 있다)
   const now = new Date();
-  const out = todayEvents(week, now).length ? null : await justOutResult(profile).catch(() => null);
+  const last = await justOutResult(now).catch(() => null);
+  const out = showJustOut(week, last, now) ? last : null;
   const agenda = todayAgenda(week, now, !!out);
   return (
     <>
@@ -183,7 +185,7 @@ async function TodayFlows() {
   // 어제 출근길을 보여 주는 중이면(퇴근길을 못 받은 날 다음 아침) '오늘 예상'·'밤사이 미국 증시'·'오늘 움직일 포인트'는 지난 말이라 뺀다(2026-12-29). 켜 둔 채 날이 바뀐 때는 SameDay가 뺀다
   const odds = PREVIEW_PUBLIC && !carried && isOdds(insight.preview?.odds) ? insight.preview.odds : undefined;
   const preview = odds ? insight.preview : undefined;
-  const close = insight.close && (PREVIEW_PUBLIC && isOdds(insight.close.check?.odds) ? insight.close : { ...insight.close, check: undefined });
+  const close = insight.close && (shownCheck(insight.close.check) ? insight.close : { ...insight.close, check: undefined });
   // 12-26 전 형식은 숫자 칸이 예상 안에만 있다
   const overnight = carried ? null : (insight.overnight ?? (insight.preview ? { title: "밤사이 미국 증시", quotes: insight.preview.quotes, basis: insight.preview.basis } : null));
   return (

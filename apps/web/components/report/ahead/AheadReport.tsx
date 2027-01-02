@@ -6,19 +6,19 @@ import { clockLabel, eventPlainName, eventShortName, releaseClock, type Gate } f
 import { reactsAt } from "@maengo/core/event-facts";
 import { hasPast, marketDays } from "@maengo/core/market-days";
 import type { InsightMarket } from "@maengo/core/markets";
-import type { AheadData, AheadPreview, Outlook, OutlookEvent } from "@maengo/core/outlook";
+import type { AheadData, Outlook, OutlookEvent } from "@maengo/core/outlook";
 import { followable } from "@maengo/core/result";
 import { dayName } from "@maengo/core/report";
 import { DIR_TEXT } from "@/lib/issue-view";
 import { keepNumbers } from "@/lib/insight-card";
-import { askAbout, dayClose, eventDays, firstDay, kospiMove, nextWeekNumbers, repeats, sameTopic, shownEvents, slashDate, splitTitle, type DayCloseCell, type EventDay } from "@/lib/report-view";
-import { deepHref, Fuzz, Marked } from "../Outcome";
+import { alertAsk, dayClose, eventDays, firstDay, kospiMove, nextWeekNumbers, repeats, sameTopic, shownEvents, slashDate, splitTitle, type DayCloseCell, type EventDay } from "@/lib/report-view";
+import { deepHref, Marked } from "../Outcome";
 import { ReportAppHint } from "../ReportAppHint";
 import { ResultFollowButton } from "../ResultFollowButton";
 import { Signed } from "@/components/ui/Signed";
 import { Phrases } from "@/components/ui/Phrases";
 import { MarketOps } from "@/components/today/MarketOps";
-import { BODY, Bold, eventCells, Figures, MarketDayBlock, NewsLinks, NextGate, PastMoves, Paths, PathsLocked, ReactionRow, reactionNote, ReactsRow, ResultHead, ResultHeadLocked, shownFigures, Trio } from "./EventParts";
+import { BODY, Bold, eventCells, Figures, MarketDayBlock, NewsLinks, NextGate, PastMoves, Paths, ReactionRow, reactionNote, ReactsRow, ResultHead, shownFigures, Trio } from "./EventParts";
 import { AheadDays, EventSections, type DayPage, type EventPart, type KeyDay } from "./AheadDays";
 import type { WeekNav } from "../WeekStep";
 
@@ -29,12 +29,13 @@ import type { WeekNav } from "../WeekStep";
  * → 마지막 날엔 다음 주 일정. 페이지 아래 늘 지난주 일정 결과.
  * 예전 탭 넷의 내용은 이렇게 옮겼다: 이번 주 일정 줄 → 줄기·날짜 칸, 일정 분석 → 그날 페이지, 일정마다 볼 수치 → 일정의 수치로 보면,
  * 다음 주에 나올 수치 → 마지막 날, 결과 기록의 월요일에 본 갈래 → 결과에 따라의 맞은 갈래 체크. 코스피 그래프·지난주 마감부터 칸은 뺐다(줄기·이날 마감으로).
- * Premium은 일정마다 결과에 따라 전부·딥리서치, Free는 aheadPreview(서버가 추린 것)만.
+ * Free도 결과, 결과에 따라 전부, 지난주 결과까지 같은 화면으로 본다(2027-01-02 사용자 '증시랑 일정에 프리미엄으로 히든 시켜둔걸 해제할까?' → '응 이대로 진행하고').
+ * Premium에 남긴 것: 결과가 나오는 순간 알림(종), 딥리서치 전체와 듣기('자세히 보기'의 왕관), 회원마다 쓰는 관심사별로 보면.
  * 박스·회색 면은 쓰지 않는다(사용자 2026-12-04). 확인할 것·결과는 망고 체크. 날짜는 어디서나 '12/9 수'(2026-12-07)
  * 날짜 칸만(2026-12-19 사용자 시안 B2 '날짜 칸만' 고름): 한 주 줄기를 없앴고, O/X 질문은 일정 제목 바로 아래로 올렸다(예전엔 핵심 탭 맨 아래라 두 번만 눌렸다).
  * 투자자 날짜와 승부처(2026-12-27 '모두 다 하고 어떻게 나올지 샘플 캡쳐해줘봐', 이번 주 일정 검토 여섯 가지): 배당 막차·배당락·휴장·늦은 개장도 날짜 칸이 되고(core/market-days),
  * 승부처(event.key) 하나만 크게, 나머지는 짧게(제목 20px·첫 문장·지난 반응 한 줄·수치 없음). 그 전에 만든 주는 key가 없어 모두 크게 보인다.
- * 본문 글은 17px·줄간격 1.75. Free는 결과 한마디를 그대로 가린다(사용자 결정). 이날 마감은 Free에게도 열려 있다
+ * 본문 글은 17px·줄간격 1.75
  */
 
 type Common = {
@@ -112,19 +113,24 @@ const pageHead = (d: EventDay, today: string, events: Ev[], hasResult: (k: numbe
   done: d.ks.some(hasResult),
 });
 
-export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { data: AheadData; outlook: Outlook; follows: Record<number, boolean> }) {
+export function AheadReport({ data, outlook, follows, premium, ...c }: Common & { data: AheadData; outlook: Outlook; /** 결과 알림을 걸 수 있는 일정과 받는지(Premium만) */ follows: Record<number, boolean>; premium: boolean }) {
   const events: Ev[] = outlook.events.map((e, k) => ({ ...e, k }));
   const resultOf = (k: number) => outlook.results?.[String(k)];
   const hasResult = (k: number) => !!resultOf(k);
-  const personal = data.personal ?? [];
+  const personal = premium ? (data.personal ?? []) : [];
+  const hour = Math.floor(kstMinutes() / 60);
+  const yesterday = addDays(c.today, -1);
+  /** 결과 알림을 권할 수 있는 일정(Free): 결과가 아직이고 발표가 지나지 않은 것 */
+  const askable = (e: Ev) => !premium && followable(e, hasResult(e.k), c.today, hour, yesterday);
   const days = eventDays(shownEvents(events, c.openEvent), marketDays(c.start));
   /** 승부처가 있는 주면 승부처 하나만 크게(2026-12-27) */
   const ranked = events.some((e) => e.key);
   /** 그날 결과가 나온 마지막 일정('다음 관문' 줄은 하루에 하나) */
   const lastDone = (date: string) => days.find((d) => d.date === date)?.ks.filter(hasResult).at(-1);
   const initial = firstDay(days, c.today, c.openEvent);
-  // 혜택 보기 1단계에 풀리는 일정: 처음 펼치는 날의 첫 일정(components/premium/PremiumTour.tsx가 [data-unlock-event]로 내려 준다)
-  const tourAt = (days.slice(initial).find((d) => d.ks.length) ?? days.findLast((d) => d.ks.length))?.ks[0];
+  // 혜택 보기 1단계에 풀리는 일정: 처음 펼치는 날부터 결과 알림 종이나 딥리서치가 있는 첫 일정(components/premium/PremiumTour.tsx가 [data-unlock-event]로 내려 준다)
+  const opens = (k: number) => k in follows || !!outlook.deep?.[String(k)];
+  const tourAt = !premium ? undefined : (days.slice(initial).flatMap((d) => d.ks).find(opens) ?? days.flatMap((d) => d.ks).findLast(opens));
   const block = (e: Ev, first: boolean) => {
     const deep = outlook.deep?.[String(e.k)];
     const raw = outlook.events[e.k]!;
@@ -151,15 +157,14 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
                 <Marked text={result.meaning} />
               </p>
             )}
-            {c.gate && e.k === lastDone(e.date) && <NextGate gate={c.gate} />}
+            {c.gate && e.k === lastDone(e.date) && <NextGate gate={c.gate} under={!result.meaning} />}
           </>
         ) : (
           <>
             <Trio cells={eventCells(full)} />
             <FactRows event={e} markets={c.markets} small={small} />
-            {/* 혜택 보기 때는 Free처럼 두 줄에서 전부로 펼쳐진다(globals.css .pu-teaser) */}
             {e.teaser && (
-              <p className={`pu-teaser ${BODY}`}>
+              <p className={BODY}>
                 <Bold text={small ? firstLine(e.teaser) : e.teaser} mark={full.mark} />
               </p>
             )}
@@ -168,7 +173,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
       },
     ];
     if (full.paths?.length || full.detail || deep)
-      tabs.push({ key: "paths", kind: "full", label: "결과에 따라", content: <Paths paths={full.paths} detail={full.detail} deep={deep ? deepHref(c.start, e.k) : undefined} matched={seen?.when} event={full} /> });
+      tabs.push({ key: "paths", label: "결과에 따라", kind: premium ? "premium" : "free", content: <Paths paths={full.paths} detail={full.detail} deep={deep ? deepHref(c.start, e.k) : undefined} premium={premium} matched={seen?.when} event={full} /> });
     if (!small) tabs.push(...reactionPart(e));
     if (figures.length && !small) tabs.push({ key: "numbers", label: "수치로 보면", content: <Figures list={figures} /> });
     // 관련 기사는 일정 끝에: 결과 기사를 맨 앞에(원문으로), 그 일정 이야기가 아닌 소식은 뺀다(2026-12-26)
@@ -182,7 +187,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
         first={first}
         size={small ? "small" : e.key ? "key" : undefined}
         unlock={e.k === tourAt}
-        bell={e.k in follows ? <ResultFollowButton start={c.start} index={e.k} initialOn={follows[e.k]} premium /> : null}
+        bell={e.k in follows ? <ResultFollowButton start={c.start} index={e.k} initialOn={follows[e.k]} premium /> : askable(e) ? <ResultFollowButton start={c.start} index={e.k} premium={false} /> : null}
         tabs={tabs}
       />
     );
@@ -199,6 +204,7 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
       <>
         <DayFacts day={d} past={outlook.dayPast} />
         {d.ks.map((k, j) => block(events.find((e) => e.k === k)!, j === 0))}
+        <AlertOffer event={d.ks.map((k) => events.find((e) => e.k === k)!).find(askable)} />
         <DayCloseSection cells={dayClose(c.markets, d.date, c.today)} />
         <Personal list={personal.filter((p) => p.events.some((k) => d.ks.includes(k)) && !repeats(`${p.title} ${p.text}`, dayText(d.ks)))} events={outlook.events} />
         {i === days.length - 1 && <NextWeek start={c.start} releases={c.releases} />}
@@ -209,81 +215,6 @@ export function AheadReportPremium({ data, outlook, follows, ...c }: Common & { 
   return (
     <>
       <AheadDays headline={outlook.headline} keyDay={keyDayOf(events, days, hasResult)} nav={c.nav} pages={pages} initial={initial} openEvent={c.openEvent} after={events.some((e) => hasResult(e.k)) ? null : <Recap today={c.today} recap={outlook.recap} />} />
-      <div className="mt-11">
-        <ReportAppHint />
-      </div>
-    </>
-  );
-}
-
-export function AheadReportFree({ preview, ...c }: Common & { preview: AheadPreview; firstSub?: boolean }) {
-  const events: (Ev & AheadPreview["events"][number])[] = preview.events.map((e) => ({ ...e, k: e.index }));
-  const resultOf = (k: number) => events.find((e) => e.k === k)?.result;
-  const hasResult = (k: number) => !!resultOf(k);
-  const hour = Math.floor(kstMinutes() / 60);
-  const yesterday = addDays(c.today, -1);
-  const days = eventDays(shownEvents(events, c.openEvent), marketDays(preview.start));
-  const ranked = events.some((e) => e.key);
-  const block = (e: (typeof events)[number], first: boolean) => {
-    const small = ranked && !e.key;
-    const deep = e.deep !== undefined ? deepHref(preview.start, e.deep) : undefined;
-    const figures = e.result ? [] : shownFigures(e.watch?.value ? [{ label: e.watch.label || "볼 숫자", value: e.watch.value }] : [], e);
-    // 서버가 앞부분만 보낸다(core/outlook peekText). 문장 중간에서 끊겼을 때만 둘째 줄을 흐린다
-    const teaser = small ? firstLine(e.teaser) : e.teaser;
-    const cut = !/[.다요함임됨음]$/.test(teaser);
-    const tabs: EventPart[] = [
-      {
-        key: "core",
-        label: "핵심",
-        content: (
-          <>
-            {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): 나온 때와 왕관·흐린 글만. 시장 예상·직전은 Free도 본다 */}
-            {e.result && <ResultHeadLocked at={e.result.at} />}
-            <Trio cells={eventCells(e, e.result, true)} />
-            <FactRows event={e} markets={c.markets} small={small} />
-            {e.teaser && (
-              <p className={`${BODY} ${cut ? "line-clamp-2 [mask-image:linear-gradient(to_bottom,black_45%,transparent)]" : ""}`}>
-                <Bold text={teaser} mark={e.mark} />
-              </p>
-            )}
-          </>
-        ),
-      },
-    ];
-    if (e.outcomes > 0 || deep)
-      tabs.push({ key: "paths", kind: "locked", label: "결과에 따라", content: <PathsLocked peek={e.result ? undefined : e.peek} count={e.outcomes} deep={e.result ? undefined : deep} /> });
-    if (!small) tabs.push(...reactionPart(e));
-    if (figures.length && !small) tabs.push({ key: "numbers", label: "수치로 보면", content: <Figures list={figures} /> });
-    return (
-      <EventBlock
-        key={e.k}
-        k={e.k}
-        title={e.title}
-        first={first}
-        size={small ? "small" : e.key ? "key" : undefined}
-        bell={followable(e, !!e.result, c.today, hour, yesterday) ? <ResultFollowButton start={preview.start} index={-1} premium={false} /> : null}
-        tabs={tabs}
-      />
-    );
-  };
-  const pages: DayPage[] = days.map((d, i) => ({
-    ...pageHead(d, c.today, events, hasResult),
-    content: (
-      <>
-        <DayFacts day={d} past={preview.dayPast} />
-        {d.ks.map((k, j) => block(events.find((e) => e.k === k)!, j === 0))}
-        {/* 권유는 가린 칸 바로 아래, 그날 첫 일정 이야기로(2026-12-26 시안) */}
-        {d.ks.length > 0 && <FreeMore event={events.find((e) => e.k === d.ks[0])!} />}
-        {/* 이날 마감은 Free에게도 다 연다(2026-12-19 점검 R5 → '지금 해도 되는 것들 진행해'). 2026-12-05 '수치는 은근히 가리라고'로 원·달러·국고채를 흐렸지만
-            어디서나 무료로 보는 시세라 사고 싶게 만들지 못하고 '이것까지 막나'만 남는다. 결과 한마디·왜는 그대로 가린다 */}
-        <DayCloseSection cells={dayClose(c.markets, d.date, c.today)} />
-        {i === days.length - 1 && <NextWeek start={c.start} releases={c.releases} free />}
-      </>
-    ),
-  }));
-  return (
-    <>
-      <AheadDays headline={preview.headline} keyDay={keyDayOf(events, days, hasResult)} nav={c.nav} pages={pages} initial={firstDay(days, c.today, c.openEvent)} openEvent={c.openEvent} />
       <div className="mt-11">
         <ReportAppHint />
       </div>
@@ -336,7 +267,7 @@ function SubHead({ title, note, className = "" }: { title: string; note?: string
 
 /**
  * 이날 마감(한국은행 ECOS 일별 값, 예전 수치로 보면 탭을 날짜별로): 코스피·원·달러·국고채 3년의 그날 값과 전 거래일 대비. 오늘 아직 값이 없으면 '장 중'(장이 끝난 뒤엔 '집계 중').
- * 일정 아래에 둔다(2026-12-10 사용자 '타이틀이 위로 가야지'). Free도 같은 값을 본다(2026-12-19까지는 첫 칸만 보이고 나머지는 흐렸다)
+ * 일정 아래에 둔다(2026-12-10 사용자 '타이틀이 위로 가야지')
  */
 function DayCloseSection({ cells }: { cells: DayCloseCell[] }) {
   if (!cells.length) return null;
@@ -415,10 +346,9 @@ function DateCell({ date, today }: { date: string; today: string }) {
 }
 
 /**
- * 다음 주 일정(예전 수치로 보면 탭 '다음 주에 나올 수치', 마지막 날 페이지 끝): FOMC·금통위·미국 지표 발표일, 오른쪽에 시각(망고 글자).
- * Free는 시각만 흐리게(2026-12-05 '은근히 가리라고')
+ * 다음 주 일정(예전 수치로 보면 탭 '다음 주에 나올 수치', 마지막 날 페이지 끝): FOMC·금통위·미국 지표 발표일, 오른쪽에 시각(망고 글자)
  */
-function NextWeek({ start, releases, free = false }: { start: string; releases: { id: number; date: string }[]; free?: boolean }) {
+function NextWeek({ start, releases }: { start: string; releases: { id: number; date: string }[] }) {
   const next = nextWeekNumbers(start, releases);
   if (!next.length) return null;
   return (
@@ -429,7 +359,7 @@ function NextWeek({ start, releases, free = false }: { start: string; releases: 
           <li key={`${n.date}${n.label}`} className="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-[11px]">
             <DateCell date={n.date} today="" />
             <span className="truncate text-[14.5px] font-extrabold">{n.label}</span>
-            <span className="whitespace-nowrap text-[13px] font-bold tabular-nums text-mango-deep">{free && n.time && !/^새해|배당|만기|휴장|단축|미국 장/.test(n.label) ? <Fuzz fake="밤 10:30" num /> : n.time}</span>
+            <span className="whitespace-nowrap text-[13px] font-bold tabular-nums text-mango-deep">{n.time}</span>
           </li>
         ))}
       </ul>
@@ -438,7 +368,7 @@ function NextWeek({ start, releases, free = false }: { start: string; releases: 
 }
 
 /** 지난주 일정 결과(예전 결과 기록 탭 끝, 날짜 페이지 아래 늘 보인다) */
-function Recap({ today, recap = [], free = false }: { today: string; recap?: Outlook["recap"]; free?: boolean }) {
+function Recap({ today, recap = [] }: { today: string; recap?: Outlook["recap"] }) {
   if (!recap.length) return null;
   return (
     <section aria-label="지난주 일정 결과" className="mt-12">
@@ -449,7 +379,7 @@ function Recap({ today, recap = [], free = false }: { today: string; recap?: Out
             <DateCell date={r.date} today={today} />
             <span className="min-w-0">
               <span className="block break-keep text-[14px] font-extrabold">{r.event}</span>
-              <span className="mt-0.5 block break-keep text-[13.5px] font-medium leading-[1.55] text-ink/80">{free ? <Fuzz fake="지난주 일정 결과 한 줄 정리" /> : keepNumbers(r.result)}</span>
+              <span className="mt-0.5 block break-keep text-[13.5px] font-medium leading-[1.55] text-ink/80">{keepNumbers(r.result)}</span>
             </span>
           </li>
         ))}
@@ -458,18 +388,22 @@ function Recap({ today, recap = [], free = false }: { today: string; recap?: Out
   );
 }
 
-/** Free: 그날 일정 아래 권유. 기능을 늘어놓지 않고 그 일정을 묻는다(2026-12-02 '권유 문구는 묻고 답하기', 2026-12-26 시안) */
-function FreeMore({ event }: { event: Pick<OutlookEvent, "title" | "tags"> }) {
-  const [after, ask] = askAbout(event);
+/**
+ * Free: 결과가 아직인 일정이 있는 날 끝에서 결과 알림을 묻는다(내용은 다 열려 있으니 먼저 아는 것만, 2027-01-02).
+ * 기능을 늘어놓지 않고 그 일정을 묻는다(2026-12-02 '권유 문구는 묻고 답하기'). 결과가 다 나온 날엔 묻지 않는다
+ */
+function AlertOffer({ event }: { event?: Pick<OutlookEvent, "title"> }) {
+  if (!event) return null;
+  const [name, ask] = alertAsk(event);
   return (
     <section aria-label="Premium 안내" className="mt-7 border-t border-line pt-6">
       <h2 className="break-keep text-[19px] font-black leading-[1.45] tracking-[-0.035em]">
-        {after}
+        {name}
         <br />
         {ask}
       </h2>
       <Link href="/premium?from=report_end" className="btn mt-4 h-[52px] w-full">
-        네, Premium으로 볼게요
+        네, Premium으로 받을게요
       </Link>
     </section>
   );

@@ -9,6 +9,16 @@ if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL·SUPABASE_SERVICE_RO
 
 export const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
+/** 표를 끝까지 읽는다. API는 한 번에 1,000줄까지만 주고(supabase max_rows) .limit(20000)이라고 적어도 잘린다. 차례가 흔들리지 않게 order를 꼭 건다 */
+export async function readAll<T>(query: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>, what: string, page = 1000): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += page) {
+    const rows = must(await query(from, from + page - 1), what) as T[] | null;
+    out.push(...(rows ?? []));
+    if ((rows?.length ?? 0) < page) return out;
+  }
+}
+
 export function must<T>(res: { data: T; error: { message: string } | null }, what: string): T {
   if (res.error) throw new Error(`${what}: ${res.error.message}`);
   return res.data;

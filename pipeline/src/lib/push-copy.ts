@@ -1,5 +1,6 @@
 import { tidyAmount } from '@maengo/core/amount';
 import { briefText } from '@maengo/core/josa';
+import { oddsHit, oddsTop, type OddsCheck } from '@maengo/core/market-call';
 import { mapLimit } from './limit';
 
 // 출근길·퇴근길 알림 문구(2026-11-19 사용자: 뉴스 제목이 아니라 그 사람이 관심 가질 내용으로,
@@ -24,6 +25,25 @@ export interface PushInsight {
   fact?: string;
   /** 둘째 흐름의 줄 제목·핵심 사실(같은 날 1분 긴급 브리핑이 이미 같은 장 급변을 알렸을 때 퇴근길 알림이 대신 쓴다, sameDayShock) */
   next?: { title: string; fact?: string };
+  /** 이슈 줄 제목·핵심 사실(차례대로). 아침 알림 제목을 밤사이 결과로 쓸 때 그 결과를 다룬 이슈를 찾는다(lib/result-news leadNight) */
+  flows?: { title: string; fact?: string }[];
+  /** 퇴근길: 아침에 보인 코스피 비율과 오늘 종가(웹 MarketClose.check). 아침 예상이 없던 날·쉬는 날엔 없다 */
+  check?: OddsCheck;
+}
+
+/** 코스피 지수가 오르고 내린 이야기인 제목 */
+const KOSPI_MOVE = /코스피(?!\s?(?:200|상장|편입|이전)).*(?:상승|하락|급등|급락|폭등|폭락|반등|마감|회복|붕괴|돌파|탈환|이탈|보합|\d%)/;
+
+/**
+ * 퇴근길 알림 둘째 줄: 아침 예상이 맞았는지(2027-01-02 사용자 '응 이대로 진행하고', 퇴근길에 다시 들어올 까닭). 제목은 그날 뉴스 그대로 두고 본문만 바꾼다.
+ * '코스피 1.93% 반등, 5,200선 회복' / '아침 예상 하락 58%, 빗나감'. 글은 앱 '오늘 장 마감'의 아침 예상 줄과 같은 말(맞음·빗나감).
+ * 제목이 코스피 지수의 등락일 때만(코스피 상장·코스피200 편입은 아니다. 다른 소식 아래 붙으면 무엇의 예상인지 모른다). 아침에 '거의 반반'이라 한 날과 종가가 그대로인 날은 채점하지 않아 null → 원래 본문
+ */
+export function morningCheck(copy: { title: string; body: string }, insight: PushInsight | null | undefined): { title: string; body: string } | null {
+  const check = insight?.check;
+  if (!check || !KOSPI_MOVE.test(copy.title)) return null;
+  const hit = oddsHit(check);
+  return hit === null ? null : { title: copy.title, body: `아침 예상 ${oddsTop(check.odds)}, ${hit ? '맞음' : '빗나감'}` };
 }
 
 /** 국내 장 급변·마감을 말하는 제목(1분 긴급 브리핑과 같은 사건으로 본다) */

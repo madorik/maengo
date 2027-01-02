@@ -1,11 +1,13 @@
 import { bestTopic, CARRY_CAP, CHANGE_COSINE, CHANGE_HOURS, COIN_CAP, cosine, developments, DRIVER_CAP, driverBoost, eventOutlets, HEADLINE_CAP, HEADLINE_OUTLETS, headlineBoost, isMarketHeadline, marketDriver, nextBatch, isBoardItem, isCoin, inScope, isMarketQuote, isMarketShock, isOldDecision, isOldIntraday, isPromo, isSideStory, linkCap, mayBeStale, mayChange, missedCandidates, rankDistinct, REOPEN_CAP, reopenCandidates, reorderPicked, sameStory, SIDE_CAP, spineCandidates, staleBy, type CarryNote, type EarlierStory, type RankedItem, type SimilarityKey } from '@maengo/core/feed';
 import { createGeminiAi } from '@maengo/core/gemini';
 import { addDays, isMarketClosedDate, isPushDay, kstDate, lastTradingDay } from '@maengo/core/kst';
+import { shownCheck, type OddsCheck } from '@maengo/core/market-call';
 import { weekStart } from '@maengo/core/report';
 import { briefingPushPath, COMMON_BRIEFING, COMMON_WEIGHTS, slotName } from '@maengo/core/sections';
 import { summarizeCluster } from './jobs/summarize';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
 import { clusterTopics, fillCentroids, loadAudience, loadCandidates, loadTopicCandidates, summarizable, summaryMeta, withSimilarExcluded, type Audience, type Candidate } from './lib/audience';
+import { isTwin, TWIN_COSINE } from './lib/assign';
 import { readCommonFeed, recentCommonFeeds, saveCommonFeed, type CommonItem } from './lib/common-feed';
 import { HOUR, type Ctx } from './lib/ctx';
 import { check, db, fromVector, inChunks, selectAll } from './lib/db';
@@ -14,10 +16,11 @@ import type { PushMessage } from './lib/fcm';
 import { outletOf } from './lib/headline';
 import { mapLimit } from './lib/limit';
 import { pushToUser, rememberNotification } from './lib/push';
-import { gatherInsights, insightKey, pushCopy, pushTitle, sameDayShock, type InsightFetcher, type PushInsight, type Slot } from './lib/push-copy';
+import { gatherInsights, insightKey, morningCheck, pushCopy, pushTitle, sameDayShock, type InsightFetcher, type PushInsight, type Slot } from './lib/push-copy';
 import { DELIVERY_BUILT_BY, existingFeedResult, isInactive, pushDeadline, SEND_RETRY_MINUTES, sendRetryAt } from './lib/retry';
 import { hadTimeToSee, seenJobKeys, seenKey, type SeenFeed, type SeenListen, type SeenRead } from './lib/seen';
-import { overnightResults, tellsResult } from './lib/result-news';
+import { untoldSince } from '@maengo/core/result';
+import { leadNight, nightNews, overnightResults, tellsResult, type NightNews } from './lib/result-news';
 import { flushUsage, recordUsage } from './lib/usage';
 import { outlookOf } from './reports';
 
@@ -342,7 +345,7 @@ export async function buildFeedsFor(
         const pool = [...seen.values()].filter((c) => summarizable(c) && (c.summarized || (mayMake && !aiBlocked)));
         if (mine.past.length) {
           await fillCentroids(pool);
-          for (const c of pool) if (sameAsPast(c, mine.past)) exclude.add(c.id);
+          for (const c of pool) if (sameAsPast(c, mine.past, ctx.now)) exclude.add(c.id);
         }
         return rankDistinct(pool, a.weights, exclude, opts, fillCentroids);
       };
@@ -388,16 +391,18 @@ export async function buildFeedsFor(
 
 /**
  * 출근길: 밤사이 결과가 나온 리포트 일정마다 그 결과 기사(묶음) 하나(많아야 둘, 2026-12-26, lib/result-news).
- * 결과 알림이 근거로 쓴 기사가 든 묶음 → 없으면 검색어와 결과 말이 제목에 든 후보. 같은 결과를 알리는 다른 후보는 exclude에 넣어 되풀이하지 않는다. 읽지 못하면 빈 목록
+ * 결과 알림이 근거로 쓴 기사가 든 묶음 → 없으면 검색어와 결과 말이 제목에 든 후보. 같은 결과를 알리는 다른 후보는 exclude에 넣어 되풀이하지 않는다. 읽지 못하면 빈 목록.
+ * given은 이미 전해서 뺄 것: 보통은 exclude, 쉬는 날 뒤 첫 출근길이면 마지막 거래일까지 전한 것만(쉬는 날 브리핑은 거의 읽히지 않는다)
  */
-async function nightResultItems(ctx: Ctx, seen: Map<number, Candidate>, exclude: Set<number>, weights: Audience['weights'], usable: () => Candidate[], ensureSummary: (id: number) => Promise<boolean>, deadline: number): Promise<RankedItem[]> {
+async function nightResultItems(ctx: Ctx, seen: Map<number, Candidate>, exclude: Set<number>, given: Set<number>, weights: Audience['weights'], usable: () => Candidate[], ensureSummary: (id: number) => Promise<boolean>, deadline: number): Promise<RankedItem[]> {
   const week = weekStart(ctx.date);
   const outlooks = (await Promise.all([week, addDays(week, -7)].map((w) => outlookOf(w)))).filter((o) => !!o);
   const out: RankedItem[] = [];
-  for (const r of overnightResults(outlooks, ctx.date, ctx.now).slice(0, 2)) {
+  const maxHours = (ctx.now.getTime() - untoldSince(ctx.date)) / HOUR;
+  for (const r of overnightResults(outlooks, ctx.date, ctx.now)) {
     const rows = r.urls.length ? (check(await db.from('items').select('cluster_id').in('canonical_url', r.urls), 'result items') as { cluster_id: number | null }[]) : [];
     const cited = new Set(rows.map((x) => x.cluster_id));
-    const same = usable().filter((c) => !exclude.has(c.id) && (cited.has(c.id) || tellsResult(r, c.title, c.ageHours)));
+    const same = usable().filter((c) => !given.has(c.id) && (cited.has(c.id) || tellsResult(r, c.title, c.ageHours, maxHours)));
     same.sort((a, b) => Number(cited.has(b.id)) - Number(cited.has(a.id)) || b.size - a.size);
     for (const c of same) {
       if (Date.now() > deadline || !(await ensureSummary(c.id))) continue;
@@ -406,7 +411,10 @@ async function nightResultItems(ctx: Ctx, seen: Map<number, Candidate>, exclude:
       out.push({ clusterId: c.id, topicId, score: 0 });
       break;
     }
-    for (const c of same) exclude.add(c.id);
+    for (const c of same) {
+      exclude.add(c.id);
+      given.add(c.id);
+    }
     if (!same.length) ctx.log(`밤사이 결과 '${r.title}'의 기사를 소식에서 못 찾음`);
   }
   return out;
@@ -417,8 +425,11 @@ async function outletSets(ids: number[], asOf?: Date): Promise<Map<number, Set<s
   const sets = new Map<number, Set<string>>();
   try {
     await inChunks(ids, 100, async (chunk) => {
-      const query = db.from('items').select('cluster_id,canonical_url').in('cluster_id', chunk).limit(3000);
-      const rows = check(await (asOf ? query.lte('fetched_at', asOf.toISOString()) : query), 'outlets') as { cluster_id: number; canonical_url: string }[];
+      // 한 번에 1,000줄까지만 온다(supabase max_rows). 기사가 많은 날엔 큰 사건의 언론사 수가 적게 세어졌다(2027-01-02)
+      const rows = await selectAll<{ cluster_id: number; canonical_url: string }>((f, t) => {
+        const query = db.from('items').select('cluster_id,canonical_url').in('cluster_id', chunk).order('id').range(f, t);
+        return asOf ? query.lte('fetched_at', asOf.toISOString()) : query;
+      });
       for (const r of rows) {
         const o = outletOf(r.canonical_url);
         if (o) (sets.get(r.cluster_id) ?? sets.set(r.cluster_id, new Set()).get(r.cluster_id)!).add(o);
@@ -603,23 +614,25 @@ export async function commonFeed(
   const dropPast = async (pool: Candidate[]) => {
     if (!mine.past.length) return;
     await fillCentroids(pool);
-    for (const c of pool) if (sameAsPast(c, mine.past) || retold(c, mine.past, outletsOf(c.id))) exclude.add(c.id);
+    for (const c of pool) if (sameAsPast(c, mine.past, ctx.now) || retold(c, mine.past, outletsOf(c.id))) exclude.add(c.id);
   };
   await dropPast(usable());
   const keyOf = (r: RankedItem): SimilarityKey => ({ centroid: seen.get(r.clusterId)?.centroid ?? null, topicId: r.topicId, ageHours: seen.get(r.clusterId)?.ageHours ?? 0 });
   // 앞자리(줄기, core/feed/lineup.ts): 출근길 ① 밤사이 뉴욕 마감 ② 큰 지표 ③ 오늘 국내 증시, 퇴근길(장이 열린 날) ① 오늘 코스피·코스닥 마감 ② 환율·금리.
   // 자리마다 좋은 후보부터 요약해 되는 것 하나만. 없으면 그 자리는 비우고 점수로 채운다
+  // 쉬는 날 뒤 첫 출근길은 마지막 거래일까지의 브리핑에 나온 것만 뺀다(쉬는 날 브리핑에 나온 것은 다시 쓴다)
+  const openGiven = history.filter((h) => h.date <= lastOpen && given(h));
+  const openExclude = new Set<number>([...openGiven.flatMap((h) => h.items.map((x) => x.clusterId)), ...carried.map((r) => r.clusterId), ...outdated]);
   // 출근길엔 밤사이 나온 리포트 일정 결과를 먼저 챙긴다(뉴욕 마감 다음 자리)
   const night =
     slot === 'am'
-      ? await nightResultItems(ctx, seen, exclude, a.weights, usable, ensureSummary, deadline).catch((e: unknown) => {
+      ? await nightResultItems(ctx, seen, exclude, reopen ? openExclude : exclude, a.weights, usable, ensureSummary, deadline).catch((e: unknown) => {
           ctx.log(`밤사이 결과 소식 고르기 실패: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
           return [];
         })
       : [];
-  // 쉬는 날 뒤 첫 출근길: 쉬는 사이 큰 소식을 많아야 REOPEN_CAP개. 마지막 거래일까지의 브리핑에 나온 것만 뺀다(쉬는 날 브리핑에 나온 것은 다시 쓴다)
-  const openGiven = history.filter((h) => h.date <= lastOpen && given(h));
-  const openExclude = new Set<number>([...openGiven.flatMap((h) => h.items.map((x) => x.clusterId)), ...[...night, ...carried].map((r) => r.clusterId), ...outdated]);
+  // 쉬는 날 뒤 첫 출근길: 쉬는 사이 큰 소식을 많아야 REOPEN_CAP개
+  for (const r of night) openExclude.add(r.clusterId);
   const reopened: RankedItem[] = [];
   if (reopen) {
     const past = (await receivedFrom(openGiven)).past;
@@ -630,7 +643,7 @@ export async function commonFeed(
       // 바뀐 소식이 있으면 한 자리는 그것이 쓴다
       if (reopened.length >= REOPEN_CAP - Math.min(1, carried.length)) break;
       const topicId = topicOf(c) ?? 'economy';
-      if (past.length && (sameAsPast(c, past) || retold(c, past, outletsOf(c.id)))) continue;
+      if (past.length && (sameAsPast(c, past, ctx.now) || retold(c, past, outletsOf(c.id)))) continue;
       if ([...night, ...carried, ...reopened].some((r) => sameStory(keyOf(r), { centroid: c.centroid, topicId, ageHours: c.ageHours }))) continue;
       if (Date.now() > deadline || !(await ensureSummary(c.id))) continue;
       reopened.push({ clusterId: c.id, topicId, score: 0 });
@@ -749,6 +762,14 @@ export async function commonFeed(
   /** 한 갈래가 DRIVER_CAP을 넘은 소식(반도체 기사 넷째부터). 자리가 남을 때만 */
   const over: RankedItem[] = [];
   const kinds = new Map<string, number>();
+  /** 앞에 넣은 소식과 같은 소식인지. 같은 사건은 고를 때 뒤로 미루기만 해서, 12-28 퇴근길엔 같은 속보의 두 묶음(0.98)이 함께 나갔다(2027-01-02) */
+  const isListed = (c: Candidate): boolean => {
+    const at = (x: Candidate) => ({ title: x.title ?? '', at: ctx.now.getTime() - x.ageHours * HOUR });
+    return [...spine, ...got, ...side, ...over].some((r) => {
+      const x = seen.get(r.clusterId);
+      return !!x?.centroid && !!c.centroid && isTwin(at(c), at(x), cosine(c.centroid, x.centroid), TWIN_COSINE);
+    });
+  };
   let coins = 0;
   let i = 0;
   while (i < ranked.length && got.length < rest) {
@@ -756,10 +777,11 @@ export async function commonFeed(
     const { batch, next } = nextBatch(ranked, i, rest - got.length, (r) => { const c = seen.get(r.clusterId); return !!c && isCoin(c); }, COIN_CAP - coins);
     i = next;
     const ok = await Promise.all(batch.map((r) => ensureSummary(r.clusterId)));
+    await fillCentroids(batch.map((r) => seen.get(r.clusterId)).filter((c): c is Candidate => !!c));
     batch.forEach((r, k) => {
       const c = seen.get(r.clusterId);
       const topicId = ok[k] ? topicOf(c) : null;
-      if (!topicId || got.length >= rest) return;
+      if (!topicId || got.length >= rest || (c && isListed(c))) return;
       // 코인은 브리핑 하나에 하나까지(2026-12-24 사용자 '코인은 1개로'). 요약 뒤 분류로 다시 본다
       if (c && isCoin(c)) {
         if (coins >= COIN_CAP) return;
@@ -846,10 +868,39 @@ async function messageFor(userId: string, date: string, slot: Slot = 'am', insig
   const base = pushCopy(insight, first) ?? { title: `${slotName(slot, date)} 소식 도착`, body: '' };
   // 오늘 1분 긴급 브리핑이 같은 국내 장 급변을 이미 알렸으면 퇴근길 알림은 다른 사건으로(같은 사건은 하루 한 번)
   const shifted = slot === 'pm' ? sameDayShock(base, insight, await urgentSent(date)) : null;
-  const copy = shifted ?? base;
+  // 그대로 코스피 이야기면 둘째 줄은 아침 예상이 맞았는지. 이때는 이슈 시트를 열지 않는다(채점 줄이 오늘 화면 맨 위 '오늘 장 마감'에 있다)
+  const checked = slot === 'pm' && !shifted ? morningCheck(base, insight) : null;
+  // 출근길: 밤사이 나온 큰 일정 결과가 있으면 제목은 그 결과, 본문은 원래 제목(lib/result-news leadNight). 그 결과를 이미 푸시로 받은 Premium은 원래 제목 그대로
+  const night = slot === 'am' ? await nightOf(date) : null;
+  const led = night?.news.length ? leadNight(base, night.news, { premium: night.premium.has(userId), flows: insight?.flows }) : null;
+  const copy = led ?? shifted ?? checked ?? base;
+  const issue = led ? led.issue : shifted ? 1 : !checked && pushTitle(insight) ? 0 : null;
   // 누르면 그 브리핑, 알림 제목이 핵심 이슈(흐름 한 줄)였으면 그 이슈 시트까지 연다(웹 IssueBoard ?issue=, 2026-12-04 점검). 열기 기록도 slot을 주소에서 읽는다
   // 4시간 안에 못 전하면 버리고(다음 브리핑과 겹치지 않게), 같은 브리핑 알림은 하나만 남긴다
-  return { ...copy, path: `${briefingPushPath(date, slot)}${shifted ? '&issue=1' : pushTitle(insight) ? '&issue=0' : ''}`, ttlSeconds: 4 * 3600, collapse: `briefing-${date}-${slot}` };
+  return { title: copy.title, body: copy.body, path: `${briefingPushPath(date, slot)}${issue === null ? '' : `&issue=${issue}`}`, ttlSeconds: 4 * 3600, collapse: `briefing-${date}-${slot}` };
+}
+
+/** 아침 알림 제목으로 올릴 밤사이 결과와 Premium 회원(결과를 먼저 받은 사람). 한 실행 안에서 날짜마다 한 번만 읽고, 못 읽으면 원래 제목으로 보낸다 */
+const nights = new Map<string, Promise<{ news: NightNews[]; premium: Set<string> }>>();
+function nightOf(date: string): Promise<{ news: NightNews[]; premium: Set<string> }> {
+  let hit = nights.get(date);
+  if (!hit) {
+    const week = weekStart(date);
+    hit = (async () => {
+      const outlooks = (await Promise.all([week, addDays(week, -7)].map((w) => outlookOf(w)))).filter((o) => !!o);
+      const news = nightNews(outlooks, date);
+      if (!news.length) return { news, premium: new Set<string>() };
+      const rows = await selectAll<{ id: string; premium_until: string | null }>((f, t) => db.from('profiles').select('id,premium_until').eq('plan', 'plus').order('id').range(f, t));
+      console.log(`[deliveries] ${date} 아침 알림 제목으로 올릴 밤사이 결과: ${news.map((n) => n.title).join(' / ')}`);
+      return { news, premium: new Set(rows.filter((r) => !r.premium_until || Date.parse(r.premium_until) > Date.now()).map((r) => r.id)) };
+    })().catch((e: unknown) => {
+      console.warn('[deliveries] 밤사이 결과를 못 읽음', String((e as Error)?.message ?? e).slice(0, 120));
+      return { news: [], premium: new Set<string>() };
+    });
+    nights.set(date, hit);
+    setTimeout(() => nights.delete(date), 10 * 60_000).unref?.();
+  }
+  return hit;
 }
 
 /** 그날 1분 긴급 브리핑(장중 급변) 알림이 나갔는지(breaking_alerts 하루 한 줄). 한 실행 안에서 날짜마다 한 번만 읽는다 */
@@ -1118,7 +1169,7 @@ export async function runDeliveryTick(now = new Date(), hooks: DeliveryHooks = {
 
 /**
  * 지난 며칠에 받은 소식과 같은 소식인지: 묶음 중심 벡터가 이만큼 가깝고(PAST_SAME_COSINE) 제목 낱말도 절반 넘게 겹칠 때만.
- * 시세·급변 제목은 보지 않는다(이어지는 시장 소식, 이틀 지나면 어차피 안 준다). 2026-12-04 리뷰: 벡터 0.85만 보니 '젠슨 황 랠리 일단락'과
+ * 시세·급변 제목은 같은 장의 것만 본다(isTwin, 2027-01-02. 이어지는 시장 소식은 두고, 이틀 지나면 어차피 안 준다). 2026-12-04 리뷰: 벡터 0.85만 보니 '젠슨 황 랠리 일단락'과
  * 'S&P 엔비디아 신용등급 검토'처럼 이어지는 증시 소식(63%)을 막고 같은 사건 근사 중복(0.83)은 못 막았다
  */
 const PAST_SAME_COSINE = 0.8;
@@ -1143,9 +1194,12 @@ function titleOverlap(a: string, b: string): number {
   return hit / small.size;
 }
 
-function sameAsPast(c: Candidate, past: { centroid: number[]; title: string }[]): boolean {
+function sameAsPast(c: Candidate, past: RecentOf['past'], now: Date): boolean {
   const title = c.title ?? '';
-  if (!c.centroid || !title || isMarketQuote(title) || isMarketShock(title)) return false;
+  if (!c.centroid || !title) return false;
+  const at = (ageHours: number) => now.getTime() - ageHours * HOUR;
+  if (past.some((p) => isTwin({ title, at: at(c.ageHours) }, { title: p.title, at: at(p.ageHours) }, cosine(c.centroid!, p.centroid)))) return true;
+  if (isMarketQuote(title) || isMarketShock(title)) return false;
   return past.some((p) => cosine(c.centroid!, p.centroid) >= PAST_SAME_COSINE && titleOverlap(title, p.title) >= PAST_SAME_TITLE);
 }
 
@@ -1180,7 +1234,7 @@ async function recentlyReceived(userIds: string[], ctx: Ctx): Promise<Map<string
 }
 
 /** 한 사람(공통 브리핑이면 'common')이 최근 받은 소식: 오늘 것(같은 사건 키)과 지난 날 것(중심 벡터·제목) */
-type RecentOf = { today: SimilarityKey[]; past: { centroid: number[]; title: string }[]; /** 오늘·지난 날 전한 소식을 제목·나이와 함께(바뀐 소식을 견줄 때) */ told: EarlierStory[] };
+type RecentOf = { today: SimilarityKey[]; past: { centroid: number[]; title: string; ageHours: number }[]; /** 오늘·지난 날 전한 소식을 제목·나이와 함께(바뀐 소식을 견줄 때) */ told: EarlierStory[] };
 
 async function readRecent(userIds: string[], ctx: Ctx, out: Map<string, RecentOf>): Promise<Map<string, RecentOf>> {
   const since = addDays(ctx.date, -PAST_DAYS);
@@ -1207,7 +1261,7 @@ async function recentFrom(rows: { user_id: string; cluster_id: number; topic_id:
     const m = out.get(r.user_id) ?? out.set(r.user_id, { today: [], past: [], told: [] }).get(r.user_id)!;
     if (titles.has(r.cluster_id)) m.told.push({ id: r.cluster_id, title: titles.get(r.cluster_id)!, centroid: v.centroid, ageHours: v.ageHours, told: r.date === ctx.date ? 'today' : 'past' });
     if (r.date === ctx.date) m.today.push({ centroid: v.centroid, topicId: r.topic_id, ageHours: v.ageHours });
-    else if (titles.has(r.cluster_id)) m.past.push({ centroid: v.centroid, title: titles.get(r.cluster_id)! });
+    else if (titles.has(r.cluster_id)) m.past.push({ centroid: v.centroid, title: titles.get(r.cluster_id)!, ageHours: v.ageHours });
   }
   return out;
 }
@@ -1234,7 +1288,7 @@ async function storedPushInsight(userId: string, date: string, slot: Slot): Prom
 const COMMON_INSIGHT_MARK = '|common';
 
 function asPushInsight(raw: unknown): PushInsight | null {
-  const made = raw as { headline?: string; lead?: { about?: string }; push?: string; pushNote?: string; flows?: { title?: string; fact?: string }[] } | null | undefined;
+  const made = raw as { headline?: string; lead?: { about?: string }; push?: string; pushNote?: string; flows?: { title?: string; fact?: string }[]; close?: { check?: OddsCheck } } | null | undefined;
   if (!made?.flows?.length || !made.headline) return null;
   const fact = made.flows[0]?.fact;
   const second = made.flows[1];
@@ -1245,5 +1299,7 @@ function asPushInsight(raw: unknown): PushInsight | null {
     ...(made.pushNote ? { note: made.pushNote } : {}),
     ...(fact ? { fact } : {}),
     ...(second?.title ? { next: { title: second.title, ...(second.fact ? { fact: second.fact } : {}) } } : {}),
+    flows: made.flows.map((f) => ({ title: f.title ?? '', ...(f.fact ? { fact: f.fact } : {}) })),
+    ...(shownCheck(made.close?.check) ? { check: made.close!.check! } : {}),
   };
 }

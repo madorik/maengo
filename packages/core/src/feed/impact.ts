@@ -101,9 +101,20 @@ function bigMoveAt(title: string, index: RegExp): number {
 const NOT_SHOCK =
   /(가능성|[지르리되치]면(?=[\s,…”"’']|$)|가능(?=[\s…(”"’']|$)|우려(?!에|로|\s?속)|전망(?!에|으로)|대비해|대비책|경계(?!감?에|감?으로|감?\s?속)|만약|\?|해제|사례|기준|요건|당시|발동할|할 듯|하면|할 때|경우|내년|연말|목표|지난달|지난주|작년|지난해|과거|한 달|한달|주간|1주일|일주일|올해|연초|누적|월간|연간|상장|편입|공모|따블|그래픽|해설|Q&A)/;
 
+/**
+ * 거를 말을 볼 제목. '올해 첫 사이드카'·'지난해 8월 이후 처음'·'새해 첫 거래일'·'상장사'는 오늘 일을 꾸미는 말이라 지우고 본다.
+ * 2027-01-02 점검: '올해'·'연초'·'지난해'·'상장'이 있으면 통째로 걸러, 해가 바뀐 1월에 '[속보] 코스피 매도 사이드카 발동…올해 들어 처음'이 급변이 아니었다
+ */
+const shockText = (t: string) =>
+  t
+    .replace(/(?:올해|새해|연초)\s?(?:들어\s?)?(?:첫|처음|\d+\s?번\s?째|[두세네]\s?번\s?째)(?!\s?거래일\s?(?:대비|이후|부터|보다))/g, ' ')
+    .replace(/(?:올해|새해|연초)\s?(?:들어|부터|벽두)\s?(?=(?:매[수도]\s?)?(?:사이드카|서킷))/g, ' ')
+    .replace(/(?:지난해|작년|재작년)\s?(?:\d{1,2}월\s?)?(?:\d{1,2}일\s?)?이후\s?(?:\d+\s?개월\s?만에\s?)?(?:첫|처음|최대|최고|최저)/g, ' ')
+    .replace(/상장사/g, ' ');
+
 /** 시장 급변 소식인지(제목만 본다): 지수 이름 + 사이드카·서킷브레이커, 또는 지수 이름 뒤 3% 넘는 급락·급등 */
 export function isMarketShock(title: string): boolean {
-  if (!INDEX.test(title) || NOT_SHOCK.test(title)) return false;
+  if (!INDEX.test(title) || NOT_SHOCK.test(shockText(title))) return false;
   return HALT.test(title) || bigMoveAt(title, INDEX) >= 0;
 }
 
@@ -112,7 +123,7 @@ export function isMarketShock(title: string): boolean {
  * 국내 지수가 먼저 나온 제목은 국내 급변이다('코스피, 美 증시 급락에 3.95% 하락 출발')
  */
 export function isUsMarketShock(title: string): boolean {
-  if (!US_INDEX.test(title) || NOT_SHOCK.test(title)) return false;
+  if (!US_INDEX.test(title) || NOT_SHOCK.test(shockText(title))) return false;
   const kr = KR_INDEX.exec(title)?.index ?? Infinity;
   if (HALT.test(title) && /발동/.test(title)) return kr === Infinity;
   const at = bigMoveAt(title, US_INDEX);
@@ -130,7 +141,7 @@ const PHISHING = /(피싱|스미싱)/;
  */
 export function isKoreaMarketShock(title: string): boolean {
   // 국내 지수 이름이 있어야 한다(해외 증시 사이드카는 여기서 걸러진다). '뉴욕증시 급락에 코스피 사이드카'처럼 원인으로 나온 해외는 괜찮다
-  if (!KR_INDEX.test(title) || NOT_SHOCK.test(title)) return false;
+  if (!KR_INDEX.test(title) || NOT_SHOCK.test(shockText(title))) return false;
   return (HALT.test(title) && /발동/.test(title)) || bigMoveAt(title, KR_INDEX) >= 0;
 }
 

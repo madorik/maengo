@@ -19,3 +19,22 @@ export function randomPromoCode(prefix: string, random: () => number): string {
   const head = prefix.normalize("NFKC").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
   return head ? `${head}-${body}` : body;
 }
+
+// ---- 결제일 미루기 쿠폰의 상태(coupons.extend_error) ----
+// 'trial' 체험·결제 재시도 중이라 첫 결제 뒤에 / 'retry:까닭' 잠깐 안 됨, 다음 결제 반영 때 다시 / 'retry:claim:ms' 지금 미루는 중 / 'failed:까닭' 다시 해도 같음(문의)
+
+/** 잠깐 안 돼서 다음 결제 뒤에 미뤄 줄 때 보여 줄 말 */
+export const EXTEND_LATER = "지금은 다음 결제일을 미루지 못했어요. 다음 결제가 되면 그다음 결제일을 미뤄 드릴게요.";
+
+/** '지금 내가 미루는 중' 표시. 도중에 끊겨도 2분 뒤엔 다시 할 수 있게 시각을 적는다 */
+export const extendClaim = (now: number): string => `retry:claim:${now}`;
+
+/** 결제가 반영될 때 이 쿠폰으로 다시 미뤄도 되는지: 다시 해도 같은 실패와, 방금 다른 쪽이 미루기 시작한 것은 건드리지 않는다 */
+export function canRetryExtend(error: string | null, now: number): boolean {
+  if (error?.startsWith("failed:")) return false;
+  const claimed = error?.match(/^retry:claim:(\d+)$/)?.[1];
+  return !claimed || now - Number(claimed) > 120_000;
+}
+
+/** 아직 못 미룬 쿠폰을 무엇이라고 안내할지 */
+export const extendWait = (error: string | null): "trial" | "retry" | "failed" => (error === "trial" ? "trial" : error?.startsWith("retry:") ? "retry" : "failed");

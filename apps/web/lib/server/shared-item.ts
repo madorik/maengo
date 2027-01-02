@@ -5,6 +5,7 @@ import 'server-only';
 import { cache } from 'react';
 import { isCategory, type CategoryId } from '@maengo/core/categories';
 import { db, must } from './db';
+import { mergedInto } from './merged';
 
 // 공유받은 사람이 로그인 없이 보는 소식 한 건(/s/<토큰>, 2026-10-23, 토큰은 share-token.ts). 제목·한 줄 요약·다시 쓴 전체 글·출처·원문 링크.
 // 2026-11-08 사용자: 전체 글도 보여 준다(처음엔 공개 분야 페이지처럼 한 줄 요약까지만). 검색에는 내지 않는다(noindex). 사람마다 다른 것(why·읽음)은 넣지 않는다.
@@ -41,7 +42,7 @@ interface MemberRow {
   sources: { name: string; custom: boolean } | null;
 }
 
-export const sharedItem = cache(async (clusterId: number): Promise<SharedItem | null> => {
+export const sharedItem: (clusterId: number) => Promise<SharedItem | null> = cache(async (clusterId: number): Promise<SharedItem | null> => {
   if (!Number.isSafeInteger(clusterId) || clusterId <= 0) return null;
   const row = must(
     await db
@@ -52,7 +53,11 @@ export const sharedItem = cache(async (clusterId: number): Promise<SharedItem | 
       .maybeSingle(),
     'shared summary',
   ) as unknown as Row | null;
-  if (!row || row.clusters.skip_reason) return null;
+  if (!row || row.clusters.skip_reason) {
+    // 공유한 뒤 같은 소식으로 합쳐졌으면 남긴 소식을 보인다
+    const kept = await mergedInto(clusterId);
+    return kept ? sharedItem(kept) : null;
+  }
   const all = (
     must(await db.from('items').select('id,canonical_url,kind,sources(name,custom)').eq('cluster_id', clusterId), 'shared items') as unknown as MemberRow[]
   ).filter((m) => m.sources);

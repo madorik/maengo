@@ -36,11 +36,11 @@ export function isIosSafari(ua: string): boolean {
 }
 
 /**
- * 다른 앱 안에서 열린 브라우저인지(네이버·카카오톡·인스타그램·페이스북·라인·다음, 안드로이드 웹뷰). 구글은 이런 곳의 로그인을 막을 수 있다
- * (disallowed_useragent) → 가입 페이지(/join)에서 안드로이드는 Chrome으로 열어 로그인하고, iPhone은 Apple 버튼을 먼저 둔다
+ * 다른 앱 안에서 열린 브라우저인지(네이버·카카오톡·인스타그램·스레드(Barcelona)·페이스북·라인·다음, 안드로이드 웹뷰). 구글은 이런 곳의 로그인을 막을 수 있다
+ * (disallowed_useragent) → 가입 페이지(/join)와 로그인 화면(/login)에서 안드로이드는 Chrome으로 열어 로그인하고, iPhone은 Apple 버튼을 먼저 둔다
  */
 export function isInAppBrowser(ua: string | null | undefined): boolean {
-  return !!ua && !isAppUserAgent(ua) && /NAVER\(inapp|KAKAOTALK|Instagram|FBAN|FBAV|\bLine\/|DaumApps|; wv\)/i.test(ua);
+  return !!ua && !isAppUserAgent(ua) && /NAVER\(inapp|KAKAOTALK|Instagram|Barcelona|FBAN|FBAV|\bLine\/|DaumApps|; wv\)/i.test(ua);
 }
 
 /** 안드로이드에서 이 주소를 Chrome으로 여는 intent 주소. Chrome이 없으면 그 자리에서 같은 주소를 연다. url은 https 전체 주소 */

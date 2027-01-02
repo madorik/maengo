@@ -1,7 +1,7 @@
 import { expectLine } from "@maengo/core/expect";
-import { addDays, kstDate } from "@maengo/core/kst";
+import { addDays, isPushDay, kstDate, lastPushEvening } from "@maengo/core/kst";
 import { briefingOps } from "@maengo/core/market-days";
-import type { WeekEvent } from "./issue-view";
+import type { JustOut, WeekEvent } from "./issue-view";
 import { opsParts } from "./market-preview";
 
 // 오늘 화면 머리 아래 '오늘 일정'(2026-12-19 사용자 시안 C1 '머리 아래 한 줄' 고름 → 2026-12-29 사용자 '오늘 있는 일정은 위에 표시해줘, 캘린더 아이콘도 오늘 날짜 보이는 색상있는 캘린더로').
@@ -28,6 +28,41 @@ export function todayEvents(events: readonly WeekEvent[], now: Date = new Date()
   });
 }
 
+const AM_FROM = 7 * 60 + 10;
+/** 퇴근길 브리핑이 열리는 때(17:10)부터 시장 운영 소식도 퇴근길 것(내일 이야기)으로 */
+const PM_FROM = 17 * 60 + 10;
+
+/** 이보다 오래된 결과는 '막 나온'이 아니다 */
+const JUST_OUT_MS = 20 * 3600_000;
+/** '막 나온 결과'로 볼 시작 시각(ms): 20시간 전. 알림이 가는 날엔 마지막 알림 저녁까지 거슬러(월요일이면 금요일 밤 미국 고용, 2027-01-02) */
+export const justOutSince = (now: Date): number => {
+  const today = kstDate(now);
+  return Math.min(now.getTime() - JUST_OUT_MS, isPushDay(today) ? lastPushEvening(today) : Infinity);
+};
+
+/**
+ * 오늘 일정이 아직 남은 날에도 막 나온 결과 줄을 같이 보일지(2027-01-02): 이번 브리핑 차례에 나온 결과만. 퇴근길 전(17:10)에는 마지막 알림 저녁 뒤(보통 어제 17:10, 월요일이면 금요일), 그 뒤에는 오늘 07:10 뒤.
+ * 아침 알림 제목이 밤사이 결과일 때(pipeline lib/result-news leadNight) 눌러 온 화면에 그 결과가 보여야 한다. 전엔 오늘 발표가 하나라도 남으면 결과 줄이 없었다.
+ * 오늘 볼 일정이 없으면 나온 지 20시간 안의 결과를 늘 보인다(lib/server/report justOutResult)
+ */
+export function showJustOut(events: readonly WeekEvent[], out: JustOut | null, now: Date = new Date()): boolean {
+  if (!out) return false;
+  if (!todayEvents(events, now).length) return true;
+  const today = kstDate(now);
+  const at = (day: string, min: number) => Date.parse(`${day}T00:00:00+09:00`) + min * 60_000;
+  return out.at >= (kstMin(now) >= PM_FROM ? at(today, AM_FROM) : isPushDay(today) ? lastPushEvening(today) : at(addDays(today, -1), PM_FROM));
+}
+
+/**
+ * 결과 줄 아래 글: 위에 일정 이름이 이미 있으니 결과 한 줄 앞의 같은 이름은 떼고, '…'로 이은 뒷마디도 뺀다(한 줄이라 잘린다. 전체는 누르면 나오는 일정에 있다).
+ * 'FOMC 의사록, 거의 전원이 추가 인상 지지…0.5%p 인상 언급' → '거의 전원이 추가 인상 지지'
+ */
+export function justOutLine(title: string, line: string): string {
+  const rest = line.startsWith(`${title}, `) ? line.slice(title.length + 2) : line;
+  const head = rest.split("…")[0]!.trim();
+  return head.length >= 8 ? head : rest;
+}
+
 /** 오늘 볼 일정도 막 나온 결과도 없는 날: 사흘 안 가장 가까운 일정(결과 전) */
 export function nextEvent(events: readonly WeekEvent[], now: Date = new Date()): WeekEvent | null {
   const today = kstDate(now);
@@ -52,8 +87,6 @@ export interface Agenda {
 
 /** 한 번에 보일 줄 수 */
 export const AGENDA_MAX = 3;
-/** 퇴근길 브리핑이 열리는 때(17:10)부터 시장 운영 소식도 퇴근길 것(내일 이야기)으로 */
-const PM_FROM = 17 * 60 + 10;
 const WEEK = "일월화수목금토";
 
 /** 시장 운영 소식 한 줄이 말하는 날: '내일 배당락'은 내일, '월요일 올해 마지막 거래일'은 다음 월요일, 나머지는 오늘 */

@@ -1,4 +1,5 @@
 import { SAID_RULE } from './said';
+import { sharesConcept } from './same-story';
 import { eventPlainName, gateText, releaseAt, releaseClock, type Gate } from './calendar';
 import { ADVICE_TO } from './context';
 import { numbersOk, sourceNumbers, type DeepSource, type OutlookDeep } from './deep';
@@ -6,7 +7,7 @@ import { cleanCall, cleanExpect, cleanPrev, EXPECT_BASIS_RULE, isRateDecision, r
 import type { OutlookReview } from './outlook-review';
 import { eventDateLabel, markIn, PRICE_CALL, type Outlook, type OutlookEvent } from './outlook';
 import { plainEnd, plainText } from './util/josa';
-import { addDays } from './util/kst';
+import { addDays, isPushDay, lastPushEvening } from './util/kst';
 import { politeThen } from './util/polite';
 import { HEADLINE_MOOD, tidyEllipsis } from './util/title';
 
@@ -38,7 +39,7 @@ export interface OutlookResult {
   call?: string;
   /**
    * 알림 굵은 첫 줄(2026-12-25 점검): 숫자 하나와 예상 대비('미국 생산자물가 0.1% 하락, 예상대로'). 알림만 봐도 결과를 알게.
-   * 못 썼거나 예전 결과면 없다(제목은 '{이름}, {한마디}' 또는 '{이름}, 결과 나왔다', resultPushMessage)
+   * 못 썼거나 예전 결과면 없다(제목은 이름과 short·headline으로 짓는다, resultTitle)
    */
   push?: string;
   /** 화면 결과 제목(2026-12-26): 일정 이름 없이 결과와 예상 대비('1.5%로 인상, 예상대로'). 못 썼거나 예전 결과면 없다(headline을 쓴다) */
@@ -218,7 +219,7 @@ export const RESULT_SYSTEM = `'이번 주 리포트'에서 미리 본 경제 일
 - actual: decided가 true면 나온 값 하나만, 1~18자. [시장 예상]과 같은 기준·같은 꼴로 쓴다('1.5%', '전월 대비 0.1% 하락', '12만 명'). 금리 결정이면 정해진 금리. 문장으로 쓰지 않는다. 값으로 말할 결과가 아니면 빈 말.
 - short에서 지표 둘을 묶은 일정이면 어느 지표인지 이름을 넣는다('근원 PCE 0.2% 상승').
 - figures: [화면 숫자] 가운데 이 결과 때문에 값이 달라진 것만. ref는 번호(F1 같은), label은 2~14자(그대로 두거나 뜻이 바뀌었으면 고친 이름, '현재 기준금리'·'올해 인상'), value는 결과 뒤 값(1~16자, 숫자가 들게). 금리 차는 서버가 셈하니 넣지 않는다. '올해 인상 횟수'는 이번을 더한 횟수로 쓴다. 바뀌지 않았거나 새 값을 [새 기사]에서 알 수 없으면 넣지 않는다. 없으면 빈 배열.
-- push: decided가 true면 휴대폰 알림의 굵은 첫 줄, 10~24자(잠금 화면은 앞 18자 안팎만 보이니 결과를 앞에). 무엇이 얼마로 나왔는지 숫자 하나를 넣어 알림만 봐도 결과를 알게 쓴다. [알림 이름]을 짧게 줄여 맨 앞에 두고, call을 정했으면 그 앞머리 말('예상대로'·'예상보다 높게'·'예상과 달리' 같은)을 쉼표 뒤에 붙인다(예: '미국 생산자물가 0.1% 하락, 예상대로', '일본은행 금리 1.5%로 인상, 예상대로', '미국 GDP 4.3% 성장', '미국 고용 6천 명 감소, 예상과 달리'). 숫자로 말할 결과가 아니면(통과·무산·연기) 결정을 쓴다('예산안 국회 통과, 법정 시한 넘겨'). 명사나 '~다'로 끝내고 해요체·물음표·느낌표·말줄임표는 쓰지 않는다. 숫자는 headline에 쓴 값만. false면 빈 말.
+- push: decided가 true면 휴대폰 알림의 굵은 첫 줄, 10~24자(잠금 화면은 앞 18자 안팎만 보이니 결과를 앞에). 무엇이 얼마로 나왔는지 숫자 하나를 넣어 알림만 봐도 결과를 알게 쓴다. [알림 이름]을 짧게 줄여 맨 앞에 두고, call을 정했으면 그 앞머리 말('예상대로'·'예상보다 높게'·'예상과 달리' 같은)을 쉼표 뒤에 붙인다(예: '미국 생산자물가 0.1% 하락, 예상대로', '일본은행 금리 1.5%로 인상, 예상대로', '미국 GDP 4.3% 성장', '미국 고용 6천 명 감소, 예상과 달리'). 숫자로 말할 결과가 아니면(통과·무산·연기, 의사록에 드러난 뜻) 결정을 쓴다('예산안 국회 통과, 법정 시한 넘겨'). 명사나 '~다'로 끝내고 해요체·물음표·느낌표·말줄임표는 쓰지 않는다. 숫자는 headline에 쓴 값만. false면 빈 말.
 - scenario: [미리 본 시나리오] 가운데 결과와 가장 맞는 번호 하나(S1 같은). 어느 것도 맞지 않으면 빈 말.
 - meaning: decided가 true면 [원고 말투]로 한두 문장, 40~120자. headline·short에 쓴 값을 다시 쓰지 않는다. 미리 본 시나리오와 이어서 이제 무엇이 달라질 가능성이 커졌는지. 지수·주가·환율이 오른다·내린다고 단정하지 않는다. 출퇴근길 직장인이 바로 알아듣게 쉬운 말로 쓴다('위험자산 심리'·'우호적'·'긴축 부담' 대신 '이번 결과로 연준이 금리를 서둘러 올릴 이유가 하나 줄었습니다', '그만큼 대출 이자가 더 늘어날 수 있습니다'처럼). false면 빈 말.
 - mark: meaning에서 이제 무엇이 달라지는지를 가장 잘 보여 주는 한 구절을 meaning 글자 그대로 옮긴다(10~28자). 화면이 이 구절에 형광펜을 긋는다. 뜻이 끝나는 곳에서 끊는다(서술어나 명사로 끝나게, 꾸밈말이나 숫자 바로 앞에서 끊지 않는다). meaning이 빈 말이면 빈 말.
@@ -346,14 +347,18 @@ const PUSH_NAME_WITH_CALL = 14;
 const PUSH_BODY_MAX = 90;
 const clip = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 
+/** 숫자가 없어도 결과를 말한 것: 무엇으로 정해졌는지가 결과인 말(표결·합의·의사록 속 지지). 오르고 내린 지표는 숫자가 있어야 한다. '확정치'·'연기금'·'지지부진'은 아니다 */
+const DECIDED = /지지(?!부진|선|율)|통과|무산|부결|가결|합의|결렬|연기(?!금)|철회|승인|동의|동결|타결|확정(?!치)/;
+
 /**
  * AI가 쓴 알림 줄 거르기: 8~26자, 해요체 끝·물음·느낌표·말줄임표·가격 단정·자료에 없는 숫자면 없음.
- * 결과 한 줄에 숫자가 있는데 알림 줄에 없으면 버린다('예상대로 하락했다'만으로는 알림을 보고 결과를 모른다)
+ * 결과 한 줄에 숫자가 있는데 알림 줄에 없으면 버린다('예상대로 하락했다'만으로는 알림을 보고 결과를 모른다). 결정이 결과인 것(DECIDED)은 숫자 없이도 받는다:
+ * 12-31 FOMC 의사록은 결과 한 줄에 '0.5%p 인상 언급'이 있다고 알림 줄을 버려 제목이 '미국 FOMC 의사록, 결과 나왔다'가 됐다(2027-01-02)
  */
 export function cleanResultPush(v: unknown, headline: string, ok: (s: string) => boolean): string | undefined {
   const t = typeof v === 'string' ? oneLine(v).replace(/[.。]$/, '') : '';
   if (t.length < 8 || t.length > 26 || /(?:요|니다)$|[?？!！…]/.test(t) || PRICE_CALL.test(t) || !ok(t)) return undefined;
-  if (/\d/.test(headline) && !/\d/.test(t)) return undefined;
+  if (/\d/.test(headline) && !/\d/.test(t) && !DECIDED.test(t)) return undefined;
   return t;
 }
 
@@ -453,17 +458,101 @@ export function resultPushBody(r: Pick<OutlookResult, 'headline'> & Partial<Pick
   return clip(meaning || plainText(oneLine(r.headline)), PUSH_BODY_MAX);
 }
 
+/** 알림 제목에 결과를 붙여 쓸 때 글자 수: 이름과 결과를 이은 줄 26자(알림 줄과 같다), 결과 한 줄에서 떼어 온 마디 30자 */
+const TITLE_RESULT_MAX = 26;
+const TITLE_CLAUSE_MAX = 30;
+/** 이보다 긴 이름은 뒤에 결과를 붙여도 잠금 화면 한 줄(18자 안팎)에 결과가 안 보인다 */
+const TITLE_NAME_MAX = 16;
+/** 값이 나오는 지표·금리 결정 이름: 바로 이어 쓴다('한국 12월 소비자물가 2.9% 상승', '미국 FOMC 0.25%p 인하'). 나머지는 쉼표로 앞마디만('예산안 처리 시한, 825조 원 통과') */
+const INDICATOR = /(?:FOMC|금통위|물가|CPI|PPI|PCE|수출|수입|고용|실업률|생산|판매|산업활동|GDP|성장률|지수|수지|금리|소득|지출|주문|착공|허가)$/i;
+/** '전월 대비'처럼 무엇과 견줬는지(자리가 모자랄 때만 뺀다. 앱 안에는 그대로 있다) */
+const COMPARED = /(?:전월|전년|전기|전분기|전주|작년|지난해)(?:\s?동(?:월|기))?\s?대비\s*/g;
+/** 날짜를 뺀 숫자나 결과를 말하는 낱말이 있는지 */
+const RESULT_WORD = /상승|하락|증가|감소|반등|둔화|인상|인하|유지|부합|상회|하회|웃돌|밑돌|최고|최저|최대|최소|흑자|적자|개선|악화|보합/;
+const saysResult = (s: string) => /\d/.test(s.replace(/\d+\s*(?:년|월|일|분기|차)/g, '')) || RESULT_WORD.test(s) || DECIDED.test(s);
+/** 글에 든 두 글자 이상 낱말(나라·날짜는 빼고) */
+const nameWords = (s: string) => s.split(/[\s,·]+/).filter((w) => w.length >= 2 && !/^(?:미국|한국|국내|일본|중국|\d+\S*)$/.test(w));
+
+/**
+ * 결과가 든 알림 제목(2027-01-02 사용자 '응 추천한 세 가지도 이어서 만들어줘': 지난주 결과 넷 가운데 둘의 제목이 '…, 결과 나왔다'뿐이었다). 없으면 null.
+ *   ① AI 알림 줄('한국 산업활동 0.6% 증가')
+ *   ② 일정 이름 + 화면 결과 제목(short): '한국 12월 소비자물가 2.9% 상승'. 길면 견준 때('전월 대비')나 뒷마디를 뺀다
+ *   ③ 결과 한 줄의 앞마디: 'FOMC 의사록, 거의 전원이 추가 인상 지지'. 무엇의 결과인지(이름의 낱말)와 결과가 함께 든 마디만
+ */
+export function resultTitle(name: string, r: Pick<OutlookResult, 'headline'> & Partial<Pick<OutlookResult, 'push' | 'short'>>): string | null {
+  if (r.push) return r.push;
+  const n = oneLine(name).replace(/[.。]$/, '').replace(/\s*결과$/, '');
+  const shorter = (s: string) => oneLine(s.replace(COMPARED, ''));
+  const words = nameWords(n);
+  if (r.short && n.length <= TITLE_NAME_MAX && !words.some((w) => r.short!.includes(w))) {
+    const head = r.short.split(/,\s+/)[0]!;
+    const value = INDICATOR.test(n);
+    // 줄여도 숫자는 남긴다('예상보다 낮게, 2.7% 상승'의 앞마디만 쓰면 얼마인지 모른다)
+    const fit = [...(value ? [r.short, shorter(r.short)] : []), head, shorter(head)]
+      .filter((x) => /\d/.test(x) || !/\d/.test(r.short!))
+      .map((x) => `${n}${value ? ' ' : ', '}${x}`)
+      .find((x) => x.length <= TITLE_RESULT_MAX);
+    if (fit) return fit;
+  }
+  const line = oneLine(r.headline).replace(/[.。]$/, '');
+  if (/(?:요|니다)$/.test(line)) return null;
+  const parts = line.split(/…|,\s+/);
+  const main = line.split('…')[0]!.trim();
+  // 통째로 → 견준 때를 빼고 → '예상대로'를 빼고 → '…' 앞 → 쉼표 앞마디들(긴 것부터)
+  const cuts = [line, main, ...parts.map((_, i) => parts.slice(0, parts.length - i).join(', ')).filter((x) => main.startsWith(x))].flatMap((x) => [x, shorter(x), oneLine(shorter(x).replace(/(?<=^|\s)예상대로\s/, ''))]);
+  // 무엇의 결과인지: 이름의 낱말이 있거나 같은 개념('미국 FOMC'의 결과 한 줄은 '연준, 기준금리 …'로 온다)
+  const about = (x: string) => words.some((w) => x.includes(w)) || sharesConcept(n, x);
+  return cuts.find((x) => x.length >= 10 && x.length <= TITLE_CLAUSE_MAX && !x.includes('…') && about(x) && saysResult(x.replace(n, ''))) ?? null;
+}
+
 /**
  * 결과 알림 제목·본문(2026-12-25 점검: 14일 동안 결과 알림을 눌러 들어온 사람 0, 제목이 '미국 생산자물가, 예상대로 하락했다'처럼 숫자가 없거나
  * '미국 GDP·PCE, 결과 나왔다'뿐이었다. 숫자는 본문 결과 한 줄에만 있었고, 한마디가 있으면 본문은 뜻 한 줄이라 숫자가 아예 안 보였다).
- * 제목: AI 알림 줄(push, 숫자와 예상 대비)이 있으면 그것, 없으면 예전처럼 '{이름}, {한마디}'·'{이름}, 결과 나왔다'.
- * 본문: 제목에 결과가 들었으면 뜻 한 줄(없으면 결과 한 줄), 아니면 숫자가 든 결과 한 줄
+ * 제목: 결과가 든 제목(resultTitle), 없으면 예전처럼 '{이름}, {한마디}'·'{이름}, 결과 나왔다'.
+ * 본문: 제목에 결과가 들었으면 뜻 한 줄(없으면 결과 한 줄, 그것도 제목과 같으면 빈 글), 아니면 숫자가 든 결과 한 줄
  */
-export function resultPushMessage(name: string, r: Pick<OutlookResult, 'headline'> & Partial<Pick<OutlookResult, 'meaning' | 'call' | 'mark' | 'push'>>): { title: string; body: string } {
+export function resultPushMessage(name: string, r: Pick<OutlookResult, 'headline'> & Partial<Pick<OutlookResult, 'meaning' | 'call' | 'mark' | 'push' | 'short'>>): { title: string; body: string } {
   const headline = clip(plainText(oneLine(r.headline)), PUSH_BODY_MAX);
-  if (!r.push) return { title: resultPushTitle(name, r.call), body: headline };
+  const title = resultTitle(name, r);
+  if (!title) return { title: resultPushTitle(name, r.call), body: headline };
   const meaning = r.meaning ? plainText(meaningLine(r.meaning, r.mark)) : '';
-  return { title: r.push, body: meaning ? clip(meaning, PUSH_BODY_MAX) : headline };
+  return { title, body: meaning ? clip(meaning, PUSH_BODY_MAX) : headline === title ? '' : headline };
+}
+
+/** 결과가 늘 궁금한 큰 일정. 나머지(생산자물가·소매판매·GDP)는 예상과 달랐을 때만 앞세운다 */
+const BIG_EVENT = /FOMC|연준|기준금리|금통위|금융통화|일본은행|소비자\s?물가|CPI|PCE|고용|비농업|수출/i;
+/** 예상·전망과 달랐다 */
+const SURPRISE = /예상\s?(?:밖|외)|(?:예상|전망)(?:치)?(?:보다|과 달리|과 다르|와 달리|와 다르)|(?:예상|전망)(?:치)?(?:을|를|인)?[\s\d.,%p~만천억조원달러명]{0,14}(?:을|를)?\s?(?:크게 )?(?:웃도|웃돌|웃돈|밑도|밑돌|밑돈|상회|하회|넘어|넘은|넘긴|못 미)|깜짝/;
+
+/** 여러 결과 가운데 무엇을 앞세울지: 예상과 다른 큰 일정 3, 예상과 다른 일정 2, 큰 일정 1, 나머지 0. 아침 알림 제목과 오늘 화면 결과 줄이 같이 쓴다(알림을 눌러 온 화면에 그 결과가 보이게) */
+export function resultRank(e: Pick<OutlookEvent, 'title' | 'key'>, r: Pick<OutlookResult, 'headline'> & Partial<Pick<OutlookResult, 'push' | 'short' | 'call'>>): number {
+  const surprise = SURPRISE.test([r.push, r.headline, r.short, r.call].filter(Boolean).join(' '));
+  return Number(surprise) * 2 + Number(!!e.key || BIG_EVENT.test(eventPushName(e)));
+}
+
+// ---- 출근길이 전할 결과 ----
+
+/** 전날 이 시각(KST) 뒤에 나온 결과가 출근길 몫이다(그 전 것은 전날 퇴근길이 다뤘다) */
+export const overnightSince = (date: string): number => Date.parse(`${addDays(date, -1)}T17:10:00+09:00`);
+
+/**
+ * 아침 알림이 전할 결과의 시작 시각: 마지막으로 알림이 간 날 저녁(17:10) 뒤. 월요일이면 금요일 밤 미국 고용, 1-4면 1-1에 나온 12월 수출까지다
+ * (쉬는 날엔 푸시가 없어 Premium도 종으로만 받는다, 2027-01-02 검토). 국내 장도 그 뒤 처음 열린다. 쉬는 날 아침(종에만 남는다)은 지난밤 것만
+ */
+export const untoldSince = (date: string): number => (isPushDay(date) ? lastPushEvening(date) : overnightSince(date));
+
+/**
+ * 그날 출근길 브리핑이 꼭 다룰 결과: 지난밤 것과, 쉬는 사이 나온 큰 것(resultRank 1 이상). 앞세울 것부터 max개.
+ * 알림 제목(pipeline lib/result-news nightNews)과 같은 범위를 봐야 한다: 2027-01-02 점검에서 월요일 아침 알림 제목은 쉬는 날 결과인데
+ * 브리핑은 지난밤 14시간만 봐서, 눌러 오면 그 이야기가 없었다
+ */
+export function morningResults<T extends { at: number; rank: number }>(list: readonly T[], date: string, max: number): T[] {
+  const last = overnightSince(date);
+  const since = untoldSince(date);
+  return list
+    .filter((x) => x.at >= last || (x.at >= since && x.rank > 0))
+    .sort((a, b) => b.rank - a.rank || b.at - a.at)
+    .slice(0, max);
 }
 
 // ---- 확인거리(오늘의 이슈 분석 '다음에 확인할 것') 결과 알림 ----

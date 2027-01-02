@@ -15,8 +15,8 @@ import { withBase } from "@/lib/base-path";
 // 같은 날 '동그라미 영역은 제거해, 누르면 망고색, 취소하면 흰색': 둘레 원 없이 종만. 켜짐 = 망고색으로 칠한 종(테두리 진한 망고),
 // 꺼짐 = 흰 속 선 종. 누르는 자리는 44px 그대로. 누르면 무엇이 됐는지 아래에 잠깐 글로 알린다(Toast)
 
-/** 혜택 보기에서 이 종의 왕관이 열리기 시작하는 때(ms). 결과에 따라(1.2s) → 자세히 보기(3.2s) 다음 차례 */
-const UNLOCK_BELL_AT = 4300;
+/** 혜택 보기에서 이 종의 왕관이 열리기 시작하는 때(ms). 자세히 보기(1.2s) 다음 차례 */
+const UNLOCK_BELL_AT = 2300;
 const BELL = "size-6 transition-colors";
 /** 결과 알림 종(꺼짐·켜짐). 오늘의 이슈 분석 '다음에 확인할 것'(BriefingInsight)도 같은 모양을 쓴다 */
 export const BELL_OFF = `${BELL} fill-paper text-ink/55`;

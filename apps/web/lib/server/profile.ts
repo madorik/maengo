@@ -59,8 +59,15 @@ interface ProfileRow {
   created_at: string;
 }
 
-/** 기한이 지난 Premium이 스토어에서 갱신됐는지 RevenueCat에서 다시 읽는다. 갱신됐으면 새 기한(ms), 아니거나 못 읽으면 null */
-async function renewedUntil(userId: string): Promise<number | null> {
+/** RevenueCat을 못 읽은 회원과 그때(ms): 1분 동안은 다시 묻지 않는다(답이 없을 때 화면마다 10초씩 기다리지 않게) */
+const unreadAt = new Map<string, number>();
+
+/**
+ * 기한이 지난 Premium이 스토어에서 갱신됐는지 RevenueCat에서 다시 읽는다. 갱신됐으면 새 기한(ms), 끝났으면 null, 못 읽었으면 'unknown'.
+ * 못 읽은 것을 끝난 것으로 치면 결제한 사람이 Free로 저장되고, 그 뒤엔 다시 묻지도 않는다(2027-01-02 점검). 새벽 만료 처리(pipeline scheduler expirePremium)와 같은 규칙
+ */
+async function renewedUntil(userId: string): Promise<number | null | 'unknown'> {
+  if (Date.now() - (unreadAt.get(userId) ?? 0) < 60_000) return 'unknown';
   // billing.ts가 지갑·구독 모듈을 끌고 와서 여기서만 불러온다
   const { billingConfigured, syncBilling } = await import('./billing');
   if (!billingConfigured()) return null;
@@ -71,7 +78,8 @@ async function renewedUntil(userId: string): Promise<number | null> {
     return until !== null && until > Date.now() ? until : null;
   } catch (e) {
     console.error('Premium 갱신 확인 실패', String((e as Error).message ?? e).slice(0, 200));
-    return null;
+    unreadAt.set(userId, Date.now());
+    return 'unknown';
   }
 }
 
@@ -92,7 +100,9 @@ export async function loadProfile(
   // 스토어 자동 갱신은 웹훅이 오기 전에 기한이 지나 보일 수 있어서, 내리기 전에 RevenueCat에서 한 번 다시 읽는다
   if (plan === 'plus' && premiumUntil !== null && premiumUntil < Date.now()) {
     const renewed = await renewedUntil(row.id);
-    if (renewed) premiumUntil = renewed;
+    // 못 읽었으면 이번엔 Premium 그대로 두고 다음에 다시 읽는다
+    if (renewed === 'unknown') premiumUntil = null;
+    else if (renewed) premiumUntil = renewed;
     else {
       plan = 'free';
       premiumUntil = null;

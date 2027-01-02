@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WeekEvent } from '../issue-view';
-import { eventClock, nextEvent, todayAgenda, todayEvents, watchClock } from '../today-event';
+import { eventClock, justOutLine, justOutSince, nextEvent, showJustOut, todayAgenda, todayEvents, watchClock } from '../today-event';
 
 const ev = (o: Partial<WeekEvent> & { index: number }): WeekEvent => ({ start: '2026-12-14', date: '2026-12-19', title: '일정', on: false, open: true, ...o });
 const todayEvent = (list: WeekEvent[], now: Date) => todayEvents(list, now)[0] ?? null;
@@ -112,4 +112,37 @@ test('오늘 일정: 오늘 것이 없으면 다음 일정 하나, 막 나온 �
 test('오늘 일정: 리포트 일정에 같은 배당락·휴장이 있어도 한 줄만', () => {
   const a = todayAgenda([ev({ index: 0, date: '2026-12-29', title: '12월 결산법인 배당락일' })], kst('2026-12-29', '08:00'))!;
   assert.deepEqual(a.rows.map((r) => r.title), ['오늘 배당락']);
+});
+
+test('막 나온 결과 줄(2027-01-02): 오늘 일정이 남은 날에도 이번 브리핑 차례에 나온 결과는 같이 보인다(아침 알림 제목이 그 결과일 수 있다)', () => {
+  const left = [ev({ index: 1, date: '2026-12-31', clock: { text: '22:30', min: 1350 } })];
+  const out = (at: Date) => ({ start: '2026-12-28', index: 0, title: 'FOMC 의사록', short: '거의 전원이 추가 인상 지지', at: at.getTime() });
+  const night = out(kst('2026-12-31', '04:25'));
+  assert.equal(showJustOut(left, night, kst('2026-12-31', '07:10')), true);
+  assert.equal(showJustOut(left, night, kst('2026-12-31', '17:09')), true);
+  // 퇴근길부터는 오늘 나온 것만
+  assert.equal(showJustOut(left, night, kst('2026-12-31', '17:10')), false);
+  assert.equal(showJustOut(left, out(kst('2026-12-31', '08:05')), kst('2026-12-31', '17:10')), true);
+  // 어제 퇴근길이 다룬 결과는 남은 일정이 먼저
+  assert.equal(showJustOut(left, out(kst('2026-12-30', '15:00')), kst('2026-12-31', '07:10')), false);
+  // 오늘 볼 일정이 없으면 전처럼 늘
+  assert.equal(showJustOut([], out(kst('2026-12-30', '15:00')), kst('2026-12-31', '07:10')), true);
+  assert.equal(showJustOut([], null, kst('2026-12-31', '07:10')), false);
+  // 쉬는 날 뒤 첫 아침: 마지막 알림 저녁(12-31 17:10) 뒤에 나온 것까지. 1-4 아침 알림 제목이 1-1 수출일 수 있다(2027-01-02 검토)
+  const holiday = out(kst('2027-01-01', '09:20'));
+  const leftOn = (date: string) => [ev({ index: 1, date, clock: { text: '22:30', min: 1350 } })];
+  assert.equal(showJustOut(leftOn('2027-01-04'), holiday, kst('2027-01-04', '07:10')), true);
+  assert.equal(showJustOut(leftOn('2027-01-05'), holiday, kst('2027-01-05', '07:10')), false);
+});
+
+test('막 나온 결과 줄: 위에 보인 일정 이름을 되풀이하지 않는다', () => {
+  assert.equal(justOutLine('FOMC 의사록', 'FOMC 의사록, 거의 전원이 추가 인상 지지…0.5%p 인상 언급'), '거의 전원이 추가 인상 지지');
+  assert.equal(justOutLine('한국 소비자물가', '2.9% 상승, 11월보다 소폭 반등'), '2.9% 상승, 11월보다 소폭 반등');
+});
+
+test('막 나온 결과로 볼 시작 시각: 보통 20시간, 쉬는 날 뒤 첫날은 마지막 알림 저녁까지(2027-01-02)', () => {
+  const since = (d: string, t: string) => justOutSince(kst(d, t));
+  assert.equal(since('2027-01-04', '07:10'), kst('2026-12-31', '17:10').getTime());
+  assert.equal(since('2027-01-06', '07:10'), kst('2027-01-05', '11:10').getTime());
+  assert.equal(since('2027-01-02', '07:10'), kst('2027-01-01', '11:10').getTime()); // 토요일은 알림이 없다
 });

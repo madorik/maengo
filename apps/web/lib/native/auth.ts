@@ -1,7 +1,7 @@
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
-import { APP_AUTH_CALLBACK } from "@/lib/app-client";
+import { APP_AUTH_CALLBACK, authReturnPath } from "@/lib/app-client";
 import { withBase } from "@/lib/base-path";
 
 // 앱 로그인(APP_PLAN.md 2단계, 시스템 브라우저 + 딥링크). 로그인 화면이 앱 안에서만 불러온다(app/login/LoginButtons.tsx).
@@ -40,11 +40,10 @@ export async function appSignIn(provider: "google" | "apple"): Promise<AppSignIn
   const back = Capacitor.getPlatform() === "ios" ? await viaAuthSession(url) : await viaBrowser(url);
   if (back === null) return "cancel";
   if (back === "error") return "error";
-  const q = new URL(back).searchParams;
-  const param = q.get("gcode") ? "gcode" : q.get("code") ? "code" : null;
-  if (!param) return "error";
+  const path = authReturnPath(back);
+  if (!path) return "error";
   // 서버가 쿠키를 쓰고 넘겨주는 라우트라 화면 전체를 넘긴다(클라이언트 라우팅이 아니라)
-  window.location.assign(new URL(withBase(`/auth/callback?${param}=${encodeURIComponent(q.get(param)!)}`), window.location.origin).href);
+  window.location.assign(new URL(withBase(path), window.location.origin).href);
   return "ok";
 }
 

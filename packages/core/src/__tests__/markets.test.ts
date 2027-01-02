@@ -61,6 +61,13 @@ test('이슈 글에서 지표 찾기: 앞에 나온 차례로 두 개까지', as
   assert.deepEqual(marketKeysFor('국고채 금리 오르며 대출 금리 부담'), ['ktb3y', 'mortgage']);
   assert.deepEqual(marketKeysFor('전세대출 금리 인상'), ['jeonse']);
   assert.deepEqual(marketKeysFor('AI 데이터센터 착공'), []);
+  // 미국 국채 금리에 우리 국고채 그래프를 달지 않는다(2027-01-01 '미 10년물' 이슈에 국고채 10년 그래프가 붙었다)
+  assert.deepEqual(marketKeysFor('미 10년물 금리 5.07%로 상승, 10년물이 오르자 기술주 부담'), []);
+  assert.deepEqual(marketKeysFor('미국 국채 금리 상승에 나스닥 하락'), []);
+  assert.deepEqual(marketKeysFor('미국채 10년물 금리 급등에 원·달러 환율 올라'), ['usdkrw']);
+  assert.deepEqual(marketKeysFor('미 국채 금리 급등에 국고채 3년물도 올라'), ['ktb3y']);
+  assert.deepEqual(marketKeysFor('미국 10년물 따라 국고채 10년물도 상승'), ['ktb10y']);
+  assert.deepEqual(marketKeysFor('10년물 금리 상승에 대출 금리 부담'), ['ktb10y', 'mortgage']);
 });
 
 test('이슈 분석 등락: 일별은 직전 거래일, 기준금리는 한 달 전, 월별은 전달과', async () => {

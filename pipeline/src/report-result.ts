@@ -7,7 +7,7 @@ import { addDays, isPushDay, kstDate } from '@maengo/core/kst';
 import { openaiChatJson, type OpenAiUsage } from '@maengo/core/openai';
 import type { Outlook } from '@maengo/core/outlook';
 import { weekStart } from '@maengo/core/report';
-import { resultTitleName, sameStory } from '@maengo/core/same-story';
+import { toldResult } from '@maengo/core/same-story';
 import { reportPath } from '@maengo/core/sections';
 import { marketPromptLine } from '@maengo/core/markets';
 import {
@@ -39,7 +39,7 @@ import { outlookOf, withExpectPrev } from './reports';
 //   ① 통신사 최신 기사 RSS(바로)와 DB 기사(수집 06·15시)에서 검색어가 든 새 기사를 찾고 ② 처음 보는 기사가 있을 때만 원문을 읽어
 //   AI(gpt-6-luna)에게 결과가 사실로 나왔는지, 딥리서치 시나리오 가운데 무엇인지 묻는다 ③ 나왔으면 저장하고 Premium(알림 켠 사람)에게 바로 알린다.
 //   Free에겐 남기지 않는다(2026-12-25 사용자 '작은 거 둘 다 고치고': 12-09부터 Free 종에 '결과 나왔다, Premium에서 확인'을 남겼으나 14일 동안 164줄 중 읽은 것 0.
-//   Free는 리포트 일정 칸의 흐린 결과로 결과가 나온 것을 안다, components/report/Outcome.tsx ResultLocked)
+//   2027-01-02부터 Free도 일정 화면과 오늘 화면에서 실제 결과를 그대로 본다. 나오는 순간의 알림만 Premium)
 //   결과가 시장 예상과 어땠는지 한마디(call)가 있으면 Premium 제목에('…, 예상보다 높게'), core/expect
 // - 같은 기사로 AI를 다시 부르지 않는다(resultWatch.seen). 기사 본문은 메모리에서만 쓴다.
 // 2026-12-01 결과 알림 신청(result_follows, 사용자 '실제로 그 뉴스 기사가 수집되면 알림 보내야 해'):
@@ -80,18 +80,20 @@ export const quietHours = (now: Date): boolean => resultDelivery(now) !== 'push'
 const SPLIT_WAIT_MS = 3 * 3600_000;
 /** 밤에 찾아 미뤄 둔 결과를 이만큼 지난 것까지만 아침에 보낸다(그보다 오래면 늦은 소식이라 보내지 않는다) */
 const DEFERRED_MAX_MS = 14 * 3600_000;
+/** 확인거리 결과를 한 번에 찾아보는 수 */
+const WATCH_RUN_MAX = 60;
 /** 알림 유효 시간: 결과 알림은 12시간 안에 못 전하면 버린다 */
 const RESULT_TTL_S = 12 * 3600;
 /** 같은 결과를 이만큼 안에 이미 알렸으면 다시 보내지 않는다 */
 const RESULT_SAME_MS = 24 * 3600_000;
 
 /**
- * 사람마다 최근 하루 받은 결과 알림의 '무엇' 부분(받은 알림 목록, 푸시를 꺼 둔 사람의 목록 줄까지).
+ * 사람마다 최근 하루 받은 결과 알림 제목(받은 알림 목록, 푸시를 꺼 둔 사람의 목록 줄까지).
  * 2026-12-10 사용자 '유사도가 엄청 높은(이번 금리결정) 결정 알림을 여러개 걸어놨더라도 하나만 보내지게': 그날 07:30 한 사람에게
  * 같은 연준 금리 결정이 리포트 일정 'FOMC'와 확인거리 셋('다음 주 미 연준 금리 결정'·'12월 9일 연준 기준금리 발표'·…)으로 네 번 울렸다.
  * 이름이 달라도 같은 일정이면(core/same-story) 먼저 간 하나만 둔다. 읽지 못하면 막지 않는다(빈 목록)
  */
-async function recentResultNames(userIds: string[], now: Date): Promise<Map<string, string[]>> {
+async function recentResultTitles(userIds: string[], now: Date): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   if (!userIds.length) return out;
   const since = new Date(now.getTime() - RESULT_SAME_MS).toISOString();
@@ -101,13 +103,13 @@ async function recentResultNames(userIds: string[], now: Date): Promise<Map<stri
       console.warn(`[report_result] 최근 결과 알림 읽기 실패: ${error.message.slice(0, 120)}`);
       return out;
     }
-    for (const r of (data ?? []) as { user_id: string; title: string }[]) out.set(r.user_id, [...(out.get(r.user_id) ?? []), resultTitleName(r.title)]);
+    for (const r of (data ?? []) as { user_id: string; title: string }[]) out.set(r.user_id, [...(out.get(r.user_id) ?? []), r.title]);
   }
   return out;
 }
 
 /** 이 이름의 결과를 최근에 이미 알렸는지 */
-const toldAlready = (told: Map<string, string[]>, userId: string, name: string) => (told.get(userId) ?? []).some((t) => sameStory(t, name));
+const toldAlready = (told: Map<string, string[]>, userId: string, name: string) => (told.get(userId) ?? []).some((t) => toldResult(t, name));
 
 async function ask<T>(req: { system: string; user: string; schema: object; name: string; timeoutMs: number }, onUsage: (u: OpenAiUsage) => void): Promise<T> {
   if (!env.openaiKey) throw new Error('OpenAI 키 없음');
@@ -296,8 +298,8 @@ async function pushEventResult(
   bellOnly = false,
 ): Promise<number> {
   const e = outlook.events[k]!;
-  // 제목은 숫자와 예상 대비가 든 알림 줄('미국 생산자물가 0.1% 하락, 예상대로'), 본문은 뜻 한 줄(2026-12-25 점검, core/result resultPushMessage).
-  // 알림 줄이 없으면 예전처럼 제목 '{이름}, {한마디}', 본문은 숫자가 든 결과 한 줄
+  // 제목은 결과가 든 줄('미국 생산자물가 0.1% 하락, 예상대로', 'FOMC 의사록, 거의 전원이 추가 인상 지지'), 본문은 뜻 한 줄(2026-12-25 점검, 2027-01-02 core/result resultTitle).
+  // 결과를 제목에 담지 못하면 예전처럼 제목 '{이름}, {한마디}', 본문은 숫자가 든 결과 한 줄
   const { title, body } = resultPushMessage(eventPushName(e), result);
   const hasDeep = !!outlook.deep?.[String(k)];
   const members = (await premiumMembers(now)).filter((m) => !f?.off.has(m.id));
@@ -306,7 +308,7 @@ async function pushEventResult(
   // 서로 다른 결과라 합치지 않는다(collapse 없음, 안드로이드는 서로 다른 열쇠 4개까지만 보장, 2026-12-04 리뷰)
   const msg = { title, body, path, ttlSeconds: RESULT_TTL_S };
   // 같은 결과를 확인거리 알림으로 이미 받은 사람은 건너뛴다(목록에도 남기지 않는다)
-  const told = await recentResultNames(members.map((m) => m.id), now);
+  const told = await recentResultTitles(members.map((m) => m.id), now);
   const same = members.filter((m) => toldAlready(told, m.id, eventPushName(e))).length;
   let sent = 0;
   // 토·일·공휴일에는 푸시 없이 종에만(2026-12-13 사용자 '토, 일은 푸시알림 보내지마', 12-25 '공휴일 알림도 쉬자'. 금요일 밤 미국 지표 결과가 토요일 아침에 나와도)
@@ -414,11 +416,6 @@ async function premiumMembers(now: Date): Promise<{ id: string; push: boolean }[
   return rows.filter((r) => !r.premium_until || Date.parse(r.premium_until) > now.getTime()).map((r) => ({ id: r.id, push: !!r.push_enabled }));
 }
 
-/** Premium(체험 포함, 기한 안)이고 알림을 켠 회원 */
-async function premiumPushUsers(now: Date): Promise<string[]> {
-  return (await premiumMembers(now)).filter((m) => m.push).map((m) => m.id);
-}
-
 /**
  * 서버 스케줄러 작업 report_result(1시간마다, 밤에도). 이번 주(그리고 월요일 새벽엔 지난주 일요일 일정) 딥리서치 일정의 결과를 찾아,
  * 나오면 저장하고 Premium(알림 켠 사람)에게 바로 알린다. 시간이 모자라면 unfinished로 다음 실행(5분 뒤)이 잇는다
@@ -453,7 +450,9 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
       try {
         const { result, watch } = await findResult(outlook, k, new Date());
         stats.checked++;
-        await saveResult(start, k, { watch, ...(result ? { result } : {}) });
+        // 알림을 마칠 때까지 '아직 안 보냄'(deferred)으로 둔다: 저장한 뒤 알림이 실패하면 결과가 이미 있어 다시 찾지도, 보내지도 않았다(2027-01-02 점검).
+        // pushEventResult가 끝나면 지워지고, 실패하면 아래 '미뤄 둔 결과' 차례가 다시 보낸다(이미 받은 사람은 종 목록으로 알아보고 건너뛴다)
+        await saveResult(start, k, { watch, ...(result ? { result: { ...result, deferred: true } } : {}) });
         if (!result) {
           waiting.push(outlook.events[k]!);
           continue;
@@ -462,8 +461,7 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
         foundHere = true;
         const how = resultDelivery(new Date());
         if (how === 'later') {
-          // 미뤘다는 표시를 남긴다(찾은 때(at)로 추정하면 22:30 직전에 찾기 시작한 결과가 낮으로 보여 영영 안 갔다, 2026-12-04 리뷰. 지금은 06:30~07:30만)
-          await saveResult(start, k, { watch, result: { ...result, deferred: true } });
+          // 미뤘다는 표시(deferred)는 위에서 남겼다(찾은 때(at)로 추정하면 22:30 직전에 찾기 시작한 결과가 낮으로 보여 영영 안 갔다, 2026-12-04 리뷰. 지금은 06:30~07:30만)
           console.log(`[report_result] ${start} 일정 ${k} 결과: ${result.headline} (밤이라 알림은 07:30 뒤에)`);
           continue;
         }
@@ -481,14 +479,14 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
       if (Date.now() - Date.parse(r.review!.at) < 4 * 60_000) continue;
       await retryResultReview(latest, Number(key), r, deadline).catch((e: unknown) => console.error(`[report_result] ${start} 일정 ${key} 재검토 실패: ${String((e as Error)?.message ?? e).slice(0, 160)}`));
     }
-    // 밤에 찾아 미뤄 둔 결과(pushed 없음)를 아침에 보낸다
+    // 밤에 찾아 미뤄 둔 결과와 알림이 실패한 결과(pushed 없음)를 보낸다. 새벽에 찾은 것은 그때처럼 종에만(출근길 브리핑이 전했다)
     if (!quietHours(new Date())) {
       const fresh = (await outlookOf(start)) ?? outlook;
       for (const [key, r] of Object.entries(fresh.results ?? {})) {
-        // 밤에 미뤄 둔 것만(낮에 찾은 결과는 그때 보냈다. 손으로 고친 결과처럼 표시가 없는 결과는 보내지 않는다)
+        // 표시가 있는 것만(손으로 고친 결과처럼 표시가 없는 결과는 보내지 않는다)
         if (r.pushed || !r.deferred || Date.now() - Date.parse(r.at) > DEFERRED_MAX_MS) continue;
         try {
-          stats.pushed += await pushEventResult(start, fresh, Number(key), r, follows.get(Number(key)), fresh.resultWatch?.[key] ?? { keywords: [], seen: [], checkedAt: new Date().toISOString() }, now);
+          stats.pushed += await pushEventResult(start, fresh, Number(key), r, follows.get(Number(key)), fresh.resultWatch?.[key] ?? { keywords: [], seen: [], checkedAt: new Date().toISOString() }, now, resultDelivery(new Date(r.at)) === 'bell');
         } catch (e) {
           stats.failed++;
           console.error(`[report_result] ${start} 일정 ${key} 미룬 알림 실패: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
@@ -517,21 +515,22 @@ export async function runReportResults(now = new Date(), deadline = now.getTime(
 
 /**
  * 확인거리 결과 알림 한 번(그 사람에게). 보냈으면 true. 보낸 때를 적는다.
- * 같은 결과를 하루 안에 이미 알렸으면(리포트 일정 결과나 말만 다른 확인거리, 2026-12-10) 보내지 않고 보낸 것으로 적는다(결과는 화면에서 그대로 보인다)
+ * 같은 결과를 하루 안에 이미 알렸으면(리포트 일정 결과나 말만 다른 확인거리, 2026-12-10) 보내지 않고 보낸 것으로 적는다(결과는 화면에서 그대로 보인다).
+ * 알림을 끈 사람(push false)은 종에만 남긴다(종은 푸시를 꺼도 쌓는다, 2026-12-08)
  */
-async function pushWatchResult(id: number, userId: string, text: string, result: Parameters<typeof resultPushBody>[0]): Promise<boolean> {
+async function pushWatchResult(id: number, userId: string, text: string, result: Parameters<typeof resultPushBody>[0], push: boolean): Promise<boolean> {
   const now = new Date();
-  if (toldAlready(await recentResultNames([userId], now), userId, text)) {
+  if (toldAlready(await recentResultTitles([userId], now), userId, text)) {
     await db.from('result_follows').update({ pushed_at: now.toISOString() }).eq('id', id);
     console.log(`[report_result] 확인거리 #${id} 결과 알림 건너뜀(같은 결과를 이미 알림)`);
     return false;
   }
   const msg = { ...resultPushMessage(text, result), path: `/today?follow=${id}&from=result`, ttlSeconds: RESULT_TTL_S };
   // 토·일·공휴일에는 푸시 없이 종에만(2026-12-13 사용자 '토, 일은 푸시알림 보내지마', 12-25 '공휴일 알림도 쉬자')
-  if (!isPushDay(kstDate(now))) {
+  if (!push || !isPushDay(kstDate(now))) {
     await rememberNotification(userId, msg);
     await db.from('result_follows').update({ pushed_at: now.toISOString() }).eq('id', id);
-    console.log(`[report_result] 확인거리 #${id} 결과 알림: 쉬는 날이라 종에만`);
+    console.log(`[report_result] 확인거리 #${id} 결과 알림: ${push ? '쉬는 날이라' : '알림을 꺼 둬'} 종에만`);
     return false;
   }
   const sent = await pushToUser(userId, msg).catch(() => null);
@@ -554,7 +553,7 @@ type WatchRow = {
 
 /**
  * 확인거리 결과 알림(오늘의 이슈 분석 '다음에 확인할 것' 신청, result_follows kind 'watch'): 찾을 때(since_at~until_at)인 것마다
- * 일정 결과와 같은 방법으로 새 기사를 찾고, 결과가 나왔으면 적고 그 사람(Premium, 알림 켬)에게 바로 보낸다
+ * 일정 결과와 같은 방법으로 새 기사를 찾고, 결과가 나왔으면 적고 그 사람(Premium)에게 바로 보낸다. 알림을 꺼 뒀으면 종에만
  */
 export async function runWatchFollows(now = new Date(), deadline = now.getTime() + 240_000): Promise<{ stats: Record<string, number>; unfinished: boolean }> {
   const stats = { watchTargets: 0, watchChecked: 0, watchFound: 0, watchPushed: 0, watchFailed: 0 };
@@ -568,7 +567,7 @@ export async function runWatchFollows(now = new Date(), deadline = now.getTime()
       .lte('since_at', now.toISOString())
       .gt('until_at', now.toISOString())
       .order('checked_at', { ascending: true, nullsFirst: true })
-      .limit(60),
+      .limit(1000),
     'result_follows watch',
   ) as WatchRow[];
   // 밤에 찾아 미뤄 둔 확인거리 결과(pushed_at 없음)를 아침에 보낸다
@@ -582,16 +581,20 @@ export async function runWatchFollows(now = new Date(), deadline = now.getTime()
         .not('result', 'is', null)
         .is('pushed_at', null)
         .gte('checked_at', new Date(Date.now() - DEFERRED_MAX_MS).toISOString())
-        .limit(60),
+        .limit(1000),
       'result_follows deferred',
     ) as { id: number; user_id: string; text: string; result: Parameters<typeof resultPushBody>[0]; checked_at: string }[];
-    // 그사이 Premium이 끝났거나 알림을 끈 사람은 빼고(아침에 다시 본다)
-    const still = late.length ? new Set(await premiumPushUsers(now)) : new Set<string>();
-    for (const r of late) if (still.has(r.user_id) && (await pushWatchResult(r.id, r.user_id, r.text, r.result))) stats.watchPushed++;
+    // 그사이 Premium이 끝난 사람은 빼고(아침에 다시 본다)
+    const still = new Map(late.length ? (await premiumMembers(now)).map((m) => [m.id, m.push]) : []);
+    for (const r of late) {
+      const push = still.get(r.user_id);
+      if (push !== undefined && (await pushWatchResult(r.id, r.user_id, r.text, r.result, push))) stats.watchPushed++;
+    }
   }
   if (!rows.length) return { stats, unfinished: false };
-  const premium = new Set(await premiumPushUsers(now));
-  const todo = rows.filter((r) => premium.has(r.user_id));
+  const premium = new Map((await premiumMembers(now)).map((m) => [m.id, m.push]));
+  // 많아야 WATCH_RUN_MAX개는 Premium만 추린 뒤에 센다: Premium이 끝난 사람의 신청은 찾은 기록이 없어 늘 맨 앞이라, 먼저 자르면 남은 사람 차례가 안 온다
+  const todo = rows.filter((r) => premium.has(r.user_id)).slice(0, WATCH_RUN_MAX);
   stats.watchTargets = todo.length;
   let unfinished = false;
   for (const r of todo) {
@@ -645,7 +648,7 @@ export async function runWatchFollows(now = new Date(), deadline = now.getTime()
         console.log(`[report_result] 확인거리 #${r.id} 결과: ${result.headline} (밤이라 알림은 07:30 뒤에)`);
         continue;
       }
-      if (await pushWatchResult(r.id, r.user_id, r.text, result)) stats.watchPushed++;
+      if (await pushWatchResult(r.id, r.user_id, r.text, result, premium.get(r.user_id) ?? false)) stats.watchPushed++;
     } catch (e) {
       stats.watchFailed++;
       console.error(`[report_result] 확인거리 #${r.id} 실패: ${String((e as Error)?.message ?? e).slice(0, 200)}`);

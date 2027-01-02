@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { indexPeriod, type IndexPeriod } from "@maengo/core/index-period";
-import { applyReview, avoidLines, housingProblems, fixFlowPeriods, fixFlowRates, fixFlowSizes, periodProblems, rateProblems, withRates, shortPeriodPush, problemsOf, reviewPrompt, reviewSummary, reviewTargets, sizeProblems, type ReviewEnv } from "../briefing-review";
+import { applyReview, avoidLines, expectProblems, housingProblems, fixFlowExpect, fixFlowPeriods, fixFlowRates, fixFlowSizes, periodProblems, rateProblems, withRates, shortPeriodPush, problemsOf, reviewPrompt, reviewSummary, reviewTargets, sizeProblems, type ReviewEnv } from "../briefing-review";
 import type { BriefingInsight } from "../server/briefing-insight";
 
 // 2026-12-26 출근길 실제 큰 제목('…해킹에 상승폭 반납…')과 12-26 점검에서 나온 숫자 칸 잘못을 본뜬 브리핑
@@ -348,4 +348,49 @@ test("'기대'를 고친 칸도 나머지 규칙(조건 크기·장중)을 함�
   const given = { ...base, flows: [{ ...base.flows[0]!, title: "코스피 상승", claim: "무역휴전 연장 기대에 코스피 2.5% 상승", reasons: [], ids: [1] }] } as BriefingInsight;
   const p = sizeProblems(given, items).find((x) => x.key === "f1.claim");
   assert.deepEqual([p?.kind, p?.fix, p?.alt], ["fact", "무역휴전 연장에 코스피 장중 2.5% 상승", ["무역휴전 연장에 코스피 2.5% 상승"]]);
+});
+
+// 2027-01-01 퇴근길: 100.2%는 11월 값(직전)인데 '시장 예상'이라고 알림과 화면에 나갔다
+const exports_ = (known: string) => {
+  const e: ReviewEnv = { items: [{ id: 1, title: "한국 12월 수출 103.5% 증가", text: "12월 수출이 반도체 호조에 전년 대비 103.5% 늘어 사상 처음 1,200억 달러를 넘었다." }], known, advises: () => false, date: "2027-01-01" };
+  const base = insight();
+  const x = { ...base, headline: "한국 수출 두 배로 껑충", push: "12월 수출 사상 첫 1,200억 달러", pushNote: "시장 예상 100.2% 웃돈 103.5% 증가", flows: [{ ...base.flows[0]!, title: "12월 수출 103.5% 증가", claim: "반도체 호조에 수출 증가", fact: "전년 대비 103.5% 증가", figureNote: "시장 예상 100.2% 상회", reasons: ["시장 예상 100.2%를 웃돈 반도체 수출", "반도체 호조"], ids: [1] }] } as BriefingInsight;
+  return { e, x, source: `${e.items[0]!.title}. ${e.items[0]!.text}\n${known}` };
+};
+
+test("예상이 아닌 숫자를 시장 예상이라고 한 칸: 자료의 직전 값이면 직전으로, 아니면 뺀다", () => {
+  const a = exports_("1월 1일(금) 한국 12월 수출: 결과 전년 대비 103.5% 증가 (시장 예상 없음, 직전 11월 100.2% 증가(전년 대비))");
+  const out = applyReview(a.x, expectProblems(a.x, a.source), a.e);
+  assert.equal(out.insight.pushNote, "직전 100.2% 웃돈 103.5% 증가");
+  assert.deepEqual(out.notes.map((n) => [n.key, n.action]), [["pushNote", "fixed"]]);
+  const f = fixFlowExpect(a.x.flows[0]!, a.source).flow;
+  assert.equal(f.figureNote, "직전 100.2% 상회");
+  assert.deepEqual(f.reasons, ["직전 100.2%를 웃돈 반도체 수출", "반도체 호조"]);
+
+  const b = exports_("한국 12월 수출, 100.2% 웃돌면 반도체 기대");
+  assert.equal(applyReview(b.x, expectProblems(b.x, b.source), b.e).insight.pushNote, undefined);
+  const g = fixFlowExpect(b.x.flows[0]!, b.source).flow;
+  assert.ok(!g.figureNote);
+  assert.deepEqual(g.reasons, ["반도체 호조"]);
+
+  const c = exports_("1월 1일(금) 한국 12월 수출 (시장 예상 100.2% 증가, 직전 98.0% 증가)");
+  assert.deepEqual(expectProblems(c.x, c.source), []);
+  assert.equal(fixFlowExpect(c.x.flows[0]!, c.source).flow, c.x.flows[0]);
+});
+
+test("알림 본문은 근거가 일부만 없어도(ground) 고침이 없으면 뺀다. 화면의 다른 칸은 그대로 둔다", () => {
+  const { x, e } = exports_("");
+  const p = (key: string) => ({ key, kind: "ground" as const, problem: "근거 없음: 100.2%를 시장 예상이라고 한 점", fix: "" });
+  const out = applyReview(x, [p("pushNote"), p("f1.fact")], e);
+  assert.deepEqual(out.notes.map((n) => [n.key, n.action]), [["pushNote", "dropped"], ["f1.fact", "kept"]]);
+  assert.equal(out.insight.push, x.push);
+});
+
+test("가짜 시장 예상 규칙은 브리핑을 만든 직후와 시트 항목을 붙인 뒤 모두 거친다", () => {
+  const made = readFileSync(new URL("../server/briefing-review.ts", import.meta.url), "utf8");
+  assert.match(made, /function fixByRules\([^]*?expectProblems\([^]*?fixFlowExpect\(/);
+  const code = readFileSync(new URL("../server/briefing-insight.ts", import.meta.url), "utf8");
+  assert.match(code.slice(code.indexOf("async function reviewDetails(")).slice(0, 2200), /fixFlowExpect\(/);
+  // 결과 줄에 일정 제목 뒷마디(기준 숫자)를 넘기지 않는다
+  assert.match(code.slice(code.indexOf("async function recentResults(")).slice(0, 1800), /\$\{title\}: 결과 \$\{r\.headline\} \(\$\{eventBasis\(e, r\)\}\)/);
 });

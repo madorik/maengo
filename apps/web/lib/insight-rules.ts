@@ -680,7 +680,8 @@ export function usShockRules(items: readonly { clusterId: number; title: string;
 export function overnightResultRules(names: readonly string[]): string {
   if (!names.length) return "";
   return [
-    `[밤사이 나온 일정 결과] 이번 주 리포트에서 미리 본 일정의 결과가 밤사이 나왔다: ${names.join(" / ")}. 내용은 '최근 나온 일정 결과'에 있다.`,
+    `[밤사이 나온 일정 결과] 이번 주 리포트에서 미리 본 일정의 결과가 밤사이(쉬는 날 뒤면 쉬는 사이) 나왔다: ${names.join(" / ")}. 내용은 '최근 나온 일정 결과'에 있다.`,
+    "- 나온 날은 그 줄의 날짜대로 쓴다. 지난밤에 나온 것이 아니면 '간밤'·'밤사이'라고 하지 않는다.",
     "- 이 결과마다 flows에 흐름 하나를 꼭 넣는다(둘이 한 이야기면 하나로). 나온 값과 시장 예상 대비, 그래서 오늘 국내 증시·환율·금리에 무엇이 달라지는지를 쓴다. 그 결과를 다룬 소식이 있으면 그 소식 id를 붙인다.",
     "- 밤사이 미국 증시 급변이 있으면 그 급변이 먼저고, 이 결과는 그 원인이거나 다음 흐름이다. 급변이 없으면 headline 후보에 이 결과를 넣는다.",
     "- 예상대로 나온 결과를 놀란 일처럼 쓰지 않는다.",

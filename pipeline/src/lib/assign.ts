@@ -1,5 +1,5 @@
 // 묶기(jobs/cluster.ts)의 붙이기 차례. DB 없이 시험할 수 있게 따로 둔다(__tests__/assign.test.ts).
-import { quoteWindow, sameSession } from '@maengo/core/feed';
+import { quoteMarket, quoteWindow, sameSession } from '@maengo/core/feed';
 import { add, cosine, normalize } from './vec';
 
 export interface VecGroup {
@@ -38,6 +38,21 @@ export function canJoin(item: { title: string; at: number }, firstSeen: number):
  */
 export function canMerge(a: { title: string; at: number }, b: { title: string; at: number }): boolean {
   return inSpan(Math.max(a.at, b.at), Math.min(a.at, b.at)) && sameSession(a, b);
+}
+
+/** 나란히 생긴 두 묶음이 이만큼 가까우면 같은 소식이다. 12-25~01-02에 준 소식끼리 재 보니 같은 소식은 0.94~0.99, 이어지는 다른 소식은 0.90까지였다 */
+export const TWIN_COSINE = 0.92;
+/** 같은 장의 시세 기사는 덜 가까워도 같은 소식이다(12-30 마감 기사 둘이 0.84) */
+export const QUOTE_TWIN_COSINE = 0.82;
+
+/**
+ * 이미 전한 소식과 같은 소식인지(다른 묶음으로 갈라진 것). 언론사가 여럿이어도, 시세 기사여도 본다.
+ * 2027-01-02 점검: 12-30 퇴근길의 '공정위, 네이버·두나무 결합 불허'(0.985)와 코스피 마감(0.84)이 12-31 출근길에 또 나갔다.
+ * 앞의 것은 언론사가 여럿이라 새 전개로 봤고, 뒤의 것은 시세 기사라 아예 견주지 않았다. 때가 36시간 넘게 벌어졌거나 다른 장의 시세면 다른 소식이다(canMerge)
+ */
+export function isTwin(a: { title: string; at: number }, b: { title: string; at: number }, cos: number, quoteCosine = QUOTE_TWIN_COSINE): boolean {
+  const quote = !!quoteMarket(a.title) && !!quoteMarket(b.title);
+  return cos >= (quote ? quoteCosine : TWIN_COSINE) && canMerge(a, b);
 }
 
 /**

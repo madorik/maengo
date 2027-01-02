@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { briefingScriptSystem } from '../briefing-script';
 import { cleanDeep, eventWithDeep, type DeepArticle } from '../deep';
 import { cleanCall, cleanExpect, cleanPrev, combinedEvent, expectLine, expectNote, isExpectFigure, shownExpect, shownPrev } from '../expect';
-import { aheadPreview, cleanOutlook, type Outlook, type OutlookCandidate } from '../outlook';
+import { cleanOutlook, type OutlookCandidate } from '../outlook';
 import { cleanResult, cleanWatchResult, resultPrompt, resultPushBody, resultPushTitle, type ResultArticle } from '../result';
 
 // 결과에 '예상보다' 한마디(2026-12-09 사용자 ① '시장 예상은 2.8%로 동결이에요' ② 가 ③ 나 ④ 나 ⑤ 가)
@@ -148,7 +148,7 @@ test("알림: 한마디가 있으면 제목에, 본문은 뜻 첫 문장(③ 나
   assert.equal(resultPushBody({ headline: '미국 11월 소비자물가가 2.9% 올랐어요', meaning: '금리 내리는 건 늦어질 수 있어요.' }), '미국 11월 소비자물가가 2.9% 올랐다');
 });
 
-test('이번 주 리포트: 소식에 나온 시장 예상만 일정에 남기고, Free 미리 보기에도 보낸다', () => {
+test('이번 주 리포트: 소식에 나온 시장 예상만 일정에 남긴다', () => {
   const candidates: OutlookCandidate[] = [{ ref: 'C1', date: '2026-12-10', text: '미국 11월 소비자물가 발표', source: 'calendar', mentions: 0, ids: [1] }];
   const source = '[지난주 소식]\n[1] 美 11월 CPI 시장 예상치 2.8%…연준 금리 경로 가늠';
   const ev = (expect: string) => ({ ref: 'C1', title: '미국 소비자물가, 금리 인하 시점을 가를 숫자', teaser: '수요일 밤 미국 11월 소비자물가가 나와요. 지난달 물가가 다시 오르며 연준의 금리 경로가 이 숫자에 걸렸어요.', mark: '', paths: [], expect, watch: { label: '', value: '' }, tags: [], ids: [1] });
@@ -161,8 +161,6 @@ test('이번 주 리포트: 소식에 나온 시장 예상만 일정에 남기�
   // 낱말도 근거 소식 줄에 있어야('동결'은 소식에 없다)
   assert.equal(cleanOutlook(raw('2.8%로 동결'), candidates, [1], [], [], source)!.events[0]!.expect, undefined);
   assert.equal(cleanOutlook(raw(''), candidates, [1], [], [], source)!.events[0]!.expect, undefined);
-  const o = { v: 1, start: '2026-12-07', headline: '한 줄', recap: [], items: {}, model: 'm', events: cleanOutlook(raw('2.8%'), candidates, [1], [], [], source)!.events } as unknown as Outlook;
-  assert.equal(aheadPreview(o).events[0]!.expect, '2.8%');
   // 직전 값(2026-12-24): 숫자가 근거 소식 줄에 있을 때만, 예상이 없으면 버린다
   const prevSource = '[지난주 소식]\n[1] 美 11월 CPI 시장 예상치 2.8%, 10월 2.7%…연준 금리 경로 가늠';
   const withPrev = (expect: string, expectPrev: string) => ({ ...raw(expect), events: [{ ...ev(expect), expectPrev }] });
@@ -170,8 +168,6 @@ test('이번 주 리포트: 소식에 나온 시장 예상만 일정에 남기�
   assert.equal(got.expectPrev, '2.7%');
   assert.equal(cleanOutlook(withPrev('2.8%', '2.5%'), candidates, [1], [], [], prevSource)!.events[0]!.expectPrev, undefined); // 소식에 없는 숫자
   assert.equal(cleanOutlook(withPrev('', '2.7%'), candidates, [1], [], [], prevSource)!.events[0]!.expectPrev, undefined); // 예상 없이 직전 값만
-  const o2 = { ...o, events: [got] } as Outlook;
-  assert.equal(aheadPreview(o2).events[0]!.expectPrev, '2.7%');
 });
 
 test('결과 뒤 보여 줄 시장 예상: 결과 AI가 견준 값 먼저, 없으면 일정 값', () => {

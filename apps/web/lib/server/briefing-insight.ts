@@ -12,7 +12,8 @@ import { briefText } from '@maengo/core/josa';
 import { sameStory } from '@maengo/core/same-story';
 import { COMMON_BRIEFING, SECTION_LABEL, isSection, slotName, type SectionId } from '@maengo/core/sections';
 import { MARKET_HOLIDAYS, isMarketClosedDate, isWeekendDate, lastTradingDay } from '@maengo/core/kst';
-import { expectNote, shownPrev } from '@maengo/core/expect';
+import { eventBasis } from '@maengo/core/expect-claim';
+import { morningResults, resultRank, untoldSince } from '@maengo/core/result';
 import { periodLine, periodRules, type IndexPeriod } from '@maengo/core/index-period';
 import { rateNowLine } from '@maengo/core/rate-way';
 import { eventDateLabel, outlookCandidates, type Outlook } from '@maengo/core/outlook';
@@ -87,7 +88,7 @@ import { articleToken } from './share-token';
 import { usReleaseDates } from './us-releases';
 import { openAiKey, openaiJson } from './openai';
 import { reviewBriefing, reviewItems } from './briefing-review';
-import { fixFlowNight, fixFlowPeriods, fixFlowRates, fixFlowSizes, type BriefingReview } from '../briefing-review';
+import { fixFlowExpect, fixFlowNight, fixFlowPeriods, fixFlowRates, fixFlowSizes, type BriefingReview } from '../briefing-review';
 import { applyDetailReview, DETAIL_REVIEW_SCHEMA, DETAIL_REVIEW_SYSTEM, detailReviewPrompt, detailTargets, withoutRepeats } from '../detail-review';
 import { dropRepeatedBranches, eventKey, fitFlowWatch, fixFlowDates, fixInsightDates, settleBranches } from '../issue-outcome';
 import { plainItem } from '@maengo/core/plain-terms';
@@ -833,11 +834,13 @@ async function reviewDetails(
   env: { openai?: string; ai: boolean; night: NightMoves | null; textOf: (f: BriefingInsight['flows'][number]) => string; spots?: WeekSectors['list']; rates: Awaited<ReturnType<typeof ratesNow>>; items: TodayData['items']; known: string[] },
 ): Promise<void> {
   // 해가 엉뚱한 말에 붙은 것·조건의 크기·장중을 규칙으로 고치고 되풀이한 줄을 뺀다. AI 재검토가 고친 뒤에도 한 번 더(고침이 소식의 숫자를 다시 잘못 붙이거나 두 줄을 같게 만들 수 있다)
+  // 시장 예상은 첫 번째 글(일정·결과 자료와 견줘 걸러 둔 것)에도 있다: 시트는 그 글을 보고 쓴다
+  const source = [...reviewItems(env.items).map((i) => `${i.title}. ${i.text}`), ...env.known, ...merged.flatMap((f) => [f.claim ?? '', f.fact ?? '', f.figureNote ?? '', ...(f.watch ?? [])])].join('\n');
   const settle = (when: string) => {
     for (const k of at) {
       const f = merged[k]!;
       // 출근길: 간밤 뉴욕 마감과 반대로 말한 줄(2026-12-29)
-      const fixed = fixFlowNight(fixFlowSizes(f, reviewItems(env.items)), env.night).flow;
+      const fixed = fixFlowExpect(fixFlowNight(fixFlowSizes(f, reviewItems(env.items)), env.night).flow, source).flow;
       const next = withoutRepeats(fixed, when === '재검토 뒤');
       const said = (x: BriefingInsight['flows'][number]) => [...(x.reasons ?? []), x.counter ?? '', ...(x.numbers ?? []).map((n) => `${n.label} ${n.note}`), ...(x.checklist ?? []).map((c) => c.text)].filter(Boolean);
       const gone = said(f).filter((t) => !said(next).includes(t));
@@ -1544,7 +1547,7 @@ async function upcomingSchedule(date: string): Promise<string[]> {
   for (const start of weeks) {
     const outlook = byWeek.get(start);
     const events = outlook?.v === 1 ? (outlook.events ?? []).filter((e) => e.date >= date) : [];
-    if (events.length) return events.slice(0, 5).map((e) => `${eventDateLabel(e.date)} ${e.title}${e.expect ? ` (${expectNote(e.expect, e.expectPrev)})` : ''}`);
+    if (events.length) return events.slice(0, 5).map((e) => `${eventDateLabel(e.date)} ${e.title} (${eventBasis(e)})`);
   }
   const us = await usReleaseDates(date);
   return weeks
@@ -1554,8 +1557,10 @@ async function upcomingSchedule(date: string): Promise<string[]> {
     .map((c) => `${eventDateLabel(c.date)} ${c.text}`);
 }
 
-/** 결과를 넘기는 범위: 브리핑 시각 앞 이만큼 안에 결과가 나온 일정 */
+/** 결과를 넘기는 범위: 브리핑 시각 앞 이만큼 안에 결과가 나온 일정. 쉬는 날 뒤 첫 출근길은 마지막 알림 뒤 나온 것까지(core/result untoldSince) */
 const RESULT_WINDOW_MS = 36 * 3600_000;
+/** 출근길 이슈로 꼭 다룰 결과 수 */
+const NIGHT_MAX = 3;
 
 /**
  * 브리핑 앞 36시간 안에 결과가 나온 리포트 일정(이번 주·지난주): '12월 10일(수) 미국 FOMC: 결과 … (시장 예상 0.25%p 인상) → 예상대로 인상했어요'.
@@ -1563,22 +1568,26 @@ const RESULT_WINDOW_MS = 36 * 3600_000;
  */
 async function recentResults(date: string, slot: 'am' | 'pm'): Promise<{ line: string; title: string; night: boolean }[]> {
   const at = Date.parse(`${date}T${slot === 'pm' ? '17:10' : '07:10'}:00+09:00`);
+  const from = slot === 'am' ? Math.min(at - RESULT_WINDOW_MS, untoldSince(date)) : at - RESULT_WINDOW_MS;
   const thisWeek = mondayOf(date);
   const { data, error } = await db.from('report_outlooks').select('data').in('start_date', [plusDays(thisWeek, -7), thisWeek]);
   if (error) throw new Error(error.message);
-  const out: { t: number; line: string; title: string }[] = [];
+  const out: { at: number; rank: number; line: string; title: string }[] = [];
   for (const row of (data ?? []) as { data: Outlook }[]) {
     const o = row.data;
     if (o?.v !== 1) continue;
     for (const [k, r] of Object.entries(o.results ?? {})) {
       const t = Date.parse(r.at);
       const e = o.events?.[Number(k)];
-      if (!e || !(t <= at && t > at - RESULT_WINDOW_MS)) continue;
-      out.push({ t, title: e.title.split(/[,，]/)[0]!, line: `${eventDateLabel(e.date)} ${e.title}: 결과 ${r.headline}${r.expected ? ` (${expectNote(r.expected, shownPrev(e, r))})` : ''}${r.call ? ` → ${r.call}` : ''}` });
+      if (!e || !(t <= at && t >= from)) continue;
+      // 이름만 넘긴다: 제목 뒷마디의 기준 숫자('…수출, 100.2% 웃돌면 반도체 기대')를 AI가 시장 예상으로 읽었다(2027-01-01 알림 '시장 예상 100.2% 웃돈', core/expect-claim)
+      const title = e.title.split(/[,，]/)[0]!;
+      out.push({ at: t, rank: resultRank(e, r), title, line: `${eventDateLabel(e.date)} ${title}: 결과 ${r.headline} (${eventBasis(e, r)})${r.call ? ` → ${r.call}` : ''}` });
     }
   }
-  // 전날 17:10 뒤(출근길 07:10의 14시간 앞)
-  return out.sort((a, b) => a.t - b.t).map(({ t, line, title }) => ({ line, title, night: t > at - 14 * 3600_000 }));
+  // 꼭 이슈로 다룰 것: 전날 17:10 뒤 나온 것과 쉬는 사이 나온 큰 것. 알림 제목이 되는 결과와 같은 범위다
+  const night = new Set(slot === 'am' ? morningResults(out, date, NIGHT_MAX) : []);
+  return out.sort((a, b) => a.at - b.at).map((x) => ({ line: x.line, title: x.title, night: night.has(x) }));
 }
 
 type RawInsight = {

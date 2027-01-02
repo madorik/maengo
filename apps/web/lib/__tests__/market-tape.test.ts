@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ewyLine, flowLine, fxLine, krCloseLine, parseCloses, parseOfficialCloses, parseQuote, pctText, previewQuotes, quoteNote, quoteStats, recordLine, scriptBoard, us10yLine, usCloseLine, withNotes, type DailyClose } from '../market-tape';
+import { ewyLine, flowLine, fxLine, krCloseLine, oilSettle, parseCloses, parseOfficialCloses, parseQuote, pctText, previewQuotes, quoteNote, quoteStats, recordLine, scriptBoard, us10yLine, usCloseLine, withNotes, type DailyClose } from '../market-tape';
 
 // 2026-12-24 네이버 증권 실제 답(필요한 칸만)
 const nasdaq = { closePrice: '25,028.96', compareToPreviousClosePrice: '282.98', fluctuationsRatio: '1.14', localTradedAt: '2026-12-23T17:15:59-05:00', marketStatus: 'CLOSE', compareToPreviousPrice: { code: '2', name: 'RISING' } };
@@ -248,4 +248,13 @@ test('앵커에 넘기는 누가·업종은 부호를 말로 바꾼다(2026-12-2
   });
   assert.equal(spokenClose({ who: '외국인 −3,987억 원(3거래일 연속 순매도)', where: '' }).who, '외국인 3,987억 원 순매도, 3거래일 연속');
   assert.deepEqual(spokenClose({ who: '', where: '' }), {});
+});
+
+test('유가 정산가: 전일 값에 적힌 날짜가 그날일 때, 아니면 장이 닫힌 그날 값(2027-01-02)', () => {
+  const info = (keyDesc: string) => [{ code: 'openPrice', keyDesc, value: '77.43' }, { code: 'lastClosePrice', keyDesc, value: '80.87' }];
+  const live = { closePrice: '81.20', localTradedAt: '2027-01-04T02:10:00-06:00', marketStatus: 'OPEN' };
+  assert.equal(oilSettle({ ...live, marketIndexTotalInfos: info('2026.12.31.') }, '2026-12-31'), 80.87);
+  assert.equal(oilSettle({ ...live, marketIndexTotalInfos: info('2027.01.04.') }, '2026-12-31'), null);
+  assert.equal(oilSettle({ closePrice: '80.87', localTradedAt: '2026-12-31T16:00:00-06:00', marketStatus: 'CLOSE' }, '2026-12-31'), 80.87);
+  assert.equal(oilSettle(null, '2026-12-31'), null);
 });

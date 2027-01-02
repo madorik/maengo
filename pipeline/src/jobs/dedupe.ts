@@ -1,7 +1,8 @@
-import { db, check, fromVector, selectAll, toVector } from '../lib/db';
+import { db, check, fromVector, inChunks, selectAll, toVector } from '../lib/db';
 import { canMerge } from '../lib/assign';
 import { cosine } from '../lib/vec';
 import { HOUR, type Ctx } from '../lib/ctx';
+import { repointItems, type StoredItem } from '../lib/repoint';
 
 // 7-1. dedupe: 요약이 끝난 묶음끼리 한국어 요약 벡터를 비교해 같은 소식을 합친다.
 // 원문 임베딩은 영어 기사와 한국어 기사가 0.79 정도로 갈려 cluster 단계에서 못 묶는 경우가 있다.
@@ -66,6 +67,8 @@ export async function dedupe(ctx: Ctx) {
     const k = keep.cluster_id;
     // 받은 피드 줄을 먼저 돌린다(뒤의 지우기 다음에 실패하면 요약 없는 피드 줄이 남았다, 2026-12-04 리뷰)
     await repointFeeds(d, k);
+    await repointCommon(ctx, d, k);
+    await repointMarks(d, k).catch((e: unknown) => ctx.log(`읽음·북마크 옮기기 실패(#${d} → #${k}): ${String((e as Error)?.message ?? e).slice(0, 160)}`));
     check(await db.from('items').update({ cluster_id: k }).eq('cluster_id', d), 'items move');
     check(await db.from('clusters').update({ size: keep.clusters.size + dup.clusters.size }).eq('id', k), 'clusters size');
     keep.clusters.size += dup.clusters.size;
@@ -96,4 +99,51 @@ async function repointFeeds(dup: number, keep: number): Promise<void> {
     check(await db.from('feeds').delete().eq('user_id', r.user_id).eq('date', r.date).eq('rank', r.rank), 'feeds dup delete');
   }
   check(await db.from('feeds').update({ cluster_id: keep }).eq('cluster_id', dup), 'feeds repoint');
+}
+
+/**
+ * 공통 브리핑 목록(briefing_common)의 묶음도 남긴 묶음으로 돌린다. 이 목록을 그대로 둬서 이미 전한 소식이 다시 골라졌다(2027-01-02 점검):
+ * 12-31 출근길의 'FOMC 의사록'이 낮에 다른 묶음으로 합쳐졌는데, '이미 전한 것'엔 옛 번호만 있어 퇴근길에 같은 소식이 또 나갔다. 늦게 받는 사람은 요약이 지워진 묶음을 받았다.
+ * 실패해도 합치기는 이어 간다(벡터로 한 번 더 거른다, deliveries.ts isTwin)
+ */
+async function repointCommon(ctx: Ctx, dup: number, keep: number): Promise<void> {
+  const { data, error } = await db.from('briefing_common').select('date,slot,items').contains('items', JSON.stringify([{ c: dup }]));
+  if (error) {
+    ctx.log(`공통 목록 읽기 실패(합친 묶음 #${dup}): ${error.message}`);
+    return;
+  }
+  for (const r of (data ?? []) as { date: string; slot: string; items: StoredItem[] }[]) {
+    const items = repointItems(r.items, dup, keep);
+    if (!items) continue;
+    const { error: failed } = await db.from('briefing_common').update({ items }).eq('date', r.date).eq('slot', r.slot);
+    if (failed) ctx.log(`공통 목록 고치기 실패(${r.date} ${r.slot}, #${dup} → #${keep}): ${failed.message}`);
+  }
+}
+
+/**
+ * 읽음·들음·북마크(reads), 알아요·덜 받기(feedback), 플레이리스트도 남긴 묶음으로 옮긴다(2027-01-02 점검): 피드 줄만 옮겨서, 아침에 읽은 소식이 오후에 합쳐지면
+ * 다시 '안 읽음'이 되고 북마크는 보관함에서 사라졌다(최근 14일 24명 74건). 두 묶음에 기록이 다 있으면 먼저 읽은 때를 남기고 하나로 합친다
+ */
+async function repointMarks(dup: number, keep: number): Promise<void> {
+  type Read = { user_id: string; read_at: string | null; listened_at: string | null; starred: boolean | null };
+  const first = (a: string | null, b: string | null) => (a && b ? (a < b ? a : b) : (a ?? b));
+  const reads = await selectAll<Read>((f, t) => db.from('reads').select('user_id,read_at,listened_at,starred').eq('cluster_id', dup).order('user_id').range(f, t));
+  await inChunks(reads, 100, async (chunk) => {
+    const users = chunk.map((r) => r.user_id);
+    const has = new Map((check(await db.from('reads').select('user_id,read_at,listened_at,starred').eq('cluster_id', keep).in('user_id', users), 'reads keep') as Read[]).map((r) => [r.user_id, r]));
+    const rows = chunk.map((r) => {
+      const k = has.get(r.user_id);
+      return { user_id: r.user_id, cluster_id: keep, read_at: first(r.read_at, k?.read_at ?? null), listened_at: first(r.listened_at, k?.listened_at ?? null), starred: !!r.starred || !!k?.starred };
+    });
+    check(await db.from('reads').upsert(rows, { onConflict: 'user_id,cluster_id' }), 'reads move');
+    check(await db.from('reads').delete().eq('cluster_id', dup).in('user_id', users), 'reads dup delete');
+  });
+  for (const table of ['feedback', 'playlist_items'] as const) {
+    const mine = check(await db.from(table).select('user_id').eq('cluster_id', dup), `${table} read`) as { user_id: string }[];
+    if (!mine.length) continue;
+    const has = new Set((check(await db.from(table).select('user_id').eq('cluster_id', keep), `${table} keep`) as { user_id: string }[]).map((r) => r.user_id));
+    const move = mine.map((r) => r.user_id).filter((u) => !has.has(u));
+    await inChunks(move, 100, async (users) => check(await db.from(table).update({ cluster_id: keep }).eq('cluster_id', dup).in('user_id', users), `${table} move`));
+    check(await db.from(table).delete().eq('cluster_id', dup), `${table} dup delete`);
+  }
 }

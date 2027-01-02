@@ -9,7 +9,7 @@ import { pressTitle } from "@maengo/core/title";
 import { IconChevronRight } from "@/components/icons";
 import { CalendarDate, EventWhen } from "./blocks";
 import { DeepListen, DeepListenLocked } from "./DeepListen";
-import { ExpectLine, GhostLines, Marked, OutcomeList, ResultLocked, ResultNote } from "./Outcome";
+import { ExpectLine, GhostLines, Marked, OutcomeList, ResultNote } from "./Outcome";
 import { figureText, keepNumbers } from "@/lib/insight-card";
 import { Signed } from "@/components/ui/Signed";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
@@ -17,7 +17,7 @@ import { ReportSection } from "./parts";
 
 // 이번 주 리포트 '딥리서치' 한 편(2026-12-01 사용자: 블로그 예산안 분석 글처럼 '전문 애널리스트가 정리해 주는 방식'으로). 위에서부터:
 // 머리(달력·제목·기준 시각) → 시장 예상 한 줄(있으면, 2026-12-09) → 세 줄 요약 → 숫자로 보기 → 쟁점과 양쪽 입장 → 지난 기록 → 결과에 따른 시나리오 → 결과 때 확인할 숫자 → 참고한 기사.
-// Premium은 전부(ReportDeep), Free는 세 줄 요약·숫자로 보기·참고한 기사와 가린 칸의 이름(ReportDeepFree, 글은 서버가 보내지 않는다 deepPreview).
+// Premium은 전부(ReportDeep), Free는 결과·세 줄 요약·숫자로 보기·참고한 기사와 가린 칸의 이름(ReportDeepFree, 글은 서버가 보내지 않는다 deepPreview).
 // 숫자는 만들 때 읽은 기사 원문에 있는 값만 남는다(core/deep.ts cleanDeep). 글은 모두에게 같다(report_outlooks.data.deep)
 
 function DeepHead({ event, deep }: { event: OutlookEvent; deep: Pick<OutlookDeep, "asOf" | "sources"> }) {
@@ -213,14 +213,14 @@ export function ReportDeep({
 
 /** Free: 세 줄 요약·숫자로 보기·참고한 기사. 나머지 칸은 이름과 왕관 달린 빈 줄(글은 서버가 보내지 않는다) */
 export function ReportDeepFree({ start, event, preview, result, followOpen = false }: { start: string; event: OutlookEvent; preview: DeepPreview; result?: OutlookResult; followOpen?: boolean }) {
-  // 시장 예상은 Free에게도(일정 카드·종 '시장 예상은 X였어요. 실제는 Premium에서'와 이어지게, 2026-12-09). 실제 결과는 아래에서 가린다
+  // 시장 예상은 Free에게도(일정 카드·종 '시장 예상은 X였어요. 실제는 Premium에서'와 이어지게, 2026-12-09)
   const expect = shownExpect(event, result);
   return (
     <article className="flex flex-col gap-10">
       <DeepHead event={event} deep={preview} />
       {expect && <ExpectLine value={expect} prev={shownPrev(event, result)} past={!!result} className="-mt-4" />}
-      {/* 결과 글은 Premium(2026-12-05 '프리가 결과를 다 볼 수 있어, 가려 줘'): '결과 · 시각'과 왕관·빈 줄만 */}
-      {result && <ResultLocked at={result.at} className="-mt-4" />}
+      {/* 결과는 Free도 본다(2027-01-02). 나온 그때 알림만 Premium이라 그 한 줄을 붙인다 */}
+      {result && <ResultNote result={result} free className="-mt-4" />}
       {followOpen && <FollowRow start={start} index={-1} on={false} premium={false} />}
       {preview.listenMinutes && (
         <div className="-mt-4">
@@ -233,9 +233,9 @@ export function ReportDeepFree({ start, event, preview, result, followOpen = fal
       {preview.locked.length > 0 && (
         <section aria-labelledby="deep-locked" className="border-y border-line pb-5 pt-[22px]">
           <h2 id="deep-locked" className="text-[19px] font-extrabold leading-[1.45] tracking-[-0.04em]">
-            쟁점과 시나리오까지 Premium에서
+            쟁점과 자세한 까닭까지 Premium에서
           </h2>
-          <p className="mt-1.5 text-[15px] font-medium leading-[1.6] text-ink/80">양쪽 입장과 근거, 결과에 따라 달라지는 것, 결과가 나올 때 확인할 숫자까지 볼 수 있어요.</p>
+          <p className="mt-1.5 text-[15px] font-medium leading-[1.6] text-ink/80">양쪽 입장과 근거, 시나리오마다 자세한 까닭, 결과가 나올 때 확인할 숫자까지 볼 수 있어요.</p>
           <ul className="mt-4 flex flex-col gap-5">
             {preview.locked.map((l) => (
               <li key={l.label}>

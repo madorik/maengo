@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { URGENT_NAME, URGENT_PREVIEW_TAIL, urgentMove } from "@maengo/core/urgent";
 import { noteUrgentPreviewDone } from "@/app/actions";
 import { Crown, IconChevronRight, IconClose, IconPause, IconPlay } from "@/components/icons";
@@ -17,7 +17,8 @@ import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { paraAt, paraStarts } from "@/lib/player/anchor-time";
-import { IDLE_ITEM, itemAudio } from "@/lib/player/item-audio";
+import { anchorArtwork, hideMedia, showMedia } from "@/lib/native/media";
+import { interrupted, onOtherPlaying, SOUND, tellPlaying } from "@/lib/player/sounds";
 
 // 1분 긴급 브리핑 토스트(2026-12-09 사용자 '상단에 영역을 추가하지 말고, toast 형태로 못보여줘?', core/urgent.ts).
 // 화면 위에 남색 알림으로 내려온다(같은 날 '상단에 띄워야 눈에 잘 띄지 않나?': 휴대폰 알림처럼 위, 아래는 플레이어 버튼·메뉴·되돌리기 알림이 있다).
@@ -98,7 +99,6 @@ function UrgentToastHost() {
   const { voice } = useProfile();
   const player = usePlayer();
   const anchor = useAnchor();
-  const item = useSyncExternalStore(itemAudio.subscribe, itemAudio.snapshot, () => IDLE_ITEM);
   const audioRef = useRef<HTMLAudioElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const startedRef = useRef(false);
@@ -254,11 +254,29 @@ function UrgentToastHost() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, close]);
 
-  // 오늘 소식·앵커 브리핑·글 듣기가 소리를 내기 시작하면 이쪽은 멈춘다
+  // 오늘 소식·앵커 브리핑·글 듣기·딥리서치가 소리를 내기 시작하면 이쪽은 멈춘다
+  useEffect(() => onOtherPlaying(SOUND.urgent, () => audioRef.current?.pause()), []);
+
+  // 잠금 화면·안드로이드 알림 자리(2027-01-02: 안드로이드는 이 자리가 없으면 화면을 끄는 순간 소리가 멈춘다, lib/native/media.ts)
+  const live = open && !!data && (on || status === "paused");
+  const title = data?.title ?? "";
   useEffect(() => {
-    const a = audioRef.current;
-    if (a && !a.paused && (player.status === "playing" || anchor.status === "playing" || item.status === "playing")) a.pause();
-  }, [player.status, anchor.status, item.status]);
+    if (!live) return hideMedia("urgent");
+    showMedia(
+      "urgent",
+      { title, album: URGENT_NAME, playing: on, position: audioRef.current?.currentTime ?? 0, duration: durMs / 1000, rate: 1, ...anchorArtwork(voice) },
+      (action, seekTime) => {
+        const a = audioRef.current;
+        if (!a) return;
+        if (action === "play") void a.play().catch(() => {});
+        else if (action === "pause") a.pause();
+        else if (action === "seekbackward") a.currentTime = Math.max(0, a.currentTime - 15);
+        else if (action === "seekforward") a.currentTime = a.currentTime + 15;
+        else if (action === "seekto" && seekTime !== undefined) a.currentTime = seekTime;
+      },
+    );
+  }, [live, on, title, durMs, voice]);
+  useEffect(() => () => hideMedia("urgent"), []);
 
   if (!open || !data) return null;
   const src = withBase(`/api/urgent/audio?d=${data.date}&n=${data.level}&voice=${voice}`);
@@ -273,9 +291,8 @@ function UrgentToastHost() {
     const a = audioRef.current;
     if (!a) return;
     // 다른 소리를 먼저 멈춘다(누르는 순간 play()를 불러야 iOS가 소리를 낸다)
-    if (player.status === "playing") player.pause();
+    if (player.status === "playing" || player.preparing || player.starting) player.pause();
     if (anchor.status === "playing" || anchor.status === "loading") anchor.pause();
-    if (item.status === "playing") itemAudio.pause();
     if (status === "done" || status === "error") {
       if (status === "error") a.load();
       a.currentTime = 0;
@@ -289,7 +306,7 @@ function UrgentToastHost() {
       setPosMs(fromMs);
     }
     setStatus("loading");
-    a.play().catch(() => setStatus("error"));
+    a.play().catch((e: unknown) => !interrupted(e) && setStatus("error"));
     if (!startedRef.current) {
       startedRef.current = true;
       track("listen_start", { mode });
@@ -425,6 +442,8 @@ function UrgentToastHost() {
         ref={audioRef}
         src={src}
         preload="none"
+        // 글 듣기·딥리서치가 소리를 내고 있으면 멈추게 한다
+        onPlay={() => tellPlaying(SOUND.urgent)}
         onPlaying={() => setStatus("playing")}
         onWaiting={() => setStatus("loading")}
         onPause={(e) => {

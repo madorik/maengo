@@ -254,13 +254,16 @@ export interface WeekEvent {
   open: boolean;
 }
 
-/** 막 나온 일정 결과 한 줄(오늘 화면 '오늘 일정' 자리, 2026-12-26). short는 Premium에게만 서버가 넣는다 */
+/** 막 나온 일정 결과 한 줄(오늘 화면 '오늘 일정' 자리, 2026-12-26) */
 export interface JustOut {
   start: string;
   index: number;
   /** 일정 이름('일본은행 금융정책회의') */
   title: string;
-  short?: string;
+  /** 결과 한 줄('1.5%로 인상, 예상대로') */
+  short: string;
+  /** 결과를 알아챈 때(ms) */
+  at: number;
 }
 
 /**

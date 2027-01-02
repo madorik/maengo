@@ -30,6 +30,16 @@ export const NOTE_KEYS = { pm: ["kospi", "kosdaq", "usdkrw"], am: ["nasdaq", "sp
 const INDEXES: ReadonlySet<MarketKey> = new Set(["kospi", "kosdaq", ...US_INDEXES]);
 export const isIndex = (k: MarketKey) => INDEXES.has(k);
 
+/**
+ * 지금 적을 장: 아침 7시~정오엔 어젯밤 뉴욕, 오후 5시부터 오늘 국내.
+ * 2027-01-02 전엔 17시 5분 뒤라 17:00 정각 틱을 건너뛰고, 17:10 틱은 브리핑을 만드느라 시간이 모자라 늘 17:30에야 적었다.
+ * 퇴근길 알림을 연 37번 중 14번이 17:30 전이라 '코스피, 왜 그랬는지 분석 보기'가 빈손으로 열릴 뻔했다
+ */
+export function noteSlot(now: Date): keyof typeof NOTE_KEYS | null {
+  const h = (now.getUTCHours() + 9) % 24;
+  return h >= 17 ? 'pm' : h >= 7 && h < 12 ? 'am' : null;
+}
+
 /** 까닭을 뒷받침하는 기사(원문 주소) */
 export interface NoteSource {
   id: number;
@@ -54,7 +64,7 @@ export interface MarketNote {
   /** 그래프에 붙일 짧은 이름('수출통제법'). 없으면 빈 글 */
   tag: string;
   sources: NoteSource[];
-  /** 기사 본문으로 쓴 분석(Premium). 재검토를 못 했거나 쓸 것이 없으면 null */
+  /** 기사 본문으로 쓴 분석. 재검토를 못 했거나 쓸 것이 없으면 null */
   detail?: MarketDetail | null;
   review?: MarketReview | null;
 }
@@ -92,6 +102,66 @@ export const slashDay = (day: string) => `${Number(day.slice(5, 7))}/${Number(da
 export function whenText(key: MarketKey, q: Pick<Quote, "day" | "time" | "closed">): string {
   if (isIndex(key)) return q.closed ? `${slashDay(q.day)} 마감` : `${slashDay(q.day)} ${q.time} 장중`;
   return `${slashDay(q.day)} ${q.time}`.trim();
+}
+
+/** 글 속 숫자 앞에서 어느 시장 이야기인지 찾는 이름 */
+const SAID_AS: readonly [MarketKey | "other", RegExp][] = [
+  ["us10y", /국채|10년물|금리/g],
+  ["wti", /유가|WTI|원유/gi],
+  ["other", /나스닥|S&P\s?500|다우|반도체지수|코스피|코스닥|환율|원\/달러|달러\s?(?:인덱스|지수)|브렌트|금값|비트코인/gi],
+];
+/** 글의 at 자리 숫자가 어느 시장의 것인지: 같은 문장에서 바로 앞에 나온 시장 이름. 없으면 null */
+function saidOf(text: string, at: number): MarketKey | "other" | null {
+  const back = text.slice(0, at).split(/[.!?]\s|\n/).at(-1)!.slice(-48);
+  let best: { key: MarketKey | "other"; at: number } | null = null;
+  for (const [key, re] of SAID_AS) for (const m of back.matchAll(re)) if (!best || m.index > best.at) best = { key, at: m.index };
+  return best?.key ?? null;
+}
+
+/** 밤사이 값의 최종 마감: prev는 그 앞 거래일 마감(모르면 null) */
+export interface FinalClose {
+  key: MarketKey;
+  value: number;
+  prev: number | null;
+}
+
+/**
+ * 아침에 적은 미국 10년물·유가를 최종 마감 값으로 맞춘다(2027-01-02). 아침 7시의 값은 아직 움직이던 값이라 나흘 중 이틀은 금리의 방향까지 반대로 남았고,
+ * 유가는 같은 화면의 분석 글(기사 정산가 76.36달러)과 달랐다(77.07달러). 바뀐 줄만 돌려준다.
+ * 방향이 달라지면 까닭과 분석을 지우고(다른 쪽을 설명한 글이다), 같으면 글 속의 옛 숫자를 새 숫자로 바꾼다. rows는 같은 날 것.
+ * 우연히 같은 다른 시장의 숫자(나스닥도 유가도 1.10%)는 건드리지 않게, 바로 앞에 나온 시장 이름이 그 시장일 때만 바꾼다(이름이 없으면 그 시장의 글일 때만)
+ */
+export function settleNotes(rows: readonly MarketNote[], finals: readonly FinalClose[]): MarketNote[] {
+  const moved = finals.flatMap((f) => {
+    const old = rows.find((r) => r.key === f.key);
+    if (!old) return [];
+    const change = f.prev ? f.value - f.prev : old.change == null ? null : old.change + (f.value - old.value);
+    const pct = change == null ? 0 : Math.round((change / (f.value - change)) * 10_000) / 100;
+    const now = { ...old, value: f.value, change, pct };
+    return valueText(f.key, old.value) === valueText(f.key, now.value) && moveText(f.key, old) === moveText(f.key, now) ? [] : [{ old, now }];
+  });
+  if (!moved.length) return [];
+  const way = (n: MarketNote) => (/^[+−]/.exec(moveText(n.key, n))?.[0] ?? "");
+  const swaps = moved.flatMap(({ old, now }): { key: MarketKey; re: RegExp; to: string }[] => {
+    const at = (n: number, digits: number, unit = "") => new RegExp(`(?<![\\d.])${Math.abs(n).toFixed(digits).replace(".", "\\.")}(?!\\d)${unit}`, "g");
+    const rate = old.key === "us10y";
+    const moves = old.change == null || now.change == null ? [] : rate ? [{ re: at(old.change, 2, "(?=\\s?%(?:p|포인트))"), to: Math.abs(now.change).toFixed(2) }] : [{ re: at(old.pct, 2, "(?=%)"), to: Math.abs(now.pct).toFixed(2) }];
+    return [{ re: at(old.value, 2), to: now.value.toFixed(2) }, ...moves].map((x) => ({ key: old.key, ...x }));
+  });
+  return rows.flatMap((r) => {
+    const retell = (t: string) => swaps.reduce((s, { key, re, to }) => s.replace(re, (m: string, at: number, whole: string) => ((saidOf(whole, at) ?? r.key) === key ? to : m)), t);
+    const mine = moved.find((m) => m.now.key === r.key);
+    const base = mine ? mine.now : r;
+    const turned = !!mine && !!r.why && way(mine.old) !== way(mine.now);
+    const next: MarketNote = turned
+      ? { ...base, why: "", tag: "", sources: [], detail: null }
+      : {
+          ...base,
+          why: retell(base.why),
+          detail: base.detail ? { ...base.detail, lead: retell(base.detail.lead), counter: retell(base.detail.counter), points: base.detail.points.map((p) => ({ ...p, title: retell(p.title), text: retell(p.text) })) } : (base.detail ?? null),
+        };
+    return mine || JSON.stringify([next.why, next.detail]) !== JSON.stringify([r.why, r.detail ?? null]) ? [next] : [];
+  });
 }
 
 const RUN = ["", "", "이틀째", "사흘째", "나흘째", "닷새째"];
@@ -149,17 +219,15 @@ export function cleanTag(raw: unknown, source: string): string {
 export interface BigDay {
   day: string;
   pct: number;
-  /** 까닭. Free의 지난 날은 서버가 비워 보낸다(locked) */
   why: string;
   tag: string;
-  locked: boolean;
 }
 
 /** 이보다 작게 움직인 날은 '크게 움직인 날'이 아니다(환율·금리는 폭이 작다) */
 const BIG_MIN = 1;
 
-/** 크게 움직인 날: 까닭이 남아 있는 날 가운데 등락이 큰 순으로 n개를 골라 최근부터. 마지막 까닭(latest) 말고는 Premium만 까닭을 받는다 */
-export function bigDays(notes: readonly MarketNote[], key: MarketKey, latest: string, premium: boolean, n = 4): BigDay[] {
+/** 크게 움직인 날: 까닭이 남아 있는 날 가운데 등락이 큰 순으로 n개를 골라 최근부터 */
+export function bigDays(notes: readonly MarketNote[], key: MarketKey, n = 4): BigDay[] {
   // 금리의 등락률(%)은 금리 수준의 비율이라 읽는 사람을 헷갈리게 한다
   if (key === "us10y") return [];
   const min = isIndex(key) ? BIG_MIN : key === "usdkrw" ? 0.7 : 2;
@@ -168,13 +236,10 @@ export function bigDays(notes: readonly MarketNote[], key: MarketKey, latest: st
     .sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct))
     .slice(0, n)
     .sort((a, b) => b.day.localeCompare(a.day))
-    .map((x) => {
-      const locked = !premium && x.day !== latest;
-      return { day: x.day, pct: x.pct, why: locked ? "" : x.why, tag: locked ? "" : x.tag, locked };
-    });
+    .map((x) => ({ day: x.day, pct: x.pct, why: x.why, tag: x.tag }));
 }
 
-/** 그 시장에 마지막으로 적힌 까닭(장중이면 지난 마감 것). 이날 것은 Free도 까닭 한 줄과 기사를 본다 */
+/** 그 시장에 마지막으로 적힌 까닭(장중이면 지난 마감 것) */
 export const latestNote = (notes: readonly MarketNote[], key: MarketKey, day: string): MarketNote | null =>
   notes.filter((x) => x.key === key && x.why && x.day <= day).sort((a, b) => b.day.localeCompare(a.day))[0] ?? null;
 

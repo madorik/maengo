@@ -2,8 +2,6 @@ import Link from "next/link";
 import { publishedLabel } from "@maengo/core/kst";
 import { pressTitle } from "@maengo/core/title";
 import { IconChevronRight, IconExternal } from "@/components/icons";
-import { Fuzz } from "@/components/report/Outcome";
-import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { MARKET_NAME, sharedWhy, slashDay, whyTitle, type BigDay, type ChartGeo, type MarketKey } from "@/lib/market-board";
 import { pctText } from "@/lib/market-tape";
 import { keepNumbers } from "@/lib/insight-card";
@@ -44,26 +42,13 @@ export function MarketChart({ geo, name, navy = false }: { geo: ChartGeo; name: 
   );
 }
 
-function Offer({ title, from }: { title: string; from: string }) {
-  return (
-    <div className="border-t border-line pt-5">
-      <p className="break-keep text-[17px] font-extrabold leading-[1.45] tracking-[-0.03em]">{title}</p>
-      <Link href={`/premium?from=${from}`} className="btn mt-3 h-[52px] w-full">
-        네, Premium으로 볼게요
-      </Link>
-    </div>
-  );
-}
-
-/** 크게 움직인 날, 왜 그랬나. 누르면 그날의 분석과 기사. Free는 지난 날 까닭이 흐리고(서버가 보내지 않는다) 아래에서 묻는다(위에서 이미 물었으면 offer=false) */
-export function BigDays({ market, days, offer = true }: { market: MarketKey; days: BigDay[]; offer?: boolean }) {
+/** 크게 움직인 날, 왜 그랬나. 누르면 그날의 분석과 기사 */
+export function BigDays({ market, days }: { market: MarketKey; days: BigDay[] }) {
   if (!days.length) return null;
-  const locked = days.some((d) => d.locked);
   return (
     <section aria-labelledby="big-days" className="px-5 pb-4 pt-6">
-      <h2 id="big-days" className="flex items-center gap-1.5 text-[19px] font-extrabold tracking-[-0.035em]">
+      <h2 id="big-days" className="text-[19px] font-extrabold tracking-[-0.035em]">
         크게 움직인 날, 왜 그랬나
-        {locked && <PremiumBadge className="[&_svg]:size-5" />}
       </h2>
       <ul className="mt-1.5">
         {days.map((d) => (
@@ -71,56 +56,42 @@ export function BigDays({ market, days, offer = true }: { market: MarketKey; day
             <Link href={`/market/${market}/${d.day}`} className="grid grid-cols-[56px_62px_minmax(0,1fr)_16px] items-baseline gap-1.5 py-3 text-ink no-underline">
               <span className="text-[13px] font-semibold tabular-nums text-sub">{slashDay(d.day)}</span>
               <span className={`text-[15.5px] font-extrabold tabular-nums ${tone(d.pct)}`}>{pctText(d.pct)}</span>
-              <span className="min-w-0 break-keep text-[15px] font-semibold leading-[1.45]">{d.locked ? <Fuzz fake="그날 시장을 움직인 소식" /> : keepNumbers(d.why)}</span>
+              <span className="min-w-0 break-keep text-[15px] font-semibold leading-[1.45]">{keepNumbers(d.why)}</span>
               <IconChevronRight className="size-4 self-center text-sub" />
             </Link>
           </li>
         ))}
       </ul>
-      {locked && offer && <Offer title="지난 급등락, 왜 그랬는지 볼까요?" from="market_days" />}
     </section>
   );
 }
 
-/** Free 자리에 흐리게 보이는 가짜 분석(진짜 글은 서버가 보내지 않는다) */
-const FAKE = [
-  { title: "가장 크게 움직인 까닭 한마디", text: "그날 나온 소식이 어떤 업종과 종목을 얼마나 움직였는지, 누가 얼마나 사고팔았는지 기사로 정리" },
-  { title: "함께 작용한 두 번째 까닭", text: "환율과 금리, 해외 증시가 이날 시장에 어떻게 이어졌는지 숫자와 함께 정리" },
-];
-
 /** 하루의 분석(2026-12-26 사용자 '실제 기사라던가 분석된 내용이 들어가야해'): 무슨 일 → 까닭 둘셋 → 반대로 작용한 것 → 읽은 기사 */
 export function WhyDetail({ data, showWhy }: { data: MarketWhy; showWhy: boolean }) {
-  const { detail: d, locked } = data;
-  const past = locked && !data.why;
+  const { detail: d } = data;
   return (
     <>
-      {(d || locked || (showWhy && data.why)) && (
+      {(d || (showWhy && data.why)) && (
         <section aria-labelledby="market-why" className="border-t-[9px] border-band px-5 pb-6 pt-6">
-          <h2 id="market-why" className="flex items-center gap-1.5 text-[19px] font-extrabold tracking-[-0.035em]">
+          <h2 id="market-why" className="text-[19px] font-extrabold tracking-[-0.035em]">
             {whyTitle(data.day, data.sign)}
-            {locked && <PremiumBadge className="[&_svg]:size-5" />}
           </h2>
-          {showWhy && (data.why || past) && (
+          {showWhy && data.why && (
             <p className="mt-2 break-keep text-[18px] font-bold leading-[1.45] tracking-[-0.03em]">
-              {data.why ? <span className="outcome-mark">{keepNumbers(data.why)}</span> : <Fuzz fake="그날 시장을 움직인 소식 한 줄" />}
+              <span className="outcome-mark">{keepNumbers(data.why)}</span>
             </p>
           )}
           {d && <p className="mt-2 break-keep text-[16px] font-medium leading-[1.65] tracking-[-0.02em]">{keepNumbers(d.lead)}</p>}
-          {(d?.points ?? (locked ? FAKE : [])).map((p) => (
+          {d?.points.map((p) => (
             <div key={p.title} className="mt-5">
-              <h3 className="break-keep text-[17px] font-extrabold leading-[1.45] tracking-[-0.03em]">{d ? keepNumbers(p.title) : <Fuzz fake={p.title} />}</h3>
-              <p className="mt-1 break-keep text-[16px] font-medium leading-[1.65] tracking-[-0.02em] text-ink/85">{d ? keepNumbers(p.text) : <Fuzz fake={p.text} />}</p>
+              <h3 className="break-keep text-[17px] font-extrabold leading-[1.45] tracking-[-0.03em]">{keepNumbers(p.title)}</h3>
+              <p className="mt-1 break-keep text-[16px] font-medium leading-[1.65] tracking-[-0.02em] text-ink/85">{keepNumbers(p.text)}</p>
             </div>
           ))}
           {d?.counter && (
             <div className="mt-5 border-t border-line pt-5">
               <h3 className="text-[17px] font-extrabold tracking-[-0.03em]">반대로 작용한 것</h3>
               <p className="mt-1 break-keep text-[16px] font-medium leading-[1.65] tracking-[-0.02em] text-ink/85">{keepNumbers(d.counter)}</p>
-            </div>
-          )}
-          {locked && (
-            <div className="mt-6">
-              <Offer title={past ? "이날 왜 그랬는지, 분석과 기사까지 볼까요?" : "왜 그랬는지, 기사로 정리한 분석까지 볼까요?"} from="market_why" />
             </div>
           )}
         </section>

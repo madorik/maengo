@@ -29,20 +29,21 @@ export type CouponOffer = { title: string; benefit: CouponBenefit; expiresAt: st
 const won = (krw: number, store: boolean) => (store ? `₩${krw.toLocaleString("ko-KR")}` : krwLabel(krw));
 
 /** 이 기기에서 쿠폰으로 살 수 있는지: 웹은 보여 주기만(결제는 앱), 안드로이드는 스토어에 쿠폰 혜택이 있을 때, 아이폰은 오퍼 코드 주소가 있을 때 */
-function couponUsable(s: ReturnType<typeof useStore>, coupon: CouponOffer, canBuy: (tag: string) => boolean): boolean {
+function couponUsable(s: ReturnType<typeof useStore>, coupon: CouponOffer, canBuy: ((tag: string) => boolean) | null): boolean {
   if (!coupon) return false;
   if (s.inApp === false) return true;
   if (!s.store?.premium) return false;
-  return coupon.appleUrl ? true : canBuy(coupon.playOfferTag);
+  return coupon.appleUrl ? true : !!canBuy?.(coupon.playOfferTag);
 }
 
-/** 안드로이드 스토어 상품에 쿠폰 혜택이 있는지(스토어를 불러온 뒤) */
-function useCouponOption(s: ReturnType<typeof useStore>) {
+/** 안드로이드 스토어 상품에 쿠폰 혜택이 있는지(스토어를 불러온 뒤). null이면 아직 모름 */
+function useCouponOption(s: ReturnType<typeof useStore>): ((tag: string) => boolean) | null {
   const [billing, setBilling] = useState<typeof import("@/lib/native/billing") | null>(null);
   useEffect(() => {
     if (s.inApp) void import("@/lib/native/billing").then(setBilling);
   }, [s.inApp]);
-  return (tag: string) => !!(billing && s.store?.premium && billing.canBuyWithCoupon(s.store.premium, tag));
+  const premium = s.store?.premium;
+  return billing && premium ? (tag) => billing.canBuyWithCoupon(premium, tag) : null;
 }
 
 // /premium 페이지의 앱 안 결제 조각. 웹 브라우저에서는 앱에서 살 수 있다는 것만 알린다(웹 결제는 없다).
@@ -381,6 +382,8 @@ export function PremiumBuy({
     else await buyCoupon();
   };
   const secondary = !!boostItem || !!couponOn;
+  // 넣은 할인 코드를 이 기기에서 못 쓰면(스토어에 그 혜택이 없음·애플 코드가 바닥남) 말없이 평소 가격만 보이지 않게 알린다(2027-01-02 점검)
+  const couponStuck = !repeat && !!coupon && !boostItem && !couponOn && canCoupon !== null;
 
   return (
     <div>
@@ -452,6 +455,14 @@ export function PremiumBuy({
       >
         {s.busy === premium.productId ? "결제 중" : trialDays ? `${trialDays}일 무료로 시작${secondary ? `(뒤에 월 ${premium.price})` : ""}` : `Premium 시작 · 월 ${premium.price}`}
       </button>
+      {couponStuck && (
+        <p role="status" className={`mt-2 text-center text-[13px] font-bold leading-[1.55] ${dark ? "text-white/72" : "text-sub"}`}>
+          넣으신 할인 코드를 이 기기에서는 쓸 수 없어요.
+          <Link href="/contact?c=billing" className="ml-1.5 underline">
+            문의하기
+          </Link>
+        </p>
+      )}
       {/* 2026-12-01 자동 결제·해지·환불 안내 문장은 뺐다(사용자 '불필요한 정보'). 체험은 결제 전 안내 팝업(TrialConsent)이 같은 내용을 체크받고 보여 준다.
           약관·개인정보 링크는 앱 심사(구독 화면에 링크)를 위해 맨 아래 버튼 밑에만 남긴다 */}
       {!dark && (
@@ -637,7 +648,7 @@ function ManageButton({ uid }: { uid: string }) {
 const KEEP_BENEFITS: [string, string][] = [
   ["결과가 나오면 바로 알림", "이번 주 일정과 '다음에 확인할 것'의 결과 기사가 나오는 그때"],
   ["장중 급변 땐 왜 그런지까지", "1분 긴급 브리핑에서 무슨 일인지에 더해 원인까지"],
-  ["이번 주 경제 일정 전부", "일정마다 결과에 따른 시나리오, 딥리서치 전체와 음성"],
+  ["딥리서치 전체와 음성", "이번 주 큰 일정의 쟁점과 시나리오를 깊게, 2분 음성으로도"],
   ["퇴근길 앵커 브리핑까지, 출퇴근 두 번 모두 듣기", "문장이 자연스럽게 이어지는 AI 목소리로, 소식 듣기도 제한 없이"],
 ];
 

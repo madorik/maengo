@@ -9,6 +9,7 @@ import { checkBooster } from "@/lib/booster-check";
 import { requestPlayerExpand, requestPlayerOpen } from "@/lib/float-dock";
 import { anchorArtwork, hideMedia, showMedia } from "@/lib/native/media";
 import { listenStep, paraAt, paraStarts } from "@/lib/player/anchor-time";
+import { onOtherPlaying, SOUND, tellPlaying } from "@/lib/player/sounds";
 import { briefingKey, setProgram } from "@/lib/player/program";
 import { useWaitVoice } from "@/lib/player/use-wait-voice";
 import { whenVisible } from "@/lib/when-visible";
@@ -112,14 +113,24 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const { data, briefingFree } = useToday();
   const firstToday = data.items[0]?.clusterId;
   const todayFree = firstToday != null && briefingFree(firstToday);
-  const date = data.date;
-  const slot = data.slot ?? "am";
-  // Free는 퇴근길(주말 오후)만 첫머리, 출근길은 끝까지(2026-12-25 core/briefing-script anchorFull). 가입 24시간 안이면 퇴근길도 끝까지(firstDayOf, 서버가 화면을 그릴 때 정한다)
-  const preview = !anchorFull(premium, slot, !!firstDay);
-  const key = briefingKey(date, slot);
   const [status, setStatus] = useState<AnchorStatus>("idle");
   const [posMs, setPosMs] = useState(0);
   const [durMs, setDurMs] = useState(0);
+  // 브리핑이 바뀌면(출근길 → 퇴근길) 새 브리핑을 처음부터. 소리가 나는 동안은 끊지 않고 다 듣거나 멈춘 뒤에 바꾼다
+  // (2027-01-02: 7시 5분에 어제 퇴근길을 듣던 사람은 출근길이 도착하는 순간 말 중간에 소리가 끊겼다. 오늘 소식 플레이어는 전부터 미뤘다)
+  const liveDate = data.date;
+  const liveSlot = data.slot ?? "am";
+  const liveKey = briefingKey(liveDate, liveSlot);
+  const [shown, setShown] = useState({ date: liveDate, slot: liveSlot, key: liveKey });
+  if (shown.key !== liveKey && status !== "playing" && status !== "loading") {
+    setShown({ date: liveDate, slot: liveSlot, key: liveKey });
+    setStatus("idle");
+    setPosMs(0);
+    setDurMs(0);
+  }
+  const { date, slot, key } = shown;
+  // Free는 퇴근길(주말 오후)만 첫머리, 출근길은 끝까지(2026-12-25 core/briefing-script anchorFull). 가입 24시간 안이면 퇴근길도 끝까지(firstDayOf, 서버가 화면을 그릴 때 정한다)
+  const preview = !anchorFull(premium, slot, !!firstDay);
   const [loaded, setLoaded] = useState<{ key: string; state: AnchorApi["scriptState"]; script: AnchorScript | null }>({ key: "", state: "idle", script: null });
   const [autoContinue, setAutoContinueState] = useState(() => {
     try {
@@ -136,13 +147,23 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const retryTimerRef = useRef<number | undefined>(undefined);
   /** 다시 걸 예정인 동안 true(그사이 거절된 play()가 '오류'로 바꾸지 않게) */
   const retryingRef = useRef(false);
+  /**
+   * 파일이 열리면 옮겨 갈 자리(그 파일 srcKey에서만): 끊긴 자리(초) 또는 고른 문단. 전엔 망이 끊겼다 이어지면 2분 30초를 듣던 사람도 처음부터 다시 들었고,
+   * 다 들은 뒤 문단을 누르면 거기가 아니라 처음부터 나왔다(2027-01-02)
+   */
+  const resumeRef = useRef<{ key: string; sec?: number; para?: number } | null>(null);
   const playerRef = useRef(player);
   const continueRef = useRef(autoContinue);
   const todayFreeRef = useRef(todayFree);
   const premiumRef = useRef(premium);
   const loadScriptRef = useRef<() => void>(() => {});
+  const playRef = useRef<() => void>(() => {});
+  const pauseRef = useRef<() => void>(() => {});
   /** 지금 브리핑(날짜·때)과, '들음'을 이미 남긴 브리핑(같은 브리핑은 한 번만) */
   const whereRef = useRef({ date, slot, key });
+  /** 듣는 동안 새 브리핑이 도착해 기다리는 중인지(다 들으면 오늘 소식으로 넘어가지 않고 새 브리핑을 보여 준다) */
+  const newerRef = useRef(false);
+  const startsRef = useRef<(ms: number) => number[]>(() => []);
   const heardRef = useRef("");
   /** 그 브리핑에서 어디까지 들었다고 남겼는지(25·50·75·100, 2026-12-12 듣기·읽기 점검) */
   const pctRef = useRef({ key: "", pct: 0 });
@@ -163,16 +184,9 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
     todayFreeRef.current = todayFree;
     premiumRef.current = premium;
     whereRef.current = { date, slot, key };
+    newerRef.current = key !== liveKey;
   });
 
-  // 브리핑이 바뀌면(출근길 → 퇴근길) 처음부터
-  const [shownKey, setShownKey] = useState(key);
-  if (shownKey !== key) {
-    setShownKey(key);
-    setStatus("idle");
-    setPosMs(0);
-    setDurMs(0);
-  }
   useEffect(() => {
     const a = audioRef.current;
     if (!a || srcKeyRef.current === "" || srcKeyRef.current.startsWith(`${key}:`)) return;
@@ -218,12 +232,13 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       srcKeyRef.current = srcKey;
       retryRef.current = 0;
     }
+    if (resumeRef.current?.key !== srcKey) resumeRef.current = null;
     if (status === "done") a.currentTime = 0;
     // 처음(또는 다 들은 뒤 다시) 틀 때만 센다. 멈췄다 다시 누른 것은 빼고(오늘 플레이어와 같게), Free 앞부분은 anchor_preview
     const where = fromRef.current;
     fromRef.current = undefined;
     if (status === "idle" || status === "done") track("listen_start", { mode: preview ? "anchor_preview" : "anchor", slot, ...(where ? { where } : {}) });
-    if (player.status === "playing") player.pause();
+    if (player.status === "playing" || player.preparing || player.starting) player.pause();
     setStatus("loading");
     // 아직 열리지 않은 음성(서버가 만드는 중일 수 있다)이면 기다림 안내를 걸어 둔다(탭 안에서)
     if (a.readyState < 2) wait.start();
@@ -239,9 +254,22 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
 
   const pause = useCallback(() => {
     waitRef.current.stop();
+    // 끊겨서 다시 걸기를 기다리던 중이면 그만둔다(몇 초 뒤 저절로 나오지 않게). 다음에 누르면 파일을 다시 걸고 끊긴 자리부터
+    if (retryingRef.current) {
+      window.clearTimeout(retryTimerRef.current);
+      retryingRef.current = false;
+      srcKeyRef.current = "";
+    }
     audioRef.current?.pause();
+    // 기다림 안내가 말하는 중이거나 다시 걸기를 기다리는 중이면 소리가 이미 멈춰 있어 pause 이벤트가 오지 않는다. 상태를 직접 바꾼다
+    // (2027-01-02: 안내가 말하는 중에 멈추면 '준비하고 있어요'에 갇혀 다시 눌러도 나오지 않았다)
+    setStatus((s) => (s === "playing" || s === "loading" ? "paused" : s));
   }, []);
   const toggle = useCallback(() => (status === "playing" || status === "loading" ? pause() : play()), [status, pause, play]);
+  useEffect(() => {
+    playRef.current = play;
+    pauseRef.current = pause;
+  });
 
   const seekTo = useCallback((ms: number) => {
     const a = audioRef.current;
@@ -252,19 +280,29 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
   const skipBy = useCallback((d: number) => seekTo((audioRef.current?.currentTime ?? 0) * 1000 + d), [seekTo]);
 
   // Free 미리 듣기 음성은 끝에 앵커 한 마디(PREVIEW_TAIL)가 더 있다(화면 원고엔 없다)
-  const starts = useMemo(() => {
-    const ps = script?.paragraphs ?? [];
-    return paraStarts(preview && ps.length ? [...ps, PREVIEW_TAIL] : ps, durMs).slice(0, ps.length);
-  }, [script, durMs, preview]);
+  const startsAt = useCallback(
+    (ms: number) => {
+      const ps = script?.paragraphs ?? [];
+      return paraStarts(preview && ps.length ? [...ps, PREVIEW_TAIL] : ps, ms).slice(0, ps.length);
+    },
+    [script, preview],
+  );
+  const starts = useMemo(() => startsAt(durMs), [startsAt, durMs]);
+  useEffect(() => {
+    startsRef.current = startsAt;
+  }, [startsAt]);
   const cur = durMs ? paraAt(starts, posMs) : 0;
   const goPara = useCallback(
     (i: number) => {
-      const at = starts[Math.max(0, Math.min(i, starts.length - 1))] ?? 0;
+      const para = Math.max(0, Math.min(i, starts.length - 1));
+      const at = starts[para] ?? 0;
       if (status === "idle" || status === "done" || status === "error") {
         play();
-        // 파일이 열린 뒤 옮긴다(길이를 알아야 문단 자리를 안다)
         const a = audioRef.current;
-        if (a && at > 0) a.addEventListener("loadedmetadata", () => (a.currentTime = at / 1000), { once: true });
+        if (!a) return;
+        // 이미 열린 파일(다 들은 뒤)이면 바로, 아니면 파일이 열린 뒤 옮긴다(길이를 알아야 문단 자리를 안다)
+        if (a.readyState >= 1) seekTo(at);
+        else resumeRef.current = { key: srcKeyRef.current, para };
         return;
       }
       seekTo(at);
@@ -326,6 +364,13 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       });
     };
     const offs = [
+      // 글 하나 듣기·딥리서치·긴급 브리핑이 소리를 내고 있으면 멈추게 한다
+      on(
+        "play",
+        quiet(() => tellPlaying(SOUND.anchor)),
+      ),
+      // 다른 쪽(오늘 소식 포함)이 소리를 내기 시작하면 멈춘다. 다 들은 뒤 오늘 소식으로 이어 간 때는 이미 '다 들음'이라 그대로다
+      onOtherPlaying(SOUND.anchor, () => pauseRef.current()),
       on("playing", () => {
         if (bridgingRef.current) return;
         retryRef.current = 0;
@@ -379,7 +424,18 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       on(
         "loadedmetadata",
         quiet(() => {
-          setDurMs(Number.isFinite(a.duration) ? a.duration * 1000 : 0);
+          const ms = Number.isFinite(a.duration) ? a.duration * 1000 : 0;
+          setDurMs(ms);
+          // 끊긴 자리나 고른 문단으로(소리가 나기 전에)
+          const to = resumeRef.current;
+          resumeRef.current = null;
+          if (to && to.key === srcKeyRef.current) {
+            const sec = to.sec ?? (startsRef.current(ms)[to.para ?? 0] ?? 0) / 1000;
+            if (sec > 0) {
+              a.currentTime = ms ? Math.min(sec, Math.max(0, ms / 1000 - 1)) : sec;
+              setPosMs(a.currentTime * 1000);
+            }
+          }
           loadScriptRef.current();
         }),
       ),
@@ -401,6 +457,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         setStatus("done");
         setPosMs(0);
         a.currentTime = 0;
+        // 듣는 동안 새 브리핑이 왔으면 여기서 그친다(화면이 새 브리핑으로 바뀐다). 오늘 소식으로 넘어가면 새 앵커 브리핑을 건너뛰게 된다
+        if (newerRef.current) return;
         // 끝까지 들었으면 오늘 소식으로 이어 간다(창의 '다 들으면 오늘 소식 이어 듣기'). Free 출근길(2026-12-25부터 끝까지)은 오늘 소식을 무료로 들을 수 있을 때만.
         // Free 퇴근길 앞부분은 아래에서 창이 묻는다
         if (!a.src.includes("anchor-preview")) {
@@ -428,6 +486,8 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
         if (bridgingRef.current) return toToday();
         // 기다리다 실패했으면 잠시 뒤 같은 음성을 다시 건다(두 번까지). 그래도 안 되면 '다시 눌러 주세요'
         const n = retryRef.current;
+        // 듣던 자리를 적어 두고, 다시 열리면 거기부터(다시 걸다 또 실패하면 처음 적은 자리 그대로)
+        if (a.currentTime > 0) resumeRef.current = { key: srcKeyRef.current, sec: a.currentTime };
         if (n < RETRY_MS.length && srcUrlRef.current) {
           retryRef.current = n + 1;
           retryingRef.current = true;
@@ -448,11 +508,6 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       window.clearTimeout(retryTimerRef.current);
     };
   }, []);
-
-  // 오늘 소식을 틀면 앵커 브리핑은 멈춘다
-  useEffect(() => {
-    if (player.status === "playing") audioRef.current?.pause();
-  }, [player.status]);
 
   // 잠금 화면·이어폰 버튼(듣는 동안만 'anchor'가 받는다). 음성을 받는 중(loading: 처음 열 때·듣다 끊겨 다시 받을 때)도 듣는 중으로 둔다:
   // 그사이 내리면 안드로이드 앱의 포그라운드 서비스가 내려가고, 화면을 끈 채로는 다시 못 띄워 앱이 얼어 소리가 멈춘다
@@ -478,8 +533,9 @@ export function AnchorProvider({ children }: { children: React.ReactNode }) {
       (action, seekTime) => {
         const el = audioRef.current;
         if (!el) return;
-        if (action === "play") void el.play().catch(() => {});
-        else if (action === "pause") el.pause();
+        // 넘어가는 말('다음은 오늘 소식입니다.')을 트는 중엔 그 소리를, 아니면 화면 버튼과 같은 길로(다시 걸기·기다림 안내까지 같이 멈추고 이어진다)
+        if (action === "play") void (bridgingRef.current ? el.play().catch(() => {}) : playRef.current());
+        else if (action === "pause") void (bridgingRef.current ? el.pause() : pauseRef.current());
         else if (action === "seekbackward") el.currentTime = Math.max(0, el.currentTime - 15);
         else if (action === "seekforward") el.currentTime = el.currentTime + 15;
         else if (action === "seekto" && seekTime !== undefined) el.currentTime = seekTime;

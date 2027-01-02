@@ -3,7 +3,7 @@ import { bestTopic, linkCap, rankDistinct, type RankedItem } from '@maengo/core/
 import { kstDate } from '@maengo/core/kst';
 import { COMMON_BRIEFING } from '@maengo/core/sections';
 import { readCommonFeed } from './lib/common-feed';
-import { db, check } from './lib/db';
+import { db, check, selectAll } from './lib/db';
 import { aiBlockedReason, guardAi, isAiBlocked } from './lib/ai-guard';
 import { tryLock, unlock, waitUnlock } from './lib/lock';
 import { env } from './lib/env';
@@ -306,10 +306,10 @@ export async function prepareFresh(base: Ctx, a: Audience, { collectAfter = COLL
 
     const wanted = await interestFilter(ctx, new Set(Object.keys(a.weights)));
     const since = new Date(ctx.now.getTime() - ctx.windowHours * HOUR).toISOString();
-    const fresh = check(
-      await db.from('items').select('id,title,excerpt,source_id').is('embedding', null).gte('fetched_at', since).order('published_at', { ascending: false }).limit(2000),
-      'items fresh',
-    ) as { id: number; title: string; excerpt: string | null; source_id: number | null }[];
+    // 1,000줄씩 끝까지 읽는다(supabase max_rows): 관심사로 거르기 전에 잘리면 안 된다
+    const fresh = await selectAll<{ id: number; title: string; excerpt: string | null; source_id: number | null }>((f, t) =>
+      db.from('items').select('id,title,excerpt,source_id').is('embedding', null).gte('fetched_at', since).order('published_at', { ascending: false }).order('id').range(f, t),
+    );
     const todo = fresh
       .filter(wanted)
       .slice(0, FRESH_MAX_ITEMS)

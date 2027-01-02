@@ -47,6 +47,9 @@ export interface OddsCheck {
   close: number;
 }
 
+/** 화면·알림에 보여도 되는 채점인지: 예상을 공개하는 동안(PREVIEW_PUBLIC), 그날 아침에 비율을 보인 날만 */
+export const shownCheck = (check: OddsCheck | null | undefined): check is OddsCheck => PREVIEW_PUBLIC && isOdds(check?.odds);
+
 export function oddsCheck(odds: MarketOdds, bars: readonly DailyBar[], day: string): OddsCheck | null {
   const close = closeMove(bars, day);
   return close == null ? null : { odds, close };

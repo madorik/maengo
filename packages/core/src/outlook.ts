@@ -1,6 +1,6 @@
 import type { CategoryId } from './categories';
 import { EARNINGS_WEEK_MAX, type EarningsDate } from './dart';
-import { BOJ_DECISIONS, BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween, dueOf, majorEvent, plusDays, eventPlainName, eventShortName, gateText, type Gate, fomcMinutesDays, krReleasesOn, releaseAt, usSummerTime, withKnownReleases } from './calendar';
+import { BOJ_DECISIONS, BOK_RATE_DECISIONS, FOMC_DECISIONS, US_RELEASE_LABEL, daysBetween, dueOf, majorEvent, plusDays, fomcMinutesDays, krReleasesOn, releaseAt, usSummerTime, withKnownReleases } from './calendar';
 
 export { MARKET_EVENT, UNCHECKABLE_EVENT, majorEvent } from './calendar';
 import { ADVICE_TO } from './context';
@@ -29,8 +29,8 @@ const isAdvice = (text: string) => ADVICE_TO.test(text);
 // 이름은 '이번 주 리포트'). 매주 월요일 아침, 그 주에 나올 경제 일정과 결과에 따라 달라지는 것을 미리 정리한다.
 // - 일정·정리(Outlook)는 모든 회원이 같아서 주마다 AI 한 번만(report_outlooks 표). 날짜는 AI가 만들지 않는다: 발표 일정(FRED·금통위·FOMC 표),
 //   지난주 브리핑 확인거리의 날짜, 지난주 소식 글의 날짜에서 모은 후보(outlookCandidates) 가운데 AI가 고른다.
-// - Premium은 회원마다 '내 관심사에 닿는 것'(AheadData.personal, AI 한 번). Free는 AI 없이 일정 전부의 제목과 2~3줄을 보여 주고
-//   '결과에 따라'는 첫 일정의 앞부분 두 줄쯤만(aheadPreview, 2026-12-01 사용자. 전엔 관심사에 가장 닿는 일정 하나만, pickTeaser는 이제 Free 알림 본문에만).
+// - 일정 내용은 Free도 다 본다: 결과, '결과에 따라' 전체, 지난주 결과(2027-01-02 사용자 '프리에게도 다 보이게 하는거 어때' → '응 이대로 진행하고'. 전엔 첫 일정 앞부분 두 줄만).
+//   Premium은 결과가 나오는 순간 알림, 딥리서치 전체와 듣기, 회원마다 '내 관심사에 닿는 것'(AheadData.personal, AI 한 번). pickTeaser는 Free 알림 본문에만.
 // 만드는 쪽은 pipeline/src/reports.ts, 보여 주는 쪽은 apps/web/app/(app)/(main)/report. 예전 '지난주 리포트'(ReportData v1)는 report.ts에 그대로.
 // DB는 만지지 않는다. 날짜는 KST 'YYYY-MM-DD'.
 
@@ -184,7 +184,7 @@ export interface Outlook {
   /** 위에서 가리키는 소식의 제목(만든 때 그대로) */
   items: Record<string, { title: string; category: CategoryId }>;
   model: string;
-  /** 주요 일정의 딥리서치(키는 events 차례 번호, 2026-12-01~. core/deep.ts). Free에게는 deepPreview만 보낸다 */
+  /** 주요 일정의 딥리서치(키는 events 차례 번호, 2026-12-01~. core/deep.ts). Free에게는 숫자와 deepPreview만 보인다 */
   deep?: Record<string, OutlookDeep>;
   /** 재검토 기록(2026-12-27, core/outlook-review.ts). 딥리서치·결과는 저마다 자기 안에 남긴다. 화면에는 보내지 않는다(웹 lib/server/report briefOutlook이 뺀다) */
   review?: OutlookReview;
@@ -1039,129 +1039,8 @@ export function pickTeaser(events: readonly Pick<OutlookEvent, 'tags'>[], tags: 
 }
 
 /**
- * Free가 보는 일정 하나: 날짜·제목은 전부, 2~3줄(teaser)은 앞부분 두 줄쯤만(PEEK_MAX자까지, 2026-12-01 사용자: 일정 전체 정보가 나오네, 이것도 2줄까지만),
- * '결과에 따라'는 갈래 수만(가린 줄을 그 수만큼 그린다)
- */
-export interface AheadPreviewEvent extends Pick<OutlookEvent, 'date' | 'title' | 'teaser' | 'mark' | 'tags' | 'watch' | 'expect' | 'expectPrev' | 'last' | 'reaction' | 'key' | 'source'> {
-  /** 이 일정의 차례 번호(Outlook.events, 결과 맞히기가 쓴다) */
-  index: number;
-  /** 결과가 나왔으면 나온 때와 견준 시장 예상만(결과 글은 Premium이라 보내지 않는다, 2026-12-26) */
-  result?: Pick<OutlookResult, 'at' | 'expected' | 'expectedPrev'>;
-  /** 딥리서치가 있으면 그 일정의 차례 번호(Outlook.events, 딥리서치 화면 주소 ?e=) */
-  deep?: number;
-  /** '결과에 따라' 칸의 갈래 수. 갈래 없는 예전 정리는 1, 결과 글이 없으면 0(칸을 그리지 않는다) */
-  outcomes: number;
-  /**
-   * '결과에 따라' 앞부분(날짜 차례로 결과 글이 있는 첫 일정 하나만): 첫 갈래의 조건·신호와 어떻게 되는지 두 줄쯤(PEEK_MAX자까지).
-   * 나머지 갈래와 다른 일정의 결과 글은 보내지 않는다(2026-12-01 사용자: 결과에 따라는 첫 번째 것 두 줄 정도만 보여 주고 나머지는 가리자)
-   */
-  peek?: { when?: string; signal?: OutlookSignal; then: string; mark?: string; record?: string };
-}
-
-export interface AheadPreview {
-  /** 그 주 월요일(딥리서치 화면 주소 ?d=) */
-  start: string;
-  headline: string;
-  /** 이번 주 일정 전부, 날짜 차례(같은 날이면 중요한 차례). 2026-12-01 사용자: Free도 주요 일정은 다 보여 주자 */
-  events: AheadPreviewEvent[];
-  /** 지난 세 번 배당락·첫 장·동시 만기 날의 코스피(Outlook.dayPast) */
-  dayPast?: Outlook['dayPast'];
-  /** Premium에서 더 보이는 칸과 개수 */
-  locked: { label: string; count: number | null }[];
-}
-
-// expected(결과 때 견준 시장 예상)는 Free 일정 카드의 '시장 예상은 …였어요'에 쓴다(예상은 Free도 본다, 결과 글은 화면이 가린다)
-const pickResult = (r: OutlookResult) => ({ at: r.at, ...(r.expected ? { expected: r.expected } : {}), ...(r.expectedPrev ? { expectedPrev: r.expectedPrev } : {}) });
-
-/** '결과에 따라' 앞부분으로 보낼 글의 최대 길이(15px 글자로 모바일 두 줄쯤, 화면은 두 줄에서 자르고 흐리게) */
-const PEEK_MAX = 72;
-
-/** 소개 글은 두 줄이라 이만큼까지 Free도 다 본다(2026-12-26 시안). 예전 긴 글만 앞부분 */
-const TEASER_FULL = 132;
-
-/** 앞부분: 첫 문장(짧고 뒤에 두 문장 이상 남으면 둘째 문장까지, 두 문장짜리 갈래는 첫 문장만 — 전부 내보내지 않는다)을 PEEK_MAX자까지(넘으면 그 안의 마지막 띄어쓰기에서). 화면은 두 줄에서 자르고 흐리게 */
-function peekText(s: string): string {
-  const sentences = s.split(/(?<=[.?!])\s+/).filter(Boolean);
-  let t = sentences[0] ?? '';
-  if (t.length < 30 && sentences.length > 2) t = `${t} ${sentences[1]}`;
-  if (t.length <= PEEK_MAX) return t;
-  // 낱말 중간에서 자르지 않게 띄어쓰기에서(띄어쓰기가 없으면 그 자리에서)
-  const cut = t.slice(0, PEEK_MAX + 1).lastIndexOf(' ');
-  return t.slice(0, cut > PEEK_MAX / 2 ? cut : PEEK_MAX).trimEnd();
-}
-
-/**
- * Free가 보는 맨 위 한 줄(2026-12-26 사용자 'Free 제목은 결과 가려줘'): 결과가 하나라도 나왔으면 Premium 한 줄(결과가 든 글) 대신
- * '일본은행 결과 나왔다, 다음은 23일 미국 GDP·물가'처럼 무엇이 나왔는지와 다음 관문만. AI가 쓰면 결과가 샐 수 있어 일정 이름으로 코드가 짓는다.
- * 남은 관문이 없으면(지난 주를 다시 볼 때) 결과가 나온 일정 이름을 셋까지
- */
-export function freeHeadline(o: Pick<Outlook, 'headline' | 'events' | 'results'>, today: string, gate: Gate | null): string {
-  const done = o.events
-    .map((e, k) => ({ e, at: o.results?.[String(k)]?.at }))
-    .filter((x): x is { e: OutlookEvent; at: string } => !!x.at)
-    .sort((a, b) => a.at.localeCompare(b.at));
-  if (!done.length) return o.headline;
-  if (gate) return `${eventPlainName(done.at(-1)!.e.title)} 결과 나왔다, 다음은 ${gateText(gate, today)}`;
-  const names = [...new Set(done.map((x) => eventShortName(x.e.title)))].slice(-3);
-  return `${names.join('·')}, 결과 나왔다`;
-}
-
-/**
- * Free에게 내려보낼 것만 추린다: 이번 주 한 줄, 일정 전부(날짜·제목·볼 숫자, 2~3줄은 앞부분만), '결과에 따라'는 첫 일정의 앞부분만.
- * 이어 읽는 글(detail)·다른 갈래의 조건과 글·결과 글·관심사별로 보면·지난주 정리는 보내지 않는다.
- * now(오늘과 다음 관문)를 주면 맨 위 한 줄도 결과를 가린 것으로(freeHeadline)
- */
-export function aheadPreview(o: Outlook, now?: { today: string; gate: Gate | null }): AheadPreview {
-  const withIndex = o.events.map((e, k) => ({ e, k })).sort((a, b) => a.e.date.localeCompare(b.e.date) || a.k - b.k);
-  const ordered = withIndex.map((x) => x.e);
-  const outcomesOf = (e: OutlookEvent) => (e.paths?.length ? e.paths.length : e.detail ? 1 : 0);
-  // 결과가 나온 일정은 갈래 앞부분도 가린다(맞은 갈래를 짐작하게 하지 않게, 2026-12-26 시안). 앞부분은 결과가 아직인 첫 일정에
-  const peekAt = withIndex.findIndex(({ e, k }) => outcomesOf(e) > 0 && !o.results?.[String(k)]);
-  const events = ordered.map((e, k): AheadPreviewEvent => {
-    const first = e.paths?.[0];
-    // 형광펜 구절은 보내는 앞부분 안에 있을 때만(가린 글이 구절로 새지 않게)
-    const within = (text: string, mark?: string) => (mark && text.includes(mark) ? { mark } : {});
-    const firstThen = first ? peekText(pathLine(first)) : '';
-    const peek =
-      k !== peekAt
-        ? undefined
-        : first
-          ? { when: first.when, ...(first.signal ? { signal: first.signal } : {}), then: firstThen, ...within(firstThen, first.mark), ...(pathRecordLine(e, first.when) ? { record: pathRecordLine(e, first.when)! } : {}) }
-          : { then: peekText(e.detail) };
-    const teaser = e.teaser.length <= TEASER_FULL ? e.teaser : peekText(e.teaser);
-    return {
-      index: withIndex[k]!.k,
-      date: e.date,
-      title: e.title,
-      source: e.source,
-      teaser,
-      ...within(teaser, e.mark),
-      tags: e.tags,
-      ...(e.watch ? { watch: e.watch } : {}),
-      // 시장 예상은 Free도 본다(결과가 나오면 '시장 예상은 …였어요' 뒤로 결과만 가린다, 2026-12-09)
-      ...(e.expect ? { expect: e.expect } : {}),
-      ...((e.expectPrev ?? deepRateNow(e, o.deep?.[withIndex[k]!.k], !!o.results?.[withIndex[k]!.k])) ? { expectPrev: e.expectPrev ?? deepRateNow(e, o.deep?.[withIndex[k]!.k], !!o.results?.[withIndex[k]!.k]) } : {}),
-      // 직전 값과 지난 발표 뒤 코스피는 공개된 숫자라 Free도 본다(2026-12-27). 결과 글은 그대로 가린다
-      ...(e.last ? { last: e.last } : {}),
-      ...(e.reaction ? { reaction: e.reaction } : {}),
-      ...(e.key ? { key: true as const } : {}),
-      ...(o.deep?.[withIndex[k]!.k] ? { deep: withIndex[k]!.k } : {}),
-      ...(o.results?.[withIndex[k]!.k] ? { result: pickResult(o.results[withIndex[k]!.k]!) } : {}),
-      outcomes: outcomesOf(e),
-      ...(peek ? { peek } : {}),
-    };
-  });
-  const locked: AheadPreview['locked'] = [];
-  const outcomes = ordered.filter((e) => outcomesOf(e) > 0).length;
-  if (outcomes) locked.push({ label: '결과에 따라 달라지는 것', count: outcomes });
-  if (o.recap.length) locked.push({ label: '지난주 일정의 결과', count: o.recap.length });
-  if (o.markets?.length) locked.push({ label: '지난주 시장', count: o.markets.length });
-  return { start: o.start, headline: now ? freeHeadline(o, now.today, now.gate) : o.headline, events, ...(o.dayPast ? { dayPast: o.dayPast } : {}), locked };
-}
-
-/**
  * 금리 결정의 직전 값을 딥리서치 '현재 기준금리'에서. 발표 뒤에 만든 딥리서치의 '현재'는 새 금리라 쓰지 않는다
- * (2026-12-26 검토: 발표 뒤 처음 만들어지면 Free에게 결정 금리가 '직전'으로 새고 Premium엔 틀린 직전 값이 보인다)
+ * (2026-12-26 검토: 발표 뒤 처음 만들어지면 결정 금리가 '직전'으로 보인다)
  */
 export function deepRateNow(e: Pick<OutlookEvent, 'title' | 'date' | 'source'>, deep: { asOf: string; figures: readonly { label: string; value: string }[] } | undefined, done: boolean): string | undefined {
   if (!deep) return undefined;

@@ -6,7 +6,8 @@ import { savePlayerPrefs } from "@/app/actions";
 import {
   chapterAt, heldOffset, itemProgress, itemSeekMs, lineAt, nextPlayable, prevPlayable, progress as progressOf, startIndex, tick, withRealChapter, type Progress,
 } from "@/lib/player/machine";
-import { ITEM_PLAY_EVENT, itemAudioUrl, itemInfoUrl, itemQuery, itemWarmUrl } from "@/lib/player/item";
+import { itemAudioUrl, itemInfoUrl, itemQuery, itemWarmUrl } from "@/lib/player/item";
+import { interrupted, onOtherPlaying, SOUND, tellPlaying } from "@/lib/player/sounds";
 import { initialRate, nextRate } from "@/lib/player/rate";
 import { keptIds, parseRemoved, planTodaySwap, sameIds, saveRemoved, useRemovedRaw } from "@/lib/player/removed";
 import { clearResume, parseResume, resumeTarget, saveResume, useResumeRaw } from "@/lib/player/resume";
@@ -16,7 +17,7 @@ import { WAIT_DELAY_MS } from "@/lib/player/labels";
 import { track } from "@/lib/analytics";
 import { withBase } from "@/lib/base-path";
 import { checkBooster } from "@/lib/booster-check";
-import { dayWord } from "@/lib/briefing-when";
+import { briefingKey, dayWord } from "@/lib/briefing-when";
 import { whenVisible } from "@/lib/when-visible";
 import { hideMedia, newsArtwork, showMedia, type MediaAction } from "@/lib/native/media";
 import { PLAYLIST_MAX, playlistAudioUrl, playlistQuery } from "@/lib/playlist";
@@ -307,6 +308,12 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   const listKeyRef = useRef(listKey);
   /** 지금 에피소드를 받은 목록(listKey). 같으면 다시 받지 않는다(듣는 중에 빼서 이미 갈아 끼운 경우) */
   const loadedKeyRef = useRef<string | null>(null);
+  /** 화면의 브리핑(날짜·때)과, 지금 에피소드를 받은 브리핑. 멈춰 둔 채 새 브리핑이 오면 옛 목록을 붙들지 않는다(아래 목록 바뀜 효과) */
+  const briefKey = briefingKey(data);
+  const briefKeyRef = useRef(briefKey);
+  const loadedBriefRef = useRef<string | null>(null);
+  /** 멈춰만 둔 상태인지(음성을 기다리거나 받는 대로 시작하려는 중이 아님) */
+  const restingRef = useRef(false);
 
   /** 화면에 보이는 오늘 소식. 오늘 에피소드도 이 소식들로만 만든다(화면 목록·재생 목록·길이가 같은 소식을 가리키게) */
   const todayIdsRef = useRef<number[]>([]);
@@ -505,6 +512,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
       // 지금 화면의 오늘 소식으로 받으니 미뤄 둔 새로 받기는 필요 없다
       staleRef.current = false;
       loadedKeyRef.current = listKeyRef.current;
+      loadedBriefRef.current = briefKeyRef.current;
       try {
         const ep = await fetchEpisode(p, v);
         const audio = audioRef.current;
@@ -579,7 +587,9 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     startFromRef.current = { read, skip: skipRead, resumeRaw, uid: profile.id };
     todayIdsRef.current = keptIds(data.items.map((i) => i.clusterId), removed);
     listKeyRef.current = listKey;
+    briefKeyRef.current = briefKey;
     busyRef.current = !idle;
+    restingRef.current = status === "paused" && !preparing && !starting;
   });
 
   // 처음 들어왔을 때, 그리고 피드 내용(why 문구 등)이 바뀌었을 때 에피소드를 새로 받는다.
@@ -597,10 +607,14 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
       return;
     }
     if (loadedKeyRef.current === listKey) return;
-    if (busyRef.current) {
+    // 멈춰 둔 채 새 브리핑이 왔으면 바로 새 목록으로 바꾼다(2027-01-02: 어제 멈춰 둔 소식이 그대로 남아,
+    // 아침에 새 앵커 브리핑을 다 들은 뒤 '다음은 오늘 소식입니다' 하고 어제 소식을 이어 틀었다). 듣는 중이거나 같은 브리핑의 목록만 바뀐 것은 전처럼 미룬다
+    const newBrief = restingRef.current && loadedBriefRef.current !== null && loadedBriefRef.current !== briefKeyRef.current;
+    if (busyRef.current && !newBrief) {
       staleRef.current = true;
       return;
     }
+    if (newBrief) onceRef.current = null;
     void load(prefsRef.current.persona, prefsRef.current.voice, { index: -1, resume: false });
   }, [enabled, listKey, load]);
 
@@ -623,7 +637,7 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
   const startPlayback = () => {
     // 안내가 하던 말을 끝내는 중이면 끝난 뒤 endWait가 튼다
     if (holdRef.current) return;
-    audioRef.current?.play().catch(() => setError(PLAY_ERROR));
+    audioRef.current?.play().catch((e: unknown) => !interrupted(e) && setError(PLAY_ERROR));
   };
 
   /** 쉬다가 새로 듣기 시작할 때: 읽은 소식 건너뛰기는 지금 읽은 소식 기준으로 고정한다 */
@@ -819,7 +833,20 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
     stopWait();
     // 음성을 만드는 중에 멈추면 다 만들어져도 저절로 시작하지 않는다(잠금 화면·알림 버튼도 여기로 온다)
     if (pendingRef.current) pendingRef.current.play = false;
-    audioRef.current?.pause();
+    const audio = audioRef.current;
+    audio?.pause();
+    // 망이 끊겨 다시 걸기를 기다리던 중이면 그만두고 파일을 떼어 둔다. 재생을 누르면 멈춘 자리부터 다시 건다(needsFile)
+    // (2027-01-02: 터널에서 멈춤을 눌러도 몇 초 뒤, 또는 망이 돌아오는 순간 저절로 다시 소리가 났다)
+    if (audio && retryRef.current) {
+      clearRetry(audio);
+      setLead(null);
+      setPreparing(false);
+      pendingRef.current = null;
+      refreshRef.current = null;
+      audio.muted = false;
+      audio.removeAttribute("src");
+      setStatus((s) => (s === "playing" ? "paused" : s));
+    }
     if (held) setStatus((s) => (s === "playing" ? "paused" : s));
   };
 
@@ -1171,6 +1198,34 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
         if (seq === loadSeq.current) setError(LOAD_ERROR);
       });
   };
+  // 글 하나 듣기·앵커 브리핑·딥리서치·긴급 브리핑이 소리를 내기 시작하면 오늘 소식은 멈춘다
+  const pauseRef = useRef(pause);
+  useEffect(() => {
+    pauseRef.current = pause;
+  });
+  const soundingRef = useRef(false);
+  useEffect(() => {
+    soundingRef.current = status === "playing" || preparing || starting;
+  }, [status, preparing, starting]);
+  /** 앵커 브리핑이 시작된 뒤 오늘 소식은 아직 다시 틀지 않았는지 */
+  const [yielded, setYielded] = useState(false);
+  useEffect(
+    () =>
+      onOtherPlaying(SOUND.today, (who) => {
+        if (soundingRef.current) pauseRef.current();
+        if (who === SOUND.anchor) setYielded(true);
+      }),
+    [],
+  );
+  // 어제 소식을 듣는 중에 새 브리핑이 오면 목록을 미뤄 두는데(staleRef), 그대로 앵커 브리핑을 틀면 앵커가 끝난 뒤 '다음은 오늘 소식입니다' 하고 어제 소식이 나왔다(2027-01-02).
+  // 앵커가 나오는 동안 새 목록으로 바꿔 둔다. 사용자가 잠깐 멈춘 것은 바꾸지 않는다
+  useEffect(() => {
+    if (!yielded || status !== "paused" || preparing || starting || !enabled) return;
+    if (!staleRef.current || playlistRef.current || loadedBriefRef.current === null || loadedBriefRef.current === briefKeyRef.current) return;
+    onceRef.current = null;
+    void load(prefsRef.current.persona, prefsRef.current.voice, { index: -1, resume: false });
+  }, [yielded, status, preparing, starting, enabled, load]);
+
   // 음성을 미리 만든 뒤(비동기) 부를 때도 그때의 최신 상태로 갈아 끼우게 ref로 둔다
   const swapRef = useRef(swap);
   useEffect(() => {
@@ -1627,8 +1682,9 @@ export function PlayerProvider({ profile, children }: { profile: ProfileView; ch
         onPlaying={(e) => clearRetry(e.currentTarget)}
         onPlay={() => {
           setStatus("playing");
-          // 글 하나 듣기가 돌고 있으면 멈춘다(두 소리가 겹치지 않게)
-          window.dispatchEvent(new CustomEvent(ITEM_PLAY_EVENT, { detail: -1 }));
+          setYielded(false);
+          // 글 하나 듣기·앵커 브리핑·딥리서치·긴급 브리핑이 돌고 있으면 멈춘다(두 소리가 겹치지 않게)
+          tellPlaying(SOUND.today);
         }}
         onPause={(e) => {
           // 안내가 하던 말을 끝내려고 멈춘 것(holdForWait)은 멈춤이 아니다. 곧 다시 튼다

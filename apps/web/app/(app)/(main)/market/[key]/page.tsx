@@ -5,7 +5,6 @@ import { IconBack } from "@/components/icons";
 import { BigDays, MarketChart, Move, WhyDetail } from "@/components/market/MarketParts";
 import { isMarketKey, MARKET_NAME } from "@/lib/market-board";
 import { marketDetail } from "@/lib/server/market-board";
-import { entitlements } from "@/lib/server/profile";
 import { requireProfile } from "@/lib/server/session";
 
 type Props = { params: Promise<{ key: string }> };
@@ -17,9 +16,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 // 시장 하나(2026-12-26 시안 '지수를 누르면'): 값과 까닭, 한 달 그래프, 기사로 쓴 분석과 그 기사, 크게 움직인 날
 export default async function MarketDetailPage({ params }: Props) {
-  const [profile, { key }] = await Promise.all([requireProfile(), params]);
+  const [, { key }] = await Promise.all([requireProfile(), params]);
   if (!isMarketKey(key)) notFound();
-  const data = await marketDetail(key, entitlements(profile).reports);
+  const data = await marketDetail(key);
   const name = MARKET_NAME[key];
   return (
     <div className="mx-auto max-w-[640px]">
@@ -55,7 +54,7 @@ export default async function MarketDetailPage({ params }: Props) {
           {data.why && <WhyDetail data={data.why} showWhy={data.focus.why !== data.why.why} />}
           {data.focus.big.length > 0 && (
             <div className="border-t-[9px] border-band">
-              <BigDays market={key} days={data.focus.big} offer={!data.why?.locked} />
+              <BigDays market={key} days={data.focus.big} />
             </div>
           )}
         </>

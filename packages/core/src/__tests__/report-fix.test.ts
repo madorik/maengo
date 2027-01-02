@@ -3,7 +3,7 @@ import test from 'node:test';
 import { clockLabel, eventPlainName, eventShortName, gateText, nextGate, releaseAt, releaseClock, type Gate } from '../calendar';
 import { cleanExpect, rateNow } from '../expect';
 import { isSideStory } from '../feed/lineup';
-import { aheadPreview, deepRateNow, freeHeadline, outlookCandidates, pathLine, type Outlook } from '../outlook';
+import { deepRateNow, outlookCandidates, pathLine, type Outlook } from '../outlook';
 import { beforeRelease, cleanResult, cleanWeekLine, fallbackWeekLine, namesGate, nextResultLook, resultDelivery, weekLinePrompt, type OutlookResult } from '../result';
 
 // 2026-12-26 리포트 점검 → 사용자 '위에 고칠것 모두 작업해서 이대로 만들고 Free 제목은 결과 가려줘'
@@ -61,19 +61,6 @@ const outlook = {
   deep: { '1': { asOf: '2026-12-17T20:00:00Z', figures: [{ label: '현재 기준금리', value: '1.25%', note: '' }] } },
 } as unknown as Outlook;
 
-test('Free 제목은 결과를 가린다: 무엇이 나왔는지와 다음 관문만, 결과 글은 하나도 보내지 않는다', () => {
-  const gate = { date: '2026-12-23', name: '미국 물가' };
-  assert.equal(freeHeadline(outlook, '2026-12-18', gate), '일본은행 결과 나왔다, 다음은 23일 미국 물가');
-  assert.equal(freeHeadline(outlook, '2027-01-05', null), '일본은행, 결과 나왔다');
-  assert.equal(freeHeadline({ ...outlook, results: {} }, '2026-12-14', gate), outlook.headline);
-  const p = aheadPreview(outlook, { today: '2026-12-18', gate });
-  const sent = JSON.stringify(p);
-  for (const x of ['1.5%로 인상', '비밀', '다른 갈래', '예상대로']) assert.ok(!sent.includes(x), x);
-  assert.equal(p.events[1]!.expectPrev, '1.25%');
-  // 앞부분은 결과가 아직인 첫 일정에만
-  assert.equal(p.events[0]!.peek?.when, '강하면');
-});
-
 test('이번 주 한 줄: 다음 관문을 말하지 않으면 버리고 코드가 쓴다', () => {
   const gate = { date: '2026-12-23', time: '밤 10:30', name: '미국 GDP·물가' };
   const prompt = weekLinePrompt(outlook, [], '2026-12-18T04:00:00Z', gate);
@@ -116,6 +103,11 @@ test('국내 지표·의사록: 12-28 주에도 발표 일정이 있고, 아침 
   assert.equal(eventPlainName(cpi.title), '한국 소비자물가');
   assert.equal(clockLabel(releaseClock({ date: '2026-12-31', title: 'FOMC 의사록, 인상 배경 확인', source: 'calendar' })!), '새벽 4시');
   assert.equal(eventShortName('미국 FOMC 의사록, 인상 배경'), 'FOMC 의사록');
+  // 의사록은 어느 회의 것인지부터(한국은행 의사록이 'FOMC 의사록'으로 보였다, 2027-01-02)
+  assert.deepEqual(
+    ['한국은행 금통위 의사록 공개', '금융통화위원회 의사록, 소수 의견', '일본은행 의사록 공개', '연준 의사록 공개'].map(eventShortName),
+    ['금통위 의사록', '금통위 의사록', '일본은행 의사록', 'FOMC 의사록'],
+  );
 });
 
 test('검토에서 찾은 것(2026-12-26): 발표 뒤 만든 딥리서치의 현재 금리는 직전 값이 아니고, 천 단위 쉼표에서 자르지 않고, 연준은 FOMC다', () => {

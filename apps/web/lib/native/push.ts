@@ -216,7 +216,9 @@ export function startAppPush(navigate: (path: string) => void): () => void {
 /**
  * 이 기기의 알림 권한을 서버와 맞춘다(전에 알림을 켠 기기만). 휴대폰 설정에서 알림을 껐으면 서버의 이 기기 토큰을 지운다
  * (보내도 안 보이는데 '보냄'으로 셌다, 2026-12-04 점검). full이면(앱을 처음 불러올 때) 권한이 있을 때 지금 토큰을 다시 등록해 last_seen_at을 갱신한다.
- * 다시 앞으로 올 때는 끈 것만 본다(돌아올 때마다 등록 요청을 보내지 않게)
+ * 다시 앞으로 올 때는 끈 것만 본다(돌아올 때마다 등록 요청을 보내지 않게).
+ * 안드로이드는 허용했다가 휴대폰 설정에서 끄면 'denied'가 아니라 'prompt'(아직 안 물음)로 온다(Capacitor가 허용할 때 거절 기록을 지운다). 전에는 'denied'만 봐서
+ * 끈 줄 모르고 계속 '보냄'으로 셌고, 등록된 기기로 남아 다시 켜자고 묻지도 않았다(2027-01-02). 빈 값은 권한을 읽지 못하는 옛 앱이라 그대로 둔다
  */
 async function syncPermission(full: boolean): Promise<void> {
   if (!stored()) return;
@@ -224,7 +226,9 @@ async function syncPermission(full: boolean): Promise<void> {
     const p = await FirebaseMessaging.checkPermissions();
     if (p.receive === "granted") {
       if (full) await save((await FirebaseMessaging.getToken()).token);
-    } else if (p.receive === "denied") {
+    } else if (p.receive) {
+      // 스스로 끈 사람에게 앱을 열자마자 권한 창을 다시 띄우지 않는다(registerAppOnce). 오늘 화면의 묻는 띠로만 권한다
+      localStorage.setItem(ASKED_KEY, "1");
       const token = stored();
       // 서버에서 지워졌을 때만 이 기기 기억도 지운다(로그인이 풀려 401이면 다음에 앱을 열 때 다시 한다, 2026-12-04 리뷰)
       const res = token ? await fetch(withBase("/api/devices"), { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) }).catch(() => null) : null;

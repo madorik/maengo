@@ -13,6 +13,20 @@ export interface NaverQuote {
   localTradedAt?: string;
   marketStatus?: string;
   compareToPreviousPrice?: { code?: string; name?: string } | null;
+  /** 유가: 전일 종가(정산가)와 그 날짜('2026.12.31.') */
+  marketIndexTotalInfos?: { code?: string; keyDesc?: string; value?: string }[] | null;
+}
+
+/**
+ * 그날 유가 정산가. 네이버의 '전일' 값에 그 날짜가 적혀 있을 때만, 아니면 장이 닫힌 뒤의 마지막 값이 그날 것일 때. 모르면 null.
+ * 아침 7시의 값은 마지막 거래 값이라 기사가 쓰는 정산가와 다르다(12-30: 77.07달러, 정산가 76.36달러)
+ */
+export function oilSettle(j: NaverQuote | null | undefined, day: string): number | null {
+  const last = j?.marketIndexTotalInfos?.find((x) => x.code === 'lastClosePrice');
+  const value = num(last?.value);
+  if (last && (last.keyDesc ?? '').replace(/\.$/, '').replaceAll('.', '-') === day && value > 0) return value;
+  const q = parseQuote(j);
+  return q?.closed && q.day === day ? q.value : null;
 }
 
 export interface Quote {

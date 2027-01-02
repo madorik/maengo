@@ -1,7 +1,8 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { withBase } from "@/lib/base-path";
+import { takesMedia } from "@/lib/player/sounds";
 
-// 잠금 화면·이어폰·알림의 재생 조작. 오늘 브리핑 플레이어(PlayerProvider)와 글 하나 듣기(useItemAudio)가 같은 자리를 나눠 쓴다:
+// 잠금 화면·이어폰·알림의 재생 조작. 오늘 브리핑 플레이어(PlayerProvider)·앵커 브리핑·글 하나 듣기(useItemAudio)·딥리서치·긴급 브리핑이 같은 자리를 나눠 쓴다:
 // 마지막으로 재생을 알린 쪽(owner)이 제목을 띄우고 버튼을 받는다.
 // 웹·iOS는 웹 표준 Media Session(iOS 웹뷰가 잠금 화면에 띄우고, Info.plist의 audio 백그라운드 모드로 화면을 꺼도 이어진다).
 // 안드로이드 앱은 웹뷰가 Media Session을 시스템에 띄우지 않고, 다른 앱으로 가면 앱을 얼려 소리가 멈춘다. 그래서 앱 안 플러그인
@@ -85,6 +86,7 @@ function wire() {
 
 /** 재생하거나 멈출 때마다, 제목이 바뀔 때마다 부른다 */
 export function showMedia(who: string, state: MediaState, onAction: MediaActionHandler) {
+  if (!takesMedia(owner, who, state.playing)) return;
   wire();
   owner = who;
   handler = onAction;

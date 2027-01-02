@@ -1,5 +1,5 @@
 import { BOJ_DECISIONS, BOK_RATE_DECISIONS, FOMC_DECISIONS, plusDays } from '../calendar';
-import { DRIVERS, headlineBoost, HEADLINE_OUTLETS, isForecast, isMarketHeadline, marketDriver } from './driver';
+import { DRIVERS, headlineBoost, HEADLINE_OUTLETS, isForecast, isMarketHeadline, marketDriver, US_JOBS } from './driver';
 import { impactOf, KR_INDEX, US_INDEX } from './impact';
 import { isMarketQuote } from './market';
 import { baseScore, type RankCandidate } from './rankFeed';
@@ -169,7 +169,11 @@ const BOND_FX = /(환율|국고채|채권)/;
 const OTHER_MARKET = /(코스피|코스닥|국내\s?증시|대만|일본\s?증시|日\s?증시|닛케이|니케이|도쿄|중국\s?증시|中\s?증시|상하이|홍콩|항셍|아시아|유럽\s?증시|베트남|인도\s?증시|올댓차이나)/;
 
 /** 거를 말을 볼 제목: '마감'이라고 밝혔으면 '장중'·'확률'은 지난 이야기라 보지 않는다('[마감시황] 코스피, 장중 5200선 넘었지만…약보합 마감', '[뉴욕증시 마감] 1월 금리 인상 확률 85% 속 …', 2026-12-27) */
-const closing = (t: string) => (/마감/.test(t) ? t.replace(/장중|확률/g, ' ') : t);
+const closing = (t: string) => {
+  // '개장 첫날 3% 급락'·'새해 첫 개장일'은 장 시작 기사가 아니라 그날 결과이고, '상장사'는 상장 소식이 아니다(2027-01-02, 새해 첫 거래일 마감 기사를 놓칠 뻔했다)
+  const s = t.replace(/개장\s?(?:첫\s?날|일(?![가-힣])|일(?=[을은이의]))|상장사/g, ' ');
+  return /마감/.test(s) ? s.replace(/장중|확률/g, ' ') : s;
+};
 
 /** 밤사이 뉴욕 마감(출근길 첫 자리): 미국 지수 + 등락, 장 시작·전망 기사 아님, 12시간 안(쉬는 날 뒤 첫 출근길은 쉬는 사이 전체, maxAge) */
 export function isUsClose(c: Pick<LineupCandidate, 'title' | 'ageHours'>, maxAge = 12): boolean {
@@ -198,7 +202,7 @@ const AFTER_CLOSE_HOURS = 15.3;
 export function isOldIntraday(c: Pick<LineupCandidate, 'title' | 'ageHours'>, slot: LineupSlot): boolean {
   const t = c.title ?? '';
   if (!KR_INDEX.test(t) || !isMarketQuote(t) || /마감|사이드카|서킷\s?브레이커/.test(t)) return false;
-  return slot === 'am' ? c.ageHours > AFTER_CLOSE_HOURS : /장중|오전\s?장|장\s?초반|개장|출발/.test(t) && c.ageHours > 1.5;
+  return slot === 'am' ? c.ageHours > AFTER_CLOSE_HOURS : /장중|오전\s?장|장\s?초반|개장|출발/.test(closing(t)) && c.ageHours > 1.5;
 }
 
 const FED = /연준|FOMC/;
@@ -229,7 +233,7 @@ const MACRO = /(연준|FOMC|파월|기준\s?금리|금리\s?(인하|인상|동�
 const FX_RATES = /(환율|원[·/]?달러|국고채|국채\s?(금리|수익률)|금리)/;
 
 export function isMacro(c: Pick<LineupCandidate, 'title' | 'topics'>): boolean {
-  if (c.title && MACRO.test(c.title)) return true;
+  if (c.title && (MACRO.test(c.title) || US_JOBS.test(c.title))) return true;
   return c.topics.some((t) => t.topicId === 'macro' && t.relevance >= 0.7);
 }
 

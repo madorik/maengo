@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { isInAppBrowser, mobileOsOf } from "@/lib/app-install";
 import { youtubeInterestsEnabled } from "@/lib/server/youtube-interests";
 import { LoginView, type LoginLook } from "./LoginView";
 
@@ -12,6 +14,16 @@ const pickLook = () => LOOKS[Math.floor(Math.random() * LOOKS.length)]!;
 
 // 로그인: 앵커 사진, 로고와 대표 문장, 앵커 브리핑 들어 보기, 버튼, 맨 아래 약관 동의(소개는 / 페이지가 한다). 화면은 LoginView
 export default async function LoginPage({ searchParams }: Props) {
-  const { error, deleted } = await searchParams;
-  return <LoginView initial={pickLook()} error={Boolean(error)} deleted={Boolean(deleted)} youtube={youtubeInterestsEnabled()} />;
+  const [{ error, deleted }, head] = await Promise.all([searchParams, headers()]);
+  const ua = head.get("user-agent");
+  return (
+    <LoginView
+      initial={pickLook()}
+      error={Boolean(error)}
+      deleted={Boolean(deleted)}
+      youtube={youtubeInterestsEnabled()}
+      os={mobileOsOf(ua)}
+      inApp={isInAppBrowser(ua)}
+    />
+  );
 }

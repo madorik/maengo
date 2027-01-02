@@ -5,6 +5,7 @@ import { kstDate } from "@maengo/core/kst";
 import { personalOn, pickQuestion } from "@/lib/context";
 import { articleInsight } from "@/lib/server/article-insight";
 import { findFeedItem } from "@/lib/server/feed";
+import { mergedInto } from "@/lib/server/merged";
 import { getUserContext } from "@/lib/server/user-context";
 import { articleToken, decodeArticleToken } from "@/lib/server/share-token";
 import { requireProfile } from "@/lib/server/session";
@@ -26,13 +27,21 @@ export default async function ArticlePage({ params, searchParams }: Props) {
   const id = decodeArticleToken(raw);
   if (!id) {
     const { from } = await searchParams;
-    if (from === "widget" && /^\d{1,12}$/.test(raw) && (await findFeedItem(profile, Number(raw)))) {
-      redirect(`/article/${articleToken(Number(raw))}?from=widget`);
+    const asked = from === "widget" && /^\d{1,12}$/.test(raw) ? Number(raw) : null;
+    // 위젯에 남아 있던 소식이 그사이 다른 묶음으로 합쳐졌으면 남긴 소식으로(2027-01-02)
+    const mine = asked && ((await findFeedItem(profile, asked)) ? asked : await mergedInto(asked));
+    if (mine && (mine === asked || (await findFeedItem(profile, mine)))) {
+      redirect(`/article/${articleToken(mine)}?from=widget`);
     }
     notFound();
   }
   const [found, ctx] = await Promise.all([findFeedItem(profile, id), getUserContext(profile.id).catch(() => ({}))]);
-  if (!found) notFound();
+  if (!found) {
+    // 받은 뒤 같은 소식으로 합쳐졌으면 남긴 소식으로 넘긴다(열어 둔 글 주소·공유·위젯, 2027-01-02)
+    const kept = await mergedInto(id);
+    if (kept && (await findFeedItem(profile, kept))) redirect(`/article/${articleToken(kept)}`);
+    notFound();
+  }
   // 이 소식과 관계있고 아직 모르는 내 맞춤 정보 질문(기사 아래 작은 줄, 하루에 하나, 2026-11-11)
   const day = kstDate();
   const personal = personalOn(ctx);

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { IconPause, IconPlay } from "@/components/icons";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
+import { SOUND, tellPlaying } from "@/lib/player/sounds";
 import { engineOf, sampleUrl } from "@/lib/voice-samples";
 
 /**
@@ -34,6 +35,7 @@ export function ListenPrefs() {
     if (!a) return;
     if (playing === v) return a.pause();
     p.pause(); // 오늘 브리핑이 돌고 있었다면 멈춘다
+    tellPlaying(SOUND.sample); // 앵커 브리핑·글 듣기도(2027-01-02, 미리 듣기와 겹쳐 났다)
     const src = sampleUrl(p.persona, v, engine);
     if (current.current !== v || failed === v) {
       a.src = src;

@@ -3,13 +3,14 @@ import { addDays, kstDate } from '@maengo/core/kst';
 import { slotName } from '@maengo/core/sections';
 import { aheadStart, type Outlook } from '@maengo/core/outlook';
 import { isBaseKey, REVIEW_TRIES_MAX, type OutlookReview } from '@maengo/core/outlook-review';
-import { reviewSummary, type BriefingReview, type ReviewNote } from '../briefing-review';
+import type { BriefingReview } from '../briefing-review';
 import type { ScriptReview } from '../script-review';
 import { type AdminAlert, opsAlerts, type SourceState, type TaskState } from '../admin-ops';
 import { paymentNotice, NOTICE_EVENT_TYPES } from '../billing/admin-notice';
 import type { RcEvent } from '../billing/revenuecat';
 import { MARKET_NAME, slashDay, type MarketKey } from '../market-board';
 import type { MarketReview } from '../market-review';
+import { reviewAlerts } from '../review-notice';
 import { trustNotice } from '../trust-notice';
 import { db, must } from './db';
 import { openInquiries, unsentInquiries } from './inquiry';
@@ -101,15 +102,23 @@ export async function adminAlerts(now = new Date()): Promise<AdminAlert[]> {
 }
 
 /**
- * 오늘 공통 브리핑 검수(2026-12-26, lib/briefing-review.ts): 고친 곳·뺀 곳은 알려만 주고, 그대로 둔 곳(못 고침)·검수 못 함은 확인하라고 띄운다.
+ * 오늘 공통 브리핑 검수(2026-12-26, lib/briefing-review.ts): 그대로 둔 곳(못 고침)·검수 못 함만 확인하라고 띄운다(고친 것은 알리지 않는다, lib/review-notice.ts).
  * 공통 브리핑은 회원 줄마다 같은 글이라 브리핑마다 한 줄만 읽는다
  */
 async function reviewNotices(now: Date): Promise<AdminAlert[]> {
   const today = kstDate(now);
-  const rows = must(
-    await db.from('briefing_insights').select('slot,review:data->review').eq('date', today).like('ids', '%|common').order('created_at', { ascending: true }).limit(40),
-    'briefing_insights review',
-  ) as { slot: 'am' | 'pm'; review: BriefingReview | null }[];
+  // 출근길·퇴근길을 따로 읽는다. 전엔 먼저 만든 40줄만 읽어, 회원이 40명을 넘자 퇴근길 검수는 늘 빠졌다(2027-01-02)
+  const rows = (
+    await Promise.all(
+      (['am', 'pm'] as const).map(
+        async (slot) =>
+          must(
+            await db.from('briefing_insights').select('slot,review:data->review').eq('date', today).eq('slot', slot).like('ids', '%|common').not('data->review', 'is', null).order('created_at', { ascending: true }).limit(1),
+            'briefing_insights review',
+          ) as { slot: 'am' | 'pm'; review: BriefingReview | null }[],
+      ),
+    )
+  ).flat();
   // 앵커 원고 재검토(같은 날, lib/script-review.ts)는 브리핑마다 한 줄뿐인 공통 원고에 남는다
   // 신뢰 점수의 이레 평균도 이 표에서 낸다(하루 두 줄)
   const { data: anchors } = await db.from('briefing_anchors').select('date,slot,review:data->review').gte('date', addDays(today, 1 - TRUST_DAYS)).lte('date', today);
@@ -142,7 +151,7 @@ const TRUST_DAYS = 7;
 const OUTLOOK_NOTICE_MS = 48 * 60 * 60 * 1000;
 
 /**
- * 이번 주 일정·딥리서치·결과 재검토(2026-12-27, core/outlook-review.ts): 고친 곳·뺀 곳·못 고친 곳, AI 재검토를 못 한 것(세 번까지 다시 한다), 재검토가 막은 결과.
+ * 이번 주 일정·딥리서치·결과 재검토(2026-12-27, core/outlook-review.ts): 못 고친 곳, AI 재검토를 못 한 것(세 번까지 다시 한다), 재검토가 막은 결과.
  * 월요일엔 어제(일요일) 결과가 지난주 줄에 있어 그 주도 읽는다
  */
 async function outlookNotices(now: Date): Promise<AdminAlert[]> {
@@ -170,22 +179,6 @@ async function outlookNotices(now: Date): Promise<AdminAlert[]> {
       if (b && recent(b.at) && !row.results?.[k]) out.push({ title: `결과 '${name(k)}' 알림을 재검토가 막았어요`, detail: `'${b.headline}': ${b.problem}. 새 기사가 나오면 다시 찾아요.` });
     }
   }
-  return out;
-}
-
-type ReviewNoteLike = Pick<ReviewNote, 'key' | 'problem' | 'before' | 'after' | 'action'>;
-
-/** 검수 기록 하나를 종 알림으로: 못 한 까닭, 못 고친 곳, 고친 곳·뺀 곳 */
-function reviewAlerts(r: BriefingReview | ScriptReview | OutlookReview | null | undefined, what: string): AdminAlert[] {
-  if (!r) return [];
-  if (r.error) return [{ title: `${what} 검수를 못 했어요`, detail: `${r.error}. 글은 만든 그대로 나갔어요.` }];
-  const sum = reviewSummary(r);
-  if (!sum) return [];
-  const line = (n: ReviewNoteLike) => `${n.key} ${n.problem}${n.before ? `: '${n.before}'` : ''}${n.after ? ` → '${n.after}'` : n.action === 'dropped' ? ' 뺌' : ''}`;
-  const lines = (pick: (n: ReviewNoteLike) => boolean) => (r.notes as readonly ReviewNoteLike[]).filter(pick).map(line).join(' / ');
-  const out: AdminAlert[] = [];
-  if (sum.kept) out.push({ title: `${what}에 못 고친 곳이 ${sum.kept}곳 있어요`, detail: lines((n) => n.action === 'kept') });
-  if (sum.fixed + sum.dropped) out.push({ title: `${what} 검수가 ${sum.fixed + sum.dropped}곳을 고쳤어요`, detail: lines((n) => n.action !== 'kept') });
   return out;
 }
 

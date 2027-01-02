@@ -111,7 +111,9 @@ export default async function SettingsPage() {
             <p className="mt-3 text-[14px] font-bold leading-[1.55] text-sub">
               {waiting.reason === "trial"
                 ? `${waiting.title}: 체험이 끝나고 첫 결제가 되면 다음 결제일을 미뤄 드려요.`
-                : `${waiting.title}: 다음 결제일을 미루지 못했어요. 문의하기로 알려 주시면 바로 도와 드릴게요.`}
+                : waiting.reason === "retry"
+                  ? `${waiting.title}: 다음 결제가 되면 그다음 결제일을 미뤄 드려요.`
+                  : `${waiting.title}: 다음 결제일을 미루지 못했어요. 문의하기로 알려 주시면 바로 도와 드릴게요.`}
             </p>
           )}
           {storeSub && <PromoCodeForm />}

@@ -1,6 +1,7 @@
 import 'server-only';
 import { APPLE_COUPON_KRW, type AppleCouponKey, appleCouponOffer, COUPON_BENEFITS, type CouponBenefit, couponExtendDays, couponFirstPriceKrw } from '@maengo/core/plans';
 import type { PremiumState } from '../billing/revenuecat';
+import { canRetryExtend, EXTEND_LATER, extendClaim, extendWait } from '../coupon';
 import { APP_STORE_ID } from '../site';
 import { extendRenewal, premiumNow, RenewalError, syncBilling } from './billing';
 import { db } from './db';
@@ -64,8 +65,8 @@ export async function usableCoupon(profile: Profile, priceKrw: number): Promise<
 export interface PendingExtend {
   title: string;
   benefit: CouponBenefit;
-  /** 체험 중이라 첫 결제 뒤에 미룸 / 못 미룸(문의) */
-  reason: 'trial' | 'failed';
+  /** 체험 중이라 첫 결제 뒤에 미룸 / 잠깐 안 돼서 다음 결제 뒤에 다시 미룸 / 못 미룸(문의) */
+  reason: 'trial' | 'retry' | 'failed';
 }
 export async function pendingExtend(userId: string): Promise<PendingExtend | null> {
   const { data } = await db
@@ -80,7 +81,7 @@ export async function pendingExtend(userId: string): Promise<PendingExtend | nul
     .maybeSingle();
   const row = data as unknown as { extend_error: string | null; promos: { title: string; benefit: CouponBenefit } | null } | null;
   if (!row?.promos) return null;
-  return { title: row.promos.title, benefit: row.promos.benefit, reason: row.extend_error === 'trial' ? 'trial' : 'failed' };
+  return { title: row.promos.title, benefit: row.promos.benefit, reason: extendWait(row.extend_error) };
 }
 
 export type GrantStatus = 'ok' | 'already' | 'ended' | 'sold_out';
@@ -136,9 +137,17 @@ export async function applyCoupon(userId: string, couponId: string, benefit: Cou
     p = await premiumNow(userId);
   } catch (e) {
     console.error('[coupon] 구독 상태 읽기 실패', (e as Error).message);
+    // 못 읽은 것을 '구독 안 함'으로 치면 첫 결제용으로 남아, 다음 결제가 반영될 때 아무것도 못 받고 쓴 것이 된다(2027-01-02 점검).
+    // 우리 기록에 스토어 구독이 있으면 결제일 미루기로 두고 다음 결제 반영 때 다시 미룬다(retryCouponExtends)
+    const { data } = await db.from('subscriptions').select('store,status').eq('user_id', userId).maybeSingle();
+    const sub = data as { store: string; status: string } | null;
+    if (sub && sub.status !== 'canceled' && (sub.store === 'app_store' || sub.store === 'play')) {
+      await db.from('coupons').update({ use_for: 'extend', extend_error: `retry:${(e as Error).message.slice(0, 300)}` }).eq('id', couponId);
+      return { kind: 'failed', message: EXTEND_LATER };
+    }
   }
   if (!p?.active || (p.store !== 'app_store' && p.store !== 'play')) return { kind: 'first' };
-  await db.from('coupons').update({ use_for: 'extend' }).eq('id', couponId);
+  await db.from('coupons').update({ use_for: 'extend', extend_error: extendClaim(Date.now()) }).eq('id', couponId);
   if (p.trial || p.billingIssue) {
     await db.from('coupons').update({ extend_error: 'trial' }).eq('id', couponId);
     return { kind: 'pending' };
@@ -157,7 +166,7 @@ async function extendWith(userId: string, couponId: string, benefit: CouponBenef
     console.error('[coupon] 결제일 미루기 실패', detail);
     // 다시 해도 같은 실패(애플 한 해 두 번 넘음 등)면 failed로 두고 문의로, 잠깐의 실패면 다음 결제 반영 때 다시
     await db.from('coupons').update({ extend_error: err?.permanent ? `failed:${detail}` : `retry:${detail}` }).eq('id', couponId);
-    return { kind: 'failed', message: '다음 결제일을 미루지 못했어요. 문의하기로 알려 주시면 바로 도와 드릴게요.' };
+    return { kind: 'failed', message: err?.permanent ? '다음 결제일을 미루지 못했어요. 문의하기로 알려 주시면 바로 도와 드릴게요.' : EXTEND_LATER };
   }
   const now = new Date().toISOString();
   await db.from('coupons').update({ used_at: now, extended_at: now, extend_days: days, extend_error: null }).eq('id', couponId);
@@ -180,7 +189,11 @@ export async function retryCouponExtends(userId: string, p: PremiumState): Promi
     .is('revoked_at', null);
   const rows = (data ?? []) as unknown as { id: string; extend_error: string | null; promos: { benefit: CouponBenefit } | null }[];
   for (const r of rows) {
-    if (!r.promos || r.extend_error?.startsWith('failed:')) continue;
+    if (!r.promos || !canRetryExtend(r.extend_error, Date.now())) continue;
+    // 먼저 맡은 쪽만 미룬다: 결제 알림 둘이 같이 오거나, 미루자마자 스토어의 '결제일 바뀜' 알림이 오면 두 번 미뤄질 수 있다(2027-01-02 점검)
+    const claim = db.from('coupons').update({ extend_error: extendClaim(Date.now()) }).eq('id', r.id).is('used_at', null);
+    const { data: mine } = await (r.extend_error === null ? claim.is('extend_error', null) : claim.eq('extend_error', r.extend_error)).select('id');
+    if (!mine?.length) return;
     await extendWith(userId, r.id, r.promos.benefit, p);
     // 한 번에 하나만(두 장이면 다음 결제 반영 때 그다음 것): 미룬 뒤의 결제일을 다시 읽어야 정확하다
     return;

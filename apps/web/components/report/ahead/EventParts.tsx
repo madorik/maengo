@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { clockLabel, releaseClock, type Gate } from "@maengo/core/calendar";
 import { moveLabel, reactsAt, type EventReaction } from "@maengo/core/event-facts";
 import { isExpectFigure, isRateDecision, shownExpect, shownPrev } from "@maengo/core/expect";
@@ -9,20 +9,18 @@ import { dayName } from "@maengo/core/report";
 import type { OutlookResult } from "@maengo/core/result";
 import { pressTitle } from "@maengo/core/title";
 import { IconChevronRight } from "@/components/icons";
-import { UnlockCrown } from "@/components/premium/UnlockCrown";
 import { CheckMark } from "@/components/today/issue/parts";
 import { Phrases } from "@/components/ui/Phrases";
-import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { Signed } from "@/components/ui/Signed";
 import { figureText, keepNumbers } from "@/lib/insight-card";
 import { DIR_TEXT, figureParts } from "@/lib/issue-view";
 import { actualFrom, slashDate, splitValue } from "@/lib/report-view";
 import { articleToken } from "@/lib/server/share-token";
-import { DeepRow, FAKE_HEADLINE, Fuzz, resultAt, SIGNAL_NAME } from "../Outcome";
+import { DeepRow, resultAt, SIGNAL_NAME } from "../Outcome";
 
 // 이번 주 리포트 일정 한 편의 조각(2026-12-26 리포트 점검 시안, 사용자 '위에 고칠것 모두 작업해서 이대로 만들고 Free 제목은 결과 가려줘').
 // 결과 전: 발표·시장 예상·지금 세 칸 → 소개 두 줄 → 결과에 따라(조건 + 뜻 한 줄) → 수치. 결과 뒤: 결과 한 줄 → 실제·시장 예상·직전 → 뜻 → 다음 관문,
-// 갈래는 맞은 것만 남기고 수치는 새 값으로. 형광펜은 조건과 실제 값에만
+// 갈래는 맞은 것만 남기고 수치는 새 값으로. 형광펜은 조건과 실제 값에만. Free도 같은 것을 본다(2027-01-02)
 
 /** 일정 본문 글 */
 export const BODY = "mt-2.5 break-keep text-[16.5px] font-medium leading-[1.68] tracking-[-0.01em] text-ink/85 text-pretty";
@@ -40,29 +38,26 @@ export function Bold({ text, mark }: { text: string; mark?: string }) {
   );
 }
 
-/** 머리 칸 하나. locked는 가린 값(Free의 실제) */
+/** 머리 칸 하나 */
 export interface TrioCell {
   label: string;
   value: string;
   sub?: string;
   hit?: boolean;
-  locked?: boolean;
 }
 
 type CellEvent = Pick<OutlookEvent, "date" | "title" | "source" | "expect" | "expectPrev" | "last">;
 
 /**
- * 일정 머리 칸: 결과 전엔 발표(시각을 알 때)·시장 예상·지금(금리 결정)이나 직전, 결과 뒤엔 실제·시장 예상·직전. 모르는 값은 칸을 뺀다.
- * free면 실제 값 자리를 흐리게(서버도 보내지 않는다)
+ * 일정 머리 칸: 결과 전엔 발표(시각을 알 때)·시장 예상·지금(금리 결정)이나 직전, 결과 뒤엔 실제·시장 예상·직전. 모르는 값은 칸을 뺀다
  */
-export function eventCells(e: CellEvent, result?: Pick<OutlookResult, "at"> & Partial<OutlookResult>, free = false): TrioCell[] {
+export function eventCells(e: CellEvent, result?: Pick<OutlookResult, "at"> & Partial<OutlookResult>): TrioCell[] {
   const expect = shownExpect(e, result);
   const prev = shownPrev(e, result);
   const cells: TrioCell[] = [];
   if (result) {
     const actual = result.actual ?? (result.headline ? actualFrom(result.headline) : undefined);
-    if (free) cells.push({ label: "실제", value: "0.00%", locked: true });
-    else if (actual) cells.push({ label: "실제", ...splitValue(actual), hit: true });
+    if (actual) cells.push({ label: "실제", ...splitValue(actual), hit: true });
   } else {
     const clock = releaseClock(e);
     if (clock) cells.push({ label: "발표", value: `${dayName(e.date)} ${clockLabel(clock)}` });
@@ -89,7 +84,6 @@ export function eventCells(e: CellEvent, result?: Pick<OutlookResult, "at"> & Pa
 }
 
 function CellValue({ cell }: { cell: TrioCell }) {
-  if (cell.locked) return <Fuzz fake={cell.value} num />;
   const text = keepNumbers(cell.value);
   return cell.hit ? <span className="outcome-mark">{text}</span> : <>{text}</>;
 }
@@ -134,24 +128,6 @@ export function ResultHead({ at, title }: { at: string; title: string }) {
         <h3 className="mt-1 break-keep text-[20px] font-black leading-[1.4] tracking-[-0.035em] text-pretty">{title}</h3>
       </div>
     </div>
-  );
-}
-
-/** Free의 결과 머리: 나온 때는 보이고 결과 한 줄은 왕관과 함께 흐리게(진짜 글은 서버가 보내지 않는다). 누르면 결제 페이지 */
-export function ResultHeadLocked({ at }: { at: string }) {
-  return (
-    <Link href="/premium?from=result_locked" aria-label="결과, Premium에서 볼 수 있어요" className="mt-4 flex gap-2.5 text-ink no-underline">
-      <CheckMark className="size-6" />
-      <span className="min-w-0">
-        <span className="mt-0.5 flex items-center gap-1.5 text-[13.5px] font-extrabold text-mango-deep tabular-nums">
-          {`결과 ${resultAt(at)}`}
-          <PremiumBadge className="[&_svg]:size-4" />
-        </span>
-        <span className="mt-1 block text-[19px] font-black leading-[1.4] tracking-[-0.035em]">
-          <Fuzz fake={FAKE_HEADLINE} />
-        </span>
-      </span>
-    </Link>
   );
 }
 
@@ -250,9 +226,10 @@ export function MarketDayBlock({ day, past, first }: { day: MarketDay; past?: re
 }
 
 /** 결과 뒤 '다음 관문' 줄: '12/23 수 밤 10:30 미국 GDP·물가' */
-export function NextGate({ gate }: { gate: Gate }) {
+/** under: 바로 위가 줄이 그어진 칸(뜻 글이 없는 결과)이면 줄을 겹쳐 긋지 않는다 */
+export function NextGate({ gate, under }: { gate: Gate; under?: boolean }) {
   return (
-    <p className="mt-4 flex items-baseline justify-between gap-3 border-t border-line pt-3">
+    <p className={`flex items-baseline justify-between gap-3 ${under ? "pt-[11px]" : "mt-4 border-t border-line pt-3"}`}>
       <span className="shrink-0 text-[15px] font-semibold text-sub">다음 관문</span>
       <b className="break-keep text-right text-[16px] font-extrabold tracking-[-0.03em] tabular-nums">
         {[slashDate(gate.date), dayName(gate.date), gate.time, gate.name].filter(Boolean).join(" ")}
@@ -261,26 +238,24 @@ export function NextGate({ gate }: { gate: Gate }) {
   );
 }
 
-const line = (i: number) => ({ "--i": i }) as CSSProperties;
-
 /** 갈래 하나: 조건(신호 색 형광펜) + 분석 두 문장 + 이렇게 나왔던 지난 발표 뒤 증시(record, 2026-12-27) */
-function PathRow({ when, signal, text, record, hit = false, i = 0 }: { when: string; signal?: OutlookSignal; text: ReactNode; record?: string; hit?: boolean; i?: number }) {
+function PathRow({ when, signal, text, record, hit = false }: { when: string; signal?: OutlookSignal; text: ReactNode; record?: string; hit?: boolean }) {
   return (
     <div className="mt-3.5 flex gap-[9px]">
       {hit && <CheckMark className="size-[22px]" />}
       <div className="min-w-0">
-        <dt className="pu-line text-[17px] font-extrabold leading-snug tracking-[-0.03em]" style={line(i * 2)}>
+        <dt className="text-[17px] font-extrabold leading-snug tracking-[-0.03em]">
           {hit && <span className="sr-only">결과와 맞은 갈래, </span>}
           <span className="outcome-mark" data-signal={signal}>
             {when}
           </span>
           {signal && <span className="sr-only">{`, ${SIGNAL_NAME[signal]}`}</span>}
         </dt>
-        <dd className="pu-line mt-[5px] break-keep text-[16px] font-medium leading-[1.55] text-ink/85 text-pretty" style={line(i * 2 + 1)}>
+        <dd className="mt-[5px] break-keep text-[16px] font-medium leading-[1.55] text-ink/85 text-pretty">
           {text}
         </dd>
         {record && (
-          <dd className="text-pretty pu-line mt-[5px] break-keep text-[14px] font-semibold leading-[1.5] tracking-[-0.02em] text-sub tabular-nums" style={line(i * 2 + 1)}>
+          <dd className="text-pretty mt-[5px] break-keep text-[14px] font-semibold leading-[1.5] tracking-[-0.02em] text-sub tabular-nums">
             {record}
           </dd>
         )}
@@ -289,30 +264,18 @@ function PathRow({ when, signal, text, record, hit = false, i = 0 }: { when: str
   );
 }
 
-/** Premium '결과에 따라': 갈래마다 조건 + 한 줄. 결과가 나왔으면 맞은 갈래를 위에 체크와 함께, 나머지는 조건만 회색으로 */
-export function Paths({ paths, detail, deep, matched, event }: { paths?: OutlookPath[]; detail: string; deep?: string; matched?: string; event?: Pick<OutlookEvent, "title" | "split" | "records"> }) {
+/** '결과에 따라': 갈래마다 조건 + 한 줄. 결과가 나왔으면 맞은 갈래를 위에 체크와 함께, 나머지는 조건만 회색으로 */
+export function Paths({ paths, detail, deep, premium, matched, event }: { paths?: OutlookPath[]; detail: string; deep?: string; /** 딥리서치 전체는 Premium이라 Free 줄엔 왕관 */ premium: boolean; matched?: string; event?: Pick<OutlookEvent, "title" | "split" | "records"> }) {
   const hit = matched ? paths?.find((p) => p.when === matched) : undefined;
   const shown = hit ? [hit] : (paths ?? []);
   const rest = hit ? (paths ?? []).filter((p) => p !== hit) : [];
   return (
     <>
       {paths?.length ? (
-        // Premium 혜택 보기(lib/premium-tour.ts): 결제 직후 처음 올 때만 왕관 달린 빈 줄이 덮었다가 녹고 갈래가 한 줄씩 나온다(globals.css .pu-reveal)
-        <div className="pu-reveal" style={{ "--pu-d": "1200ms" } as CSSProperties}>
-          <span aria-hidden="true" className="pu-ghost pu-1">
-            <UnlockCrown step={1} at={1200} size={18} className="left-0 top-[12px]" />
-            <span className="pu-bars">
-              {shown.slice(0, 2).map((p, g) => (
-                <span key={p.when}>
-                  <i style={line(g * 2)} />
-                  <i style={line(g * 2 + 1)} />
-                </span>
-              ))}
-            </span>
-          </span>
+        <>
           <dl>
-            {shown.map((p, i) => (
-              <PathRow key={p.when} when={p.when} signal={p.signal} text={pathLine(p)} record={event && pathRecordLine(event, p.when)} hit={p === hit} i={i} />
+            {shown.map((p) => (
+              <PathRow key={p.when} when={p.when} signal={p.signal} text={pathLine(p)} record={event && pathRecordLine(event, p.when)} hit={p === hit} />
             ))}
           </dl>
           {rest.map((p) => (
@@ -320,43 +283,11 @@ export function Paths({ paths, detail, deep, matched, event }: { paths?: Outlook
               {p.when}
             </p>
           ))}
-        </div>
+        </>
       ) : (
         detail && <p className={BODY}>{detail}</p>
       )}
-      {deep && <DeepRow deep={deep} />}
-    </>
-  );
-}
-
-/** 가린 갈래 자리의 가짜 글(흐리게만 보인다) */
-const FAKE_PATHS: [string, string][] = [
-  ["이렇게 결정되면 먼저 움직일 업종", "얼마나 크게, 얼마나 오래 이어질지"],
-  ["반대로 결정되면 달라지는 업종", "지난 발표 뒤 증시가 움직인 기록"],
-  ["예상과 비슷하면 이어지는 흐름", "지금 흐름이 이어질 까닭 한 줄"],
-];
-
-/** Free '결과에 따라': 결과가 아직인 첫 일정만 첫 갈래를 보이고, 나머지는 왕관과 흐린 글(진짜 글은 서버가 보내지 않는다) */
-export function PathsLocked({ peek, count, deep }: { peek?: { when?: string; signal?: OutlookSignal; then: string; record?: string }; count: number; deep?: string }) {
-  const hidden = FAKE_PATHS.slice(0, Math.min(2, Math.max(0, count - (peek ? 1 : 0))));
-  return (
-    <>
-      {peek && (peek.when ? <dl><PathRow when={peek.when} signal={peek.signal} text={peek.then} record={peek.record} /></dl> : <p className={BODY}>{peek.then}</p>)}
-      {hidden.length > 0 && (
-        <div className="mt-3.5 flex gap-[9px]">
-          <PremiumBadge className="mt-0.5 self-start [&_svg]:size-5" />
-          <div className="min-w-0" aria-hidden="true">
-            {hidden.map(([when, then], i) => (
-              <p key={when} className={`pointer-events-none select-none text-[16px] leading-[1.6] text-ink/85 blur-[2px] ${i ? "mt-3" : ""}`}>
-                <b className="block font-extrabold">{when}</b>
-                <span className="font-medium">{then}</span>
-              </p>
-            ))}
-          </div>
-          <span className="sr-only">Premium에서 볼 수 있어요</span>
-        </div>
-      )}
-      {deep && <DeepRow deep={deep} locked />}
+      {deep && <DeepRow deep={deep} locked={!premium} />}
     </>
   );
 }

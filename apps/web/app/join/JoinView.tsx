@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { signIn } from "../actions";
 import { LoginButtons } from "../login/LoginButtons";
+import { useGoogleInChrome } from "../login/useGoogleInChrome";
 import anchorFemale from "../login/anchor-female.webp";
 import anchorMale from "../login/anchor-male.webp";
 import { AppOpenLink } from "@/components/app-install/AppOpenLink";
@@ -15,7 +16,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
 import { ALERT_YES } from "@/lib/alert-ask";
 import { track } from "@/lib/analytics";
-import { chromeIntentHref, type MobileOs } from "@/lib/app-install";
+import type { MobileOs } from "@/lib/app-install";
 import { withBase } from "@/lib/base-path";
 import { captionAt, type Caption } from "@/lib/join-alert";
 import { AFTER_LOGIN_COOKIE } from "@/lib/session-cookie";
@@ -25,10 +26,6 @@ const FACE = {
   f: { src: anchorFemale, position: "58% 32%", zoom: 2.5 },
   m: { src: anchorMale, position: "52% 30%", zoom: 2.1 },
 } as const;
-/** 안드로이드 앱 안 브라우저에서 Chrome으로 넘어온 주소의 표시: 열리면 구글 로그인을 바로 이어 간다 */
-const GO = "go";
-/** Chrome이 안 열리면 이만큼 뒤 이 브라우저에서 그대로 로그인한다 */
-const CHROME_WAIT_MS = 1800;
 
 type Props = {
   date: string;
@@ -57,21 +54,6 @@ export function JoinView({ date, dateLabel, clock, headline, alert, captions, vo
   const [durMs, setDurMs] = useState(0);
   const canOpen = captions.length > 0;
 
-  // Chrome으로 넘어왔으면 구글 로그인을 이어 간다. 뒤로 돌아왔을 때 되풀이하지 않게 표시를 먼저 지운다
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.get(GO) !== "google") return;
-    url.searchParams.delete(GO);
-    window.history.replaceState(window.history.state, "", url.pathname + url.search);
-    submitGoogle();
-  }, []);
-
-  function submitGoogle() {
-    rememberAlert();
-    const form = sheetForm.current;
-    form?.requestSubmit(form.querySelector<HTMLButtonElement>('button[value="google"]'));
-  }
-
   function toggle() {
     if (!canOpen) return askLogin();
     setOpen(true);
@@ -95,18 +77,8 @@ export function JoinView({ date, dateLabel, clock, headline, alert, captions, vo
     setAsk(true);
   }
 
-  // 안드로이드의 네이버·카카오톡 안 브라우저: 구글이 로그인을 막을 수 있어 Chrome으로 열어 이어 간다
-  function googleInChrome(provider: "google" | "apple"): boolean {
-    if (provider !== "google" || os !== "android" || !inApp) return false;
-    const url = new URL(window.location.href);
-    url.searchParams.set(GO, "google");
-    url.hash = "";
-    window.location.href = chromeIntentHref(url.href);
-    window.setTimeout(() => {
-      if (document.visibilityState === "visible") submitGoogle();
-    }, CHROME_WAIT_MS);
-    return true;
-  }
+  // 안드로이드의 네이버·카카오톡 안 브라우저는 구글 로그인을 Chrome으로 열어 이어 간다
+  const googleInChrome = useGoogleInChrome({ form: sheetForm, os, inApp, before: rememberAlert });
 
   const card = (className: string) => (
     <AlertCard

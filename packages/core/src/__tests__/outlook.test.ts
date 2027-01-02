@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  aheadDue, aheadPreview, aheadPrompt, aheadPushBody, aheadStart, pushTitleEvent, cleanAhead, cleanOutlook, cleanPaths, cleanWatch, eventDateLabel, expectSplit, keyCandidate, markIn, mergeBetter, moodClash, outlookStyleIssues, withSplit, interestTags, outlookCandidates, outlookPrompt,
+  aheadDue, aheadPrompt, aheadPushBody, aheadStart, pushTitleEvent, cleanAhead, cleanOutlook, cleanPaths, cleanWatch, eventDateLabel, expectSplit, keyCandidate, markIn, mergeBetter, moodClash, outlookStyleIssues, withSplit, interestTags, outlookCandidates, outlookPrompt,
   majorEvent, pickOutlookNews, pickTeaser, UNCHECKABLE_EVENT, type NewsLine, type Outlook, laterLines, pathRecordLine, recordFactLines, type OutlookEvent,
 } from '../outlook';
 import { watchFollowable } from '../calendar';
@@ -154,54 +154,6 @@ test('Free 맛보기 일정(알림 본문용): 관심이 닿는 일정을 고른
   assert.equal(pickTeaser(outlook.events, []), 0); // 관심을 모르면 가장 중요한 일정
 });
 
-test("Free 이번 주 리포트: 일정은 전부 날짜 차례로, '결과에 따라'는 결과 글이 있는 첫 일정의 첫 갈래 앞부분만", () => {
-  const withPaths: Outlook = {
-    ...outlook,
-    events: [
-      {
-        ...outlook.events[0]!,
-        detail: '갈래를 이어 붙인 글',
-        paths: [
-          { when: '예상보다 강하면', then: '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요. 둘째 문장은 비밀스러운 뒷부분이에요.', signal: 'red' },
-          { when: '예상보다 약하면', then: '다른 갈래의 비밀스러운 글이에요.', signal: 'yellow' },
-        ],
-      },
-      outlook.events[1]!, // 결과 글 없음
-      { ...outlook.events[2]!, paths: [{ when: '숨긴 조건', then: '숨긴 결과 글이에요', signal: 'green' }, { when: '숨긴 조건 둘', then: '숨긴 결과 글 둘이에요.' }] },
-    ],
-  };
-  const p = aheadPreview(withPaths);
-  assert.deepEqual(p.events.map((e) => [e.date, e.title, e.outcomes]), [
-    ['2026-11-30', '증안펀드 집행 시점이 정해지는 회의', 0],
-    ['2026-12-01', '비밀스러운 다른 일정 제목', 2],
-    ['2026-12-04', '미국 고용보고서, 코스피 반등을 가를 숫자', 2],
-  ]);
-  assert.deepEqual(p.events.map((e) => e.teaser), ['두 번째 맛보기.', '세 번째 맛보기.', '맛보기 글이에요.']);
-  // 날짜 차례로 결과 글이 있는 첫 일정(12-01)의 첫 갈래만
-  assert.deepEqual(p.events[1]!.peek, { when: '숨긴 조건', signal: 'green', then: '숨긴 결과 글이에요. 숨긴 결과 글 둘이에요.'.slice(0, '숨긴 결과 글이에요'.length) });
-  assert.equal(p.events[0]!.peek, undefined);
-  assert.equal(p.events[2]!.peek, undefined);
-  const sent = JSON.stringify(p);
-  for (const hidden of ['이어 읽는 글', '갈래를 이어 붙인', '예상보다 강하면', '연준의 금리', '다른 갈래', '숨긴 조건 둘', '숨긴 결과 글 둘']) assert.ok(!sent.includes(hidden), hidden);
-  assert.deepEqual(p.locked.map((l) => [l.label, l.count]), [['결과에 따라 달라지는 것', 2]]);
-});
-
-test("Free '결과에 따라' 앞부분: 첫 문장(짧으면 둘째까지), 72자까지", () => {
-  const one = (then: string) => aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, paths: [{ when: '강하면', then }] }] }).events[0]!.peek?.then;
-  assert.equal(one('연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요. 뒷부분은 보내지 않아요.'), '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있어요.');
-  assert.equal(one('짧은 첫 문장이에요. 둘째 문장까지 보여요. 셋째는 안 보여요.'), '짧은 첫 문장이에요. 둘째 문장까지 보여요.');
-  // 두 문장짜리 갈래는 첫 문장이 짧아도 둘째(크기·기간)를 내보내지 않는다(2026-12-27 캡처에서 첫 갈래가 통째로 보였다)
-  assert.equal(one('반도체주에 생산 회복 기대가 먼저 붙을 수 있습니다. 부진 우려가 이미 반영됐을 가능성이 있습니다.'), '반도체주에 생산 회복 기대가 먼저 붙을 수 있습니다.');
-  assert.equal(one('가'.repeat(80))?.length, 72);
-  // 일정 2~3줄(teaser)도 앞부분만(2026-12-01 사용자: 2줄까지만)
-  const long = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요. 발표 뒤 달러와 미국 금리도 함께 크게 움직일 수 있어요. 다음 주 물가까지 이어 보는 사람이 많아서 한 주 내내 말이 많을 것으로 보여요.' }] });
-  assert.equal(long.events[0]!.teaser, '금요일 밤 미국 11월 고용보고서가 나와요. 지난주 코스피는 4,915.68에 마쳤고 반등의 분기점을 이 숫자로 봐요.');
-  assert.ok(!JSON.stringify(long).includes('발표 뒤 달러'));
-  assert.equal(one(`${'가나다라 '.repeat(15)}마지막 낱말`), `${'가나다라 '.repeat(14)}가나다라`.slice(0, 72).replace(/\s\S*$/, '')); // 낱말 중간에서 자르지 않는다
-  // 갈래 없는 예전 정리는 글 앞부분만(조건 없음)
-  assert.deepEqual(aheadPreview({ ...outlook, events: [outlook.events[0]!] }).events[0]!.peek, { then: '비밀스러운 이어 읽는 글이에요.' });
-});
-
 test('관심사별로 보면: E번호를 일정 차례로, 권유·모르는 번호·같은 이름은 버린다', () => {
   const raw = {
     personal: [
@@ -278,15 +230,9 @@ test('정리: 갈래가 있으면 detail은 갈래를 이어 붙인 글, Free에
   assert.equal(e.paths?.length, 2);
   assert.equal(e.detail, '예상보다 강하면 연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있습니다. 예상보다 약하면 금리 인하 기대가 살아나지만 경기 둔화 우려가 함께 커질 수 있습니다.');
   assert.deepEqual(e.watch, { label: '연준 금리 상단', value: '4,915.68' });
-  // Free는 첫 갈래의 조건과 앞부분만, 둘째 갈래는 갈래 수로만(2026-12-01)
-  const p = aheadPreview({ ...outlook, events: out!.events });
-  assert.deepEqual(p.events[0]!.peek, { when: '예상보다 강하면', signal: 'red', then: '연준의 금리 인하 기대가 줄어 달러와 미국 금리 쪽 부담이 커질 수 있습니다.' });
-  assert.equal(p.events[0]!.outcomes, 2);
-  const sent = JSON.stringify(p);
-  assert.ok(!sent.includes('예상보다 약하면') && !sent.includes('경기 둔화'), '둘째 갈래는 내려보내지 않는다');
 });
 
-test('형광펜 구절: 글에 글자 그대로 있고 한 줄쯤일 때만, Free에는 보내는 앞부분 안에 있을 때만', () => {
+test('형광펜 구절: 글에 글자 그대로 있고 한 줄쯤일 때만', () => {
   const then = '보고서 내용과 위험 요인을 확인하는 시점이 늦어져 불확실성이 커질 가능성이 있어요. 제출 기한을 넘긴 것은 처음이에요.';
   assert.equal(markIn('불확실성이 커질 가능성이 있어요', then), '불확실성이 커질 가능성이 있어요');
   assert.equal(markIn('불확실성이 커질 가능성이 있어요.', then), '불확실성이 커질 가능성이 있어요'); // 끝 마침표는 뗀다
@@ -300,10 +246,6 @@ test('형광펜 구절: 글에 글자 그대로 있고 한 줄쯤일 때만, Fre
   const paths = cleanPaths(two);
   assert.equal(paths[0]!.mark, '불확실성이 커질 가능성이 있습니다'); // 글을 합쇼체로 바꾸면 구절도 같이
   assert.equal(paths[1]!.mark, undefined);
-  // Free: 앞부분(첫 문장) 안의 구절만 보낸다
-  const p = aheadPreview({ ...outlook, events: [{ ...outlook.events[0]!, teaser: '맛보기 첫 문장은 서른 자를 넘게 길게 써서 앞부분이 여기서 끝나요. 둘째 문장의 핵심 구절은 가려져요. 셋째 문장까지 이어 써서 백열두 자를 넘긴 글이에요. 넷째 문장은 길이를 맞추려고 조금 더 이어 쓴 글이에요. 다섯째 문장도 있어요.', mark: '둘째 문장의 핵심 구절', paths: [{ ...paths[0]! }, { when: '예정대로 내면', then: '두 번째 갈래 글이에요. 충분히 길게 써요.' }] }] });
-  assert.equal(p.events[0]!.mark, undefined);
-  assert.equal(p.events[0]!.peek?.mark, '불확실성이 커질 가능성이 있습니다');
 });
 
 test('리포트 알림 제목: 이번 주 승부처 한 줄은 24자 안쪽 평어만(2026-12-19)', async () => {
@@ -381,13 +323,6 @@ test('승부처: 발표 일정 가운데 증시를 가장 크게 움직여 온 �
   assert.deepEqual(out.events[0]!.paths!.map((p) => [p.when, p.signal]), [['증가율이 100.2%보다 높으면', 'red'], ['100.2%보다 낮으면', 'green']]);
   assert.equal(out.events[0]!.last![0]!.value, '100.2% 증가');
   assert.equal(out.events[0]!.reaction!.days.length, 3);
-  // Free도 직전 값과 지난 발표 뒤 코스피는 본다. 갈래 글은 가린다
-  const free = aheadPreview({ v: 1, start: '2026-12-28', ...out, dayPast: { ex_dividend: [{ date: '2025-12-29', pct: 2.2 }] }, items: {}, model: 'm' });
-  const trade = free.events.find((e) => e.title.includes('수출입'))!;
-  assert.equal(trade.key, true);
-  assert.equal(trade.last![0]!.value, '100.2% 증가');
-  assert.equal(free.dayPast!.ex_dividend!.length, 1);
-  assert.ok(!JSON.stringify(free).includes('시장금리가 올라'));
 });
 
 test('갈래 조건: 시장 예상을 찾으면 예상이 기준, 조건이 이미 맞으면 차례를 바꾸지 않는다', () => {
@@ -425,7 +360,7 @@ test('갈래 글이 조건을 뒤집은 말뿐이면 다시 쓰게 하고, 업�
   assert.deepEqual(of('한 달 새 뒷걸음친 건설주에 금리 기대가 붙을 수 있습니다. 물가 하나로는 금리 결정까지 이어지기 어려워 하루 반응에 그칠 가능성이 큽니다.'), []);
 });
 
-test('갈래 기록 줄: 코드가 정한 조건에만 붙고, 시장 예상으로 기준이 바뀌면 떨어진다. Free는 보이는 첫 갈래만', () => {
+test('갈래 기록 줄: 코드가 정한 조건에만 붙고, 시장 예상으로 기준이 바뀌면 떨어진다', () => {
   const e = {
     date: '2026-12-31', title: '한국 소비자물가, 장바구니 부담', teaser: '석유류가 다시 오르고 있습니다.', detail: 'x', tags: [], ids: [], source: 'calendar' as const,
     last: [{ value: '2.7%', basis: '전년 대비', period: '11월' }], split: ['2.7%보다 높으면', '2.7%보다 낮으면'] as [string, string],
@@ -438,9 +373,6 @@ test('갈래 기록 줄: 코드가 정한 조건에만 붙고, 시장 예상으�
   const moved = expectSplit({ ...e, expect: '전년 대비 2.9%' });
   assert.equal(moved.paths![0]!.when, '예상 2.9%보다 높으면');
   assert.equal(moved.records, undefined);
-  const free = aheadPreview({ v: 1, start: '2026-12-28', headline: 'h', events: [e], recap: [], items: {}, model: 'm' } as unknown as Outlook);
-  assert.equal(free.events[0]!.peek?.record, '지난 3년 15번 중 코스피 11번, 반도체 10번 상승');
-  assert.ok(!JSON.stringify(free).includes('14번')); // 둘째 갈래 기록은 보내지 않는다
 });
 
 test('앞으로의 일정: 다음 두 주의 큰 발표와 증시 날짜', () => {

@@ -53,22 +53,22 @@ let skipNoted = false;
 const LEAD: Record<BoostReason, { title: readonly [string, string]; sub: string }> = {
   listen: { title: ["출퇴근길마다", "맹고를 켜 주셨죠"], sub: `고마운 마음에 ${BOOST_HOURS}시간 동안` },
   premium_visit: { title: ["결제할까?", "몇 번이나 고민하셨죠"], sub: `그래서 ${BOOST_HOURS}시간 동안만` },
-  report: { title: ["이번 주 일정,", "어떻게 될지 궁금하셨죠?"], sub: `결과 알림까지 받는 Premium을 ${BOOST_HOURS}시간 동안` },
+  // 일정 내용은 다 열려 있어(2027-01-02) 먼저 아는 것을 말한다. 전엔 '어떻게 될지 궁금하셨죠?'
+  report: { title: ["이번 주 일정 결과,", "나오면 바로 받아 보시겠어요?"], sub: `결과 알림까지 받는 Premium을 ${BOOST_HOURS}시간 동안` },
   // 무료 체험만 하고 결제 없이 끝난 뒤 다시 온 사람(2026-12-07)
   trial_ended: { title: ["체험이 끝나도", "다시 와 주셨네요"], sub: `반가운 마음에 ${BOOST_HOURS}시간 동안` },
   // 가입한 날 뒤 다른 날 앱을 다시 연 사람(2026-12-09 사용자가 1번을 고름)
   revisit: { title: ["오늘도", "맹고를 열어 주셨네요"], sub: `반가운 마음에 ${BOOST_HOURS}시간 동안` },
   // 1분 긴급 브리핑 미리 듣기를 끝까지 들은 Free(2026-12-09 사용자 '3번 띄워')
   urgent: { title: ["시장이 흔들릴 때,", "끝까지 듣고 싶으셨죠"], sub: `1분 긴급 브리핑까지 듣는 Premium을 ${BOOST_HOURS}시간 동안` },
-  // 증시에서 가려진 지난 날 분석을 두 번째 연 Free(2026-12-26 사용자 '증시 메뉴에도 넣어')
-  market: { title: ["그날 왜 움직였는지,", "궁금하셨죠?"], sub: `급등락 분석까지 보는 Premium을 ${BOOST_HOURS}시간 동안` },
   // 퇴근길 앵커 미리 듣기가 끊기는 자리에 두 번째 온 Free(2026-12-26 사용자 '퇴근길 자리도 넣고'). 주말엔 '오후 브리핑도,'(leadOf)
   anchor: { title: ["퇴근길 브리핑도,", "끝까지 듣고 싶으셨죠?"], sub: `출퇴근길 모두 끝까지 듣는 Premium을 ${BOOST_HOURS}시간 동안` },
 };
 
 /** 주말엔 브리핑을 오전·오후라 부른다(core/sections slotName) */
 const leadOf = (reason: BoostReason) =>
-  reason === "anchor" ? { ...LEAD.anchor, title: [`${slotName("pm", kstDate())} 브리핑도,`, LEAD.anchor.title[1]] as const } : LEAD[reason];
+  // 없앤 까닭(market, 2027-01-02)으로 시작한 시간이 남은 사람은 반가운 인사로
+  reason === "anchor" ? { ...LEAD.anchor, title: [`${slotName("pm", kstDate())} 브리핑도,`, LEAD.anchor.title[1]] as const } : (LEAD[reason] ?? LEAD.revisit);
 
 /** 화면이 핫부스터 까닭을 막 남겼을 때 팝업이 다시 묻게 한다(화면을 옮기지 않아도. 1분 긴급 브리핑 미리 듣기 끝, 2026-12-09). lib/booster-check.ts */
 export { BOOSTER_CHECK_EVENT };

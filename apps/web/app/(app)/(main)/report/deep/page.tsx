@@ -29,7 +29,7 @@ export default async function ReportDeepPage({ searchParams }: { searchParams: P
   const followOpen = !premium && followable(view.event, !!view.result, today, (new Date().getUTCHours() + 9) % 24, addDays(today, -1));
   return (
     <div className="mx-auto max-w-[640px] px-5 pb-8 pt-3.5 lg:pb-10 lg:pt-10">
-      <Link href={`/report?d=${view.start}#ev-${view.event.date}`} className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-[14px] font-bold text-sub no-underline hover:text-ink">
+      <Link href={`/report?d=${view.start}&e=${view.index}`} className="-ml-2 inline-flex min-h-11 items-center gap-1 px-2 text-[14px] font-bold text-sub no-underline hover:text-ink">
         <IconBack className="size-4" />
         이번 주 경제 일정
       </Link>
