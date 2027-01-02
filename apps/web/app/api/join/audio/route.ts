@@ -5,7 +5,7 @@ import { joinAudioKey } from "@/lib/server/join-alert";
 
 /**
  * GET ?d=YYYY-MM-DD → 가입 페이지(/join)에서 알림을 누르면 나오는 그날 앵커 브리핑 음성(로그인 전).
- * 출근길 앵커 브리핑은 Free도 끝까지 듣는 것이라(core/briefing-script anchorFull) 전체 파일을 준다. 만들어 둔 파일이 없으면 404(새로 만들지 않는다)
+ * 앵커 브리핑은 Free도 끝까지 듣는 것이라 전체 파일을 준다. 만들어 둔 파일이 없으면 404(새로 만들지 않는다)
  */
 export async function GET(request: NextRequest) {
   const date = request.nextUrl.searchParams.get("d") ?? "";

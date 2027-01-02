@@ -25,7 +25,7 @@ test('업데이트 소식: Premium에겐 열린 것만 알리는 짧은 판을 �
 });
 
 test('업데이트 소식: 연 뒤에 가입한 사람·데모·가입 시각을 모르는 회원, 기간 밖에는 띄우지 않는다', () => {
-  assert.deepEqual(kinds({ createdAt: at('2027-01-04T07:00:00+09:00') }), []);
+  assert.deepEqual(kinds({ createdAt: at('2027-01-02T13:30:00+09:00') }), []);
   assert.deepEqual(kinds({ demo: true }), []);
   assert.deepEqual(kinds({ createdAt: NaN }), []);
   assert.deepEqual(kinds({ now: at('2026-12-28T07:09:59+09:00') }), []);
@@ -34,7 +34,7 @@ test('업데이트 소식: 연 뒤에 가입한 사람·데모·가입 시각을
 
 test('업데이트 소식 문구: 메뉴 이름은 아래 메뉴와 같고, 쓰지 않기로 한 말은 없다', () => {
   assert.deepEqual(UPDATE_NEWS_ITEMS.full.map((i) => i.menu), ['브리핑', '증시', '일정']);
-  assert.deepEqual(UPDATE_NEWS_ITEMS.open.map((i) => i.menu), ['증시', '일정']);
+  assert.deepEqual(UPDATE_NEWS_ITEMS.open.map((i) => i.menu), ['브리핑', '증시', '일정']);
   const all = Object.values(UPDATE_NEWS_ITEMS).flat().flatMap((i) => [i.title, ...i.lines]).join(' ');
   assert.doesNotMatch(all, /돈|맹고|…|Premium/);
   // 결제한 사람에게 'Free로 볼 수 있어요'라고 하지 않는다

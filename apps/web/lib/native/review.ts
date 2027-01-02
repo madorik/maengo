@@ -12,7 +12,6 @@ import { track } from "@/lib/analytics";
 // - 기준: 다시 와서 서로 다른 날 MIN_DAYS번 이상 브리핑이나 소식을 듣거나 읽은 사람(사용자 '재방문까지 해서 브리핑이나 소식 듣거나 읽는 사람 위주로').
 //   앵커 소리가 10초 넘게 남(AnchorProvider)·소식을 들음·소식을 엶(TodayProvider)에서 countReviewDay. 앱을 열기만 한 날은 세지 않는다. '2번'은 2026-11-08 사용자 결정 그대로
 // - 묻는 때: 기준을 채운 사람이 별점이 잘 나올 순간(ReviewMoment)을 맞았을 때 바로
-// Free 앵커 미리 듣기 끝은 Premium을 권하는 자리라 넣지 않는다(이어지는 오늘 소식을 끝까지 들으면 그때 묻는다).
 
 interface MaengoReviewPlugin {
   request(): Promise<void>;

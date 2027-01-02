@@ -52,7 +52,7 @@ type FreeCell = "part" | "none";
 /**
  * 비교표 묶음(2026-12-05 분석 뒤 사용자 '너가 얘기한 대로 진행해 봐': 많이 쓰는 듣기·리포트를 앞에, 혜택을 세 묶음으로).
  * 2026-12-25 프리미엄 강점 정리(사용자 '1,2,3번까지 해'): 결제가 나온 리포트와 알림(이번 주 승부처 한 흐름, 장중 급변 땐 왜)을 앞에, 듣기는 뒤로.
- * 듣기 제한은 결제 계기가 아니었고(Free 거의 모두 하루 한 번만 듣는다) 출근길 앵커 브리핑은 Free도 끝까지 듣는다(core/briefing-script anchorFull)
+ * 듣기 제한은 결제 계기가 아니었고(Free 거의 모두 하루 한 번만 듣는다) 앵커 브리핑은 Free도 출근길·퇴근길 모두 끝까지 듣는다(퇴근길은 2027-01-02부터, 같은 줄이라 표에서 뺐다)
  */
 type Group = "일정" | "알림" | "듣기" | "그 밖에";
 
@@ -66,14 +66,12 @@ function rows(free: PlanLimits, plus: PlanLimits): { group: Group; label: string
     // 1분 긴급 브리핑은 알림이 모두에게 가고 왜 그런지는 Premium만(2026-12-12, 그 전 줄 '장중 급변 알림' Free X)
     { group: "알림", label: "주요 일정 결과 알림", free: "none", plus: "자동" },
     { group: "알림", label: "1분 긴급 브리핑", free: "part", plus: "원인까지" },
-    // 듣기: 앵커 브리핑(lib/server/anchor.ts), 브리핑은 Free 하루 한 번·Premium 출퇴근 두 번(2026-12-05), 소식 하나 듣기는 Free 하루 몇 개(plans.daily_listens),
+    // 듣기: 오늘 소식 이어 듣기는 Free 하루 한 번·Premium 출퇴근 두 번(2026-12-05), 그 밖의 소식은 Free 하루 몇 개(plans.daily_listens),
     // 목소리는 음성 듣기 플랜이 Gemini(lib/server/ai.ts ttsEngineFor)
     ...(listen
       ? [
-          // Free는 출근길 앵커 브리핑을 끝까지, 퇴근길은 앞부분(2026-12-25 core/briefing-script anchorFull) → '일부', Premium은 퇴근길까지
-          { group: "듣기" as Group, label: "앵커 브리핑", free: "part" as FreeCell, plus: "퇴근길까지" },
-          { group: "듣기" as Group, label: "브리핑 듣기", free: "part" as FreeCell, plus: "출퇴근 두 번" },
-          { group: "듣기" as Group, label: "소식 듣기", free: (free.dailyListens > 0 ? "part" : "none") as FreeCell, plus: "무제한" },
+          { group: "듣기" as Group, label: "오늘 소식 듣기", free: "part" as FreeCell, plus: "출퇴근 두 번" },
+          { group: "듣기" as Group, label: "지난 소식 듣기", free: (free.dailyListens > 0 ? "part" : "none") as FreeCell, plus: "무제한" },
           { group: "듣기" as Group, label: "자연스러운 목소리", free: "none" as FreeCell },
         ]
       : []),

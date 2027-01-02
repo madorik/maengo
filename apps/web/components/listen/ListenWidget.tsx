@@ -12,10 +12,8 @@ import { useAnchor } from "@/components/providers/AnchorProvider";
 import { usePlayer } from "@/components/providers/PlayerProvider";
 import { useToday } from "@/components/providers/TodayProvider";
 import { useTourSeen } from "@/components/today/FeatureTour";
-import { PremiumBadge } from "@/components/ui/PremiumBadge";
 import { Spinner } from "@/components/ui/Spinner";
 import { Sheet } from "@/components/ui/Sheet";
-import { askBoosterAgain } from "@/lib/booster-check";
 import { claimDock, clearPlayerExpand, releaseDock, requestPlayerOpen, setPlayerDocked, takePlayerOpenWhenReady, useDock } from "@/lib/float-dock";
 import { setPlayerFolded, showFolded, usePlayerFolded } from "@/lib/player/fold";
 import { briefingKey, setProgram, useProgram, type Program } from "@/lib/player/program";
@@ -44,18 +42,18 @@ import { SeekBar, SKIP_MS, SkipButton } from "./SeekBar";
  * (2026-11-03 사용자 결정). 띄웠는지는 lib/float-dock.ts로 알려 맹고 AI 버튼이 그 위로 올라가게 하고, 두 창은 한 번에 하나만 편다.
  * 앱(inApp)에서는 창 대신 화면을 꽉 채우는 시트(components/ui/Sheet.tsx full)로 연다(2026-10-19 사용자 결정): 끌어 내리기·안드로이드 뒤로 가기로 닫힌다.
  * 오늘 카드의 '전체 듣기'를 누르면 재생 목록 탭으로 연다(2026-11-09 사용자 결정, lib/float-dock.ts requestPlayerOpen).
- * Free는 브리핑을 하루 한 번(그날 먼저 들은 하나) 끝까지 듣고, 그날 다른 브리핑은 Premium 안내(ListenLimit, 2026-12-05). 플레이리스트는 Premium만.
+ * Free는 오늘 소식을 하루 한 번(그날 먼저 들은 브리핑 하나) 끝까지 듣고, 그날 다른 브리핑의 소식은 Premium 안내(ListenLimit, 2026-12-05). 플레이리스트는 Premium만.
  * 들을 수 없는 소식 앞에서 멈추면 결제 안내(ListenLimit)
  * 2026-12-06 사용자 '오늘 플레이어를 브리핑이랑 오늘 소식 둘 다 가능하게, 브리핑 도착 알림 받고 들어온 사람은 앵커 브리핑으로':
  *   창 맨 위 탭 '앵커 브리핑 / 오늘 소식'(좌우로 밀어도 바뀜, lib/player/program.ts)으로 쪽을 고른다. 앵커 브리핑은 짝 플레이어(components/providers/AnchorProvider.tsx)와
  *   창 화면(./AnchorPanel.tsx). 막대는 지금 소리가 나는 쪽을, 아무것도 안 들으면 고른 쪽을 보여 준다. 고른 적 없으면 앵커 브리핑
- *   (2026-12-09부터 Free도: 앞부분을 듣고 오늘 소식으로 저절로 이어 간다. 그 전엔 Free 기본이 오늘 소식). 오늘 소식을 틀면 그 브리핑에서만 오늘 소식 쪽
+ *   (2026-12-09부터 Free도. 그 전엔 Free 기본이 오늘 소식). 오늘 소식을 틀면 그 브리핑에서만 오늘 소식 쪽
  */
 export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서버가 User-Agent로 정한다 */ inApp?: boolean }) {
   const p = usePlayer();
   const a = useAnchor();
   const { game, data, listened } = useToday();
-  // 지금 고른 쪽(창의 탭). 고른 적 없으면 앵커 브리핑(Free는 앞부분을 듣고 오늘 소식으로 이어 간다, 2026-12-09 사용자 '1, 4')
+  // 지금 고른 쪽(창의 탭). 고른 적 없으면 앵커 브리핑(Free도, 2026-12-09 사용자 '1, 4')
   const briefing = briefingKey(data.date, data.slot);
   const program = useProgram("anchor", briefing);
   /** 탭을 좌우로 미는 손가락 */
@@ -195,7 +193,7 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
   const sub = p.error
       ? p.error
       : p.limitReached
-        ? "무료 브리핑은 하루 한 번이에요"
+        ? "오늘 소식은 하루 한 번 무료예요"
       : p.preparing
         ? <WaitShort since={p.waitSince} />
         : ch
@@ -206,8 +204,6 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
   const close = () => {
     setOpen(false);
     launcherRef.current?.focus();
-    // 퇴근길 미리 듣기가 끝난 창을 닫았다: 창에 가려 기다리던 핫부스터가 있으면 지금 묻는다(2026-12-26, 까닭 anchor)
-    if (a.preview && a.status === "done") askBoosterAgain();
   };
   // 재생 버튼은 막지 않는다: 에피소드 정보를 받기 전이면 받는 대로 시작하고(그동안 도는 고리), 못 받았으면 다시 받아 시작한다
   const playLabel = playing ? "일시정지" : p.error && !p.ready ? "다시 시도" : "재생";
@@ -354,9 +350,7 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
           : a.status === "error"
             ? "음성을 열지 못했어요"
             : a.status === "done"
-              ? a.preview
-                ? "앞부분을 다 들었어요"
-                : "다 들었어요"
+              ? "다 들었어요"
               : "앵커 브리핑";
   const pick = (to: Program) => {
     // 탭을 바꾼 것만 센다(Free가 앵커 탭을 얼마나 열어 보는지, 2026-12-08)
@@ -383,7 +377,6 @@ export function ListenWidget({ inApp = false }: { /** 앱(Capacitor)인지. 서�
         >
           {label}
           {id === "today" && count > 0 && <span className="text-[13.5px] font-bold tabular-nums">{count}</span>}
-          {id === "anchor" && a.preview && <PremiumBadge />}
         </button>
       ))}
     </div>

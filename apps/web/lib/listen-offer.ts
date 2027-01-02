@@ -43,8 +43,6 @@ export interface ListenOfferInput {
   listenedItem: boolean;
   /** 서버가 아는 '이 브리핑 앵커를 10초 넘게 들음'(다른 기기 포함). 아직 모르면 null */
   heard: boolean | null;
-  /** Free인데 그날 무료 브리핑을 다른 때 이미 들었는지 */
-  freeUsedElsewhere: boolean;
 }
 
 /** 'new' 처음 듣기 권유, 'resume' 듣다 만 자리부터, null 띄우지 않음 */
@@ -54,7 +52,7 @@ export function listenOfferKind(i: ListenOfferInput): ListenOfferKind | null {
   if (!i.onToday || !i.docked || i.fromPush || i.tourAhead) return null;
   if (i.lastAsked === i.briefing && !i.shown) return null;
   if (i.todayPlaying || i.anchor === 'playing' || i.anchor === 'loading' || i.anchor === 'done') return null;
-  if (i.pickedToday || i.listenedItem || i.freeUsedElsewhere) return null;
+  if (i.pickedToday || i.listenedItem) return null;
   // 듣다 멈춘 앵커(이번에 연 동안)는 서버가 '들음'으로 셌어도 이어 듣기를 묻는다
   if (i.anchor === 'paused' && i.anchorPosMs > 0) return 'resume';
   if (i.heard !== false) return null;

@@ -4,10 +4,10 @@ import { GEMINI_MODELS, OPENAI_MODELS } from '@maengo/core/ai';
 import { geminiChatJson } from '@maengo/core/gemini';
 import { PERSONA, SEGMENT_TAIL_MS, trimSilence, withTrailingSilence } from '@maengo/core/audio';
 import { domesticMarket, isOdds } from '@maengo/core/market-call';
-import { anchorFull, carryMarks, carryNoteText, unsaidCarry, type ScriptCarry, opensElsewhere, reopenNote, withoutCall, sentencesOf, spokenOps, firstDayOf, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, scriptGround, specSentences, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, previewSpeech, slotWords, withClose, withUsDay, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
+import { anchorVoice, type AnchorVoice, carryMarks, carryNoteText, unsaidCarry, type ScriptCarry, opensElsewhere, reopenNote, withoutCall, sentencesOf, spokenOps, BRIEFING_EDIT_SYSTEM, BRIEFING_JUDGE_SCHEMA, BRIEFING_JUDGE_SYSTEM, BRIEFING_SCRIPT_SCHEMA, briefingEditPrompt, briefingJudgePrompt, briefingScriptPrompt, scriptGround, specSentences, briefingScriptSystem, cleanBriefingScript, heldSentences, judgeIssues, slotWords, withClose, withUsDay, type BriefingIssue, type BriefingScriptInput } from '@maengo/core/briefing-script';
 import { withoutHousing } from '@maengo/core/feed';
 import { periodLine, todayClose, type IndexPeriod } from '@maengo/core/index-period';
-import { addDays, isMarketClosedDate, isWeekendDate, kstDate, lastTradingDay } from '@maengo/core/kst';
+import { addDays, BRIEFING_TIMES, isMarketClosedDate, isWeekendDate, kstDate, lastTradingDay } from '@maengo/core/kst';
 import { fundLine } from '@maengo/core/money';
 import { COMMON_BRIEFING, slotName } from '@maengo/core/sections';
 import { isLinkTopicId } from '@maengo/core/topics';
@@ -16,6 +16,9 @@ import type { FeedItem } from '../types';
 import { pctText, scriptBoard, spokenClose } from '../market-tape';
 import { nightOf, withNight } from '../night-moves';
 import { nextWeekNumbers, officialWeek, soonNumbers, spokenAhead, spokenSoon } from '../report-view';
+import { keptNote, keptOf, missesKept, promiseOf, withKept, withPromise, type AnchorPromise, type NextPromise } from '../anchor-promise';
+import type { Outlook } from '@maengo/core/outlook';
+import { weekStart } from '@maengo/core/report';
 import { lastUsSession } from '@maengo/core/market-days';
 import type { ScriptReview } from '../script-review';
 import { avoidLines } from '../briefing-review';
@@ -37,7 +40,7 @@ import { indexPeriods, overnightTape } from './market-tape';
 import { ratesNow } from './markets';
 import { groundScript, reviewScript } from './script-review';
 
-// 앵커 브리핑(2026-12-05 사용자 '너가 얘기한 대로 진행해 봐, 구현까지 시작해', 이름 '앵커 브리핑'). Premium만 → 2026-12-25부터 Free도 출근길은 끝까지(core/briefing-script anchorFull).
+// 앵커 브리핑(2026-12-05 사용자 '너가 얘기한 대로 진행해 봐, 구현까지 시작해', 이름 '앵커 브리핑'). Premium만 → 2026-12-25부터 Free도 출근길은 끝까지 → 2027-01-02부터 퇴근길도 끝까지, Free 퇴근길만 기본 목소리(core/briefing-script anchorVoice).
 // 그 브리핑(출근길·퇴근길)의 이슈 분석과 소식으로 루나가 쓴 경제 뉴스 앵커 원고(core/briefing-script: 쓰기 → 데스크 다듬기, 합쇼체, 1,350자 안 = 3분 안)를
 // Premium 목소리에 앵커 말투를 얹어 합성하고, 플레이어의 '앵커 브리핑' 탭(components/providers/AnchorProvider.tsx, 2026-12-06)이 따로 <audio> 하나로 튼다.
 // - 원고는 그 브리핑의 분석 줄(briefing_insights.data.anchor)에 둔다: 브리핑마다 한 번, 보관은 그 줄과 같이 14일(따로 표를 두지 않는다).
@@ -118,7 +121,7 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
   if (!apiKey) return run;
   const source = briefingScriptPrompt(input);
   let t = Date.now();
-  const system = briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, today: !!input.today, close: !!input.close, week: !!input.week, ops: !!input.ops?.length, ahead: !!input.ahead?.length, soon: !!input.soon?.length, usDay: !!input.usDay, carry: !!input.carry?.length, stocks: !!input.stocks?.length });
+  const system = briefingScriptSystem({ marketClosed: input.marketClosed, slotLabel: input.slotLabel, board: !!input.board?.length, today: !!input.today, close: !!input.close, week: !!input.week, ops: !!input.ops?.length, ahead: !!input.ahead?.length, soon: !!input.soon?.length, usDay: !!input.usDay, carry: !!input.carry?.length, kept: !!input.kept, stocks: !!input.stocks?.length });
   // OpenAI가 막히면(크레딧 소진·혼잡·시간 초과) 이슈 분석처럼 Gemini가 대신 쓴다(2026-12-28: 크레딧이 바닥나자 글은 Gemini로 나왔는데 원고만 없어 브리핑에서 들을 것이 사라졌다).
   // 한 번 막히면 이 원고는 끝까지 Gemini로. Gemini 키도 없으면 예전처럼 못 쓴 것으로
   const gemini = process.env.GEMINI_API_KEY?.trim();
@@ -149,11 +152,15 @@ async function writeScriptRun(input: BriefingScriptInput, mode: AnchorEditMode, 
   }
   // 바뀐 소식·놓친 소식을 빠뜨렸으면 한 번 다시 쓰게 한다(2026-12-28). 다시 쓴 것이 덜 빠뜨리고 첫마디도 맞을 때만 쓴다
   const unsaid = (raw: unknown) => unsaidCarry(cleanBriefingScript(raw, source) ?? linesOf(raw), input.carry);
+  // 직전 브리핑이 예고한 결과를 빠뜨린 것도 같이(2027-01-02, lib/anchor-promise.ts). 예고했다는 말만 빠졌으면 다시 쓰지 않고 나중에 한 문장을 끼운다(withKept)
+  const broke = (raw: unknown) => missesKept(cleanBriefingScript(raw, source) ?? linesOf(raw), input.kept);
   const left = linesOf(draft).length ? unsaid(draft) : [];
-  if (left.length) {
-    console.info('[anchor] 꼭 전할 소식이 빠져 다시 씀', JSON.stringify(left.map((x) => `${x.why} ${x.title.slice(0, 50)}`)));
-    const again = await write(carryNoteText(left)).catch(() => null);
-    if (linesOf(again).length && unsaid(again).length < left.length && !(elsewhere(again) && !elsewhere(draft))) draft = again;
+  const lost = broke(draft);
+  if (left.length || lost) {
+    console.info('[anchor] 꼭 전할 소식이 빠져 다시 씀', JSON.stringify([...left.map((x) => `${x.why} ${x.title.slice(0, 50)}`), ...(lost ? [`예고 ${input.kept!.name}`] : [])]));
+    const again = await write([...(left.length ? [carryNoteText(left)] : []), ...(lost ? [keptNote(input.kept!)] : [])].join('\n\n')).catch(() => null);
+    const missing = (n: number, k: boolean) => n + Number(k);
+    if (linesOf(again).length && missing(unsaid(again).length, broke(again)) < missing(left.length, lost) && !(elsewhere(again) && !elsewhere(draft))) draft = again;
   }
   run.ms.draft = Date.now() - t;
   run.draft = linesOf(draft);
@@ -391,6 +398,8 @@ type SharedAnchor = {
   at: string;
   /** 쓴 직후 재검토한 기록(2026-12-26, lib/script-review.ts) */
   review?: ScriptReview;
+  /** 맺음말에서 결과를 전하겠다고 약속한 일정(2027-01-02, lib/anchor-promise.ts). 다음 원고가 읽어 답한다 */
+  promise?: AnchorPromise;
 };
 
 const g = globalThis as typeof globalThis & {
@@ -425,6 +434,32 @@ async function readShared(date: string, slot: 'am' | 'pm'): Promise<SharedAnchor
   return a && okParagraphs(a.paragraphs) ? { ...a, paragraphs: slotWords(a.paragraphs, slotName(slot, date), isWeekendDate(date)), topics: Array.isArray(a.topics) ? a.topics : [] } : null;
 }
 
+/**
+ * 직전 공통 원고의 약속과 그 답(kept), 이번 원고가 할 약속(next). 결과를 찾지 못한 약속은 broken(관리자 종에 '못 고침'으로).
+ * 못 읽으면 약속도 답도 없이 쓴다(원고가 먼저)
+ */
+async function promisesOf(date: string, slot: 'am' | 'pm'): Promise<{ next: NextPromise | null; kept?: BriefingScriptInput['kept']; broken?: string }> {
+  try {
+    const week = weekStart(date);
+    const before = slot === 'am' ? { date: addDays(date, -1), slot: 'pm' as const } : { date, slot: 'am' as const };
+    const [{ data, error }, releases, prev] = await Promise.all([
+      db.from('report_outlooks').select('start_date,events:data->events,results:data->results').in('start_date', [addDays(week, -7), week]),
+      usReleaseDates(date).catch(() => []),
+      readShared(before.date, before.slot),
+    ]);
+    if (error) throw new Error(error.message);
+    const outlooks = (data ?? []) as unknown as Pick<Outlook, 'events' | 'results'>[];
+    const next = promiseOf(date, slot, outlooks, releases);
+    const promise = prev?.promise;
+    if (!promise) return { next };
+    const kept = keptOf(promise, slot, outlooks, Math.min(Date.now(), Date.parse(`${date}T${BRIEFING_TIMES[slot]}:00+09:00`)));
+    return kept ? { next, kept } : { next, broken: promise.name };
+  } catch (e) {
+    console.warn('[anchor] 예고·약속을 못 읽음', String((e as Error)?.message ?? e).slice(0, 120));
+    return { next: null };
+  }
+}
+
 const idsOf = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isFinite(n)) : []);
 
 /**
@@ -435,8 +470,9 @@ const idsOf = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter
  * - 내 관심 링크 소식(그 링크를 넣은 회원만 받는다)은 소식에서도 이슈에서도 뺀다
  * 시험(scripts/shared-anchor-try.ts)도 같은 재료를 쓴다
  */
-export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit<SharedAnchor, 'v' | 'paragraphs' | 'at'> & { input: BriefingScriptInput; periods: IndexPeriod[]; cells?: ScriptReview['cells'] } | null> {
+export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit<SharedAnchor, 'v' | 'paragraphs' | 'at' | 'promise'> & { input: BriefingScriptInput; periods: IndexPeriod[]; cells?: ScriptReview['cells']; next: NextPromise | null; broken?: string } | null> {
   const periodsJob = indexPeriods(date, slot === 'pm').catch(() => [] as IndexPeriod[]);
+  const promisesJob = promisesOf(date, slot);
   const { data, error } = await db
     .from('briefing_insights')
     .select('user_id,headline:data->>headline,f0:data->flows->0->ids,f1:data->flows->1->ids,f2:data->flows->2->ids,f3:data->flows->3->ids,f4:data->flows->4->ids')
@@ -476,9 +512,12 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
     if (!chosen.length) continue;
     const periods = await periodsJob;
     const week = periodLine(periods);
+    const { next, kept, broken } = await promisesJob;
     const cells = row.review?.trust;
     return {
       periods,
+      next,
+      ...(broken ? { broken } : {}),
       ...(cells?.total ? { cells: { total: cells.total, confirmed: cells.confirmed } } : {}),
       input: {
         dateLabel: dateLabel(date),
@@ -487,6 +526,7 @@ export async function sharedInput(date: string, slot: 'am' | 'pm'): Promise<Omit
         ...usDayOf(date, slot),
         ...avoidOf(row),
         ...(await carryOf(date, slot, items)),
+        ...(kept ? { kept } : {}),
         ...closeOf(date, slot, periods, row),
         ...(await stocksOf(date, slot)),
         ...(week ? { week } : {}),
@@ -542,7 +582,9 @@ export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<Sha
     // 신뢰 점수(2026-12-27): 문장마다 소식에 근거가 있는지 재고, 없는 문장은 고치거나 뺀다. 점수는 관리자 종에만
     const ground = await groundScript(polish(reviewed), [scriptGround(built.input), '[이레 안에 나올 공식 숫자]', ...officialWeek(date, releases)].join('\n'), source, day, { periods: built.periods, rates });
     // 검수가 고쳐 쓴 문장에 간밤 마감과 반대로 말한 반도체주·종목이나 오늘 증시 예상이 다시 들어왔으면 뺀다
-    const paragraphs = withoutCall(withNight(ground.notes.length ? polish(ground.paragraphs) : ground.paragraphs, nightFor(built.input)), built.input.today);
+    const told = withoutCall(withNight(ground.notes.length ? polish(ground.paragraphs) : ground.paragraphs, nightFor(built.input)), built.input.today);
+    // 예고했던 결과라고 짚는 말과 맺음말 앞의 약속은 검수가 다 끝난 글에 서버가 붙인다(lib/anchor-promise.ts)
+    const paragraphs = withPromise(withKept(told, built.input.kept), date, slot, built.next);
     review.notes.push(...ground.notes);
     review.trust = ground.trust;
     if (built.cells) review.cells = built.cells;
@@ -553,7 +595,11 @@ export async function sharedAnchor(date: string, slot: 'am' | 'pm'): Promise<Sha
     }
     // 꼭 전할 소식이 끝까지 빠졌으면 관리자 종에
     for (const x of unsaidCarry(paragraphs, built.input.carry)) if (x.why === 'missing') review.notes.push({ key: '원고 꼭 전할 소식', kind: 'logic', problem: '바뀐 소식·놓친 소식이 원고에 없음', before: x.title, action: 'kept' });
-    const anchor: SharedAnchor = { v: VERSION, paragraphs, topics: built.topics, ids: built.ids, rows: built.rows, at: new Date().toISOString(), review };
+    // 약속한 결과를 못 찾았거나 원고에 끝내 안 들어갔으면 관리자 종에
+    const unkept = built.broken ?? (missesKept(told, built.input.kept) ? built.input.kept!.name : null);
+    if (unkept) review.notes.push({ key: '원고 예고한 결과', kind: 'logic', problem: built.broken ? '직전 브리핑이 약속한 결과를 못 찾음' : '직전 브리핑이 약속한 결과가 원고에 없음', before: unkept, action: 'kept' });
+    const promise = built.next ? { promise: { name: built.next.name, date: built.next.date } } : {};
+    const anchor: SharedAnchor = { v: VERSION, paragraphs, topics: built.topics, ids: built.ids, rows: built.rows, at: new Date().toISOString(), review, ...promise };
     const { error } = await db.from('briefing_anchors').upsert({ date, slot, data: anchor }, { onConflict: 'date,slot', ignoreDuplicates: true });
     if (error) {
       console.error('[anchor] 공통 원고 저장 실패', error.message);
@@ -678,11 +724,12 @@ async function synth(script: readonly string[], voice: Voice, engine: TtsEngine,
 }
 
 /**
- * 앵커 브리핑 음성 파일의 저장소 키. 없으면 만든다(Premium 목소리 + 앵커 말투, 실패하면 기본 목소리).
+ * 앵커 브리핑 음성 파일의 저장소 키. 없으면 만든다(tier premium은 Premium 목소리 + 앵커 말투, 실패하면 기본 목소리. basic은 Free 기본 목소리로만).
+ * tier는 core/briefing-script anchorVoice로 정한다(Free 퇴근길만 basic, 2027-01-02). 1분 긴급 브리핑(lib/server/urgent.ts)은 전처럼 Premium 목소리.
  * 키는 원고·목소리 해시라 공통 원고(sharedAnchor)면 같은 목소리끼리 한 파일을 같이 듣는다. userId는 새로 만든 음성 기록(미리 만들기는 null)
  */
-export async function anchorAudioObject(script: readonly string[], voice: Voice, userId: string | null): Promise<string> {
-  const engine = await ttsEngineFor(true);
+export async function anchorAudioObject(script: readonly string[], voice: Voice, userId: string | null, tier: AnchorVoice = 'premium'): Promise<string> {
+  const engine = await ttsEngineFor(tier === 'premium');
   const key = audioKey(script, voice, engine);
   if (await audioStore.exists(key)) return key;
   const running = audioInflight.get(key);
@@ -703,7 +750,7 @@ export async function anchorAudioObject(script: readonly string[], voice: Voice,
 
 /**
  * 앵커 브리핑을 다 듣고 오늘 소식으로 넘어갈 때 앵커가 하는 말(2026-12-08 사용자 '다음은 오늘 소식입니다. 라고하자', '문장 앞 뒤 쉬는 듯한 텀은 둬야해. 자연스럽게').
- * 앵커 브리핑과 같은 목소리·말투(Premium 목소리 + ANCHOR_STYLE)로 목소리마다 한 번만 만들어 저장한다(말투를 바꾸면 키가 바뀌어 새로 만든다).
+ * 앵커 브리핑과 같은 목소리·말투로 목소리마다 한 번만 만들어 저장한다(말투를 바꾸면 키가 바뀌어 새로 만든다). Free 퇴근길은 앵커가 기본 목소리라 이 말도 기본 목소리로(2027-01-02).
  * 앞뒤 쉼은 파일 안에 넣는다: 화면을 끈 채로는 타이머로 쉬는 동안 앱이 잠들어 오늘 소식이 안 나올 수 있다(components/providers/AnchorProvider.tsx)
  */
 export const BRIDGE_TEXT = '다음은 오늘 소식입니다.';
@@ -716,9 +763,9 @@ const BRIDGE_TAIL_MS = 900;
 const BRIDGE_MAX_SPEECH_MS = 5000;
 const bridgeInflight = new Map<string, Promise<string>>();
 
-/** 넘어가는 말 음성 파일의 저장소 키. 없으면 만든다. Premium 목소리로만(못 만들면 던진다: 앵커와 다른 목소리로 이어 붙이지 않는다) */
-export async function bridgeAudioObject(voice: Voice, userId: string | null): Promise<string> {
-  const engine = premiumTts;
+/** 넘어가는 말 음성 파일의 저장소 키. 없으면 만든다. 그 앵커 브리핑의 목소리(tier)로만(못 만들면 던진다: 앵커와 다른 목소리로 이어 붙이지 않는다) */
+export async function bridgeAudioObject(voice: Voice, userId: string | null, tier: AnchorVoice = 'premium'): Promise<string> {
+  const engine = tier === 'premium' ? premiumTts : basicTts;
   const hash = createHash('sha256')
     .update(JSON.stringify({ v: BRIDGE_VERSION, text: BRIDGE_TEXT, voice, style: ANCHOR_STYLE, engine: engine.id, model: engine.model, voiceId: engine.voiceId(voice) ?? null, lead: BRIDGE_LEAD_MS, tail: BRIDGE_TAIL_MS }))
     .digest('hex')
@@ -748,8 +795,8 @@ export async function bridgeAudioObject(voice: Voice, userId: string | null): Pr
 
 /** 브리핑을 만든 지 이 시간 안의 사람만 미리 만든다 */
 const RECENT_MS = 3 * 3600_000;
-/** 한 사람(원고 루나 두 번 + 음성 합성)에 드는 시간(여유 포함). 마감까지 이보다 적게 남으면 그 사람은 시작하지 않는다. Free는 첫머리 음성만이라 짧다 */
-const PER_USER_MS = { premium: 90_000, free: 45_000 } as const;
+/** 한 사람(원고 루나 두 번 + 음성 합성)에 드는 시간(여유 포함), 목소리별. 마감까지 이보다 적게 남으면 그 사람은 시작하지 않는다. 기본 목소리는 3분 원고도 한두 요청(요청마다 60초 안)이라 더 짧다 */
+const PER_USER_MS: Record<AnchorVoice, number> = { premium: 90_000, basic: 60_000 };
 const MAX_PER_RUN = 24;
 const PARALLEL = 3;
 /** Free: 최근 이만큼 안에 온 사람(알림을 받는 사람은 더 넓게, 알림을 누르면 앵커 쪽이 먼저 열린다) */
@@ -758,10 +805,10 @@ const FREE_NOTIFIED_ACTIVE_DAYS = 6;
 
 /**
  * 배송 직후(app/api/cron/deliveries): 오늘 브리핑을 받은 Premium의 앵커 원고와 음성을 미리 만든다(누르면 바로 나오게, 사용자 '비용보다 사용성').
- * Free는 원고와 미리 듣기 음성(첫머리)을 만든다(2026-12-05 Free 미리 듣기). Premium이 먼저다.
+ * Free는 원고와 음성을 만든다(2026-12-05 미리 듣기 첫머리 → 출근길 2026-12-25·퇴근길 2027-01-02부터 전체). Premium이 먼저다.
  * 2026-12-07 넓힘(사용자 '위에 고칠것 전부 다 고쳐' — 서비스 핵심 점검 4번): 알림을 받는 Free 약 19명 중 대부분이 누를 때 만들어
  * 원고만 14초쯤 기다렸다(최근 2일 안에 온 사람·한 번에 6명·한 명씩). 이제 알림을 받는 Free는 최근 7일 안에 온 사람까지 만든다.
- * 2026-12-08 Free는 브리핑마다 공통 원고 하나(sharedAnchor)로 목소리별 미리 듣기 음성 하나씩. 공통 원고를 못 쓴 브리핑의 Free만 예전처럼 사람마다 만든다.
+ * 2026-12-08 Free는 브리핑마다 공통 원고 하나(sharedAnchor)로 목소리별 음성 하나씩. 공통 원고를 못 쓴 브리핑의 Free만 예전처럼 사람마다 만든다.
  * 같은 날 Premium은 미리 만들지 않는다(사용자 '개별로 만들어놨는데 안들어올수도있잖아? 미리 만들지말고 앱 실행했을때 안만들어져있으면 만들게하자'): 앱을 열 때 만든다.
  * 오늘의 흐름(이슈 분석)이 있어야 쓴다(prewarmInsights 뒤에 돈다. 알림을 받는 사람은 알림 문구를 만들 때 흐름이 생긴다). 이미 원고와 음성이 있으면 건너뛴다. 못 한 것은 다음 실행이나 누를 때 만든다
  */
@@ -798,10 +845,14 @@ export async function prewarmAnchors(deadline: number): Promise<{ candidates: nu
   const free = rows.filter((r) => !premium.has(r.user_id) && freeWanted(r)).sort((a, b) => (lastVisit.get(b.user_id) ?? '').localeCompare(lastVisit.get(a.user_id) ?? ''));
   out.candidates = free.length;
   if (!out.candidates) return out;
-  // 넘어가는 말(목소리마다 한 번만 만든다. 이미 있으면 저장소 확인 두 번)
-  await Promise.all((['f', 'm'] as const).map((v) => bridgeAudioObject(v, null).catch((e) => console.warn('[anchor] 넘어가는 말 실패', v, String((e as Error)?.message ?? e).slice(0, 160)))));
-  // Free: 브리핑(출근길·퇴근길)마다 공통 원고 하나 → 받을 사람들 목소리별 음성 하나씩. 퇴근길은 미리 듣기(첫머리와 끝 한 마디, api/briefing/anchor-preview와 같은 글),
-  // 출근길은 끝까지 듣는 전체 음성(2026-12-25 core/briefing-script anchorFull, Premium이 듣는 파일과 같다)
+  // 넘어가는 말(목소리마다 한 번만 만든다. 이미 있으면 저장소 확인 네 번). Premium 것과 Free 퇴근길 것
+  await Promise.all(
+    (['premium', 'basic'] as const).flatMap((tier) =>
+      (['f', 'm'] as const).map((v) => bridgeAudioObject(v, null, tier).catch((e) => console.warn('[anchor] 넘어가는 말 실패', v, tier, String((e as Error)?.message ?? e).slice(0, 160)))),
+    ),
+  );
+  // Free: 브리핑(출근길·퇴근길)마다 공통 원고 하나 → 받을 사람들 목소리별 전체 음성 하나씩(api/briefing/anchor-audio가 트는 파일과 같다).
+  // 출근길은 Premium이 듣는 파일과 같고, 퇴근길은 Free 기본 목소리(core/briefing-script anchorVoice)
   const fallback: typeof free = [];
   const freeShared = async () => {
     for (const slot of [...new Set(free.map((t) => t.slot ?? 'am'))]) {
@@ -812,14 +863,14 @@ export async function prewarmAnchors(deadline: number): Promise<{ candidates: nu
         continue;
       }
       for (const voice of new Set(mine.map((t) => voiceOf.get(t.user_id) ?? 'f'))) {
-        // 끝까지 듣는 전체 음성(출근길)은 Premium만큼 시간을 잡는다
-        if (deadline - Date.now() < PER_USER_MS[anchorFull(false, slot) ? 'premium' : 'free']) break;
+        const tier = anchorVoice(false, slot);
+        if (deadline - Date.now() < PER_USER_MS[tier]) break;
         try {
-          await anchorAudioObject(anchorFull(false, slot) ? shared.paragraphs : previewSpeech(shared.paragraphs), voice, null);
+          await anchorAudioObject(shared.paragraphs, voice, null, tier);
           out.made++;
         } catch (e) {
           out.failed++;
-          console.warn('[anchor] 미리 듣기 미리 만들기 실패', String((e as Error)?.message ?? e).slice(0, 160));
+          console.warn('[anchor] 공통 음성 미리 만들기 실패', String((e as Error)?.message ?? e).slice(0, 160));
         }
       }
     }
@@ -837,15 +888,14 @@ async function prewarmEach(targets: { user_id: string; slot: 'am' | 'pm' | null 
   const worker = async () => {
     while (next < targets.length) {
       const t = targets[next]!;
-      if (deadline - Date.now() < PER_USER_MS[anchorFull(premium.has(t.user_id), t.slot) ? 'premium' : 'free']) break;
+      if (deadline - Date.now() < PER_USER_MS[anchorVoice(premium.has(t.user_id), t.slot)]) break;
       next++;
       try {
         const profile = await loadProfile(t.user_id, { provider: 'google', email: null, avatarUrl: null, demo: false });
         if (!profile) continue;
         const script = await anchorScript(profile, date, t.slot ?? 'am');
         if (!script) continue;
-        // Premium과 Free 출근길은 전체, Free 퇴근길은 첫머리와 끝 한 마디(미리 듣기, api/briefing/anchor-preview와 같은 글)
-        await anchorAudioObject(anchorFull(profile.limits.audio, t.slot, firstDayOf(profile.createdAt)) ? script : previewSpeech(script), profile.voice, profile.id);
+        await anchorAudioObject(script, profile.voice, profile.id, anchorVoice(profile.limits.audio, t.slot));
         out.made++;
       } catch (e) {
         out.failed++;

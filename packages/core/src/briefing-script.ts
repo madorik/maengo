@@ -83,6 +83,11 @@ export interface BriefingScriptInput {
   avoid?: string[];
   /** 앞서 전한 것이 바뀐 소식·퇴근길에 전하는 아침의 큰 소식(core/feed develop CarryNote, 2026-12-28) */
   carry?: ScriptCarry[];
+  /**
+   * 직전 브리핑이 '결과는 …에 전해 드리겠습니다'라고 약속한 일정의 결과(2027-01-02, apps/web lib/anchor-promise.ts keptOf). when은 예고한 때('어제'·'오늘 아침'),
+   * result는 결과 알림이 찾은 한 줄, call은 예상과 견준 말, meaning은 뜻
+   */
+  kept?: { name: string; when: string; result: string; call?: string; meaning?: string };
   /** 토·일 브리핑이라 국내·미국 증시가 쉰다(2026-12-13 주말 브리핑: 금요일 급락을 일요일에도 지금 일처럼 말했다) */
   marketClosed?: boolean;
 }
@@ -178,6 +183,14 @@ const CARRY_SCRIPT_RULE = `
 - '간밤'·'오늘 아침'·'오늘 오전'으로 적힌 것: 언제 나온 소식인지 그 말로 밝히고, 오늘 증시 마감보다 뒤에 둔다. '아침에 전해 드리지 못한' 같은 말은 하지 않는다.
 - 이미 정해진 일을 '기대'·'전망'으로 말하지 않는다. 정해진 것과 남은 것을 가른다.`;
 
+/** 직전 브리핑이 예고한 일정의 결과(BriefingScriptInput.kept)를 말하는 규칙(2027-01-02). 다음 브리핑을 약속하는 문장은 서버가 붙인다(apps/web lib/anchor-promise.ts) */
+const KEPT_SCRIPT_RULE = `
+
+[예고한 결과] 직전 브리핑에서 '결과를 전해 드리겠다'고 약속한 일정의 답이라 빠뜨리지 않는다. [이슈]에 있으면 그 문단에서, 없으면 [이슈] 문단들 바로 뒤에 한 문단(두세 문장)으로 전한다.
+- 그 문단에서 한 번만 적힌 때를 붙여 '어제 예고해 드린 ○○ 결과가 나왔습니다.'처럼 짚고 바로 결과를 말한다. 원고 맨 앞에서 전할 땐 결과부터 말하고 그다음 문장에서 '어제 예고해 드린 결과입니다.'라고 짚는다.
+- 숫자는 가장 중요한 것 하나만, 그것이 듣는 사람에게 무슨 뜻인지 한 문장을 붙인다. 이미 나온 결과를 '나올 예정'·'기대'로 말하지 않는다.
+- 다음 브리핑에서 무엇을 전하겠다는 약속은 쓰지 않는다.`;
+
 /** 지수의 한 주 등락(BriefingScriptInput.week)을 말하는 규칙(2026-12-27: 원고가 'S&P 500이 지난주 7% 상승했습니다'라고 읽었다. 실제 1.8%) */
 const WEEK_SCRIPT_RULE = `
 
@@ -187,9 +200,9 @@ const WEEK_SCRIPT_RULE = `
  * 원고 지시문. slotLabel은 그 브리핑 이름('출근길'·'퇴근길', 토·일은 '오전'·'오후', core/kst slotName).
  * 2026-12-19 사용자 '12월19일은 주말인데 무슨 출근길이야': 여는 말 예시가 '출근길'로 박혀 있어 토요일 원고가 '토요일 출근길 경제 브리핑입니다'로 나갔다
  */
-export function briefingScriptSystem(opts: { marketClosed?: boolean; slotLabel?: string; board?: boolean; today?: boolean; close?: boolean; week?: boolean; ops?: boolean; ahead?: boolean; soon?: boolean; usDay?: boolean; carry?: boolean; stocks?: boolean } = {}): string {
+export function briefingScriptSystem(opts: { marketClosed?: boolean; slotLabel?: string; board?: boolean; today?: boolean; close?: boolean; week?: boolean; ops?: boolean; ahead?: boolean; soon?: boolean; usDay?: boolean; carry?: boolean; kept?: boolean; stocks?: boolean } = {}): string {
   const open = opts.marketClosed ? 'plain' : opts.today ? 'today' : opts.close ? 'close' : 'plain';
-  return `${scriptSystem(opts.slotLabel || '출근길', open)}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}${opts.marketClosed ? '' : opts.today ? TODAY_SCRIPT_RULE : opts.board ? BOARD_SCRIPT_RULE : ''}${opts.close && !opts.marketClosed ? CLOSE_SCRIPT_RULE : ''}${opts.week ? WEEK_SCRIPT_RULE : ''}${opts.stocks ? STOCKS_SCRIPT_RULE : ''}${opts.ops ? OPS_SCRIPT_RULE : ''}${opts.ahead ? AHEAD_SCRIPT_RULE : ''}${opts.soon ? SOON_SCRIPT_RULE : ''}${opts.usDay && !opts.marketClosed ? US_DAY_SCRIPT_RULE : ''}${opts.carry ? CARRY_SCRIPT_RULE : ''}`;
+  return `${scriptSystem(opts.slotLabel || '출근길', open)}${opts.marketClosed ? WEEKEND_SCRIPT_RULE : ''}${opts.marketClosed ? '' : opts.today ? TODAY_SCRIPT_RULE : opts.board ? BOARD_SCRIPT_RULE : ''}${opts.close && !opts.marketClosed ? CLOSE_SCRIPT_RULE : ''}${opts.week ? WEEK_SCRIPT_RULE : ''}${opts.stocks ? STOCKS_SCRIPT_RULE : ''}${opts.ops ? OPS_SCRIPT_RULE : ''}${opts.ahead ? AHEAD_SCRIPT_RULE : ''}${opts.soon ? SOON_SCRIPT_RULE : ''}${opts.usDay && !opts.marketClosed ? US_DAY_SCRIPT_RULE : ''}${opts.carry ? CARRY_SCRIPT_RULE : ''}${opts.kept ? KEPT_SCRIPT_RULE : ''}`;
 }
 
 /** 원고가 오늘 코스피 마감을 한 번도 말하지 않았으면 첫 문단 끝에 붙인다(자료에 있으면 그대로) */
@@ -449,6 +462,10 @@ export function briefingScriptPrompt(input: BriefingScriptInput): string {
     if (f.fund) lines.push(`자금 한 줄: ${f.fund}`);
   });
   if (input.carry?.length) lines.push('[꼭 전할 소식]', ...input.carry.map((x) => `- ${carryLine(x)}`));
+  if (input.kept) {
+    const { name, when, result, call, meaning } = input.kept;
+    lines.push('[예고한 결과]', `- ${when} 예고한 일정: ${name}`, `- 결과: ${result}`, ...(call ? [`- 예상과 견주면: ${call}`] : []), ...(meaning ? [`- 뜻: ${meaning}`] : []));
+  }
   if (input.close) {
     const { line, who, where } = input.close;
     lines.push('[오늘 우리 증시 마감]', `- ${line}`, ...(who ? [`- 누가: ${who}`] : []), ...(where ? [`- 업종: ${where}`] : []));
@@ -482,7 +499,9 @@ export function briefingScriptPrompt(input: BriefingScriptInput): string {
  */
 export function scriptGround(input: BriefingScriptInput): string {
   const watch = input.issues.flatMap((f) => (f.watch ?? []).filter((w) => w.text && w.date).map((w) => `- ${w.date} ${w.text}`));
-  return [briefingScriptPrompt({ ...input, headline: '', issues: [], avoid: undefined }), ...(watch.length ? ['[일정]', ...watch] : [])].join('\n');
+  // 예고한 결과의 뜻도 AI가 쓴 글이라 뺀다(결과 한 줄과 견준 말은 재검토를 거친 것)
+  const kept = input.kept && { ...input.kept, meaning: undefined };
+  return [briefingScriptPrompt({ ...input, headline: '', issues: [], avoid: undefined, kept }), ...(watch.length ? ['[일정]', ...watch] : [])].join('\n');
 }
 
 /**
@@ -761,56 +780,25 @@ export const spokenNumbers = (text: string) => text.replace(DATE_PART, ' ').matc
 /** 대본으로 어림한 듣는 시간(초) */
 export const briefingScriptSeconds = (script: readonly string[]) => Math.round(script.reduce((n, p) => n + p.length, 0) / SCRIPT_CHARS_PER_SECOND);
 
-/**
- * Free 미리 듣기(2026-12-05 '남은 것도 해'): 원고 첫머리를 20~30초 분량(약 230자, 7.8자/초)까지 문장 단위로 자른다.
- * 첫 문단이 짧으면 다음 문단 문장을 더한다. 끝까지는 Premium(오늘 화면 Free 카드가 끝나면 Premium 안내, apps/web/components/today/AnchorListen.tsx)
- */
-/**
- * Free 미리 듣기 끝에 앵커가 덧붙이는 한 마디(2026-12-07 사용자 '위에 고칠것 전부 다 고쳐' — 서비스 핵심 점검 3번).
- * 앞부분이 끝나면 오늘 소식(무료로 끝까지)으로 저절로 이어 가서, 앵커 브리핑이 왜 끊겼는지를 앵커 목소리로 알린다. 화면 원고에는 넣지 않는다
- */
-export const PREVIEW_TAIL = '끝까지는 프리미엄에서 들으실 수 있습니다.';
+/** 앵커 브리핑 목소리: premium = Premium 목소리(Gemini), basic = Free 기본 목소리(Chirp, 오늘 소식을 읽는 목소리) */
+export type AnchorVoice = 'premium' | 'basic';
 
 /**
- * 앵커 브리핑을 끝까지 들려줄지(2026-12-25 사용자 '1,2,3번까지 해' — 프리미엄 강점 정리 2번 '아침 앵커 브리핑을 무료로 끝까지 열어 습관부터').
- * Premium(audio)은 늘 끝까지. Free는 출근길(주말 오전) 앵커 브리핑을 끝까지 듣고, 퇴근길(주말 오후)은 첫머리만(미리 듣기 previewSpeech).
- * 브리핑이 공통(core/sections COMMON_BRIEFING)이라 원고는 브리핑마다 하나, 음성은 원고·목소리마다 하나 — Free에게 열어도 음성 수는 그대로다.
- * slot이 없으면 출근길로 본다(오늘 화면·배송이 쓰는 기본값과 같게)
+ * 앵커 브리핑을 어느 목소리로 들려줄지. 누구나 출근길·퇴근길 모두 끝까지 듣고, 다른 것은 목소리뿐이다
+ * (2027-01-02 사용자 'Free는 퇴근길 앵커 왜 못들어?' → '응 풀자, free 음성으로 만들자.').
+ * Premium은 늘 Premium 목소리. Free는 출근길(주말 오전)은 Premium 목소리(2026-12-25부터 그대로), 퇴근길(주말 오후)은 Free 기본 목소리.
+ * 그 전엔 Free 퇴근길이 첫머리 20~30초에서 끊기고 '끝까지는 프리미엄에서 들으실 수 있습니다.'로 끝났다(가입 첫날만 예외).
+ * 원고는 브리핑마다 하나(core/sections COMMON_BRIEFING), 음성은 원고·목소리마다 하나라 듣는 사람이 늘어도 음성 수는 그대로다.
+ * 서버(음성 만들기·넘어가는 말)와 화면(걸어 둔 파일이 바뀌었는지·기다림 안내 목소리)이 같이 쓴다. slot이 없으면 출근길로 본다
  */
-export function anchorFull(audio: boolean, slot: 'am' | 'pm' | null | undefined, firstDay = false): boolean {
-  return audio || firstDay || (slot ?? 'am') === 'am';
+export function anchorVoice(audio: boolean, slot: 'am' | 'pm' | null | undefined): AnchorVoice {
+  return audio || (slot ?? 'am') === 'am' ? 'premium' : 'basic';
 }
 
-/** 가입하고 이만큼은 퇴근길 앵커 브리핑도 끝까지(firstDayOf) */
+/** 가입하고 이만큼이 '첫날'(firstDayOf) */
 export const FIRST_DAY_MS = 24 * 3600_000;
 
-/**
- * 가입 24시간 안인지(2026-12-25 사용자 '모두 다 해' — 온보딩 점검 1번). 새 회원의 3분의 1이 16~23시에 가입해 첫 브리핑이 퇴근길이고,
- * Free 퇴근길은 첫머리만이라 첫 경험이 '끝까지는 프리미엄에서'로 끝났다. 첫날은 어느 브리핑이든 끝까지 들려준다(음성은 Premium과 같은 파일이라 더 만들지 않는다)
- */
+/** 가입 24시간 안인지(2026-12-25 온보딩 점검). 오늘 화면이 이번 주 일정을 미리 만들어 둘 때 쓴다 */
 export function firstDayOf(createdAt: number, now = Date.now()): boolean {
   return Number.isFinite(createdAt) && now - createdAt >= 0 && now - createdAt < FIRST_DAY_MS;
-}
-
-/** Free 미리 듣기 음성으로 읽을 글: 첫머리(previewOf) + 끝 한 마디 */
-export function previewSpeech(script: readonly string[]): string[] {
-  return [...previewOf(script), PREVIEW_TAIL];
-}
-
-export function previewOf(script: readonly string[], max = 230): string[] {
-  const out: string[] = [];
-  let len = 0;
-  for (const p of script) {
-    const sentences = p.split(/(?<=[.?])\s+/).filter(Boolean);
-    const take: string[] = [];
-    for (const s of sentences) {
-      // 문장 사이 띄어쓰기까지 센다
-      if (len + s.length + 1 > max && (out.length || take.length)) break;
-      take.push(s);
-      len += s.length + 1;
-    }
-    if (take.length) out.push(take.join(' '));
-    if (len >= max * 0.6 || take.length < sentences.length) break;
-  }
-  return out;
 }

@@ -133,7 +133,6 @@ export function useListenOffer({ docked, tourAhead, fromPush, pickedToday }: { d
     pickedToday,
     listenedItem: data.items.some((i) => listened.has(i.clusterId)),
     heard: heard?.briefing === briefing ? heard.heard : null,
-    freeUsedElsewhere: a.preview && !a.todayFree,
   };
   // '업데이트 소식' 팝업을 띄울 참이거나 막 닫았으면 이번엔 묻지 않는다(2026-12-26)
   const quiet = useUpdateNewsQuiet();

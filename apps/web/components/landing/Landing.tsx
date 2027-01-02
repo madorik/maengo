@@ -71,7 +71,7 @@ const SECTION_NAMES = SECTIONS.filter((s) => FOCUS_SECTIONS.includes(s.id)).map(
  * 2026-12-07 앵커 판: 스토어 설명 'Free와 Premium'과 같게 Free는 앵커 브리핑 앞부분(components/listen/AnchorPanel), Premium은 앵커 브리핑 전체·장중 급변 알림(켠 분만, pipeline/src/breaking.ts)
  * 2026-12-12: 1분 긴급 브리핑 알림은 앱 알림을 켠 모두에게, 왜 그런지는 Premium만(사용자 '푸시알림은 Free도 받게 하자. 그런데 이유는 프리미엄만 보게')
  * 2026-12-25 프리미엄 강점 정리(사용자 '1,2,3번까지 해'): Premium은 '이번 주 승부처 한 흐름'(리포트 시나리오 → 결과 알림)과 '장중 급변 땐 왜'를 맨 앞에,
- * 듣기는 그 뒤. Free는 출근길 앵커 브리핑을 끝까지(core/briefing-script anchorFull), 퇴근길은 앞부분. 맹고 AI 질문 수는 혜택으로 내세우지 않는다(11-26과 같게)
+ * 듣기는 그 뒤. Free는 출근길 앵커 브리핑을 끝까지, 퇴근길은 앞부분 → 2027-01-02부터 퇴근길도 끝까지(사용자 '응 풀자'). 맹고 AI 질문 수는 혜택으로 내세우지 않는다(11-26과 같게)
  */
 function planItems(l: PlanLimits): string[] {
   const plus = l.id === "plus";
@@ -81,7 +81,7 @@ function planItems(l: PlanLimits): string[] {
       "이번 주 일정의 결과가 나오면 바로 알림",
       "딥리서치 전체와 약 2분 음성",
       "장중 급변 땐 1분 긴급 브리핑을 왜 그런지까지",
-      ...(l.audio ? ["퇴근길 앵커 브리핑까지, 출퇴근 두 번 모두 무제한 듣기"] : []),
+      ...(l.audio ? ["오늘 소식 듣기 출퇴근 두 번 모두, 지난 소식까지 무제한"] : []),
       `출근길·퇴근길 브리핑마다 소식 ${l.dailyItems}개`,
       archive,
       `처음 구독하면 ${TRIAL_DAYS}일 무료 체험`,
@@ -90,7 +90,7 @@ function planItems(l: PlanLimits): string[] {
     `출근길·퇴근길 브리핑마다 소식 ${l.dailyItems}개`,
     ...(l.audio
       ? ["앵커 브리핑 끝까지, 출퇴근 브리핑 두 번 모두 소식 듣기 무제한"]
-      : ["출근길 앵커 브리핑 끝까지 듣기", "브리핑 하루 한 번 귀로 끝까지 듣기", ...(l.dailyListens > 0 ? [`다른 소식 음성 듣기 하루 ${l.dailyListens}개`] : [])]),
+      : ["앵커 브리핑 출근길·퇴근길 모두 끝까지 듣기", "오늘 소식 이어 듣기 하루 한 번", ...(l.dailyListens > 0 ? [`다른 소식 음성 듣기 하루 ${l.dailyListens}개`] : [])]),
     "이번 주 경제 일정: 시나리오와 결과까지 전부, 딥리서치 요약",
     "장중 급변 땐 1분 긴급 브리핑 알림",
     archive,
@@ -111,9 +111,7 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
   // 2026-12-07 앵커 판: 앵커 브리핑(스토어 설명 '▶ 앵커 브리핑'과 같은 말). 목소리는 설정 > 목소리(여성·남성, profiles.voice)
   [
     "앵커 브리핑은 뭐예요?",
-    `그날 주요 이슈를 경제 뉴스 앵커 원고 한 편으로 엮어 AI 앵커가 3분 안쪽으로 들려 드리는 브리핑이에요. 여성·남성 AI 앵커 목소리 가운데 고르고, 원고를 보며 들을 수 있어요. ${
-      plus.audio && !free.audio ? "출근길 앵커 브리핑은 Free도 끝까지 들은 뒤 오늘 소식으로 이어서 듣고, 퇴근길은 Free는 앞부분, Premium은 끝까지 들어요." : "다 들으면 오늘 소식으로 이어서 들어요."
-    }`,
+    `그날 주요 이슈를 경제 뉴스 앵커 원고 한 편으로 엮어 AI 앵커가 3분 안쪽으로 들려 드리는 브리핑이에요. 여성·남성 AI 앵커 목소리 가운데 고르고, 원고를 보며 들을 수 있어요. 출근길·퇴근길 모두 Free로 끝까지 듣고, 다 들으면 오늘 소식으로 이어져요.`,
   ],
   // 2026-11-12 재테크하는 직장인: 핵심 질문 '그게 나한테 어떤 영향을 주지?'와 투자 권유를 안 한다는 답을 앞에.
   // 2026-12-10 가입 흐름 점검: 관심 분야를 고르지 않게 된 뒤에도 '관심 분야 소식이…'로 물어 바로 아래 '따로 고르지 않아요'와 어긋났다
@@ -139,7 +137,7 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
     free.audio
       ? "네. 브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 주고, 앱에서는 화면을 꺼도 계속 들려요."
       : // 2026-12-05: Free는 브리핑 하루 한 번(그날 먼저 들은 출근길·퇴근길 하나, lib/listen-free.ts) + '이 글 듣기' 하루 몫
-        `네. Free도 출근길 앵커 브리핑은 끝까지 듣고, 하루 한 번 출근길이나 퇴근길 브리핑 하나를 기본 목소리로 끝까지 들어요. 퇴근길 앵커 브리핑은 앞부분을 들어요.${free.dailyListens > 0 ? ` 다른 소식은 '이 글 듣기'로 하루 ${free.dailyListens}개까지예요.` : ""} Premium은 퇴근길 앵커 브리핑까지 끝까지, 출퇴근 브리핑 두 번 모두를 문장이 자연스럽게 이어지는 AI 목소리로 들어요. 앱에서는 화면을 꺼도 계속 들려요.`,
+        `네. 앵커 브리핑은 Free도 출근길·퇴근길 모두 끝까지 들어요. 오늘 소식은 하루 한 번, 출근길이나 퇴근길 브리핑 하나를 기본 목소리로 이어서 들어요.${free.dailyListens > 0 ? ` 다른 소식은 '이 글 듣기'로 하루 ${free.dailyListens}개까지예요.` : ""} Premium은 오늘 소식도 출퇴근 두 번 모두, 지난 소식까지 제한 없이 문장이 자연스럽게 이어지는 AI 목소리로 들어요. 앱에서는 화면을 꺼도 계속 들려요.`,
   ],
   ["운전 중이나 손을 쓰기 어려울 때도 들을 수 있나요?", "네. 브리핑 듣기를 누르면 소식을 끝까지 이어서 읽어 주고, 앱에서는 화면을 꺼도 계속 들려요. 운전할 때는 출발 전에 재생을 눌러 두면 화면을 보지 않고 들을 수 있어요."],
   // 2027-01-02: Free도 일정·시나리오·결과 전부와 딥리서치 요약, Premium은 딥리서치 전체와 음성·결과 알림
@@ -157,14 +155,14 @@ const faq = (free: PlanLimits, plus: PlanLimits): [string, string][] => [
     "무료로 얼마나 쓸 수 있나요?",
     `Free로 출근길·퇴근길 브리핑마다 소식 ${free.dailyItems}개를 받아요. 오늘의 이슈 분석, 이번 주 경제 일정과 딥리서치 요약, ${
       free.archiveDays == null ? "받은 소식 무제한 보관" : `받은 소식 ${archiveLabel(free.archiveDays)} 보관`
-    }도 Free로 써요.${!free.audio ? ` 브리핑은 하루 한 번 귀로 끝까지 듣고${free.dailyListens > 0 ? `, 다른 소식은 하루 ${free.dailyListens}개까지 들어요` : ""}.` : ""}`,
+    }도 Free로 써요.${!free.audio ? ` 앵커 브리핑은 출퇴근 모두 끝까지 듣고, 오늘 소식은 하루 한 번${free.dailyListens > 0 ? `, 다른 소식은 하루 ${free.dailyListens}개까지` : ""} 들어요.` : ""}`,
   ],
   [
     "Premium은 얼마예요?",
     `${monthlyPrice(plus)}${discountPct(plus) > 0 ? `(정가 ${plus.listPriceKrw!.toLocaleString("ko-KR")}원에서 ${discountPct(plus)}% 할인)` : ""}이에요. 처음 구독하면 ${TRIAL_DAYS}일 무료 체험이 있고, 결제는 ${
       PLAY_STORE_URL ? "iPhone·Android" : "iPhone"
     } 맹고 앱에서만 해요. Premium은 이번 주 일정의 결과가 나오면 바로 알림으로 받고, 딥리서치 전체와 약 2분 음성까지 봐요. 평일 장중에 증시가 크게 흔들리면 1분 긴급 브리핑에서 왜 그런지까지 들어요.${
-      plus.audio && !free.audio ? " 퇴근길 앵커 브리핑도 끝까지, 출퇴근 브리핑은 두 번 모두, 지난 소식도 제한 없이 더 자연스러운 AI 목소리로 들어요." : ""
+      plus.audio && !free.audio ? " 오늘 소식은 출퇴근 두 번 모두, 지난 소식도 제한 없이 더 자연스러운 AI 목소리로 들어요." : ""
     }`,
   ],
   // 2026-12-07: 장중 급변 알림(pipeline/src/breaking.ts: 평일 09:00~15:40, 하루 한 번까지, Premium에서 켠 사람만). 2026-12-12부터 앱 알림을 켠 모두에게, 왜는 Premium만(core/urgent.ts urgentFreePart)
@@ -256,7 +254,7 @@ export async function Landing() {
     ["무엇", SITE_DEFINITION],
     ["다루는 소식", `${SECTION_NAMES.join("·")} 뉴스. 모든 소식에 원문 출처가 붙어요.`],
     ["브리핑 시각", `매일 ${BRIEFING_AM_LABEL}(출근길)과 ${BRIEFING_PM_LABEL}(퇴근길)`],
-    ["앵커 브리핑", `그날 주요 이슈를 AI 앵커가 3분 안쪽으로 전해요${plus.audio && !free.audio ? "(출근길은 Free도 끝까지, 퇴근길은 Free는 앞부분)" : ""}`],
+    ["앵커 브리핑", "그날 주요 이슈를 AI 앵커가 3분 안쪽으로 전해요(출근길·퇴근길 모두 Free로 끝까지)"],
     [
       "브리핑마다",
       plus.dailyItems > free.dailyItems

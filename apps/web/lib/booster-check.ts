@@ -10,17 +10,12 @@ export type BoosterCheckDetail = { done?: (opened: boolean) => void; taken?: boo
 /** 팝업이 받고도 답이 늦을 때 기다리는 한도(ms). 다시 온 사람 권유는 2.5초 뒤에 띄우고 스토어도 불러야 한다 */
 const ANSWER_MS = 8000;
 
-/** 팝업이 다시 묻게 한다(답은 기다리지 않는다) */
-export function askBoosterAgain(): void {
-  window.dispatchEvent(new Event(BOOSTER_CHECK_EVENT));
-}
-
 /**
  * 팝업이 다시 묻고, 그래서 팝업이 떴는지 돌려준다. 별점 부탁처럼 같은 순간 다른 창을 띄울 곳이
  * 핫부스터가 뜨면 이번엔 물러서도록(두 창이 한꺼번에 뜨지 않게). 팝업이 없으면(Premium·웹) 바로 false.
- * waitMs: 이만큼 기다려도 답이 없으면 false(다른 띠가 닫히길 기다리는 중일 수 있다). 바로 다른 창을 열어야 하는 곳은 짧게 준다
+ * ANSWER_MS만큼 기다려도 답이 없으면 false(다른 띠가 닫히길 기다리는 중일 수 있다)
  */
-export function checkBooster(waitMs = ANSWER_MS): Promise<boolean> {
+export function checkBooster(): Promise<boolean> {
   return new Promise((resolve) => {
     let settled = false;
     const done = (opened: boolean) => {
@@ -29,7 +24,7 @@ export function checkBooster(waitMs = ANSWER_MS): Promise<boolean> {
       window.clearTimeout(timer);
       resolve(opened);
     };
-    const timer = window.setTimeout(() => done(false), waitMs);
+    const timer = window.setTimeout(() => done(false), ANSWER_MS);
     const detail: BoosterCheckDetail = { done };
     window.dispatchEvent(new CustomEvent<BoosterCheckDetail>(BOOSTER_CHECK_EVENT, { detail }));
     if (!detail.taken) done(false);

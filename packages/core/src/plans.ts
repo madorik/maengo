@@ -125,9 +125,10 @@ export const BOOST_FIRST_MONTH_SINCE = '2026-12-08T03:34:43Z';
 export const BOOST_HOURS = 3;
 /**
  * 핫부스터를 띄운 까닭(표 boosters.reason): 브리핑을 여러 번 들음·결제 페이지에 두 번 옴·리포트에 두 번 들어옴·무료 체험만 하고 끝난 뒤 다시 옴(2026-12-07)·
- * 가입한 날 뒤 다른 날 앱을 다시 엶(2026-12-09)·1분 긴급 브리핑 미리 듣기를 끝까지 들음(2026-12-09 사용자 '3번 띄워')·앵커 미리 듣기가 끊기는 자리에 두 번째 옴(2026-12-26 사용자 '퇴근길 자리도 넣고')
+ * 가입한 날 뒤 다른 날 앱을 다시 엶(2026-12-09)·1분 긴급 브리핑 미리 듣기를 끝까지 들음(2026-12-09 사용자 '3번 띄워').
+ * 퇴근길 앵커 미리 듣기가 끊기는 자리에 두 번째 온 까닭 'anchor'(2026-12-26)는 퇴근길도 끝까지 열면서 없앴다(2027-01-02, 표에는 남아 있을 수 있다)
  */
-export type BoostReason = 'listen' | 'premium_visit' | 'report' | 'trial_ended' | 'revisit' | 'urgent' | 'anchor';
+export type BoostReason = 'listen' | 'premium_visit' | 'report' | 'trial_ended' | 'revisit' | 'urgent';
 /** 쓰는 동안 생기는 까닭(듣기·결제 페이지·리포트·긴급 브리핑). 'trial_ended'·'revisit'은 앱에 다시 오기만 하면 된다 */
 export type BoostSignal = Exclude<BoostReason, 'trial_ended' | 'revisit'>;
 /**
@@ -165,12 +166,6 @@ export const BOOST_LISTEN_TIMES = 3;
 export const BOOST_PREMIUM_VISITS = 2;
 /** 리포트는 두 번째부터(2026-12-03 사용자 '처음 들어온 순간 뜨면 어리둥절'). 탭을 오가며 바로 두 번 세지 않게 오전/오후마다 한 번으로 센다 */
 export const BOOST_REPORT_VISITS = 2;
-/**
- * 앵커 브리핑 미리 듣기(Free 퇴근길)를 끝까지 들은 브리핑 수(2026-12-26). 처음엔 플레이어가 '이어서 끝까지 들어 볼까요?'만 묻고 두 번째부터 띄운다.
- * 표 anchor_listens(14일 보관)로 세니 최근 2주 안에 두 번이고, 같은 브리핑을 다시 들은 건 한 번이다.
- * 12-19에 끈 'listen'(들은 횟수만 채우면 뜸)과 달리 더 듣고 싶은데 끊긴 순간에만 뜬다
- */
-export const BOOST_ANCHOR_ENDS = 2;
 /** 시간이 지나도록 결제하지 않았으면 이만큼 지난 뒤 다시 쓸 때 한 번 더 띄운다(2026-12-03 사용자 '가끔씩', 같은 날 '7일 뒤 말고 3일 뒤로') */
 export const BOOST_AGAIN_DAYS = 3;
 

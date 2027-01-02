@@ -15,7 +15,6 @@ const base: ListenOfferInput = {
   pickedToday: false,
   listenedItem: false,
   heard: false,
-  freeUsedElsewhere: false,
 };
 
 test('아직 안 들은 브리핑이면 처음 듣기를 묻는다', () => {
@@ -49,10 +48,6 @@ test('듣는 중·알림으로 들어옴·기능 안내 전·오늘 화면 밖·
   assert.equal(listenOfferKind({ ...base, tourAhead: true }), null);
   assert.equal(listenOfferKind({ ...base, onToday: false }), null);
   assert.equal(listenOfferKind({ ...base, docked: false }), null);
-});
-
-test('Free가 그날 무료 브리핑을 다른 때 이미 들었으면 안 묻는다(누르면 결제 안내로 이어진다)', () => {
-  assert.equal(listenOfferKind({ ...base, freeUsedElsewhere: true }), null);
 });
 
 test('앵커를 듣다 멈췄으면 서버가 들음으로 셌어도 이어 듣기를 묻는다', () => {

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from "react-dom";
 import { setPushEnabled } from "@/app/actions";
 import { useAnchor } from "@/components/providers/AnchorProvider";
+import { useToday } from "@/components/providers/TodayProvider";
 import { useProfile } from "@/components/providers/ProfileProvider";
 import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
@@ -64,16 +65,16 @@ const ASK_AT = 1;
  */
 const ASK_SAMPLE = { when: "12월 24일 오전", title: "다우 5만선 회복, 뉴욕증시 동반 상승", note: "엔비디아 3%·브로드컴 약 2% 반등" };
 
-/** ask: 알림 묻기 카드 자리('heard' '지금 들어 보기'로 들은 사람은 그 바로 다음, 'end' 안 들은 사람은 맨 끝, null 이 기기에서 물을 수 없음) */
-function steps(audio: boolean, ask: "heard" | "end" | null, anchorPreview: boolean): Step[] {
+/** ask: 알림 묻기 카드 자리('heard' '지금 들어 보기'로 들은 사람은 그 바로 다음, 'end' 안 들은 사람은 맨 끝, null 이 기기에서 물을 수 없음). evening: 지금 브리핑이 퇴근길(주말 오후)인지 */
+function steps(audio: boolean, ask: "heard" | "end" | null, evening: boolean): Step[] {
   const list: Step[] = [
     {
       page: "today",
       target: '[data-tour="anchor"]',
       listen: true,
       title: "오늘 핵심을 앵커가 들려줘요",
-      // Free도 출근길은 끝까지 듣는다(2026-12-25 core/briefing-script anchorFull). 퇴근길만 앞부분(가입 첫날은 퇴근길도 끝까지)
-      body: anchorPreview ? "아래 막대의 재생 버튼을 누르면 앵커가 오늘 이슈를 이어서 전해요. 앞부분은 무료로 들어 볼 수 있어요." : "아래 막대의 재생 버튼을 누르면 앵커가 밤사이 미국 증시와 오늘 이슈를 3분 안에 전해요.",
+      // 누구나 출근길·퇴근길 모두 끝까지 듣는다(2027-01-02). 저녁에 가입한 사람에게 '밤사이 미국 증시'라고 하지 않는다
+      body: `아래 막대의 재생 버튼을 누르면 앵커가 ${evening ? "오늘 증시와 주요 이슈를" : "밤사이 미국 증시와 오늘 이슈를"} 3분 안에 전해요.`,
     },
     {
       page: "today",
@@ -196,6 +197,7 @@ function cardPosOf(rect: Rect | null, target: string | null): React.CSSPropertie
 export function TourHost({ pushOn }: { pushOn: boolean }) {
   const { audio } = useProfile();
   const anchor = useAnchor();
+  const evening = useToday().data.slot === "pm";
   const tour = useSyncExternalStore(
     subscribe,
     tourState,
@@ -208,7 +210,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   /** 알림을 물을 수 있는지(모르는 동안은 묻는 단계를 둔다) */
   const [askable, setAskable] = useState<boolean | null>(null);
   const heard = !!tour?.heard;
-  const list = useMemo(() => steps(audio, askable === false ? null : heard ? "heard" : "end", anchor.preview), [audio, heard, askable, anchor.preview]);
+  const list = useMemo(() => steps(audio, askable === false ? null : heard ? "heard" : "end", evening), [audio, heard, askable, evening]);
   const [rect, setRect] = useState<Rect | null>(null);
   // 짚을 곳을 찾고 자리를 잡은 단계(그 전에는 카드를 숨기고 화면만 어둡게)
   const [readyFor, setReadyFor] = useState<string | null>(null);
@@ -250,7 +252,7 @@ export function TourHost({ pushOn }: { pushOn: boolean }) {
   /** 안내 중에 알림을 켰으면 끝날 때 화면을 새로 읽는다(중간에 읽으면 열어 둔 이슈 시트가 다시 그려진다) */
   const refreshOnEnd = useRef(false);
 
-  // '지금 들어 보기'로 듣는 동안: 다 듣거나(Free는 앞부분까지) 멈추거나 못 틀면 다음 단계(알림 묻기)부터 잇는다.
+  // '지금 들어 보기'로 듣는 동안: 다 듣거나 멈추거나 못 틀면 다음 단계(알림 묻기)부터 잇는다.
   // 멈춤은 잠깐 손을 뗀 것일 수 있어 2초, 불러오기가 길어지면(첫 브리핑 음성을 만드는 중) 20초 뒤에 잇는다
   const listening = !!tour?.listening;
   const anchorStatus = anchor.status;

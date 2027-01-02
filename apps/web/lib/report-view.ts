@@ -269,12 +269,12 @@ function numbersBetween(from: string, to: string, releases: readonly { id: numbe
   return out;
 }
 
-/** 브리핑을 만들고 다음 같은 때 브리핑까지(하루) 나올 숫자. 나오는 차례로. 앵커 원고의 닫는 문단에 넘긴다(lib/server/anchor.ts calendarOf) */
-export function soonNumbers(date: string, slot: "am" | "pm", releases: readonly { id: number; date: string }[]): NextNumber[] {
+/** 브리핑을 만들고 hours 시간 안에(기본 하루: 다음 같은 때 브리핑까지) 나올 숫자. 나오는 차례로. 앵커 원고의 닫는 문단에 넘긴다(lib/server/anchor.ts calendarOf). 다음 브리핑까지만 볼 땐 lib/anchor-promise.ts */
+export function soonNumbers(date: string, slot: "am" | "pm", releases: readonly { id: number; date: string }[], hours = 24): NextNumber[] {
   const from = slot === "am" ? 7 * 60 + 10 : 17 * 60 + 10;
   const at = (x: { date: string; min: number }) => daysBetween(date, x.date) * 24 * 60 + x.min;
   return numbersBetween(date, addDays(date, 1), releases)
-    .filter((x) => at(x) > from && at(x) <= from + 24 * 60)
+    .filter((x) => at(x) > from && at(x) <= from + hours * 60)
     .sort((a, b) => at(a) - at(b))
     .map(({ date: d, time, label }) => ({ date: d, time, label }));
 }
@@ -298,7 +298,7 @@ export function spokenSoon(list: readonly NextNumber[], today: string): string[]
 }
 
 /** 화면 시각을 소리 내어 읽는 말로: '밤 10:30' → '밤 10시 30분' */
-const spokenTime = (time: string) => time.replace(/(\d+):30$/, "$1시 30분");
+export const spokenTime = (time: string) => time.replace(/(\d+):30$/, "$1시 30분");
 
 /**
  * 다음 주(그 주 월요일 + 7일부터 7일)에 나올 숫자와 투자자 날짜. 날짜 차례, 같은 날 같은 이름은 한 번

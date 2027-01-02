@@ -1,4 +1,3 @@
-import { firstDayOf } from '@maengo/core/briefing-script';
 import { freeBriefingKey, type BriefingGroup } from '../listen-free';
 import 'server-only';
 import { tidyAmount } from '@maengo/core/amount';
@@ -1211,7 +1210,6 @@ export function toProfileView(p: Profile): ProfileView {
     playbackRate: p.playbackRate,
     aiProvider: ai.provider,
     admin: isAdmin(p),
-    firstDay: firstDayOf(p.createdAt),
   };
 }
 

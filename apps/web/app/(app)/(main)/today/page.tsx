@@ -13,7 +13,7 @@ import { MarketOvernight, MarketPoints, MarketToday } from "@/components/today/M
 import { TodayAgenda } from "@/components/today/TodayAgenda";
 import { TodayList } from "@/components/today/TodayList";
 import { anchorAudioObject, anchorScript } from "@/lib/server/anchor";
-import { anchorFull, firstDayOf, previewSpeech } from "@maengo/core/briefing-script";
+import { anchorVoice, firstDayOf } from "@maengo/core/briefing-script";
 import { PREVIEW_PUBLIC, isOdds, shownCheck } from "@maengo/core/market-call";
 import { briefingInsight, insightForScreen } from "@/lib/server/briefing-insight";
 import { justOutResult, prebuildFirstReport, weekRailEvents } from "@/lib/server/report";
@@ -163,15 +163,14 @@ async function TodayFlows() {
   const [{ insight, items, personalOff, date, slot, carried }, week] = await Promise.all([loadInsight(), loadWeek()]);
   if (!insight) return null;
   // 앵커 브리핑은 플레이어의 '앵커 브리핑' 탭으로 듣는다(2026-12-06, 입구는 이슈 분석 제목 옆 버튼·브리핑 알림). 화면을 보낸 뒤 원고와 음성을 미리 만들어 둔다
-  // (Free는 첫머리, Premium은 전부). 같은 날 사용자 'Free 계정에서 준비하고 있어요만 나오고 음성이 안 나와': 누를 때 만들면 원고·합성에 20~30초 걸려
+  // (누구나 전부, 목소리는 core/briefing-script anchorVoice). 같은 날 사용자 'Free 계정에서 준비하고 있어요만 나오고 음성이 안 나와': 누를 때 만들면 원고·합성에 20~30초 걸려
   // 그동안 소리가 없고, 안드로이드 앱은 그사이 재생기가 실패했다. 이미 있으면 읽기·확인만 한다(원고 루나 두 번 약 $0.002, 음성 한 번)
   // 2026-12-08부터 Premium 원고·음성은 배송 직후 미리 만들지 않고 여기서만 만든다(사용자 '미리 만들지말고 앱 실행했을때 안만들어져있으면 만들게하자'). Free는 공통 원고라 대개 이미 있다
   after(async () => {
     try {
       const script = await anchorScript(profile, date, slot);
-      // Free 퇴근길은 미리 듣기 주소(api/briefing/anchor-preview)가 트는 글과 같아야 같은 파일이다(첫머리 + 끝 한 마디, 2026-12-08 전엔 첫머리만이라 듣지 않는 파일을 따로 만들었다).
-      // Free 출근길은 끝까지 듣는다(2026-12-25 core/briefing-script anchorFull). 가입 24시간 안이면 퇴근길도 끝까지(firstDayOf)
-      if (script) await anchorAudioObject(anchorFull(profile.limits.audio, slot, firstDayOf(profile.createdAt)) ? script : previewSpeech(script), profile.voice, profile.id);
+      // 플레이어가 부를 주소(api/briefing/anchor-audio)와 글·목소리가 같아야 같은 파일이다
+      if (script) await anchorAudioObject(script, profile.voice, profile.id, anchorVoice(profile.limits.audio, slot));
     } catch (e) {
       console.warn("[today] 앵커 미리 만들기 실패", String((e as Error)?.message ?? e).slice(0, 160));
     }

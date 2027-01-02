@@ -8,7 +8,7 @@
 // 2027-01-02 사용자 '증시랑 일정에 프리미엄으로 히든 시켜둔걸 … 프리에게도 다 보이게' → '응 추천한 세 가지도 이어서 만들어줘': 열렸다고 한 번 알린다. 모양은 그대로 두고 글만.
 // 판은 둘, 한 사람에게 하나만: full은 12-26 것을 아직 못 본 기존 회원(Free 85명 중 본 사람 5명), open은 그걸 이미 봤거나 그 뒤 가입한 Free에게 열린 것만 짧게.
 
-/** full 12-26 개편 전체(새로 열린 것까지) · open 증시·일정이 Free에게 열린 것만 */
+/** full 12-26 개편 전체(새로 열린 것까지) · open 증시·일정·퇴근길 앵커가 Free에게 열린 것만 */
 export type UpdateNewsKind = "full" | "open";
 /** 표 update_notices의 notice. full을 본 사람은 open도 본 것으로 적는다(같은 말이 들어 있다) */
 export const UPDATE_NEWS_ID: Record<UpdateNewsKind, string> = { full: "2026-12-26", open: "2027-01-04" };
@@ -16,8 +16,8 @@ export const noticesOf = (kind: UpdateNewsKind): string[] => (kind === "full" ? 
 
 /** 개편이 운영에 나간 때(12-26 13:40쯤). 이보다 먼저 가입했어야 바뀐 것을 안다 */
 const JOINED_BEFORE = Date.parse("2026-12-26T14:00:00+09:00");
-/** 증시·일정을 Free에게 연 배포. 이 뒤에 가입한 사람은 처음부터 열려 있어 알릴 것이 없다(배포하는 날에 맞춘다) */
-const OPENED_AT = Date.parse("2027-01-04T07:00:00+09:00");
+/** 증시·일정을 Free에게 연 배포. 이 뒤에 가입한 사람은 처음부터 열려 있어 알릴 것이 없다(2027-01-02 배포한 때) */
+const OPENED_AT = Date.parse("2027-01-02T13:30:00+09:00");
 const FROM = Date.parse("2026-12-28T07:10:00+09:00");
 /** 이 뒤로는 '이번에 바뀐 것'이 아니라 띄우지 않는다 */
 const UNTIL = Date.parse("2027-02-01T00:00:00+09:00");
@@ -50,7 +50,7 @@ export const UPDATE_NEWS_ITEMS: Record<UpdateNewsKind, readonly NewsItem[]> = {
       lines: [
         "아침엔 밤사이 미국 증시, 저녁엔 오늘 장 마감과 그 이유",
         "이슈마다 관련 기사를 더 볼 수 있어요",
-        "출근길 앵커 브리핑은 Free도 끝까지 들을 수 있어요",
+        "앵커 브리핑은 Free도 출근길·퇴근길 모두 끝까지 들어요",
         "부동산·사회·정치 소식은 뺐어요",
       ],
     },
@@ -66,6 +66,12 @@ export const UPDATE_NEWS_ITEMS: Record<UpdateNewsKind, readonly NewsItem[]> = {
     },
   ],
   open: [
+    // 같은 배포에 퇴근길 앵커도 열었다(2027-01-02 사용자 '응 풀자')
+    {
+      menu: "브리핑",
+      title: "퇴근길도 끝까지 들어요",
+      lines: ["앵커가 전하는 오늘 장 마감과 그 이유"],
+    },
     {
       menu: "증시",
       title: "이제 Free로 분석까지 볼 수 있어요",

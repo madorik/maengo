@@ -1,8 +1,6 @@
 "use client";
 
-import { kstDate } from "@maengo/core/kst";
 import { BOOST_HOURS, type BoostReason, discountPct } from "@maengo/core/plans";
-import { slotName } from "@maengo/core/sections";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -19,7 +17,7 @@ import { useCountdown } from "./useCountdown";
 import { loadOnce, useInApp } from "./useStore";
 
 // 핫부스터 팝업(2026-12-01 사용자가 캔버스 시안 F1을 고름: 남색 카드, 큰 망고색 67%). 아래에서 올라온다(처음엔 위에서 내려왔다, 사용자 '아래에서 위로 나오게 하자').
-// 띄울 까닭(결제 페이지 두 번·리포트 두 번·증시의 가려진 날 두 번·긴급 브리핑 앞부분 끝·퇴근길 앵커 미리 듣기 끝 두 번, 무료 체험만 하고 끝난 뒤 다시 옴)이 생기면 서버가 줄을 넣고(lib/server/booster.ts), 화면을 옮길 때마다 묻는다.
+// 띄울 까닭(결제 페이지 두 번·리포트 두 번·긴급 브리핑 앞부분 끝, 무료 체험만 하고 끝난 뒤 다시 옴)이 생기면 서버가 줄을 넣고(lib/server/booster.ts), 화면을 옮길 때마다 묻는다.
 // 앱 안에서, 스토어가 핫부스터 상품을 팔 때만 띄운다(웹에선 결제가 안 되고, iOS는 애플 승인 전엔 상품을 안 준다. 심사 환경·TestFlight는 준다 — 사용자 '심사가 통과해야 뜨게').
 // 띄울 수 있다고 확인한 뒤에만 서버에 3시간 타이머(core/plans BOOST_HOURS)를 건다(POST).
 // ✕·바깥 누르기·Esc·뒤로 가기·아래로 밀기로 닫는다. 한 번 닫으면 이 앱 실행 동안은 다시 안 띄운다(시간 안에 앱을 다시 열면 한 번 더).
@@ -61,14 +59,10 @@ const LEAD: Record<BoostReason, { title: readonly [string, string]; sub: string 
   revisit: { title: ["오늘도", "맹고를 열어 주셨네요"], sub: `반가운 마음에 ${BOOST_HOURS}시간 동안` },
   // 1분 긴급 브리핑 미리 듣기를 끝까지 들은 Free(2026-12-09 사용자 '3번 띄워')
   urgent: { title: ["시장이 흔들릴 때,", "끝까지 듣고 싶으셨죠"], sub: `1분 긴급 브리핑까지 듣는 Premium을 ${BOOST_HOURS}시간 동안` },
-  // 퇴근길 앵커 미리 듣기가 끊기는 자리에 두 번째 온 Free(2026-12-26 사용자 '퇴근길 자리도 넣고'). 주말엔 '오후 브리핑도,'(leadOf)
-  anchor: { title: ["퇴근길 브리핑도,", "끝까지 듣고 싶으셨죠?"], sub: `출퇴근길 모두 끝까지 듣는 Premium을 ${BOOST_HOURS}시간 동안` },
 };
 
-/** 주말엔 브리핑을 오전·오후라 부른다(core/sections slotName) */
-const leadOf = (reason: BoostReason) =>
-  // 없앤 까닭(market, 2027-01-02)으로 시작한 시간이 남은 사람은 반가운 인사로
-  reason === "anchor" ? { ...LEAD.anchor, title: [`${slotName("pm", kstDate())} 브리핑도,`, LEAD.anchor.title[1]] as const } : (LEAD[reason] ?? LEAD.revisit);
+/** 없앤 까닭(market·anchor, 2027-01-02)으로 시작한 시간이 남은 사람은 반가운 인사로 */
+const leadOf = (reason: BoostReason) => LEAD[reason] ?? LEAD.revisit;
 
 /** 화면이 핫부스터 까닭을 막 남겼을 때 팝업이 다시 묻게 한다(화면을 옮기지 않아도. 1분 긴급 브리핑 미리 듣기 끝, 2026-12-09). lib/booster-check.ts */
 export { BOOSTER_CHECK_EVENT };

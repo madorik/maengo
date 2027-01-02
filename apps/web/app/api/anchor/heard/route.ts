@@ -34,13 +34,13 @@ export async function GET(request: NextRequest) {
 const PCT_STEPS = [0, 25, 50, 75, 100] as const;
 
 /**
- * POST { date: 'YYYY-MM-DD', slot: 'am'|'pm', pct?: 0|25|50|75|100, preview?: boolean } → { ok } (같은 날 같은 때는 처음 들은 시각 그대로).
+ * POST { date: 'YYYY-MM-DD', slot: 'am'|'pm', pct?: 0|25|50|75|100 } → { ok } (같은 날 같은 때는 처음 들은 시각 그대로).
  * pct는 그 브리핑에서 가장 멀리 간 자리만 남긴다(2026-12-12 듣기·읽기 점검: 3분 원고 중 어디서 끊기는지 몰랐다, 사용자 '모두 진행해' 2번)
  */
 export async function POST(request: NextRequest) {
   const profile = await currentProfile();
   if (!profile) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const body = (await request.json().catch(() => null)) as { date?: unknown; slot?: unknown; pct?: unknown; preview?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { date?: unknown; slot?: unknown; pct?: unknown } | null;
   const date = typeof body?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : null;
   const slot = body?.slot === "am" || body?.slot === "pm" ? body.slot : null;
   if (!date || !slot) return NextResponse.json({ error: "bad_request" }, { status: 400 });
@@ -56,21 +56,18 @@ export async function POST(request: NextRequest) {
   }
   // 어디까지 들었는지는 따로 고친다(칸이 아직 없는 DB여도 '들음'은 남게, supabase/migrations/20261212150000_anchor_listen_pct.sql)
   if (pct !== undefined) {
-    const patch: { pct: number; preview?: boolean } = { pct };
-    if (typeof body?.preview === "boolean") patch.preview = body.preview;
+    // preview 칸(첫머리만 들은 것이었는지)은 2027-01-02부터 모두 끝까지 들어 늘 false다
     const { error: pctError } = await db
       .from("anchor_listens")
-      .update(patch)
+      .update({ pct, preview: false })
       .eq("user_id", profile.id)
       .eq("date", date)
       .eq("slot", slot)
       .or(`pct.is.null,pct.lt.${pct}`);
     if (pctError) console.warn("[anchor] 들은 자리 남기기 실패", pctError.message);
   }
-  // Free 미리 듣기가 끊기는 자리까지 왔다: 핫부스터 까닭 'anchor'(2026-12-26, lib/server/booster.ts). 화면이 이 답을 받고 팝업에게 다시 묻게 하니 기다린다
-  if (pct === 100 && body?.preview === true) await noteBoosterSignal(profile, "anchor");
   // 처음 남길 때만 아래(지난 줄 지우기·핫부스터·종 읽음). 처음인지는 자리(pct)가 아니라 줄이 새로 생겼는지로 본다
-  // (2027-01-02: 20~30초짜리 Free 미리 듣기는 첫 기록이 이미 25·50이라 들어도 종에 안 읽음으로 남았다)
+  // (2027-01-02: 첫 기록이 이미 25·50이면 들어도 종에 안 읽음으로 남았다)
   if (!added?.length) return NextResponse.json({ ok: true });
   const { error: pruneError } = await db.from("anchor_listens").delete().lt("heard_at", new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString());
   if (pruneError) console.warn("[anchor] 지난 들음 지우기 실패", pruneError.message);

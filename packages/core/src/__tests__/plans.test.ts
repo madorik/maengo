@@ -59,11 +59,10 @@ test('핫부스터: 리포트·듣기는 오전/오후마다 한 번, 결제 안
   assert.equal(boostAgainDue(end, Date.parse(end) + BOOST_AGAIN_DAYS * 86_400_000), true);
 });
 
-// 2026-12-26 사용자 '3시간으로 늘려'. 증시 까닭(market)은 증시를 모두 열면서 없앴다(2027-01-02)
-test('핫부스터: 시간은 3시간, 앵커 까닭은 켜 둔다', async () => {
-  const { BOOST_HOURS, BOOST_OFF_REASONS } = await import('../plans');
+// 2026-12-26 사용자 '3시간으로 늘려'. 증시(market)·퇴근길 앵커(anchor) 까닭은 둘 다 Free에게 열면서 없앴다(2027-01-02)
+test('핫부스터: 시간은 3시간', async () => {
+  const { BOOST_HOURS } = await import('../plans');
   assert.equal(BOOST_HOURS, 3);
-  assert.equal(BOOST_OFF_REASONS.has('anchor'), false);
 });
 
 // 2026-12-07: 무료 체험만 하고 결제 없이 끝난 사람도 핫부스터를 받는다. 체험 중(해지 예약 포함)·결제한 적 있으면 안 받는다

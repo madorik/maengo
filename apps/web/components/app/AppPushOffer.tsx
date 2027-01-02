@@ -133,8 +133,8 @@ export function AppPushOffer({ pushOn = false }: { pushOn?: boolean }) {
   };
 
   // 들은 직후: 이번에 연 뒤 오늘 소식을 둘 끝까지 들었거나, 오늘 소식을 다 들었거나(듣는 중 → 끝), 앵커 브리핑을 끝까지 들었을 때.
-  // 2026-12-12 듣기·읽기 점검(사용자 '모두 진행해' 1번): Free 앵커 미리 듣기(첫머리 20~30초)를 다 들은 순간도 센다. Free 플레이어는 기본이 앵커라
-  // Free가 가장 자주 겪는 '다 들은 순간'인데 빠져 있었다(알림을 끈 37/62명, 알림을 누르고 온 날은 15번 중 13번 듣거나 읽음)
+  // 2026-12-12 듣기·읽기 점검(사용자 '모두 진행해' 1번): Free가 앵커를 다 들은 순간도 센다. Free 플레이어는 기본이 앵커라
+  // 가장 자주 겪는 '다 들은 순간'인데 빠져 있었다(알림을 끈 37/62명, 알림을 누르고 온 날은 15번 중 13번 듣거나 읽음)
   const listenedAtMount = useRef(listened.size);
   const readAtMount = useRef(read.size);
   const prevPlayer = useRef(playerStatus);

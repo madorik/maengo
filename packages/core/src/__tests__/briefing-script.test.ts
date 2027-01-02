@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexPeriod } from '../index-period';
-import { withMoves, scriptGround, sentencesOf, anchorFull, briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, carryMarks, carryNoteText, cleanBriefingScript, firstDayOf, fixScriptPeriods, headlineFlow, heldSentences, HOLLOW_CLOSE, judgeIssues, keepSentences, opensElsewhere, PREVIEW_TAIL, previewOf, previewSpeech, reopenNote, sameAmounts, type ScriptCarry, scriptSentenceOk, specSentences, spokenNumbers, spokenRanges, spokenZero, tidyJoins, unsaidCarry, withClose, withoutCall, withoutHollow, withUsDay } from '../briefing-script';
+import { withMoves, scriptGround, sentencesOf, anchorVoice, briefingEditPrompt, briefingScriptPrompt, briefingScriptSystem, carryMarks, carryNoteText, cleanBriefingScript, firstDayOf, fixScriptPeriods, headlineFlow, heldSentences, HOLLOW_CLOSE, judgeIssues, keepSentences, opensElsewhere, reopenNote, sameAmounts, type ScriptCarry, scriptSentenceOk, specSentences, spokenNumbers, spokenRanges, spokenZero, tidyJoins, unsaidCarry, withClose, withoutCall, withoutHollow, withUsDay } from '../briefing-script';
 
-test('앵커 브리핑 끝까지: Premium은 늘, Free는 출근길만(2026-12-25)', () => {
-  assert.equal(anchorFull(true, 'pm'), true);
-  assert.equal(anchorFull(true, 'am'), true);
-  assert.equal(anchorFull(false, 'am'), true);
-  assert.equal(anchorFull(false, null), true);
-  assert.equal(anchorFull(false, 'pm'), false);
-  // 가입 첫날은 Free 퇴근길도 끝까지(2026-12-25 온보딩 점검)
-  assert.equal(anchorFull(false, 'pm', true), true);
+test('앵커 브리핑 목소리: Premium은 늘 Premium 목소리, Free는 퇴근길만 기본 목소리(2027-01-02)', () => {
+  assert.equal(anchorVoice(true, 'am'), 'premium');
+  assert.equal(anchorVoice(true, 'pm'), 'premium');
+  assert.equal(anchorVoice(false, 'am'), 'premium');
+  assert.equal(anchorVoice(false, null), 'premium');
+  assert.equal(anchorVoice(false, 'pm'), 'basic');
 });
 
 test('가입 첫날: 24시간 안만', () => {
@@ -20,21 +18,6 @@ test('가입 첫날: 24시간 안만', () => {
   assert.equal(firstDayOf(t, t + 24 * 3600_000), false);
   assert.equal(firstDayOf(t, t - 1000), false);
   assert.equal(firstDayOf(Number.NaN, t), false);
-});
-
-test('미리 듣기: 첫머리를 문장 단위로 230자 안쪽까지(2026-12-05)', () => {
-  const script = [
-    '12월 2일 수요일 출근길 경제 브리핑입니다. 오늘은 AI 관련주의 주가수익비율이 낮아졌다고 해서 저평가를 단정하기 어렵다는 점과 엔비디아의 칩 관리 강화, 건설 현장의 자동화 흐름을 짚어보겠습니다.',
-    '엔비디아의 향후 12개월 예상 주가수익비율은 연초 25배에서 9.8배로 낮아졌습니다. 하지만 빅테크의 AI 설비투자가 이어질지, 데이터센터 공급이 수요를 웃돌지는 여전히 불확실해 저평가로 단정하기 어렵다는 분석입니다.',
-    '지금까지 출근길 경제 브리핑이었습니다.',
-  ];
-  const p = previewOf(script);
-  const total = p.join(' ').length;
-  assert.ok(total <= 230 && total >= 100, String(total));
-  assert.equal(p[0], script[0]);
-  assert.ok(p.join(' ').endsWith('다.'));
-  // 짧은 첫 문단이면 다음 문단 문장까지
-  assert.equal(previewOf(['짧은 첫 문장입니다.', '둘째 문단 첫 문장입니다. 둘째 문장입니다.']).length, 2);
 });
 
 test('천을 쓴 금액을 같은 값으로(2026-12-05)', () => {
@@ -60,14 +43,6 @@ test('다듬기 입력: 짚은 곳이 있으면 [고칠 곳]을 붙인다', () =
   const withIssues = briefingEditPrompt(['가.'], [{ paragraph: 1, sentence: '가.', problem: '어색함' }]);
   assert.ok(withIssues.includes('[고칠 곳]'));
   assert.ok(withIssues.includes("1문단 '가.': 어색함"));
-});
-
-test('Free 미리 듣기 음성은 첫머리 뒤에 앵커 끝 한 마디(화면 원고는 첫머리만)', () => {
-  const script = ['12월 7일 출근길 경제 브리핑입니다. 코스피가 2% 올랐습니다.', '환율은 1,380원대로 내려왔습니다.'];
-  const speech = previewSpeech(script);
-  assert.deepEqual(speech.slice(0, -1), previewOf(script));
-  assert.equal(speech.at(-1), PREVIEW_TAIL);
-  assert.match(PREVIEW_TAIL, /습니다\.$/);
 });
 
 test('귀로 듣는 숫자 세기: 날짜는 빼고, 한 금액은 하나로(2026-12-09)', () => {
@@ -358,6 +333,17 @@ test('꼭 전할 소식: 제목 말을 바꿔 말해도 그 소식의 숫자가 
   assert.deepEqual(unsaidCarry(['오늘 아침 나온 12월 소비자심리지수는 102.0으로, 석 달 연속 내려 8개월 만에 최저를 기록했습니다.'], carry), []);
   assert.equal(unsaidCarry(['코스피는 0.44% 올라 마감했습니다.', '수출이 하락했습니다.'], carry)[0]?.why, 'missing');
   assert.deepEqual(carryMarks('2026년 12월 28일 코스피 5,246.43'), ['5,246.43']);
+});
+
+test('예고한 결과: 자료와 규칙으로 넘기고, 신뢰 점수 자료에는 AI가 쓴 뜻을 빼고 넘긴다(2027-01-02)', () => {
+  const input = { dateLabel: '12월 31일 목요일', slotLabel: '퇴근길', headline: '', issues: [], items: [], kept: { name: '한국 소비자물가', when: '오늘 아침', result: '한국 12월 소비자물가 2.9% 상승', meaning: '금리를 더 올릴 걱정도 커질 수 있습니다.' } };
+  const source = briefingScriptPrompt(input);
+  assert.match(source, /\[예고한 결과\]\n- 오늘 아침 예고한 일정: 한국 소비자물가\n- 결과: 한국 12월 소비자물가 2\.9% 상승\n- 뜻: 금리를/);
+  assert.ok(scriptSentenceOk(source)('12월 소비자물가는 2.9% 올랐습니다.'));
+  assert.match(scriptGround(input), /2\.9% 상승/);
+  assert.ok(!scriptGround(input).includes('걱정도'));
+  assert.match(briefingScriptSystem({ kept: true }), /\[예고한 결과\]/);
+  assert.ok(!briefingScriptSystem().includes('[예고한 결과]'));
 });
 
 test('제품 규격 숫자는 읽지 않는다: 자료에서 빼고, 원고에 나오면 그 문장만 고쳐 쓰게 짚는다(2026-12-28 출근길 첫마디 16Gbps)', () => {
